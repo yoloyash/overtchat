@@ -222,6 +222,78 @@ describe("setup provider selection", () => {
     });
   });
 
+  it("selects Keenable search without requiring an API key", async () => {
+    promptAnswers.set("Web search", "keenable");
+    promptAnswers.set("Keenable API key (optional, leave blank for keyless)", "");
+    promptAnswers.set("Text-to-speech", "disabled");
+    promptAnswers.set("Speech-to-text", "disabled");
+    promptAnswers.set("Install realtime voice conversations?", false);
+    promptAnswers.set("Install Agent Connections?", false);
+
+    const selected = await promptInstallationConfig(setupConfig(), []);
+
+    expect(selected.search).toMatchObject({
+      provider: "keenable",
+      bundledInstalled: false,
+    });
+    expect(selected.search.apiKey).toBeUndefined();
+  });
+
+  it("does not offer a key saved for another search provider", async () => {
+    const config = setupConfig();
+    config.search = {
+      provider: "keenable",
+      bundledInstalled: false,
+      apiKey: "keen_saved",
+    };
+    promptAnswers.set("Web search", "brave");
+    promptAnswers.set("Brave Search API key", "brave-key");
+    promptAnswers.set("Text-to-speech", "disabled");
+    promptAnswers.set("Speech-to-text", "disabled");
+    promptAnswers.set("Install realtime voice conversations?", false);
+    promptAnswers.set("Install Agent Connections?", false);
+
+    const toBrave = await promptInstallationConfig(config, []);
+
+    expect(toBrave.search).toMatchObject({
+      provider: "brave",
+      apiKey: "brave-key",
+    });
+
+    promptAnswers.set("Web search", "keenable");
+    promptAnswers.set("Keenable API key (optional, leave blank for keyless)", "");
+
+    const toKeenable = await promptInstallationConfig(toBrave, []);
+
+    expect(toKeenable.search.provider).toBe("keenable");
+    expect(toKeenable.search.apiKey).toBeUndefined();
+  });
+
+  it("keeps the saved key when the search provider is unchanged", async () => {
+    const config = setupConfig();
+    config.search = {
+      provider: "keenable",
+      bundledInstalled: false,
+      apiKey: "keen_saved",
+    };
+    promptAnswers.set("Web search", "keenable");
+    promptAnswers.set(
+      "Keenable API key (optional, leave blank to keep current)",
+      "",
+    );
+    promptAnswers.set("Text-to-speech", "disabled");
+    promptAnswers.set("Speech-to-text", "disabled");
+    promptAnswers.set("Install realtime voice conversations?", false);
+    promptAnswers.set("Install Agent Connections?", false);
+
+    const selected = await promptInstallationConfig(config, []);
+
+    expect(selected.search).toMatchObject({
+      provider: "keenable",
+      apiKey: "keen_saved",
+    });
+  });
+
   it("removes hidden bundled speech services after external providers are selected", async () => {
     const config = setupConfig();
     promptAnswers.set("Web search", "brave");

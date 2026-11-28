@@ -217,13 +217,21 @@ export async function syncCapabilities(
     id: RunningCapability["id"],
   ): string | null =>
     configured === undefined ? existingApiKey(id) : configured.trim() || null;
+  // The server keeps one search key. It is inherited only while the search
+  // provider is unchanged, so one provider's key is never sent to another.
+  const searchProviderChanged =
+    running?.find((capability) => capability.id === "search")?.provider !==
+    config.search.provider;
   const capabilities: CapabilityPayload[] = [
     {
       id: "search",
       provider: config.search.provider,
       bundledInstalled: config.search.bundledInstalled,
       baseUrl: config.search.baseUrl ?? null,
-      apiKey: apiKey(config.search.apiKey, "search"),
+      apiKey:
+        config.search.apiKey === undefined && searchProviderChanged
+          ? null
+          : apiKey(config.search.apiKey, "search"),
       model: null,
       voice: null,
     },
