@@ -164,4 +164,48 @@ describe("capability synchronization", () => {
       ],
     });
   });
+
+  it("does not carry the stored search key over to another search provider", async () => {
+    const submitted: Array<{ capabilities: Array<{ id: string; apiKey: string | null }> }> = [];
+    const fetchMock = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      if (init?.method === "PUT") {
+        submitted.push(JSON.parse(String(init.body)));
+        return Response.json({ capabilities: [] });
+      }
+      return Response.json({
+        capabilities: [
+          {
+            id: "search",
+            provider: "brave",
+            bundledInstalled: false,
+            baseUrl: null,
+            apiKey: "stored-brave-key",
+            model: null,
+            voice: null,
+          },
+        ],
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await syncCapabilities(
+      { ...config(), search: { provider: "keenable", bundledInstalled: false } },
+      "management-secret",
+    );
+    await syncCapabilities(
+      { ...config(), search: { provider: "brave", bundledInstalled: false } },
+      "management-secret",
+    );
+
+    expect(submitted[0]?.capabilities[0]).toMatchObject({
+      id: "search",
+      provider: "keenable",
+      apiKey: null,
+    });
+    expect(submitted[1]?.capabilities[0]).toMatchObject({
+      id: "search",
+      provider: "brave",
+      apiKey: "stored-brave-key",
+    });
+  });
 });

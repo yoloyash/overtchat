@@ -172,10 +172,10 @@ function ServiceForm({ capability }: { capability: AdminServerCapability }) {
             hint={
               draft.apiKeySet
                 ? draft.provider === "keenable"
-                  ? `${t("services.mobile.detail.apiKeySavedHint")} ${t("services.fields.keenableLoggingNotice")}`
+                  ? t("services.fields.keenableKeyConfiguredDescription")
                   : t("services.mobile.detail.apiKeySavedHint")
                 : draft.provider === "keenable"
-                  ? `${t("services.fields.keenableKeyOptionalDescription")} ${t("services.fields.keenableLoggingNotice")}`
+                  ? t("services.fields.keenableKeyOptionalDescription")
                   : t("services.mobile.detail.apiKeyEmptyHint")
             }
           />

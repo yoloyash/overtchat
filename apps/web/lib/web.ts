@@ -84,6 +84,8 @@ function sameSearchConfiguration(
 ): boolean {
   return (
     left.braveApiKey === right.braveApiKey &&
+    // Keyless Keenable has no key to compare, so compare the selection too.
+    Boolean(left.keenable) === Boolean(right.keenable) &&
     left.keenable?.apiKey === right.keenable?.apiKey &&
     left.searxngUrl === right.searxngUrl
   );

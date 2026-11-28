@@ -356,10 +356,10 @@ function CapabilitySection({
           description={
             draft.apiKeySet
               ? draft.provider === "keenable"
-                ? `${t("services.fields.apiKeyConfiguredDescription")} ${t("services.fields.keenableLoggingNotice")}`
+                ? t("services.fields.keenableKeyConfiguredDescription")
                 : t("services.fields.apiKeyConfiguredDescription")
               : draft.provider === "keenable"
-                ? `${t("services.fields.keenableKeyOptionalDescription")} ${t("services.fields.keenableLoggingNotice")}`
+                ? t("services.fields.keenableKeyOptionalDescription")
                 : undefined
           }
           htmlFor={`${draft.id}-api-key`}

@@ -71,8 +71,12 @@ async function promptSearch(
       ],
     }),
   );
+  // A saved key belongs to the provider it was saved for, so it is only kept
+  // while that provider stays selected.
+  const currentKey =
+    current.provider === provider ? current.apiKey : undefined;
   if (provider === "brave") {
-    const hasCurrentKey = Boolean(current.apiKey);
+    const hasCurrentKey = Boolean(currentKey);
     const apiKey = chosen(
       await password({
         message: hasCurrentKey
@@ -88,11 +92,11 @@ async function promptSearch(
     return {
       provider,
       bundledInstalled: false,
-      apiKey: apiKey.trim() || current.apiKey,
+      apiKey: apiKey.trim() || currentKey,
     };
   }
   if (provider === "keenable") {
-    const hasCurrentKey = Boolean(current.apiKey);
+    const hasCurrentKey = Boolean(currentKey);
     const apiKey = chosen(
       await password({
         message: hasCurrentKey
@@ -104,7 +108,7 @@ async function promptSearch(
     return {
       provider,
       bundledInstalled: false,
-      apiKey: apiKey.trim() || current.apiKey,
+      apiKey: apiKey.trim() || currentKey,
     };
   }
   if (provider === "searxng") {

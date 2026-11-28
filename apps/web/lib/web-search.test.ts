@@ -250,6 +250,42 @@ describe("configured web search provider", () => {
     ).toEqual(["api.keenable.ai", "searxng"]);
   });
 
+  it("switches between bundled SearXNG and keyless Keenable without a restart", async () => {
+    const fetchMock = vi.fn(async (input: string | URL | Request) => {
+      const keenable = new URL(String(input)).hostname === "api.keenable.ai";
+      return Response.json({
+        results: [
+          keenable
+            ? { url: "https://example.com/k", title: "K", snippet: "S" }
+            : { url: "https://example.com/s", title: "S", content: "C" },
+        ],
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const bundled = { provider: "bundled", bundledInstalled: true };
+    const keylessKeenable = {
+      provider: "keenable",
+      apiKey: null,
+      bundledInstalled: true,
+    };
+
+    mocks.getCapability.mockReturnValue(bundled);
+    await expect(searchWeb("switch one", 1)).resolves.toMatchObject({
+      provider: "searxng",
+    });
+    mocks.getCapability.mockReturnValue(keylessKeenable);
+    await expect(searchWeb("switch two", 1)).resolves.toMatchObject({
+      provider: "keenable",
+    });
+    mocks.getCapability.mockReturnValue(bundled);
+    await expect(searchWeb("switch three", 1)).resolves.toMatchObject({
+      provider: "searxng",
+    });
+    expect(
+      fetchMock.mock.calls.map(([input]) => new URL(String(input)).hostname),
+    ).toEqual(["searxng", "api.keenable.ai", "searxng"]);
+  });
+
   it("falls back from Brave to configured SearXNG", async () => {
     mocks.getCapability.mockReturnValue({
       provider: "brave",
