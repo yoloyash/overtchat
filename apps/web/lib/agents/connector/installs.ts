@@ -3,6 +3,8 @@ import type { HostConnectorInstallStatus } from "@overtchat/agent-bridge";
 
 /** How long a failure stays on screen for the administrator to read. */
 const FAILURE_RETENTION_MS = 15 * 60_000;
+/** Long enough for the screen that asked to see where the machine went. */
+const INSTALLED_RETENTION_MS = 2 * 60_000;
 
 type Install = HostConnectorInstallStatus & {
   userId: string;
@@ -24,7 +26,11 @@ export class HostConnectorInstalls {
     return JSON.stringify([userId, connectorId, sshAlias]);
   }
 
-  /** Follows an install to its end, replacing an earlier one for the machine. */
+  /**
+   * Follows an install to its end, replacing an earlier one for the machine.
+   * An install that resolves with the machine's connector stays listed for a
+   * while, so whoever asked for it can learn where the machine went.
+   */
   track(
     userId: string,
     machine: { connectorId: string; sshAlias: string },
@@ -41,10 +47,19 @@ export class HostConnectorInstalls {
       endedAt: null,
     });
     install.then(
-      () => {
-        if (this.installs.get(key)?.attempt === attempt) {
+      (machineConnectorId: unknown) => {
+        const current = this.installs.get(key);
+        if (current?.attempt !== attempt) return;
+        if (typeof machineConnectorId !== "string") {
           this.installs.delete(key);
+          return;
         }
+        this.installs.set(key, {
+          ...current,
+          status: "installed",
+          machineConnectorId,
+          endedAt: this.now(),
+        });
       },
       (cause: unknown) => {
         const current = this.installs.get(key);
@@ -67,7 +82,10 @@ export class HostConnectorInstalls {
     for (const [key, install] of this.installs) {
       if (
         install.endedAt !== null &&
-        this.now() - install.endedAt > FAILURE_RETENTION_MS
+        this.now() - install.endedAt >
+          (install.status === "installed"
+            ? INSTALLED_RETENTION_MS
+            : FAILURE_RETENTION_MS)
       ) {
         this.installs.delete(key);
         continue;
@@ -78,6 +96,9 @@ export class HostConnectorInstalls {
         sshAlias: install.sshAlias,
         status: install.status,
         error: install.error,
+        ...(install.machineConnectorId
+          ? { machineConnectorId: install.machineConnectorId }
+          : {}),
       });
     }
     return statuses;

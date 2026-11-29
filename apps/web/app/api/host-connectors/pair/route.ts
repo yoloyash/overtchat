@@ -8,6 +8,7 @@ export async function POST(request: Request) {
     pairCode?: unknown;
     name?: unknown;
     version?: unknown;
+    linked?: unknown;
   } | null;
   if (
     !body ||
@@ -15,7 +16,8 @@ export async function POST(request: Request) {
     typeof body.name !== "string" ||
     !body.name.trim() ||
     body.name.length > MAX_NAME_LENGTH ||
-    (body.version !== undefined && typeof body.version !== "string")
+    (body.version !== undefined && typeof body.version !== "string") ||
+    (body.linked !== undefined && typeof body.linked !== "boolean")
   ) {
     return Response.json({ error: "Invalid pairing request." }, { status: 400 });
   }
@@ -23,6 +25,7 @@ export async function POST(request: Request) {
     pairCode: body.pairCode,
     name: body.name.trim(),
     version: typeof body.version === "string" ? body.version : null,
+    linked: body.linked === true,
   });
   if (!paired) {
     return Response.json(

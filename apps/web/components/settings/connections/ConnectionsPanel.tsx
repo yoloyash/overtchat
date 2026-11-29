@@ -46,6 +46,7 @@ import {
   useAgentConnections,
   useAgentProviderSnapshot,
   useDeleteHostConnector,
+  useUpdateHostConnector,
   useDeleteAgentWorkspaceGroup,
   useCreateHostConnectorPairing,
   useHostConnectorInstalls,
@@ -150,6 +151,10 @@ export function ConnectionsPanel({
   const deleteWorkspaceGroupMutation = useDeleteAgentWorkspaceGroup();
   const pairingMutation = useCreateHostConnectorPairing();
   const deleteConnectorMutation = useDeleteHostConnector();
+  const updateConnectorMutation = useUpdateHostConnector();
+  const [pendingUpdate, setPendingUpdate] =
+    useState<HostConnectorListItem | null>(null);
+  const [updateError, setUpdateError] = useState("");
   const [addOpen, setAddOpen] = useState(initialAddOpen);
   const [addConnectorId, setAddConnectorId] = useState<string | null>(null);
   const [activePairing, setActivePairing] = useState<ActivePairing | null>(
@@ -169,6 +174,10 @@ export function ConnectionsPanel({
   const addConnector =
     onlineConnectors.find((connector) => connector.id === addConnectorId) ??
     onlineConnectors[0];
+  if (addOpen && addConnector && addConnector.id !== addConnectorId) {
+    // An open dialog stays on its machine when one it sets up joins the list.
+    setAddConnectorId(addConnector.id);
+  }
   const pairing = activePairing;
   const connected = pairing ? pairedConnector(pairing, connectors) : undefined;
   if (connected) {
@@ -235,6 +244,21 @@ export function ConnectionsPanel({
         cause instanceof Error
           ? cause.message
           : t("connections.toast.detachErrorFallback"),
+      );
+    }
+  }
+
+  async function confirmUpdate() {
+    if (!pendingUpdate) return;
+    setUpdateError("");
+    try {
+      await updateConnectorMutation.mutateAsync(pendingUpdate.id);
+      setPendingUpdate(null);
+    } catch (cause) {
+      setUpdateError(
+        cause instanceof Error
+          ? cause.message
+          : t("connections.host.updateErrorFallback"),
       );
     }
   }
@@ -390,6 +414,13 @@ export function ConnectionsPanel({
         ) : connectors.length > 0 ? (
           connectors.map((connector) => {
             const request = connectorPairing(connector.id);
+            // The machine whose connector carries this one's traffic.
+            const linkedThrough = connector.via
+              ? (connectors.find(({ id }) => id === connector.via!.connectorId)
+                  ?.name ?? t("connections.hosts.thisServer"))
+              : null;
+            const link = connector.via?.link ?? null;
+            const updating = connector.update?.status === "running";
             return (
               <div key={connector.id}>
                 <div className="flex flex-wrap items-center gap-3 px-4 py-4">
@@ -420,6 +451,18 @@ export function ConnectionsPanel({
                       {connector.managed && connectors.length > 1 && (
                         <> · {t("connections.machines.managed")}</>
                       )}
+                      {linkedThrough && (
+                        <>
+                          {" · "}
+                          {!connector.online && link?.state === "connecting"
+                            ? t("connections.machines.linkConnecting", {
+                                name: linkedThrough,
+                              })
+                            : t("connections.machines.linkedThrough", {
+                                name: linkedThrough,
+                              })}
+                        </>
+                      )}
                     </p>
                   </div>
                   {connector.online && connectors.length > 1 && (
@@ -437,7 +480,8 @@ export function ConnectionsPanel({
                       <Plus />
                     </Button>
                   )}
-                  {!connector.online && !connector.managed && (
+                  {/* A linked machine comes back with its link; it has no command to run. */}
+                  {!connector.online && !connector.managed && !connector.via && (
                     <Button
                       variant="outline"
                       size="sm"
@@ -470,28 +514,85 @@ export function ConnectionsPanel({
                     </Button>
                   )}
                 </div>
+                {linkedThrough && link?.state === "down" && (
+                  <div className="px-4 pb-3">
+                    <SettingsNotice
+                      tone="error"
+                      className="whitespace-pre-wrap break-words text-xs"
+                    >
+                      {/* One string: an error notice shows nothing else. */}
+                      {[
+                        t("connections.machines.linkDown", {
+                          via: linkedThrough,
+                          name: connector.name,
+                        }),
+                        link.error,
+                      ]
+                        .filter(Boolean)
+                        .join("\n")}
+                    </SettingsNotice>
+                  </div>
+                )}
                 {connector.upgrade && (
                   <div className="px-4 pb-4">
-                    <p className="text-sm font-medium">
-                      {t("connections.host.upgradeAvailable", {
-                        version: connector.upgrade.version,
-                      })}
-                    </p>
-                    <p className="mb-3 mt-1 text-xs text-muted-foreground">
-                      {t("connections.host.upgradeDescription")}
-                    </p>
-                    <CommandLine
-                      command={connector.upgrade.command}
-                      label={t("connections.host.upgradeCommandLabel")}
-                      copyLabel={t("connections.host.copyUpgradeCommand")}
-                      copied={copied === `upgrade:${connector.id}`}
-                      onCopy={() =>
-                        void copyCommand(
-                          `upgrade:${connector.id}`,
-                          connector.upgrade!.command,
-                        )
-                      }
-                    />
+                    <div className="flex flex-wrap items-center gap-3">
+                      <p className="min-w-0 flex-1 text-sm font-medium">
+                        {t("connections.host.upgradeAvailable", {
+                          version: connector.upgrade.version,
+                        })}
+                      </p>
+                      {connector.update && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={updating || updateConnectorMutation.isPending}
+                          onClick={() => {
+                            setUpdateError("");
+                            setPendingUpdate(connector);
+                          }}
+                        >
+                          {updating && (
+                            <Loader2 className="animate-spin motion-reduce:animate-none" />
+                          )}
+                          {updating
+                            ? t("connections.host.updating")
+                            : t("connections.host.update")}
+                        </Button>
+                      )}
+                    </div>
+                    {connector.update?.status === "failed" && (
+                      <SettingsNotice
+                        tone="error"
+                        className="mt-3 whitespace-pre-wrap break-words text-xs"
+                      >
+                        {connector.update.error}
+                      </SettingsNotice>
+                    )}
+                    {/* The command is for a connector that cannot update itself, or could not. */}
+                    {(!connector.update ||
+                      connector.update.status === "failed") && (
+                      <>
+                        <p className="mb-3 mt-1 text-xs text-muted-foreground">
+                          {connector.update
+                            ? t("connections.host.updateFailedManual", {
+                                name: connector.name,
+                              })
+                            : t("connections.host.upgradeDescription")}
+                        </p>
+                        <CommandLine
+                          command={connector.upgrade.command}
+                          label={t("connections.host.upgradeCommandLabel")}
+                          copyLabel={t("connections.host.copyUpgradeCommand")}
+                          copied={copied === `upgrade:${connector.id}`}
+                          onCopy={() =>
+                            void copyCommand(
+                              `upgrade:${connector.id}`,
+                              connector.upgrade!.command,
+                            )
+                          }
+                        />
+                      </>
+                    )}
                   </div>
                 )}
                 {pairing && pairingKey(pairing.request) === pairingKey(request) && (
@@ -610,7 +711,8 @@ export function ConnectionsPanel({
                         </SettingsNotice>
                       </div>
                     )}
-                    {command && (
+                    {/* No command when no address of the server suits the machine. */}
+                    {command && command.pairing.command && (
                       <PairingCommand
                         active={command}
                         installFailed={Boolean(install?.error)}
@@ -733,7 +835,11 @@ export function ConnectionsPanel({
             <AlertDialog.Description className="mt-2 text-sm text-muted-foreground">
               {pendingDetach?.type === "connector" ? (
                 <Trans
-                  i18nKey="connections.detachDialog.connectorDescription"
+                  i18nKey={
+                    pendingDetach.connector.via
+                      ? "connections.detachDialog.linkedConnectorDescription"
+                      : "connections.detachDialog.connectorDescription"
+                  }
                   values={{ name: pendingDetach.connector.name }}
                   components={{
                     name: <span className="font-medium text-foreground" />,
@@ -777,6 +883,74 @@ export function ConnectionsPanel({
                   <Loader2 className="animate-spin motion-reduce:animate-none" />
                 )}
                 {t("common.actions.remove")}
+              </Button>
+            </div>
+          </AlertDialog.Popup>
+        </AlertDialog.Portal>
+      </AlertDialog.Root>
+
+      <AlertDialog.Root
+        open={pendingUpdate !== null}
+        onOpenChange={(next) => {
+          if (!next && !updateConnectorMutation.isPending) {
+            setPendingUpdate(null);
+            setUpdateError("");
+          }
+        }}
+      >
+        <AlertDialog.Portal>
+          <AlertDialog.Backdrop
+            className={cn("fixed inset-0 z-40 bg-black/40", motionClasses.overlay)}
+          />
+          <AlertDialog.Popup
+            className={cn(
+              "fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xl border bg-card p-6 text-card-foreground shadow-lg outline-none",
+              motionClasses.dialog,
+            )}
+          >
+            <AlertDialog.Title className="text-base font-semibold tracking-tight">
+              {t("connections.host.updateDialogTitle", {
+                name: pendingUpdate?.name ?? "",
+              })}
+            </AlertDialog.Title>
+            <AlertDialog.Description className="mt-2 text-sm text-muted-foreground">
+              <Trans
+                i18nKey="connections.host.updateDialogDescription"
+                values={{
+                  name: pendingUpdate?.name ?? "",
+                  version: pendingUpdate?.upgrade?.version ?? "",
+                }}
+                components={{
+                  name: <span className="font-medium text-foreground" />,
+                }}
+              />
+            </AlertDialog.Description>
+            {updateError && (
+              <SettingsNotice tone="error" className="mt-3 text-xs">
+                {updateError}
+              </SettingsNotice>
+            )}
+            <div className="mt-5 flex justify-end gap-2">
+              <AlertDialog.Close
+                render={
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={updateConnectorMutation.isPending}
+                  />
+                }
+              >
+                {t("common.actions.cancel")}
+              </AlertDialog.Close>
+              <Button
+                size="sm"
+                disabled={updateConnectorMutation.isPending}
+                onClick={() => void confirmUpdate()}
+              >
+                {updateConnectorMutation.isPending && (
+                  <Loader2 className="animate-spin motion-reduce:animate-none" />
+                )}
+                {t("connections.host.update")}
               </Button>
             </div>
           </AlertDialog.Popup>

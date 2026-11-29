@@ -21,6 +21,7 @@ import {
   type HostConnectorEvent,
   type HostConnectorEventAck,
   type HostConnectorEventPayload,
+  type MachineLinkState,
 } from "@overtchat/agent-bridge";
 import {
   recordAgentSessionLastTurn,
@@ -140,6 +141,12 @@ export class HostConnectorBroker {
   private readonly gitWatches = new Map<string, WorkspaceGitWatch>();
   private readonly gitWatchIds = new Map<string, WorkspaceGitWatch>();
 
+  /** The latest state of each link, as the connector that keeps it reports. */
+  private readonly machineLinks = new Map<
+    string,
+    { state: MachineLinkState; error: string | null }
+  >();
+
   constructor(
     private readonly disconnectGraceMs = CONNECTOR_DISCONNECT_GRACE_MS,
     private readonly gitWatchReleaseMs = GIT_WATCH_RELEASE_MS,
@@ -147,6 +154,14 @@ export class HostConnectorBroker {
 
   isOnline(connectorId: string): boolean {
     return this.channels.has(connectorId);
+  }
+
+  /** Null until the connector that keeps the link has reported on it. */
+  machineLink(
+    connectorId: string,
+    sshAlias: string,
+  ): { state: MachineLinkState; error: string | null } | null {
+    return this.machineLinks.get(JSON.stringify([connectorId, sshAlias])) ?? null;
   }
 
   supports(connectorId: string, capability: HostConnectorCapability): boolean {
@@ -378,6 +393,11 @@ export class HostConnectorBroker {
     return () => {
       if (this.channels.get(connectorId) !== channel) return;
       this.channels.delete(connectorId);
+      // Its links are gone with it, and it reports them afresh when it returns.
+      const prefix = `${JSON.stringify([connectorId]).slice(0, -1)},`;
+      for (const key of this.machineLinks.keys()) {
+        if (key.startsWith(prefix)) this.machineLinks.delete(key);
+      }
       for (const id of channel.sessionIds) this.attentionNotifications.reset(id);
       for (const watch of this.gitWatches.values()) {
         if (watch.connectorId !== connectorId) continue;
@@ -675,6 +695,13 @@ export class HostConnectorBroker {
         );
       }
       this.acceptSessionDirectory(connectorId, [event.session], false);
+      return;
+    }
+    if (event.type === "machine_link") {
+      this.machineLinks.set(JSON.stringify([connectorId, event.sshAlias]), {
+        state: event.state,
+        error: event.error,
+      });
       return;
     }
     if (event.type === "workspace_git_status") {

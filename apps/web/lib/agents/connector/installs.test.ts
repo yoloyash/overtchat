@@ -49,6 +49,24 @@ describe("Host Connector installs over SSH", () => {
     expect(installs.list("alice")).toEqual([]);
   });
 
+  it("says for a while which connector the machine ended up on", async () => {
+    let now = 1_000;
+    const installs = new HostConnectorInstalls(() => now);
+    installs.track("alice", machine, Promise.resolve("laptop-connector"));
+    await Promise.resolve();
+
+    expect(installs.list("alice")).toEqual([
+      {
+        ...machine,
+        status: "installed",
+        error: null,
+        machineConnectorId: "laptop-connector",
+      },
+    ]);
+    now += 2 * 60_000 + 1;
+    expect(installs.list("alice")).toEqual([]);
+  });
+
   it("follows the newest install for a machine", async () => {
     const installs = new HostConnectorInstalls();
     const first = deferred();

@@ -599,6 +599,168 @@ test("moves a machine reached over SSH onto the connector installed on it", asyn
   );
 });
 
+test("offers SSH for a new machine whose connector cannot be installed", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(90_000);
+  await page.goto(await setupUrl());
+  await page.locator("#name").fill("New Machine Admin");
+  await page.locator("#email").fill("new-machine-admin@overtchat-test.local");
+  await page.locator("#password").fill("test-password-123");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await page.waitForURL("**/", { timeout: 15_000 });
+
+  await startHostConnector(page, testInfo);
+  await page.getByRole("button", { name: "Add workspace" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add workspace" });
+  await dialog
+    .getByLabel("Workspace machine")
+    .getByText("SSH host", { exact: true })
+    .click();
+  await dialog.getByRole("button", { name: "Add manually" }).click();
+  await dialog.getByLabel("SSH alias").fill(SSH_MACHINE);
+  await dialog.getByRole("button", { name: "Use host" }).click();
+
+  // A machine nothing runs on yet gets a connector of its own first. This
+  // name can never resolve, so the install fails and SSH is what is left.
+  await expect(
+    dialog.getByText(/The Host Connector install on laptop\.invalid failed/u),
+  ).toBeVisible({ timeout: 30_000 });
+  await expect(dialog.getByRole("button", { name: "Try again" })).toBeVisible();
+  // Nothing is browsed on a machine that is not set up either way.
+  await expect(dialog.getByText(`ssh ${SSH_MACHINE}`, { exact: true })).toHaveCount(0);
+
+  await dialog.getByRole("button", { name: "Continue over SSH" }).click();
+
+  await expect(dialog.getByText(`ssh ${SSH_MACHINE}`, { exact: true })).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Continue over SSH" }),
+  ).toHaveCount(0);
+});
+
+test("updates a connector from the machine list and shows machines linked over SSH", async ({
+  page,
+}) => {
+  const upgrade = {
+    version: "0.3.4",
+    command:
+      "curl --proto '=https' --tlsv1.2 -fsSL https://overtchat.com/install/connector/0.3.4 | sh -s -- --upgrade",
+  };
+  let update: { status: string; error: string | null } = {
+    status: "available",
+    error: null,
+  };
+  const updateRequests: string[] = [];
+  await page.route("**/api/host-connectors/update**", async (route) => {
+    updateRequests.push(new URL(route.request().url()).searchParams.get("id") ?? "");
+    update = { status: "running", error: null };
+    await route.fulfill({ status: 202 });
+  });
+  await page.route("**/api/host-connectors", async (route) => {
+    const connector = {
+      managed: false,
+      version: "0.3.4",
+      lastSeenAt: Date.now(),
+      online: true,
+      upgrade: null,
+      via: null,
+      update: null,
+    };
+    await route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        connectors: [
+          { ...connector, id: "server", name: "Home server" },
+          {
+            ...connector,
+            id: "laptop",
+            name: "Laptop",
+            version: "0.2.0",
+            upgrade,
+            update,
+          },
+          {
+            ...connector,
+            id: "nas",
+            name: "nas",
+            via: {
+              connectorId: "server",
+              sshAlias: "nas",
+              link: { state: "up", error: null },
+            },
+          },
+          {
+            ...connector,
+            id: "desktop",
+            name: "desktop",
+            online: false,
+            via: {
+              connectorId: "server",
+              sshAlias: "desktop",
+              link: {
+                state: "down",
+                error: "ssh: connect to host desktop port 22: No route to host",
+              },
+            },
+          },
+        ],
+        installs: [],
+      }),
+    });
+  });
+  await page.goto(await setupUrl());
+  await page.locator("#name").fill("Connector Update Admin");
+  await page.locator("#email").fill("connector-update@overtchat-test.local");
+  await page.locator("#password").fill("test-password-123");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await page.waitForURL("**/", { timeout: 15_000 });
+
+  await page.goto("/settings/connections");
+
+  // Machines set up over SSH say which connector keeps them reachable, and
+  // why one of them is not.
+  await expect(
+    page.getByText(/Through Home server over SSH/u).first(),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      /Home server cannot reach desktop over SSH and keeps trying\.\s*ssh: connect to host desktop port 22: No route to host/u,
+    ),
+  ).toBeVisible();
+  // Their upgrades are the linking connector's work, so only the one
+  // installed by hand has a button, and no command to copy beside it.
+  await expect(
+    page.getByText("Host Connector 0.3.4 is available", { exact: true }),
+  ).toHaveCount(1);
+  await expect(page.getByLabel("Host Connector upgrade command")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Update", exact: true }).click();
+  const confirm = page.getByRole("alertdialog", { name: "Update Laptop?" });
+  await expect(confirm).toContainText(
+    "This updates the Host Connector on Laptop to 0.3.4 and restarts it. Agents running there are interrupted.",
+  );
+  expect(updateRequests).toEqual([]);
+  await confirm.getByRole("button", { name: "Update", exact: true }).click();
+
+  await expect(confirm).toBeHidden();
+  await expect(page.getByRole("button", { name: "Updating…" })).toBeDisabled();
+  expect(updateRequests).toEqual(["laptop"]);
+
+  // A failed update says why and leaves the command as the way out.
+  update = { status: "failed", error: "The Host Connector update failed: no network." };
+  await expect(
+    page.getByText("The Host Connector update failed: no network.", { exact: true }),
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(
+    page.getByText("You can also run the update in a terminal on Laptop:", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Host Connector upgrade command")).toHaveText(
+    upgrade.command,
+  );
+});
+
 test("shows the consolidated Add workspace flow after setup", async ({ page }, testInfo) => {
   test.setTimeout(90_000);
   await page.goto(await setupUrl());

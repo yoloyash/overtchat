@@ -6,6 +6,7 @@ import {
 } from "@overtchat/agent-bridge";
 import { authenticateHostConnector } from "@/lib/agents/connector/auth";
 import { hostConnectorBroker } from "@/lib/agents/connector/broker";
+import { syncMachineLinks } from "@/lib/agents/connector/links";
 import { listActiveAgentSessionIds } from "@/lib/db/agentConnections";
 import { touchHostConnector } from "@/lib/db/hostConnectors";
 
@@ -53,6 +54,7 @@ export async function GET(request: Request) {
         send,
         capabilities,
       );
+      void syncMachineLinks(connector.id);
       const keepAlive = setInterval(() => {
         if (!closed) {
           try {

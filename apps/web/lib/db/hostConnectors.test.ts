@@ -36,6 +36,8 @@ raw.exec(`
     token_hash TEXT NOT NULL,
     version TEXT,
     last_seen_at INTEGER,
+    via_connector_id TEXT REFERENCES host_connectors(id) ON DELETE SET NULL,
+    via_ssh_alias TEXT,
     created_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)),
     updated_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)),
     FOREIGN KEY (user_id) REFERENCES user(id) ON DELETE CASCADE
@@ -49,6 +51,7 @@ raw.exec(`
     connector_id TEXT REFERENCES host_connectors(id) ON DELETE CASCADE,
     adopt_connector_id TEXT REFERENCES host_connectors(id) ON DELETE CASCADE,
     adopt_ssh_alias TEXT,
+    linked INTEGER NOT NULL DEFAULT false,
     expires_at INTEGER NOT NULL,
     created_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)),
     FOREIGN KEY (user_id) REFERENCES user(id) ON DELETE CASCADE
@@ -85,10 +88,18 @@ raw.exec(`
     created_at INTEGER NOT NULL DEFAULT 0,
     updated_at INTEGER NOT NULL DEFAULT 0
   );
+  CREATE UNIQUE INDEX agent_connections_hostId_provider_idx
+    ON agent_connections (host_id, provider);
+  CREATE UNIQUE INDEX agent_workspaces_connectionId_path_idx
+    ON agent_workspaces (connection_id, path);
   CREATE TABLE agent_sessions (
     id TEXT PRIMARY KEY NOT NULL,
-    workspace_id TEXT NOT NULL REFERENCES agent_workspaces(id) ON DELETE CASCADE
+    workspace_id TEXT NOT NULL REFERENCES agent_workspaces(id) ON DELETE CASCADE,
+    provider_session_path TEXT NOT NULL,
+    updated_at INTEGER NOT NULL DEFAULT 0
   );
+  CREATE UNIQUE INDEX agent_sessions_workspaceId_providerSessionPath_idx
+    ON agent_sessions (workspace_id, provider_session_path);
 `);
 
 let repository: typeof import("./hostConnectors");
@@ -255,9 +266,9 @@ describe("Host Connector pairing", () => {
         ('w-laptop-claude', 'c-laptop-claude', '/src/app', 'app'),
         ('w-laptop-codex', 'c-laptop-codex', '/src/app', 'app'),
         ('w-desktop-claude', 'c-desktop-claude', '/src/app', 'app');
-      INSERT INTO agent_sessions (id, workspace_id) VALUES
-        ('s-laptop', 'w-laptop-claude'),
-        ('s-desktop', 'w-desktop-claude');
+      INSERT INTO agent_sessions (id, workspace_id, provider_session_path) VALUES
+        ('s-laptop', 'w-laptop-claude', '/sessions/laptop.jsonl'),
+        ('s-desktop', 'w-desktop-claude', '/sessions/desktop.jsonl');
     `);
     expect(repository.hasSshAgentMachine("alice", server.connector.id, "laptop"))
       .toBe(true);
@@ -301,6 +312,200 @@ describe("Host Connector pairing", () => {
     expect(repository.hostConnectorMachineName(paired.connector.id)).toBe(
       "laptop",
     );
+    // A connector paired by hand is not one another connector keeps reachable.
+    expect(repository.listLinkedSshAliases(server.connector.id)).toEqual([]);
+    expect(
+      repository.getLinkedHostConnectorId(server.connector.id, "laptop"),
+    ).toBeNull();
+  });
+
+  it("records which connector keeps a machine installed through it reachable", () => {
+    const server = pair("Server");
+    const pairing = repository.createHostConnectorPairing("alice", {
+      type: "machine",
+      connectorId: server.connector.id,
+      sshAlias: "laptop",
+      linked: true,
+    });
+    const paired = repository.consumeHostConnectorPairing({
+      pairCode: pairing.pairCode,
+      name: "laptop",
+      version: "0.23.0",
+      linked: true,
+    })!;
+
+    expect(repository.listLinkedSshAliases(server.connector.id)).toEqual([
+      "laptop",
+    ]);
+    expect(
+      repository.getLinkedHostConnectorId(server.connector.id, "laptop"),
+    ).toBe(paired.connector.id);
+    expect(
+      repository
+        .listHostConnectors("alice")
+        .find((connector) => connector.id === paired.connector.id),
+    ).toMatchObject({
+      viaConnectorId: server.connector.id,
+      viaSshAlias: "laptop",
+    });
+
+    // The machine keeps its connector when the one that linked it is removed.
+    expect(repository.deleteHostConnector(server.connector.id, "alice")).toBe(
+      true,
+    );
+    expect(
+      repository
+        .listHostConnectors("alice")
+        .map(({ id, viaConnectorId }) => ({ id, viaConnectorId })),
+    ).toEqual([{ id: paired.connector.id, viaConnectorId: null }]);
+  });
+
+  it("pairs a connector that dials on its own when the install command is run by hand", () => {
+    const server = pair("Server");
+    // The install over SSH failed, and the administrator ran its command.
+    const pairing = repository.createHostConnectorPairing("alice", {
+      type: "machine",
+      connectorId: server.connector.id,
+      sshAlias: "laptop",
+      linked: true,
+    });
+    const paired = repository.consumeHostConnectorPairing({
+      pairCode: pairing.pairCode,
+      name: "laptop",
+      version: "0.23.0",
+    })!;
+
+    expect(repository.listLinkedSshAliases(server.connector.id)).toEqual([]);
+    expect(
+      repository
+        .listHostConnectors("alice")
+        .find((connector) => connector.id === paired.connector.id),
+    ).toMatchObject({ viaConnectorId: null, viaSshAlias: null });
+    // A pairing that was never for a linked install cannot claim a link.
+    const plain = repository.createHostConnectorPairing("alice", {
+      type: "machine",
+      connectorId: server.connector.id,
+      sshAlias: "desktop",
+    });
+    repository.consumeHostConnectorPairing({
+      pairCode: plain.pairCode,
+      name: "desktop",
+      version: "0.23.0",
+      linked: true,
+    });
+    expect(repository.listLinkedSshAliases(server.connector.id)).toEqual([]);
+  });
+
+  it("folds an SSH machine into the connector that machine already has", () => {
+    const server = pair("Server");
+    const laptop = pair("Laptop");
+    raw.exec(`
+      INSERT INTO agent_hosts (id, user_id, connector_id, name, transport, ssh_alias) VALUES
+        ('ssh-claude', 'alice', '${server.connector.id}', 'laptop', 'ssh', 'laptop'),
+        ('ssh-codex', 'alice', '${server.connector.id}', 'laptop', 'ssh', 'laptop'),
+        ('own-claude', 'alice', '${laptop.connector.id}', 'Laptop', 'local', NULL);
+      INSERT INTO agent_connections (id, host_id, provider, executable) VALUES
+        ('c-ssh-claude', 'ssh-claude', 'claude', 'claude'),
+        ('c-ssh-codex', 'ssh-codex', 'codex', 'codex'),
+        ('c-own-claude', 'own-claude', 'claude', 'claude');
+      INSERT INTO agent_workspaces (id, connection_id, path, name) VALUES
+        ('w-ssh-app', 'c-ssh-claude', '/src/app', 'app'),
+        ('w-ssh-site', 'c-ssh-claude', '/src/site', 'site'),
+        ('w-ssh-codex', 'c-ssh-codex', '/src/app', 'app'),
+        ('w-own-app', 'c-own-claude', '/src/app', 'app');
+      INSERT INTO agent_sessions (id, workspace_id, provider_session_path) VALUES
+        ('s-ssh-shared', 'w-ssh-app', '/sessions/shared.jsonl'),
+        ('s-ssh-only', 'w-ssh-app', '/sessions/ssh-only.jsonl'),
+        ('s-ssh-site', 'w-ssh-site', '/sessions/site.jsonl'),
+        ('s-own-shared', 'w-own-app', '/sessions/shared.jsonl');
+    `);
+
+    const moved = repository.moveSshMachineToConnector({
+      userId: "alice",
+      fromConnectorId: server.connector.id,
+      sshAlias: "laptop",
+      toConnectorId: laptop.connector.id,
+    })!;
+
+    // Everything that ran over SSH is reported, so it can be stopped there.
+    expect(moved.workspaceIds.sort()).toEqual([
+      "w-ssh-app",
+      "w-ssh-codex",
+      "w-ssh-site",
+    ]);
+    expect(moved.sessionIds.sort()).toEqual([
+      "s-ssh-only",
+      "s-ssh-shared",
+      "s-ssh-site",
+    ]);
+    expect(
+      raw
+        .prepare(
+          "SELECT id, connector_id AS connectorId, name, transport FROM agent_hosts ORDER BY id",
+        )
+        .all(),
+    ).toEqual([
+      { id: "own-claude", connectorId: laptop.connector.id, name: "Laptop", transport: "local" },
+      // An agent the machine's connector did not have yet moves whole.
+      { id: "ssh-codex", connectorId: laptop.connector.id, name: "Laptop", transport: "local" },
+    ]);
+    expect(
+      raw
+        .prepare(
+          "SELECT id, connection_id AS connectionId FROM agent_workspaces ORDER BY id",
+        )
+        .all(),
+    ).toEqual([
+      { id: "w-own-app", connectionId: "c-own-claude" },
+      { id: "w-ssh-codex", connectionId: "c-ssh-codex" },
+      { id: "w-ssh-site", connectionId: "c-own-claude" },
+    ]);
+    // One transcript listed by both stays one session.
+    expect(
+      raw
+        .prepare(
+          "SELECT id, workspace_id AS workspaceId FROM agent_sessions ORDER BY id",
+        )
+        .all(),
+    ).toEqual([
+      { id: "s-own-shared", workspaceId: "w-own-app" },
+      { id: "s-ssh-only", workspaceId: "w-own-app" },
+      { id: "s-ssh-site", workspaceId: "w-ssh-site" },
+    ]);
+  });
+
+  it("does not move a machine to a connector of another administrator", () => {
+    raw.prepare("UPDATE user SET role = 'admin' WHERE id = 'bob'").run();
+    const server = pair("Server");
+    const bobPairing = repository.createHostConnectorPairing("bob");
+    const bobs = repository.consumeHostConnectorPairing({
+      pairCode: bobPairing.pairCode,
+      name: "Bob laptop",
+      version: "0.23.0",
+    })!;
+    raw.exec(`
+      INSERT INTO agent_hosts (id, user_id, connector_id, name, transport, ssh_alias) VALUES
+        ('ssh-claude', 'alice', '${server.connector.id}', 'laptop', 'ssh', 'laptop');
+    `);
+
+    expect(
+      repository.moveSshMachineToConnector({
+        userId: "alice",
+        fromConnectorId: server.connector.id,
+        sshAlias: "laptop",
+        toConnectorId: bobs.connector.id,
+      }),
+    ).toBeNull();
+    expect(
+      repository.moveSshMachineToConnector({
+        userId: "alice",
+        fromConnectorId: server.connector.id,
+        sshAlias: "laptop",
+        toConnectorId: server.connector.id,
+      }),
+    ).toBeNull();
+    expect(repository.hasSshAgentMachine("alice", server.connector.id, "laptop"))
+      .toBe(true);
   });
 
   it("keeps an unmanaged connector private to the administrator who paired it", () => {

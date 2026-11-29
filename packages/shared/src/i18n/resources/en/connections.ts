@@ -26,6 +26,13 @@ export const connections = {
       "Run this on the connector host. It updates the binary and restarts the service without changing the existing pairing or settings.",
     upgradeCommandLabel: "Host Connector upgrade command",
     copyUpgradeCommand: "Copy connector upgrade command",
+    update: "Update",
+    updating: "Updating…",
+    updateFailedManual: "You can also run the update in a terminal on {{name}}:",
+    updateDialogTitle: "Update {{name}}?",
+    updateDialogDescription:
+      "This updates the Host Connector on <name>{{name}}</name> to {{version}} and restarts it. Agents running there are interrupted.",
+    updateErrorFallback: "Could not start the update.",
     installTitle: "Install Host Connector",
     installDescription:
       "Run this command in a terminal on the computer with your coding agents and projects. It can be a different computer from the server.",
@@ -59,6 +66,9 @@ export const connections = {
     installing: "Installing…",
     installFailedManual:
       "You can also run the install command in a terminal on {{name}} (Linux or macOS):",
+    linkedThrough: "Through {{name}} over SSH",
+    linkConnecting: "Connecting through {{name}}…",
+    linkDown: "{{via}} cannot reach {{name}} over SSH and keeps trying.",
   },
   workspaces: {
     title: "Agent workspaces",
@@ -98,6 +108,8 @@ export const connections = {
     removeConnectorTitle: "Remove Host Connector?",
     connectorDescription:
       "<name>{{name}}</name> and every agent that uses it will be removed from OvertChat. Files and native agent sessions remain on their machines.",
+    linkedConnectorDescription:
+      "<name>{{name}}</name> and every agent that uses it will be removed from OvertChat, and the Host Connector is uninstalled from the machine. Files and native agent sessions remain there.",
     workspaceDescription:
       "<name>{{name}}</name> and its agent chats will be removed from OvertChat. Files and native agent sessions remain on the host.",
   },
@@ -107,6 +119,11 @@ export const connections = {
     machineTitle: "Machine",
     machineDescription: "Where the project is located",
     machineGroupLabel: "Workspace machine",
+    settingUpTitle: "Setting up {{name}}",
+    settingUpDescription:
+      "Installing the Host Connector on {{name}} over SSH, so agents run on the machine itself with the sign-ins and tools of your own session. This can take a few minutes.",
+    continueOverSsh: "Continue over SSH",
+    retrySetup: "Try again",
     sshConfigBack: "SSH config",
     sshAliasLabel: "SSH alias",
     useHost: "Use host",
@@ -182,6 +199,13 @@ export const connections = {
       installingDetail: "This can take a few minutes. You can leave this screen.",
       manageOnWebTitle: "Manage agents & workspaces",
       manageOnWebDetail: "Add or remove connections and configure SSH in your browser.",
+    },
+    update: {
+      title: "Update Host Connector to {{version}}",
+      detail: "Agents running on the machine are interrupted.",
+      updatingDetail: "The connector restarts when it is done.",
+      confirmMessage:
+        "This updates the Host Connector on {{name}} to {{version}} and restarts it. Agents running there are interrupted.",
     },
     pairing: {
       title: "Pairing command",

@@ -267,6 +267,13 @@
       "when": 1795943693484,
       "tag": "0037_many_connectors",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1795983952298,
+      "tag": "0038_connector_links",
+      "breakpoints": true
     }
   ]
 }

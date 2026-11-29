@@ -48,8 +48,29 @@ describe("Host Connector pairing route", () => {
       pairCode: "ocp_pair.secret",
       name: "Laptop",
       version: "0.22.0",
+      linked: false,
     });
     expect(mocks.releaseWorkspaces).not.toHaveBeenCalled();
+  });
+
+  it("passes on that the connector reaches the server through another one", async () => {
+    mocks.consumePairing.mockReturnValue({
+      connector: { id: "laptop" },
+      token: "oct_laptop.secret",
+      adopted: null,
+    });
+
+    await POST(
+      request({ pairCode: "ocp_pair.secret", name: "laptop", linked: true }),
+    );
+
+    expect(mocks.consumePairing).toHaveBeenCalledWith(
+      expect.objectContaining({ linked: true }),
+    );
+    const malformed = await POST(
+      request({ pairCode: "ocp_pair.secret", name: "laptop", linked: "yes" }),
+    );
+    expect(malformed.status).toBe(400);
   });
 
   it("stops what the old connector runs over SSH for a machine that moved", async () => {

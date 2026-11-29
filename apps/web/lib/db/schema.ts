@@ -6,6 +6,7 @@ import {
   index,
   primaryKey,
   uniqueIndex,
+  type AnySQLiteColumn,
 } from "drizzle-orm/sqlite-core";
 import type { UIMessage, UIMessagePart, UIDataTypes, UITools } from "ai";
 import {
@@ -285,6 +286,15 @@ export const hostConnectors = sqliteTable(
     name: text("name").notNull(),
     tokenHash: text("token_hash").notNull(),
     version: text("version"),
+    /**
+     * With `viaSshAlias`: the connector that installed this one over SSH and
+     * carries its traffic to the server. Null for one that dials on its own.
+     */
+    viaConnectorId: text("via_connector_id").references(
+      (): AnySQLiteColumn => hostConnectors.id,
+      { onDelete: "set null" },
+    ),
+    viaSshAlias: text("via_ssh_alias"),
     lastSeenAt: integer("last_seen_at", { mode: "timestamp_ms" }),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
       .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
@@ -319,6 +329,8 @@ export const hostConnectorPairings = sqliteTable(
       { onDelete: "cascade" },
     ),
     adoptSshAlias: text("adopt_ssh_alias"),
+    /** The connector that pairs reaches the server through the adopted one. */
+    linked: integer("linked", { mode: "boolean" }).default(false).notNull(),
     expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
       .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)

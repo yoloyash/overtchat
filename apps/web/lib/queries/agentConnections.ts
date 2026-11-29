@@ -193,8 +193,42 @@ function hostConnectorsQuery() {
       if (!response.ok) throw await responseError(response);
       return (await response.json()) as HostConnectorsResponse;
     },
-    refetchInterval: 5_000,
+    // Quicker while something on a machine is in progress.
+    refetchInterval: (query: { state: { data?: HostConnectorsResponse } }) =>
+      hostConnectorsBusy(query.state.data) ? 1_500 : 5_000,
   };
+}
+
+function hostConnectorsBusy(data: HostConnectorsResponse | undefined): boolean {
+  if (!data) return false;
+  return (
+    (data.installs ?? []).some((install) => install.status === "running") ||
+    data.connectors.some(
+      (connector) =>
+        connector.update?.status === "running" ||
+        // A linked machine on its way online, reported as connecting or not yet.
+        (connector.via != null &&
+          !connector.online &&
+          connector.via.link?.state !== "down"),
+    )
+  );
+}
+
+export function useUpdateHostConnector() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const response = await fetch(
+        apiUrl(`/api/host-connectors/update?id=${encodeURIComponent(id)}`),
+        { method: "POST" },
+      );
+      if (!response.ok) throw await responseError(response);
+    },
+    onSettled: () =>
+      queryClient.invalidateQueries({
+        queryKey: agentConnectionKeys.connectors(),
+      }),
+  });
 }
 
 export function useHostConnectors() {

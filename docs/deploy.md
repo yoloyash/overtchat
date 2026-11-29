@@ -184,7 +184,7 @@ To reach a model server on the host, use `host.containers.internal` with Podman;
 with Docker, add `extra_hosts: ["host.docker.internal:host-gateway"]` to `app`.
 
 Coding agents do not need to run on this server. Install the Host Connector on
-the computer with your agents and projects: open **Settings → Connections**,
+the computer with your agents and projects: open **Settings → Agents**,
 choose **Pair a connector**, and run the displayed command there. The connector
 only makes outbound HTTP(S) and WebSocket connections to `HOST_CONNECTOR_URL`.
 The app container needs no access to SSH keys, the Docker or Podman socket, or
@@ -709,41 +709,83 @@ Android or iOS.
 
 ### Agents on several machines
 
-Each computer can run its own Host Connector, and an administrator can pair as
-many as they need under **Settings → Connections**. Agents on a machine with a
+Each computer runs its own Host Connector, and an administrator can have as
+many as they need under **Settings → Agents**. Agents on a machine with a
 connector start in your own session there, so they use the sign-ins, credential
-store, and tools you use in a terminal on that machine. A machine reached over
-SSH runs its agents in an SSH session instead; on macOS and Windows that session
-cannot read the operating system's credential store, so a tool signed in from
-the desktop can report that it is signed out.
+store, and tools you use in a terminal on that machine. A machine that is only
+reached over SSH runs its agents in an SSH session instead; on macOS and Windows
+that session cannot read the operating system's credential store, so a tool
+signed in from the desktop can report that it is signed out.
 
-- **Add a machine**: choose **Add a machine** and run the displayed command on
-  that computer. Standalone connectors support Linux and macOS. For a machine
-  already listed over SSH, use **Install connector** instead so its workspaces
-  move with it.
-- **Give an SSH machine its own connector**: choose **Install connector** beside
-  it. The connector that reaches the machine runs the installer there over SSH,
-  which can take a few minutes. When the new connector connects, the machine's
-  workspaces and chats move to it, and anything still running there over SSH is
-  stopped. Agent session files stay on the machine. If the install fails,
-  Settings shows what the installer reported and the command to run on the
-  machine yourself; a connector older than this feature shows only the command.
-  The machine must be Linux or macOS with `curl`, and on macOS you must be
-  signed in to its desktop.
+There are two ways to give a machine a connector:
 
-A connector on another computer dials this server, so the server needs an
-address that computer can open. The pairing command uses `HOST_CONNECTOR_URL`.
-When that is a loopback address, as it is on managed installations, the command
-for another computer uses the first of `BETTER_AUTH_URL` and
-`EXTRA_TRUSTED_ORIGINS` that it can use under the rules in
+- **Run the command on it**: choose **Add a machine** and run the displayed
+  command on that computer. Standalone connectors support Linux and macOS. This
+  connector dials the server itself, so the server needs an address that
+  computer can open (see below).
+- **Let a connector set it up over SSH**: in **Add workspace**, choose
+  **SSH host** and pick the machine. The connector whose SSH configuration
+  lists it installs a connector there and from then on keeps one SSH connection
+  open to it. The machine's connector reaches the server through that
+  connection: a loopback port on the machine is forwarded to the server, so the
+  server needs no address the machine can open and nothing new listens on a
+  network. The first setup can take a few minutes. The machine must be Linux or
+  macOS with `curl`; on macOS you must be logged in at its desktop (a locked
+  screen is fine). When the install cannot be done, the dialog says why and
+  offers **Continue over SSH**. Windows machines always stay on SSH.
+
+A machine you already use over SSH keeps working that way until you choose
+**Install connector** beside it. Its workspaces and chats then move to its own
+connector, and anything still running there over SSH is stopped. Agent session
+files stay on the machine.
+
+One machine has one entry. If the machine already has a connector paired with
+this server under your account, nothing is installed and its SSH workspaces join
+that connector. A connector paired with another server or account is left
+alone, and the machine stays on SSH.
+
+The machine list shows **Through _name_ over SSH** for a machine set up this
+way. When its SSH connection drops, the linking connector reconnects on its
+own, waiting at most 30 seconds between attempts, and the list shows the reason
+while it cannot. Such a machine is offline whenever the connector that links it
+is offline.
+
+A connector that dials the server itself needs an address its computer can
+open. The pairing command uses `HOST_CONNECTOR_URL`. When that is a loopback
+address, as it is on managed installations, the command for another computer
+uses the first of `BETTER_AUTH_URL` and `EXTRA_TRUSTED_ORIGINS` that it can use
+under the rules in
 [Connector address and transport](#connector-address-and-transport). A server
-that is only opened on its own computer cannot pair a connector elsewhere: keep
-reaching those machines over SSH, or
+that is only opened on its own computer cannot pair a connector elsewhere by
+command: set machines up over SSH instead, or
 [choose another way to access OvertChat](#choose-how-to-access-overtchat).
 
-Each connector is upgraded on its own machine with the command shown beside it.
+#### Connector updates
+
+| Connector | How it is updated |
+| --- | --- |
+| Installed by `overtchat setup` on the server | With the server, by `overtchat update`. |
+| Set up over SSH | Automatically, by the connector that links it, each time the SSH connection comes up. It is brought to that connector's version and never moved to an older one. |
+| Installed with the command | **Update** beside it in the machine list, shown when it is older than the server expects. The upgrade command stays available if the update fails, and is the only way for a connector that was not installed by the installer. |
+
+An update restarts the connector, which interrupts agents running on that
+machine; their sessions can be continued afterwards. A failed update leaves
+the previous version running and shows what the installer reported.
+
+#### Removing a machine
+
 Removing a connector removes its workspaces and chats from OvertChat; the files
 and native agent sessions stay on the machine.
+
+- A machine set up over SSH also has its connector uninstalled: the service,
+  the program files, and the pairing. If the connector that links it is offline
+  at that moment, only the entry is removed; run
+  `~/.local/bin/overtchat-connector uninstall` on the machine to finish.
+- A connector installed with the command keeps running on its machine but is
+  refused by the server. Run `~/.local/bin/overtchat-connector uninstall` there
+  to remove it.
+- A connector cannot be removed while machines reach the server through it.
+  Remove those machines first.
 
 ### Windows SSH workspaces
 
