@@ -10,8 +10,10 @@ import {
   agentWorkspaceHasRunningSession,
   visibleAgentSessions,
   withAgentSessionDirectory,
+  withAgentSessionPin,
   withAgentSessionReadState,
 } from "./sidebar";
+import { arrangePinnedAgentSessions } from "@overtchat/shared/agent-attention";
 
 function sessions(count: number): AgentSessionListItem[] {
   return Array.from({ length: count }, (_, index) => ({
@@ -274,5 +276,69 @@ describe("agent sessions in the sidebar", () => {
     expect(withAgentSessionReadState(connections, "session-1", true)).toBe(
       connections,
     );
+  });
+
+  it("arranges pinned sessions: newest pin first, moves where asked", () => {
+    const arrange = arrangePinnedAgentSessions;
+    expect(arrange([], "a", { pinned: true })).toEqual(["a"]);
+    expect(arrange(["a", "b"], "c", { pinned: true })).toEqual(["c", "a", "b"]);
+    // Pinning a pinned session leaves it where it is.
+    expect(arrange(["a", "b"], "b", { pinned: true })).toEqual(["a", "b"]);
+    expect(arrange(["a", "b", "c"], "c", { pinned: true, before: "a" })).toEqual(["c", "a", "b"]);
+    expect(arrange(["a", "b", "c"], "a", { pinned: true, before: "c" })).toEqual(["b", "a", "c"]);
+    expect(arrange(["a", "b", "c"], "a", { pinned: true, before: null })).toEqual(["b", "c", "a"]);
+    expect(arrange(["a", "b"], "c", { pinned: true, before: "b" })).toEqual(["a", "c", "b"]);
+    // A place that is not pinned, or the session itself, means the end.
+    expect(arrange(["a", "b"], "a", { pinned: true, before: "gone" })).toEqual(["b", "a"]);
+    expect(arrange(["a", "b"], "a", { pinned: true, before: "a" })).toEqual(["b", "a"]);
+    expect(arrange(["a", "b"], "a", { pinned: false })).toEqual(["b"]);
+    expect(arrange(["a", "b"], "c", { pinned: false })).toEqual(["a", "b"]);
+  });
+
+  it("applies a pin change across connections as the server numbers it", () => {
+    const [a, b, c, d] = sessions(4).map((item, index) => ({
+      ...item,
+      id: ["a", "b", "c", "d"][index]!,
+      pinOrder: null as number | null,
+    }));
+    const connection = (id: string, items: AgentSessionListItem[]) =>
+      ({
+        id,
+        provider: "pi",
+        executable: "pi",
+        detectedVersion: null,
+        lastValidatedAt: null,
+        host: {
+          id: "host",
+          connectorId: "connector",
+          name: "This machine",
+          transport: "local",
+          sshAlias: null,
+        },
+        workspaces: [{ id: `${id}-workspace`, path: "/w", name: "w", sessions: items }],
+      }) satisfies AgentConnectionListItem;
+    const connections = [connection("one", [a!, b!]), connection("two", [c!, d!])];
+    const orders = (list: AgentConnectionListItem[]) =>
+      Object.fromEntries(
+        list.flatMap((item) =>
+          item.workspaces[0]!.sessions.map((session) => [session.id, session.pinOrder]),
+        ),
+      );
+
+    let next = withAgentSessionPin(connections, "a", { pinned: true });
+    next = withAgentSessionPin(next, "c", { pinned: true });
+    next = withAgentSessionPin(next, "d", { pinned: true });
+    expect(orders(next)).toEqual({ a: 2, b: null, c: 1, d: 0 });
+    // Untouched sessions and connections keep their identity.
+    expect(next[0]!.workspaces[0]!.sessions[1]).toBe(b);
+    expect(withAgentSessionPin(next, "d", { pinned: true })).toBe(next);
+
+    const moved = withAgentSessionPin(next, "a", { pinned: true, before: "c" });
+    expect(orders(moved)).toEqual({ a: 1, b: null, c: 2, d: 0 });
+    expect(moved[1]!.workspaces[0]!.sessions[1]).toBe(next[1]!.workspaces[0]!.sessions[1]);
+
+    const unpinned = withAgentSessionPin(moved, "d", { pinned: false });
+    expect(orders(unpinned)).toEqual({ a: 0, b: null, c: 1, d: null });
+    expect(withAgentSessionPin(unpinned, "missing", { pinned: true })).toBe(unpinned);
   });
 });

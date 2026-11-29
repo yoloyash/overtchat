@@ -178,6 +178,11 @@ export type AgentSessionListItem = {
   lastTurn?: AgentTurnSummary | null;
   /** End of the latest turn the owner has seen, on the connector's clock. */
   readTurnEndedAt?: number | null;
+  /**
+   * Where the session sits among its owner's pinned sessions, lowest first;
+   * null when it is not pinned. Absent from servers that predate pinning.
+   */
+  pinOrder?: number | null;
 };
 
 export type AgentProviderSessionMetadata = {

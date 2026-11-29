@@ -1,6 +1,11 @@
 "use client";
 
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+  type Ref,
+} from "react";
 import { writeText as clipboardWriteText } from "clipboard-polyfill";
 import { ContextMenu } from "@base-ui/react/context-menu";
 import { useRouter } from "@tanstack/react-router";
@@ -11,6 +16,8 @@ import {
   ExternalLink,
   Hash,
   Pencil,
+  Pin,
+  PinOff,
   SquarePen,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -22,13 +29,16 @@ import { RenameAgentSessionDialog } from "@/components/agents/AgentSessionDialog
 import { useSidebar } from "@/components/sidebar-context";
 import { toast } from "@/components/ui/toast";
 import {
+  agentSessionCanPin,
   agentSessionCanToggleRead,
   agentSessionHasUnseenTurn,
+  agentSessionIsPinned,
   type AgentAttentionItem,
 } from "@/lib/agents/attention";
 import { agentSessionDisplayTitle } from "@/lib/agents/sidebar";
 import { desktopBridge } from "@/lib/desktop";
 import { motionClasses } from "@/lib/motion";
+import { useSetAgentSessionPin } from "@/lib/queries/agentSessionPin";
 import { useSetAgentSessionRead } from "@/lib/queries/agentSessionRead";
 import { useAgentSessionCommand } from "@/lib/queries/agentSessions";
 import { cn } from "@/lib/utils";
@@ -44,10 +54,15 @@ const iconClass = "size-3.5 shrink-0 text-muted-foreground";
 export function AgentSessionRowMenu({
   entry,
   className,
+  rowRef,
+  dragging = false,
   children,
 }: {
   entry: AgentAttentionItem;
   className?: string;
+  rowRef?: Ref<HTMLLIElement>;
+  /** Whether the row is being dragged or is sliding into place. */
+  dragging?: boolean;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -55,7 +70,15 @@ export function AgentSessionRowMenu({
   const { drawerRef } = useSidebar();
   return (
     <ContextMenu.Root>
-      <ContextMenu.Trigger render={<li className={className} />}>
+      <ContextMenu.Trigger
+        render={
+          <li
+            ref={rowRef}
+            data-dragging={dragging || undefined}
+            className={className}
+          />
+        }
+      >
         {children}
       </ContextMenu.Trigger>
       <ContextMenu.Portal container={drawerRef}>
@@ -84,9 +107,11 @@ function MenuItems({ entry }: { entry: AgentAttentionItem }) {
   const router = useRouter();
   const { closeMobile } = useSidebar();
   const setRead = useSetAgentSessionRead();
+  const setPin = useSetAgentSessionPin();
   const { item, group, state } = entry;
   const { session, provider } = item;
   const unseen = agentSessionHasUnseenTurn(session);
+  const pinned = agentSessionIsPinned(session);
 
   async function copy(
     value: string,
@@ -116,6 +141,24 @@ function MenuItems({ entry }: { entry: AgentAttentionItem }) {
           {unseen
             ? t("agents.sessionState.markRead")
             : t("agents.sessionState.markUnread")}
+        </ContextMenu.Item>
+      )}
+      {agentSessionCanPin(session) && (
+        <ContextMenu.Item
+          onClick={() =>
+            setPin.mutate(
+              { sessionId: session.id, change: { pinned: !pinned } },
+              { onError: (error) => toast.error({ title: error.message }) },
+            )
+          }
+          className={itemClass}
+        >
+          {pinned ? (
+            <PinOff aria-hidden="true" className={iconClass} />
+          ) : (
+            <Pin aria-hidden="true" className={iconClass} />
+          )}
+          {pinned ? t("agents.session.unpin") : t("agents.session.pin")}
         </ContextMenu.Item>
       )}
       {agentProviderMetadata(provider).capabilities.renameSession !== false && (

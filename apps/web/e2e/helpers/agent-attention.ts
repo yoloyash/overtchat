@@ -4,6 +4,10 @@ import type {
   AgentSessionDirectoryEntry,
   AgentSessionListItem,
 } from "@overtchat/agent-bridge";
+import {
+  withAgentSessionPin,
+  type AgentSessionPinChange,
+} from "@overtchat/shared/agent-attention";
 import { setupUrl } from "./database";
 
 /** Agents in every attention state, for specs that script the session list. */
@@ -23,6 +27,7 @@ function session(
     createdAt: now - 3_600_000,
     modifiedAt: now - 3_600_000,
     runtimeStatus: "idle",
+    pinOrder: null,
     ...overrides,
   };
 }
@@ -175,6 +180,7 @@ export async function setupAgentAttention(
   streamed: string | (() => string) = "",
 ) {
   const reads: Array<{ sessionId: string; read: boolean }> = [];
+  const pins: Array<{ sessionId: string; change: AgentSessionPinChange }> = [];
   const presence: AgentPresenceHeartbeat[] = [];
   await page.context().route("**/api/agent-connections", (route) =>
     route.fulfill({ json: { connections } }),
@@ -240,13 +246,25 @@ export async function setupAgentAttention(
     }
     return route.fulfill({ status: 204 });
   });
+  await page.context().route("**/api/agent-sessions/*/pin", (route) => {
+    const sessionId = new URL(route.request().url()).pathname.split("/").at(-2)!;
+    const change = route.request().postDataJSON() as AgentSessionPinChange;
+    pins.push({ sessionId, change });
+    // The list keeps the order, as the server does.
+    connections.splice(
+      0,
+      connections.length,
+      ...withAgentSessionPin(connections, sessionId, change),
+    );
+    return route.fulfill({ status: 204 });
+  });
   await page.goto(await setupUrl());
   await page.locator("#name").fill("Attention Admin");
   await page.locator("#email").fill("attention-admin@overtchat-test.local");
   await page.locator("#password").fill("test-password-123");
   await page.getByRole("button", { name: "Create account" }).click();
   await page.waitForURL("**/");
-  return { reads, presence };
+  return { reads, pins, presence };
 }
 
 /** Starts the agents sidebar grouped by workspace unless the test regroups it. */

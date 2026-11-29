@@ -141,10 +141,27 @@ export function agentAttentionSectionLabel(
   return t(SECTION_LABEL_KEYS[key]);
 }
 
-/** Every session filed by what it needs from its owner, newest first. */
+function attentionEntry<G extends AgentAttentionGroup>(
+  group: G,
+  item: G["sessions"][number],
+): AgentAttentionEntry<G> {
+  const state = agentSessionState(item.session);
+  return {
+    item,
+    group,
+    state,
+    since: agentSessionStateSince(item.session, state),
+  };
+}
+
+/**
+ * Every session filed by what it needs from its owner, newest first. A list
+ * that shows pinned sessions on their own leaves them out of these groups.
+ */
 export function agentAttentionSections<G extends AgentAttentionGroup>(
   groups: readonly G[],
   providerFilter: AgentProviderId | null = null,
+  { withoutPinned = false }: { withoutPinned?: boolean } = {},
 ): AgentAttentionSectionsOf<G> {
   const sections: AgentAttentionSectionsOf<G> = {
     needsInput: [],
@@ -156,13 +173,9 @@ export function agentAttentionSections<G extends AgentAttentionGroup>(
   for (const group of groups) {
     for (const item of group.sessions) {
       if (providerFilter && item.provider !== providerFilter) continue;
-      const state = agentSessionState(item.session);
-      const entry: AgentAttentionEntry<G> = {
-        item,
-        group,
-        state,
-        since: agentSessionStateSince(item.session, state),
-      };
+      if (withoutPinned && agentSessionIsPinned(item.session)) continue;
+      const entry = attentionEntry(group, item);
+      const { state } = entry;
       if (state === "approval" || state === "question") sections.needsInput.push(entry);
       else if (state === "failed") sections.failed.push(entry);
       else if (state === "unread") sections.ready.push(entry);
@@ -174,6 +187,74 @@ export function agentAttentionSections<G extends AgentAttentionGroup>(
     list.sort((left, right) => right.since - left.since);
   }
   return sections;
+}
+
+type PinFields = Pick<AgentSessionListItem, "id" | "pinOrder">;
+
+export function agentSessionIsPinned(
+  session: Pick<AgentSessionListItem, "pinOrder">,
+): boolean {
+  return session.pinOrder != null;
+}
+
+/** Whether the server can pin sessions; one that predates pinning omits the field. */
+export function agentSessionCanPin(
+  session: Pick<AgentSessionListItem, "pinOrder">,
+): boolean {
+  return session.pinOrder !== undefined;
+}
+
+function comparePinned(left: PinFields, right: PinFields): number {
+  return (
+    left.pinOrder! - right.pinOrder! ||
+    (left.id < right.id ? -1 : left.id > right.id ? 1 : 0)
+  );
+}
+
+/** The pinned sessions, in the order their owner arranged them. */
+export function pinnedAgentSessions<G extends AgentAttentionGroup>(
+  groups: readonly G[],
+  providerFilter: AgentProviderId | null = null,
+): AgentAttentionEntry<G>[] {
+  const pinned: AgentAttentionEntry<G>[] = [];
+  for (const group of groups) {
+    for (const item of group.sessions) {
+      if (providerFilter && item.provider !== providerFilter) continue;
+      if (agentSessionIsPinned(item.session)) pinned.push(attentionEntry(group, item));
+    }
+  }
+  return pinned.sort((left, right) =>
+    comparePinned(left.item.session, right.item.session),
+  );
+}
+
+/**
+ * A change to one session's pin. Pinning puts a session first and leaves one
+ * that is already pinned where it is. `before` moves it ahead of another
+ * pinned session instead, or to the end when null.
+ */
+export type AgentSessionPinChange =
+  | { pinned: false }
+  | { pinned: true; before?: string | null };
+
+/** The pinned session ids after a change, given them in their current order. */
+export function arrangePinnedAgentSessions(
+  pinnedIds: readonly string[],
+  sessionId: string,
+  change: AgentSessionPinChange,
+): string[] {
+  const others = pinnedIds.filter((id) => id !== sessionId);
+  if (!change.pinned) return others;
+  if (change.before === undefined) {
+    return others.length < pinnedIds.length
+      ? [...pinnedIds]
+      : [sessionId, ...others];
+  }
+  // A place that is no longer pinned leaves the session at the end.
+  const index = change.before === null ? -1 : others.indexOf(change.before);
+  return index === -1
+    ? [...others, sessionId]
+    : [...others.slice(0, index), sessionId, ...others.slice(index)];
 }
 
 export type AgentAttentionCounts = { needsYou: number; unread: number };
@@ -310,6 +391,47 @@ export function withAgentSessionReadState(
         if (readTurnEndedAt === session.readTurnEndedAt) return session;
         changed = connectionChanged = workspaceChanged = true;
         return { ...session, readTurnEndedAt };
+      });
+      return workspaceChanged ? { ...workspace, sessions } : workspace;
+    });
+    return connectionChanged ? { ...connection, workspaces } : connection;
+  });
+  return changed ? next : connections;
+}
+
+/**
+ * Applies a pin change to the list the way the server stores it: pinned
+ * sessions are numbered from zero in their new order. The list is returned
+ * as it was when nothing moved.
+ */
+export function withAgentSessionPin(
+  connections: AgentConnectionListItem[],
+  sessionId: string,
+  change: AgentSessionPinChange,
+): AgentConnectionListItem[] {
+  const sessions = connections.flatMap((connection) =>
+    connection.workspaces.flatMap((workspace) => workspace.sessions),
+  );
+  if (!sessions.some((session) => session.id === sessionId)) return connections;
+  const order = arrangePinnedAgentSessions(
+    sessions
+      .filter(agentSessionIsPinned)
+      .sort(comparePinned)
+      .map((session) => session.id),
+    sessionId,
+    change,
+  );
+  const positions = new Map(order.map((id, index) => [id, index]));
+  let changed = false;
+  const next = connections.map((connection) => {
+    let connectionChanged = false;
+    const workspaces = connection.workspaces.map((workspace) => {
+      let workspaceChanged = false;
+      const sessions = workspace.sessions.map((session) => {
+        const pinOrder = positions.get(session.id) ?? null;
+        if (pinOrder === (session.pinOrder ?? null)) return session;
+        changed = connectionChanged = workspaceChanged = true;
+        return { ...session, pinOrder };
       });
       return workspaceChanged ? { ...workspace, sessions } : workspace;
     });

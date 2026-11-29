@@ -82,6 +82,7 @@ raw.exec(`
     provider_modified_at INTEGER,
     last_turn TEXT,
     read_turn_ended_at INTEGER,
+    pin_order INTEGER,
     last_synced_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)),
     created_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)),
     updated_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)),
@@ -841,6 +842,89 @@ describe("agent connection persistence", () => {
       lastTurn: { endedAt: 600 },
       readTurnEndedAt: 400,
     });
+  });
+
+  it("keeps each owner's pinned sessions in the order they arranged", async () => {
+    const owned = createAliceConnection();
+    const workspace = await repository.createAgentWorkspace(
+      owned.connection.id,
+      "alice",
+      { path: "/work/overtchat", name: "overtchat" },
+    );
+    const session = (name: string) =>
+      repository.upsertAgentSession(workspace!.id, {
+        providerSessionId: name,
+        providerSessionPath: `/remote/${name}.jsonl`,
+        name,
+        firstMessage: null,
+        messageCount: 0,
+        createdAt: null,
+        modifiedAt: null,
+      });
+    const [a, b, c] = [await session("a"), await session("b"), await session("c")];
+    const pinned = async () =>
+      (await repository.listAgentConnections("alice"))[0]!.workspaces[0]!.sessions
+        .filter((item) => item.pinOrder != null)
+        .sort((left, right) => left.pinOrder! - right.pinOrder!)
+        .map((item) => [item.name, item.pinOrder]);
+
+    await expect(pinned()).resolves.toEqual([]);
+    // The newest pin goes first; pinning again leaves a session where it is.
+    repository.setAgentSessionPin("alice", a.id, { pinned: true });
+    repository.setAgentSessionPin("alice", b.id, { pinned: true });
+    repository.setAgentSessionPin("alice", c.id, { pinned: true });
+    repository.setAgentSessionPin("alice", a.id, { pinned: true });
+    await expect(pinned()).resolves.toEqual([["c", 0], ["b", 1], ["a", 2]]);
+
+    repository.setAgentSessionPin("alice", a.id, { pinned: true, before: c.id });
+    await expect(pinned()).resolves.toEqual([["a", 0], ["c", 1], ["b", 2]]);
+    repository.setAgentSessionPin("alice", a.id, { pinned: true, before: null });
+    await expect(pinned()).resolves.toEqual([["c", 0], ["b", 1], ["a", 2]]);
+
+    repository.setAgentSessionPin("alice", b.id, { pinned: false });
+    await expect(pinned()).resolves.toEqual([["c", 0], ["a", 1]]);
+    // A place that was unpinned meanwhile leaves the session at the end.
+    repository.setAgentSessionPin("alice", c.id, { pinned: true, before: b.id });
+    await expect(pinned()).resolves.toEqual([["a", 0], ["c", 1]]);
+
+    // A listing that still has the session keeps its pin.
+    await session("a");
+    await expect(pinned()).resolves.toEqual([["a", 0], ["c", 1]]);
+
+    // Another owner's pins are numbered on their own.
+    raw.exec(`
+      INSERT INTO host_connectors (id, user_id, name, token_hash)
+      VALUES ('bob-connector', 'bob', 'Bob host', 'test-hash-bob');
+    `);
+    const bobs = repository.createAgentConnection({
+      userId: "bob",
+      host: { name: "Laptop", transport: "local", connectorId: "bob-connector" },
+      connection: {
+        provider: "pi",
+        executable: "pi",
+        shellMode: "interactive",
+        detectedVersion: "0.82.1",
+      },
+    });
+    const bobWorkspace = await repository.createAgentWorkspace(
+      bobs.connection.id,
+      "bob",
+      { path: "/work/overtchat", name: "overtchat" },
+    );
+    const bobSession = await repository.upsertAgentSession(bobWorkspace!.id, {
+      providerSessionId: "bob",
+      providerSessionPath: "/remote/bob.jsonl",
+      name: "bob",
+      firstMessage: null,
+      messageCount: 0,
+      createdAt: null,
+      modifiedAt: null,
+    });
+    repository.setAgentSessionPin("bob", bobSession.id, { pinned: true });
+    await expect(pinned()).resolves.toEqual([["a", 0], ["c", 1]]);
+    expect(
+      (await repository.listAgentConnections("bob"))[0]!.workspaces[0]!.sessions[0],
+    ).toMatchObject({ pinOrder: 0 });
   });
 
   it("reconciles only sessions still authorized for a connector", async () => {

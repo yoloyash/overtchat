@@ -1,5 +1,6 @@
 import {
   agentAttentionSections as sharedAgentAttentionSections,
+  pinnedAgentSessions as sharedPinnedAgentSessions,
   type AgentAttentionEntry,
   type AgentAttentionSectionsOf,
 } from "@overtchat/shared/agent-attention";
@@ -14,8 +15,10 @@ export {
   agentSessionStateLabel,
   agentAttentionCounts,
   agentSessionActivityAt,
+  agentSessionCanPin,
   agentSessionCanToggleRead,
   agentSessionHasUnseenTurn,
+  agentSessionIsPinned,
   agentSessionNeedsOwner,
   agentSessionState,
   agentSessionStateSince,
@@ -32,10 +35,22 @@ export type AgentAttentionItem = AgentAttentionEntry<AgentWorkspaceGroup>;
 /** The status groups, in the order the sidebar lists them. */
 export type AgentAttentionSections = AgentAttentionSectionsOf<AgentWorkspaceGroup>;
 
-/** Every session filed by what it needs from its owner, newest first. */
+/**
+ * Every session filed by what it needs from its owner, newest first. The
+ * sidebar lists pinned sessions on their own and leaves them out of these.
+ */
 export function agentAttentionSections(
   groups: readonly AgentWorkspaceGroup[],
   providerFilter: AgentProviderId | null = null,
+  options?: { withoutPinned?: boolean },
 ): AgentAttentionSections {
-  return sharedAgentAttentionSections(groups, providerFilter);
+  return sharedAgentAttentionSections(groups, providerFilter, options);
+}
+
+/** The pinned sessions, in the order their owner arranged them. */
+export function pinnedAgentSessions(
+  groups: readonly AgentWorkspaceGroup[],
+  providerFilter: AgentProviderId | null = null,
+): AgentAttentionItem[] {
+  return sharedPinnedAgentSessions(groups, providerFilter);
 }
