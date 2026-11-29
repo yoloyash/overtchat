@@ -8,6 +8,7 @@ import {
 import { z } from "zod";
 import { auth } from "@/lib/auth/server";
 import { hostConnectorBroker } from "@/lib/agents/connector/broker";
+import { hostConnectorInstalls } from "@/lib/agents/connector/installs";
 import {
   createHostConnectorPairing,
   deleteHostConnector,
@@ -30,8 +31,12 @@ const pairingRequestSchema = z.discriminatedUnion("target", [
     target: z.literal("machine"),
     connectorId: z.string().min(1).max(64),
     sshAlias: z.string().min(1).max(255),
+    install: z.boolean().optional(),
   }),
 ]);
+
+/** Past the connector's own limit, so its report of a timeout arrives. */
+const INSTALL_REQUEST_TIMEOUT_MS = 11 * 60_000;
 
 function shellQuote(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`;
@@ -195,7 +200,10 @@ export async function GET(request: Request) {
         : null,
     };
   });
-  return Response.json({ connectors });
+  return Response.json({
+    connectors,
+    installs: hostConnectorInstalls.list(result.user.id),
+  });
 }
 
 const MANAGED_CONNECTOR = {
@@ -209,6 +217,8 @@ type PairingPlan =
       target: HostConnectorPairingTarget;
       /** Whether the connector may run on a computer other than the server. */
       anotherComputer: boolean;
+      /** Whether the connector that reaches the machine should install it. */
+      install?: boolean;
     }
   | { ok: false; response: Response };
 
@@ -274,6 +284,7 @@ function pairingPlan(
       sshAlias: input.sshAlias,
     },
     anotherComputer: true,
+    install: input.install,
   };
 }
 
@@ -317,6 +328,34 @@ export async function POST(request: Request) {
     );
   }
   const pairing = createHostConnectorPairing(result.user.id, plan.target);
+  // The connector that reaches the machine runs the command there when it
+  // can; the command is still returned for the administrator to run instead.
+  const installing =
+    plan.install === true &&
+    plan.target.type === "machine" &&
+    hostConnectorBroker.supports(
+      plan.target.connectorId,
+      "connector-install-v1",
+    );
+  if (installing && plan.target.type === "machine") {
+    hostConnectorInstalls.track(
+      result.user.id,
+      plan.target,
+      hostConnectorBroker.request(
+        plan.target.connectorId,
+        {
+          type: "install_connector",
+          sshAlias: plan.target.sshAlias,
+          version: HOST_CONNECTOR_RELEASE_VERSION,
+          serverUrl: target.url,
+          pairCode: pairing.pairCode,
+          name: plan.target.sshAlias,
+          allowInsecureHttp: target.insecure,
+        },
+        INSTALL_REQUEST_TIMEOUT_MS,
+      ),
+    );
+  }
   return Response.json({
     pairCode: pairing.pairCode,
     expiresAt: pairing.expiresAt.getTime(),
@@ -326,6 +365,7 @@ export async function POST(request: Request) {
       // The machine keeps the name it is known by.
       plan.target.type === "machine" ? plan.target.sshAlias : null,
     ),
+    ...(installing ? { installing: true } : {}),
   });
 }
 

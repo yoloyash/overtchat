@@ -1,0 +1,66 @@
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+
+import { HostConnectorInstalls } from "./installs";
+
+const machine = { connectorId: "server", sshAlias: "laptop" };
+
+function deferred() {
+  let resolve!: () => void;
+  let reject!: (cause: unknown) => void;
+  const promise = new Promise<void>((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+
+describe("Host Connector installs over SSH", () => {
+  it("shows an install while it runs, only to the administrator who started it", async () => {
+    const installs = new HostConnectorInstalls();
+    const install = deferred();
+
+    installs.track("alice", machine, install.promise);
+
+    expect(installs.list("alice")).toEqual([
+      { ...machine, status: "running", error: null },
+    ]);
+    expect(installs.list("bob")).toEqual([]);
+    install.resolve();
+    await install.promise;
+    // The connector it installed is what shows from here on.
+    expect(installs.list("alice")).toEqual([]);
+  });
+
+  it("keeps a failure to read, then lets it go", async () => {
+    let now = 1_000;
+    const installs = new HostConnectorInstalls(() => now);
+    const install = deferred();
+    installs.track("alice", machine, install.promise);
+
+    install.reject(new Error("Could not reach laptop over SSH."));
+    await install.promise.catch(() => {});
+
+    expect(installs.list("alice")).toEqual([
+      { ...machine, status: "failed", error: "Could not reach laptop over SSH." },
+    ]);
+    now += 16 * 60_000;
+    expect(installs.list("alice")).toEqual([]);
+  });
+
+  it("follows the newest install for a machine", async () => {
+    const installs = new HostConnectorInstalls();
+    const first = deferred();
+    const second = deferred();
+    installs.track("alice", machine, first.promise);
+    installs.track("alice", machine, second.promise);
+
+    first.reject(new Error("The first one failed."));
+    await first.promise.catch(() => {});
+
+    expect(installs.list("alice")).toEqual([
+      { ...machine, status: "running", error: null },
+    ]);
+  });
+});

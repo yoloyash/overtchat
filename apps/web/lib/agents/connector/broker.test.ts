@@ -570,6 +570,40 @@ describe("host connector daemon broker", () => {
     }
   });
 
+  it("waits longer for a request that asks for it", async () => {
+    vi.useFakeTimers();
+    try {
+      const broker = new HostConnectorBroker();
+      broker.register("connector", [], () => {}, ["connector-install-v1"]);
+      let settled = false;
+      const pending = broker.request(
+        "connector",
+        {
+          type: "install_connector",
+          sshAlias: "laptop",
+          version: "0.22.0",
+          serverUrl: "https://chat.example.com",
+          pairCode: "ocp_pair.secret",
+          name: "laptop",
+          allowInsecureHttp: false,
+        },
+        600_000,
+      );
+      const rejected = expect(
+        pending.finally(() => {
+          settled = true;
+        }),
+      ).rejects.toThrow("Timed out waiting for the Host Connector.");
+
+      await vi.advanceTimersByTimeAsync(180_000);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(420_000);
+      await rejected;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("rejects pending reads and non-idempotent operations on replacement", async () => {
     const firstCommands: HostConnectorCommand[] = [];
     const secondCommands: HostConnectorCommand[] = [];

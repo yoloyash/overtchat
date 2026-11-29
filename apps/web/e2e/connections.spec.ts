@@ -490,6 +490,9 @@ function seedSshMachineWorkspace(sshAlias: string) {
   }
 }
 
+/** Reserved for names that resolve nowhere, so no real machine is touched. */
+const SSH_MACHINE = "laptop.invalid";
+
 test("moves a machine reached over SSH onto the connector installed on it", async ({
   page,
 }, testInfo) => {
@@ -502,7 +505,7 @@ test("moves a machine reached over SSH onto the connector installed on it", asyn
   await page.waitForURL("**/", { timeout: 15_000 });
 
   await startHostConnector(page, testInfo);
-  const seeded = seedSshMachineWorkspace("laptop");
+  const seeded = seedSshMachineWorkspace(SSH_MACHINE);
   await page.reload();
 
   // One connector that reaches another machine over SSH: both are listed.
@@ -510,11 +513,20 @@ test("moves a machine reached over SSH onto the connector installed on it", asyn
   await expect(
     page.getByText("Over SSH from Playwright host", { exact: true }),
   ).toBeVisible();
-  await expect(page.getByText("ssh laptop", { exact: true })).toBeVisible();
+  await expect(page.getByText(`ssh ${SSH_MACHINE}`, { exact: true })).toBeVisible();
 
+  // The connector that reaches the machine runs the installer there. This
+  // name can never resolve, so the installer runs nowhere and the failure is
+  // reported with the command to run by hand.
   await page.getByRole("button", { name: "Install connector" }).click();
   await expect(
-    page.getByText("Install Host Connector on laptop", { exact: true }),
+    page.getByText(/The Host Connector install on laptop\.invalid failed/u),
+  ).toBeVisible({ timeout: 30_000 });
+  await expect(
+    page.getByText(
+      "You can also run the install command in a terminal on laptop.invalid (Linux or macOS):",
+      { exact: true },
+    ),
   ).toBeVisible();
   const command = await page
     .getByLabel("Host Connector install command")
@@ -522,7 +534,7 @@ test("moves a machine reached over SSH onto the connector installed on it", asyn
   // Another computer dials an address it can open, and the machine keeps the
   // name it is known by.
   expect(command).toContain("--server 'https://overtchat.e2e.test'");
-  expect(command).toContain("--name 'laptop'");
+  expect(command).toContain(`--name '${SSH_MACHINE}'`);
   const pairCode = /--pair-code '([^']+)'/u.exec(command ?? "")?.[1];
   if (!pairCode) {
     throw new Error(`Install command has no pair code: ${command}`);
@@ -530,11 +542,11 @@ test("moves a machine reached over SSH onto the connector installed on it", asyn
 
   await launchHostConnector(page, testInfo, {
     pairCode,
-    name: "laptop",
+    name: SSH_MACHINE,
     directory: "laptop",
   });
 
-  await expect(page.getByText("laptop connected", { exact: true })).toBeVisible({
+  await expect(page.getByText(`${SSH_MACHINE} connected`, { exact: true })).toBeVisible({
     timeout: 15_000,
   });
   await expect(
@@ -543,10 +555,10 @@ test("moves a machine reached over SSH onto the connector installed on it", asyn
   // The command and the SSH entry are gone; the workspace is on the machine.
   await expect(page.getByLabel("Host Connector install command")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Install connector" })).toHaveCount(0);
-  await expect(page.getByText("ssh laptop", { exact: true })).toHaveCount(0);
+  await expect(page.getByText(`ssh ${SSH_MACHINE}`, { exact: true })).toHaveCount(0);
   await expect(page.getByTitle(workspacePath, { exact: true })).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Add workspace on laptop" }),
+    page.getByRole("button", { name: `Add workspace on ${SSH_MACHINE}` }),
   ).toBeVisible();
 
   const db = openE2eDatabase();
@@ -562,7 +574,7 @@ test("moves a machine reached over SSH onto the connector installed on it", asyn
       sshAlias: string | null;
     };
     expect(host).toMatchObject({
-      name: "laptop",
+      name: SSH_MACHINE,
       transport: "local",
       sshAlias: null,
     });

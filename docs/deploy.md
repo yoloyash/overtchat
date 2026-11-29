@@ -722,10 +722,14 @@ the desktop can report that it is signed out.
   already listed over SSH, use **Install connector** instead so its workspaces
   move with it.
 - **Give an SSH machine its own connector**: choose **Install connector** beside
-  it and run the displayed command on that machine. When the connector connects,
-  the machine's workspaces and chats move to it, and anything still running
-  there over SSH is stopped. Agent session files stay on the machine. On macOS,
-  run the command while signed in to the desktop.
+  it. The connector that reaches the machine runs the installer there over SSH,
+  which can take a few minutes. When the new connector connects, the machine's
+  workspaces and chats move to it, and anything still running there over SSH is
+  stopped. Agent session files stay on the machine. If the install fails,
+  Settings shows what the installer reported and the command to run on the
+  machine yourself; a connector older than this feature shows only the command.
+  The machine must be Linux or macOS with `curl`, and on macOS you must be
+  signed in to its desktop.
 
 A connector on another computer dials this server, so the server needs an
 address that computer can open. The pairing command uses `HOST_CONNECTOR_URL`.

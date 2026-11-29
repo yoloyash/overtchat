@@ -389,6 +389,8 @@ export class HostConnectorBroker {
   request<T = unknown>(
     connectorId: string,
     request: AgentDaemonRequest,
+    /** For the few requests whose work outlasts the usual wait. */
+    timeoutMs = REQUEST_TIMEOUT_MS,
   ): Promise<T> {
     const channel = this.channels.get(connectorId);
     if (!channel) {
@@ -421,7 +423,7 @@ export class HostConnectorBroker {
               : "Timed out waiting for the Host Connector.",
           ),
         );
-      }, REQUEST_TIMEOUT_MS);
+      }, timeoutMs);
       timeout.unref();
       this.pending.set(requestId, {
         connectorId,

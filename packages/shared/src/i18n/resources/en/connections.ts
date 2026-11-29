@@ -53,6 +53,12 @@ export const connections = {
     installOnMachineDescription:
       "Run this command in a terminal on {{name}} (Linux or macOS). Agents there then run on the machine itself instead of over SSH, with the sign-ins and tools of your own session. Its workspaces and chats stay; anything still running there over SSH is stopped.",
     connected: "{{name}} connected",
+    installingTitle: "Installing Host Connector on {{name}}",
+    installingDescription:
+      "The installer is running on {{name}} over SSH. This can take a few minutes, and you can leave this page. Agents there then run on the machine itself, with the sign-ins and tools of your own session. Its workspaces and chats stay; anything still running there over SSH is stopped.",
+    installing: "Installing…",
+    installFailedManual:
+      "You can also run the install command in a terminal on {{name}} (Linux or macOS):",
   },
   workspaces: {
     title: "Agent workspaces",

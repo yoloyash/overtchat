@@ -55,6 +55,8 @@ export const HOST_CONNECTOR_CAPABILITIES = [
   "workspace-git-worktree-v1",
   /** `session_metadata` may name the provider session a live session moved to. */
   "session-move-v1",
+  /** `install_connector` installs a Host Connector on a machine over SSH. */
+  "connector-install-v1",
 ] as const;
 export type HostConnectorCapability =
   (typeof HOST_CONNECTOR_CAPABILITIES)[number];
@@ -121,6 +123,21 @@ export type AgentSessionDirectoryEntry = {
 
 export type AgentDaemonRequest =
   | { type: "list_ssh_hosts" }
+  /**
+   * Runs the Host Connector installer on a machine reached over SSH, which
+   * pairs the connector it installs with `pairCode`.
+   */
+  | {
+      type: "install_connector";
+      sshAlias: string;
+      /** The release whose installer runs. */
+      version: string;
+      /** The address the installed connector dials. */
+      serverUrl: string;
+      pairCode: string;
+      name: string;
+      allowInsecureHttp: boolean;
+    }
   | {
       type: "provider_snapshot";
       target: AgentDiscoveryTarget;
@@ -488,6 +505,16 @@ function isAgentDaemonRequest(value: unknown): value is AgentDaemonRequest {
   switch (value.type) {
     case "list_ssh_hosts":
       return true;
+    case "install_connector":
+      return (
+        isNonEmptyString(value.sshAlias) &&
+        typeof value.version === "string" &&
+        /^\d+\.\d+\.\d+$/u.test(value.version) &&
+        isNonEmptyString(value.serverUrl) &&
+        isNonEmptyString(value.pairCode) &&
+        isNonEmptyString(value.name) &&
+        typeof value.allowInsecureHttp === "boolean"
+      );
     case "provider_snapshot":
       return (
         agentDiscoveryTargetSchema.safeParse(value.target).success &&

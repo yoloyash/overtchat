@@ -23,6 +23,7 @@ import type {
   AgentWorkspaceGitBaseRef,
   AgentWorkspaceGitWorktree,
   DetectedAgentInstallation,
+  HostConnectorInstallStatus,
   HostConnectorListItem,
   HostConnectorPairing,
   HostConnectorPairingRequest,
@@ -179,21 +180,40 @@ export function useAgentConnectionSessionDirectory(
   }, [queryClient, sessionFingerprint, gitWorkspaces]);
 }
 
-export function useHostConnectors() {
-  return useQuery({
+type HostConnectorsResponse = {
+  connectors: HostConnectorListItem[];
+  installs?: HostConnectorInstallStatus[];
+};
+
+function hostConnectorsQuery() {
+  return {
     queryKey: agentConnectionKeys.connectors(),
-    queryFn: async (): Promise<HostConnectorListItem[]> => {
+    queryFn: async (): Promise<HostConnectorsResponse> => {
       const response = await fetch(apiUrl("/api/host-connectors"));
       if (!response.ok) throw await responseError(response);
-      return ((await response.json()) as {
-        connectors: HostConnectorListItem[];
-      }).connectors;
+      return (await response.json()) as HostConnectorsResponse;
     },
     refetchInterval: 5_000,
+  };
+}
+
+export function useHostConnectors() {
+  return useQuery({
+    ...hostConnectorsQuery(),
+    select: (data) => data.connectors,
+  });
+}
+
+/** Installs connectors are running on machines they reach over SSH. */
+export function useHostConnectorInstalls() {
+  return useQuery({
+    ...hostConnectorsQuery(),
+    select: (data) => data.installs ?? [],
   });
 }
 
 export function useCreateHostConnectorPairing() {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (
       request: HostConnectorPairingRequest,
@@ -206,6 +226,11 @@ export function useCreateHostConnectorPairing() {
       if (!response.ok) throw await responseError(response);
       return (await response.json()) as HostConnectorPairing;
     },
+    // An install the request started shows from the first render.
+    onSuccess: () =>
+      queryClient.invalidateQueries({
+        queryKey: agentConnectionKeys.connectors(),
+      }),
   });
 }
 
