@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdir, writeFile, chmod } from "node:fs/promises";
+import { mkdir, rm, writeFile, chmod } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -78,19 +78,8 @@ export async function assertLaunchAgentAvailable(): Promise<void> {
   }
 }
 
-export async function installLaunchAgent(
-  invocation: string[],
-): Promise<string> {
-  await assertLaunchAgentAvailable();
-  const home = os.homedir();
-  const directory = path.join(home, "Library", "LaunchAgents");
-  const file = path.join(directory, `${label}.plist`);
-  await mkdir(directory, { recursive: true });
-  await mkdir(path.join(home, "Library", "Logs", "OvertChat"), {
-    recursive: true,
-    mode: 0o700,
-  });
-  const domain = `gui/${process.getuid!()}`;
+/** Unloads the LaunchAgent and waits until its process is gone. */
+async function stopLaunchAgent(domain: string): Promise<void> {
   const previous = await exec("launchctl", [
     "print",
     `${domain}/${label}`,
@@ -127,6 +116,22 @@ export async function installLaunchAgent(
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
   }
+}
+
+export async function installLaunchAgent(
+  invocation: string[],
+): Promise<string> {
+  await assertLaunchAgentAvailable();
+  const home = os.homedir();
+  const directory = path.join(home, "Library", "LaunchAgents");
+  const file = path.join(directory, `${label}.plist`);
+  await mkdir(directory, { recursive: true });
+  await mkdir(path.join(home, "Library", "Logs", "OvertChat"), {
+    recursive: true,
+    mode: 0o700,
+  });
+  const domain = `gui/${process.getuid!()}`;
+  await stopLaunchAgent(domain);
   await writeFile(file, launchAgentPlist(invocation, home, process.env), {
     mode: 0o600,
   });
@@ -134,4 +139,12 @@ export async function installLaunchAgent(
   await exec("launchctl", ["enable", `${domain}/${label}`]);
   await exec("launchctl", ["bootstrap", domain, file]);
   return file;
+}
+
+export async function uninstallLaunchAgent(): Promise<void> {
+  await stopLaunchAgent(`gui/${process.getuid!()}`);
+  await rm(
+    path.join(os.homedir(), "Library", "LaunchAgents", `${label}.plist`),
+    { force: true },
+  );
 }

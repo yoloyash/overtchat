@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { mkdtemp, rm } from "node:fs/promises";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -13,12 +14,16 @@ import {
   type HostConnectorEventPayload,
 } from "@overtchat/agent-bridge";
 import { ConnectorClient } from "./client.js";
+import type { ConnectorConfig } from "./config.js";
+import { LINK_DOWN_MESSAGE, writeLinkPort } from "./server-link.js";
 
 const directories: string[] = [];
 
-async function config() {
+async function config(): Promise<ConnectorConfig> {
   const directory = await mkdtemp(path.join(os.tmpdir(), "overtchat-client-"));
   directories.push(directory);
+  // The link port is kept beside the configuration.
+  process.env.OVERTCHAT_CONNECTOR_CONFIG = path.join(directory, "connector.json");
   process.env.OVERTCHAT_CONNECTOR_STATE = path.join(directory, "state.json");
   process.env.OVERTCHAT_CONNECTOR_TIMELINES = path.join(directory, "timelines");
   process.env.OVERTCHAT_CONNECTOR_LOCK = path.join(directory, "connector.lock");
@@ -27,6 +32,21 @@ async function config() {
     connectorId: "connector",
     token: "secret",
   };
+}
+
+function openCommandStream(client: ConnectorClient): Promise<void> {
+  return (
+    Reflect.get(client, "openCommandStream") as () => Promise<void>
+  ).call(client);
+}
+
+/** A loopback port that was free a moment ago. */
+async function unusedPort(): Promise<number> {
+  const server = net.createServer();
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as net.AddressInfo;
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  return port;
 }
 
 function emptyChannel(): Response {
@@ -40,7 +60,11 @@ function emptyChannel(): Response {
 }
 
 afterEach(async () => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+  delete process.env.OVERTCHAT_CONNECTOR_CONFIG;
   delete process.env.OVERTCHAT_CONNECTOR_STATE;
   delete process.env.OVERTCHAT_CONNECTOR_TIMELINES;
   delete process.env.OVERTCHAT_CONNECTOR_LOCK;
@@ -207,11 +231,182 @@ describe.sequential("connector client compatibility", () => {
     expect(headers.get("x-overtchat-connector-protocol")).toBe(
       String(HOST_CONNECTOR_PROTOCOL_VERSION),
     );
+    // Everything but updating itself, which only an installed release can do.
     expect(headers.get("x-overtchat-connector-capabilities")).toBe(
-      HOST_CONNECTOR_CAPABILITIES.join(","),
+      HOST_CONNECTOR_CAPABILITIES.filter(
+        (capability) => capability !== "connector-update-v1",
+      ).join(","),
     );
+    expect(headers.get("x-overtchat-connector-capabilities")).toContain(
+      "machine-links-v1",
+    );
+    // A connector with a route of its own uses it as it is.
+    expect(Reflect.get(requests[0]!.init ?? {}, "dispatcher")).toBeUndefined();
     await client.stop();
     await running;
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "offers to update itself when the release installer put it on the machine",
+    async () => {
+      const requests: RequestInit[] = [];
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+          requests.push(init ?? {});
+          return emptyChannel();
+        }),
+      );
+      vi.stubEnv("OVERTCHAT_CONNECTOR_LAUNCHER", "/home/test/.local/bin/overtchat-connector");
+      const argv = process.argv;
+      process.argv = [
+        argv[0]!,
+        path.join(os.homedir(), ".local", "lib", "overtchat", "connector", "0.23.0.abc", "overtchat-connector.mjs"),
+      ];
+      let client: ConnectorClient;
+      try {
+        client = await ConnectorClient.create(await config());
+      } finally {
+        process.argv = argv;
+      }
+      const running = client.run();
+      await vi.waitFor(() => expect(requests.length).toBeGreaterThan(0));
+
+      expect(
+        new Headers(requests[0]!.headers).get("x-overtchat-connector-capabilities"),
+      ).toBe(HOST_CONNECTOR_CAPABILITIES.join(","));
+      await client.stop();
+      await running;
+    },
+  );
+
+  it("sends everything through its link and offers no links of its own when it is linked", async () => {
+    const requests: Array<{ url: string; init?: RequestInit }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        requests.push({ url: String(input), init });
+        return emptyChannel();
+      }),
+    );
+    const linked = { ...(await config()), linked: true as const };
+    // A port nothing listens on: only where requests are sent matters here.
+    await writeLinkPort(await unusedPort());
+    const client = await ConnectorClient.create(linked);
+    const running = client.run();
+    await vi.waitFor(() => expect(requests.length).toBeGreaterThan(0));
+
+    // The request still names the server; only where it is sent changes.
+    expect(requests[0]!.url).toBe("http://127.0.0.1:4717/api/host-connectors/channel");
+    expect(Reflect.get(requests[0]!.init ?? {}, "dispatcher")).toBeDefined();
+    const capabilities = new Headers(requests[0]!.init?.headers)
+      .get("x-overtchat-connector-capabilities")!
+      .split(",");
+    expect(capabilities).not.toContain("machine-links-v1");
+    expect(capabilities).toContain("session-sync-v1");
+    expect(Reflect.get(Reflect.get(client, "daemon") as object, "machineLinks")).toBeUndefined();
+    await client.stop();
+    await running;
+  });
+
+  it("waits for its link instead of dialing the server directly", async () => {
+    const fetched = vi.fn(async () => emptyChannel());
+    vi.stubGlobal("fetch", fetched);
+    const messages: string[] = [];
+    vi.spyOn(console, "error").mockImplementation((message: unknown) => {
+      messages.push(String(message));
+    });
+    const client = await ConnectorClient.create({
+      ...(await config()),
+      linked: true as const,
+    });
+    const running = client.run();
+
+    await vi.waitFor(() =>
+      expect(messages).toContain(`Connector stream disconnected: ${LINK_DOWN_MESSAGE}`),
+    );
+    expect(fetched).not.toHaveBeenCalled();
+    await client.stop();
+    await running;
+  });
+
+  it("gives up on a server that accepts the connection and never answers", async () => {
+    let signal: AbortSignal | undefined;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_input: string | URL | Request, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            signal = init!.signal!;
+            signal.addEventListener("abort", () => reject(signal!.reason as Error));
+          }),
+      ),
+    );
+    const client = await ConnectorClient.create(await config());
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      let outcome: unknown = "waiting";
+      const open = openCommandStream(client).catch((error: unknown) => {
+        outcome = error;
+      });
+      await vi.advanceTimersByTimeAsync(14_000);
+      expect(signal!.aborted).toBe(false);
+      expect(outcome).toBe("waiting");
+      await vi.advanceTimersByTimeAsync(1_000);
+      await open;
+      expect(outcome).toEqual(new Error("OvertChat stopped responding."));
+    } finally {
+      vi.useRealTimers();
+      await client.stop();
+    }
+  });
+
+  it("reconnects when the channel goes quiet for longer than the server ever is", async () => {
+    let channel!: ReadableStreamDefaultController<Uint8Array>;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+        const signal = init!.signal!;
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              channel = controller;
+              signal.addEventListener("abort", () => controller.error(signal.reason));
+            },
+          }),
+        );
+      }),
+    );
+    const client = await ConnectorClient.create(await config());
+    // A delivery under way is stuck on the same dead route.
+    const delivery = new AbortController();
+    Reflect.set(client, "eventRequestAbort", delivery);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      let outcome: unknown = "open";
+      const open = openCommandStream(client).catch((error: unknown) => {
+        outcome = error;
+      });
+      const heartbeat = new TextEncoder().encode("\n");
+
+      // The server's blank lines keep the channel open well past the limit.
+      for (let beat = 0; beat < 4; beat += 1) {
+        await vi.advanceTimersByTimeAsync(30_000);
+        channel.enqueue(heartbeat);
+      }
+      await vi.advanceTimersByTimeAsync(44_000);
+      expect(outcome).toBe("open");
+      expect(delivery.signal.aborted).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(1_000);
+      await open;
+      expect(outcome).toEqual(new Error("OvertChat stopped responding."));
+      expect(delivery.signal.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+      Reflect.set(client, "eventRequestAbort", undefined);
+      await client.stop();
+    }
   });
 
   it("rotates recoverable live hints when a legacy server forgets its cursor", async () => {

@@ -40,6 +40,9 @@ import {
   type ResolvedAgentImage,
 } from "@overtchat/agent-runtime";
 import { installConnectorOverSsh } from "./remote-install.js";
+import type { MachineLinks } from "./machine-links.js";
+import { runSelfUpdate } from "./self-update.js";
+import { CONNECTOR_VERSION } from "./version.js";
 import { listSshHosts } from "./ssh.js";
 import { ConnectorProcessHost } from "./runtime.js";
 import { ConnectorStateJournal } from "./state.js";
@@ -180,6 +183,8 @@ export class ConnectorDaemon {
     private readonly fail: (error: Error) => void = () => {},
     private readonly shutdownGraceMs = SHUTDOWN_GRACE_MS,
     private readonly processHost = new ConnectorProcessHost(),
+    /** Absent on a connector that itself reaches the server through a link. */
+    private readonly machineLinks?: MachineLinks,
   ) {
     this.terminals = new ConnectorTerminalManager(undefined, this.processHost.inspectEnvironment);
     configureProcessSpawner(this.processHost.spawn);
@@ -315,6 +320,7 @@ export class ConnectorDaemon {
       this.settleWithin(runtimeCleanup, this.shutdownGraceMs),
     ]);
     await gitWatchCleanup;
+    await this.machineLinks?.stop();
     await this.processHost.stop();
     const failure = [captureOutcome, runtimeOutcome].find(
       (outcome): outcome is PromiseRejectedResult =>
@@ -429,12 +435,29 @@ export class ConnectorDaemon {
     }
   }
 
+  private requireMachineLinks(): MachineLinks {
+    if (!this.machineLinks) {
+      throw new Error("This Host Connector cannot link other machines.");
+    }
+    return this.machineLinks;
+  }
+
   private async handleRequest(request: AgentDaemonRequest): Promise<unknown> {
     switch (request.type) {
       case "list_ssh_hosts":
         return listSshHosts();
       case "install_connector":
         return installConnectorOverSsh(request);
+      case "link_machine":
+        return this.requireMachineLinks().link(request);
+      case "set_machine_links":
+        this.requireMachineLinks().set(request.sshAliases);
+        return {};
+      case "unlink_machine":
+        await this.requireMachineLinks().unlink(request.sshAlias, request.uninstall);
+        return {};
+      case "update_connector":
+        return runSelfUpdate(request.version, CONNECTOR_VERSION);
       case "provider_snapshot":
         if (request.refresh) this.processHost.refreshEnvironment(request.target.transport === "local"
           ? { transport: "local" }

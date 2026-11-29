@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { HostConnectorCommand } from "@overtchat/agent-bridge";
+import type { AgentDaemonRequest, HostConnectorCommand } from "@overtchat/agent-bridge";
 import {
   ConnectorCommandScheduler,
   isConnectorCommandBarrier,
@@ -191,6 +191,40 @@ describe("ConnectorCommandScheduler", () => {
     await scheduler.drain();
     expect(started).toEqual(["install", "hosts"]);
     install.resolve();
+  });
+
+  it("keeps a machine's link, its removal and an update out of the lanes too", async () => {
+    const held = deferred();
+    const started: string[] = [];
+    const scheduler = new ConnectorCommandScheduler(
+      async (command) => {
+        if (command.type !== "request") return;
+        started.push(command.requestId);
+        if (command.requestId !== "hosts") await held.promise;
+      },
+      { workspace: 1 },
+    );
+    const detached: Record<string, AgentDaemonRequest> = {
+      link: { type: "link_machine", sshAlias: "laptop", pairCode: "ocp_pair.secret", name: "laptop" },
+      links: { type: "set_machine_links", sshAliases: ["laptop"] },
+      unlink: { type: "unlink_machine", sshAlias: "laptop", uninstall: true },
+      update: { type: "update_connector", version: "0.24.0" },
+    };
+
+    for (const [requestId, request] of Object.entries(detached)) {
+      scheduler.enqueue({ type: "request", requestId, request });
+    }
+    scheduler.enqueue({
+      type: "request",
+      requestId: "hosts",
+      request: { type: "list_ssh_hosts" },
+    });
+
+    // None of them holds a lane slot, and a barrier's drain waits for none:
+    // an install pairs, and an update restarts, before either returns.
+    await scheduler.drain();
+    expect(started).toEqual(["link", "links", "unlink", "update", "hosts"]);
+    held.resolve();
   });
 
   it("drops pending work when closed and drains running work", async () => {

@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { readFile } from "node:fs/promises";
 import {
   HOST_CONNECTOR_INSECURE_HTTP_FLAG,
   type AgentDaemonRequest,
@@ -15,28 +16,37 @@ export type RemoteConnectorInstall = Extract<
   { type: "install_connector" }
 >;
 
-type SshFailure = {
+export type SshFailure = {
   stderr?: string;
   code?: number | string | null;
   killed?: boolean;
 };
 
-/** Resolves when `ssh` exits with 0; rejects with what it wrote to stderr. */
-export type RunSsh = (args: string[]) => Promise<void>;
+export type SshRunOptions = {
+  /** Written to the remote command's standard input. */
+  stdin?: string;
+  timeoutMs?: number;
+};
 
-const runSsh: RunSsh = (args) =>
+/** Resolves with stdout when `ssh` exits with 0; rejects with its stderr. */
+export type RunSsh = (
+  args: string[],
+  options?: SshRunOptions,
+) => Promise<string | void>;
+
+export const runSsh: RunSsh = (args, options = {}) =>
   new Promise((resolve, reject) => {
-    execFile(
+    const child = execFile(
       "ssh",
       args,
       {
         encoding: "utf8",
-        timeout: REMOTE_INSTALL_TIMEOUT_MS,
+        timeout: options.timeoutMs ?? REMOTE_INSTALL_TIMEOUT_MS,
         maxBuffer: 4 * 1024 * 1024,
       },
-      (error, _stdout, stderr) => {
+      (error, stdout, stderr) => {
         if (!error) {
-          resolve();
+          resolve(stdout);
           return;
         }
         const failure: SshFailure = {
@@ -47,18 +57,67 @@ const runSsh: RunSsh = (args) =>
         reject(failure);
       },
     );
+    child.stdin?.on("error", () => {});
+    child.stdin?.end(options.stdin ?? "");
   });
 
-export function remoteInstallCommand(request: RemoteConnectorInstall): string {
-  if (!/^\d+\.\d+\.\d+$/u.test(request.version)) {
+/**
+ * The remote command that runs the release installer with `args`, and what to
+ * write to its standard input.
+ *
+ * Two environment variables of this connector replace the downloads, for a
+ * machine that cannot reach the release or to try an unreleased build:
+ * `OVERTCHAT_CONNECTOR_INSTALLER_FILE` is an installer on this machine that is
+ * sent over SSH, and `OVERTCHAT_CONNECTOR_RELEASE_DIRECTORY` is a directory on
+ * the other machine that already holds the release files.
+ */
+export async function installerInvocation(
+  version: string,
+  args: string[],
+  environment: NodeJS.ProcessEnv = process.env,
+): Promise<{ command: string; stdin?: string }> {
+  const releaseDirectory = environment.OVERTCHAT_CONNECTOR_RELEASE_DIRECTORY;
+  const shell = [
+    ...(releaseDirectory
+      ? [`OVERTCHAT_CONNECTOR_RELEASE_DIRECTORY=${shellQuote(releaseDirectory)}`]
+      : []),
+    "sh -s --",
+    ...args,
+  ].join(" ");
+  const installerFile = environment.OVERTCHAT_CONNECTOR_INSTALLER_FILE;
+  if (installerFile) {
+    return {
+      command: `sh -c ${shellQuote(shell)}`,
+      stdin: await readFile(installerFile, "utf8"),
+    };
+  }
+  return { command: downloadedInstallerCommand(version, shell) };
+}
+
+function downloadedInstallerCommand(version: string, shell: string): string {
+  if (!/^\d+\.\d+\.\d+$/u.test(version)) {
     throw new Error("Invalid Host Connector version.");
   }
   // Downloaded whole before any of it runs, so a failed download is the
   // command's failure instead of an empty script that exits with 0.
   const installer = [
     "installer=$(curl --proto '=https' --tlsv1.2 -fsSL",
-    `${shellQuote(`https://overtchat.com/install/connector/${request.version}`)})`,
-    `&& printf '%s\\n' "$installer" | sh -s --`,
+    `${shellQuote(`https://overtchat.com/install/connector/${version}`)})`,
+    `&& printf '%s\\n' "$installer" | ${shell}`,
+  ].join(" ");
+  // The account's login shell may be fish or another shell that is not POSIX.
+  return `sh -c ${shellQuote(installer)}`;
+}
+
+export function remoteInstallCommand(request: RemoteConnectorInstall): string {
+  return downloadedInstallerCommand(
+    request.version,
+    ["sh -s --", ...pairingArguments(request)].join(" "),
+  );
+}
+
+function pairingArguments(request: RemoteConnectorInstall): string[] {
+  return [
     "--server",
     shellQuote(request.serverUrl),
     "--pair-code",
@@ -66,18 +125,21 @@ export function remoteInstallCommand(request: RemoteConnectorInstall): string {
     "--name",
     shellQuote(request.name),
     ...(request.allowInsecureHttp ? [HOST_CONNECTOR_INSECURE_HTTP_FLAG] : []),
-  ].join(" ");
-  // The account's login shell may be fish or another shell that is not POSIX.
-  return `sh -c ${shellQuote(installer)}`;
+  ];
 }
 
 /**
  * Why the install failed, in the installer's own words. The command line is
  * left out: it carries the pairing code.
  */
-function failureMessage(alias: string, failure: SshFailure): string {
+export function sshFailureMessage(
+  alias: string,
+  failure: SshFailure,
+  /** What was being done to the connector on that machine. */
+  task: "install" | "upgrade" | "removal" | "check" = "install",
+): string {
   if (failure.killed) {
-    return `The Host Connector install on ${alias} did not finish in time.`;
+    return `The Host Connector ${task} on ${alias} did not finish in time.`;
   }
   // What cmd.exe and PowerShell say when asked for `sh`.
   if (/'sh' is not recognized/u.test(failure.stderr ?? "")) {
@@ -91,23 +153,29 @@ function failureMessage(alias: string, failure: SshFailure): string {
     .join("\n")
     .slice(-MAX_FAILURE_CHARACTERS);
   if (lines) {
-    return `The Host Connector install on ${alias} failed:\n${lines}`;
+    return `The Host Connector ${task} on ${alias} failed:\n${lines}`;
   }
   return failure.code === 255
     ? `Could not reach ${alias} over SSH.`
-    : `The Host Connector install on ${alias} failed.`;
+    : `The Host Connector ${task} on ${alias} failed.`;
 }
 
 export async function installConnectorOverSsh(
   request: RemoteConnectorInstall,
   run: RunSsh = runSsh,
+  environment: NodeJS.ProcessEnv = process.env,
 ): Promise<{ installed: true }> {
-  const args = sshCommandArgs(request.sshAlias, remoteInstallCommand(request));
+  const { command, stdin } = await installerInvocation(
+    request.version,
+    pairingArguments(request),
+    environment,
+  );
+  const args = sshCommandArgs(request.sshAlias, command);
   try {
-    await run(args);
+    await run(args, { stdin });
   } catch (failure) {
     throw new Error(
-      failureMessage(request.sshAlias, (failure ?? {}) as SshFailure),
+      sshFailureMessage(request.sshAlias, (failure ?? {}) as SshFailure),
     );
   }
   return { installed: true };

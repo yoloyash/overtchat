@@ -20,6 +20,7 @@ import type {
   AgentWorkspaceGitWorktree,
   AgentWorkspaceGitWorktreeInspection,
   ConnectorShellMode,
+  MachineLinkState,
 } from "./agents";
 import {
   CONNECTOR_SHELL_MODES,
@@ -57,6 +58,14 @@ export const HOST_CONNECTOR_CAPABILITIES = [
   "session-move-v1",
   /** `install_connector` installs a Host Connector on a machine over SSH. */
   "connector-install-v1",
+  /**
+   * `link_machine`, `set_machine_links` and `unlink_machine`: this connector
+   * installs the Host Connector on an SSH machine and carries its traffic to
+   * the server over SSH.
+   */
+  "machine-links-v1",
+  /** `update_connector` upgrades this connector in place. */
+  "connector-update-v1",
 ] as const;
 export type HostConnectorCapability =
   (typeof HOST_CONNECTOR_CAPABILITIES)[number];
@@ -138,6 +147,18 @@ export type AgentDaemonRequest =
       name: string;
       allowInsecureHttp: boolean;
     }
+  /**
+   * Gives an SSH machine its own Host Connector that reaches the server
+   * through this one: installs it and pairs it with `pairCode`, or reports the
+   * connector that machine already has.
+   */
+  | { type: "link_machine"; sshAlias: string; pairCode: string; name: string }
+  /** The SSH machines whose links stay open. Replaces the previous set. */
+  | { type: "set_machine_links"; sshAliases: string[] }
+  /** Closes a link; `uninstall` also removes that machine's connector. */
+  | { type: "unlink_machine"; sshAlias: string; uninstall: boolean }
+  /** Upgrades this connector to `version` and restarts it. */
+  | { type: "update_connector"; version: string }
   | {
       type: "provider_snapshot";
       target: AgentDiscoveryTarget;
@@ -301,7 +322,30 @@ export type HostConnectorEventPayload =
       watchId: string;
       revision: number;
       status: AgentWorkspaceGitStatus;
+    }
+  /** Live: the latest state of one link this connector keeps open. */
+  | {
+      type: "machine_link";
+      sshAlias: string;
+      state: MachineLinkState;
+      /** Why the link is down, in words for the operator. */
+      error: string | null;
     };
+
+/**
+ * How `update_connector` ended without a restart. A successful upgrade ends
+ * the connector before it can answer, so success has no reply: the version it
+ * reports when it returns is the proof.
+ */
+export type ConnectorUpdateResult =
+  | { status: "current" }
+  | { status: "failed"; error: string };
+
+/** What `link_machine` found or did on the SSH machine. */
+export type LinkMachineResult =
+  | { installed: true }
+  /** The machine already had a Host Connector; nothing was installed. */
+  | { existing: { connectorId: string } };
 
 export type HostConnectorEvent = {
   sequence: number;
@@ -514,6 +558,27 @@ function isAgentDaemonRequest(value: unknown): value is AgentDaemonRequest {
         isNonEmptyString(value.pairCode) &&
         isNonEmptyString(value.name) &&
         typeof value.allowInsecureHttp === "boolean"
+      );
+    case "link_machine":
+      return (
+        isNonEmptyString(value.sshAlias) &&
+        isNonEmptyString(value.pairCode) &&
+        isNonEmptyString(value.name)
+      );
+    case "set_machine_links":
+      return (
+        Array.isArray(value.sshAliases) &&
+        value.sshAliases.length <= 128 &&
+        value.sshAliases.every(isNonEmptyString)
+      );
+    case "unlink_machine":
+      return (
+        isNonEmptyString(value.sshAlias) && typeof value.uninstall === "boolean"
+      );
+    case "update_connector":
+      return (
+        typeof value.version === "string" &&
+        /^\d+\.\d+\.\d+$/u.test(value.version)
       );
     case "provider_snapshot":
       return (
@@ -872,6 +937,13 @@ export function isHostConnectorEvent(
       Number.isSafeInteger(payload.revision) &&
       Number(payload.revision) >= 0 &&
       isAgentWorkspaceGitStatus(payload.status)
+    );
+  }
+  if (payload.type === "machine_link") {
+    return (
+      isNonEmptyString(payload.sshAlias) &&
+      ["connecting", "up", "down"].includes(payload.state as string) &&
+      (payload.error === null || typeof payload.error === "string")
     );
   }
   return false;
