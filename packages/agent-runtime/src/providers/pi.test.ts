@@ -39,6 +39,26 @@ describe("Pi provider adapter", () => {
     });
   });
 
+  it("lists models offline, with extensions, and stops the process", async () => {
+    const client = {
+      getState: vi.fn().mockResolvedValue({}),
+      getAvailableModels: vi.fn().mockResolvedValue([]),
+      stop: vi.fn().mockResolvedValue(undefined),
+    };
+    mocks.startPi.mockReturnValue(client);
+    const target = { transport: "local" as const };
+
+    await piProviderAdapter.fetchCatalog(target, { executable: "pi", cwd: "/workspace" });
+
+    expect(mocks.startPi).toHaveBeenCalledWith(target, {
+      executable: "pi",
+      cwd: "/workspace",
+      noSession: true,
+      extraArgs: ["--offline", "--no-skills", "--no-prompt-templates", "--no-context-files"],
+    });
+    expect(client.stop).toHaveBeenCalledOnce();
+  });
+
   it("owns Pi session identity validation", () => {
     expect(
       piProviderAdapter.sessionIdentity({
