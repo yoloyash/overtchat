@@ -301,6 +301,30 @@ describe("host connector daemon broker", () => {
     ).resolves.toBeUndefined();
   });
 
+  it("does not keep a pairing connector waiting on one that does not answer", async () => {
+    vi.useFakeTimers();
+    try {
+      const broker = new HostConnectorBroker(0);
+      broker.register("server", ["moved"], () => {});
+      let released = false;
+      void broker
+        .releaseWorkspaces("server", {
+          workspaceIds: ["workspace"],
+          sessionIds: ["moved"],
+        })
+        .then(() => {
+          released = true;
+        });
+
+      await vi.advanceTimersByTimeAsync(29_000);
+      expect(released).toBe(false);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(released).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("starts an exact connection epoch and resolves agent-level requests", async () => {
     const commands: HostConnectorCommand[] = [];
     const broker = new HostConnectorBroker();

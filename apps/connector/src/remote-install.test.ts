@@ -77,6 +77,22 @@ describe("installing a Host Connector over SSH", () => {
     expect(failure).not.toContain("ocp_pair.secret");
   });
 
+  it("says so when the machine runs Windows", async () => {
+    for (const stderr of [
+      "'sh' is not recognized as an internal or external command,\r\noperable program or batch file.",
+      "sh : The term 'sh' is not recognized as the name of a cmdlet, function, script file, or operable program.",
+    ]) {
+      await expect(
+        installConnectorOverSsh(
+          request,
+          vi.fn().mockRejectedValue({ code: 1, stderr }),
+        ),
+      ).rejects.toThrow(
+        "laptop runs Windows, where a Host Connector cannot be installed over SSH. It keeps working over SSH.",
+      );
+    }
+  });
+
   it("tells an unreachable machine and a timeout apart", async () => {
     await expect(
       installConnectorOverSsh(

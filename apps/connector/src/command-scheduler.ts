@@ -76,6 +76,18 @@ export function isConnectorCommandBarrier(
   );
 }
 
+/**
+ * Whether a command runs beside the lanes. Installing a connector on another
+ * machine takes minutes and touches nothing here. That connector also pairs
+ * before the install returns, and pairing stops what this one ran on the
+ * machine, so a barrier that waited for the install would wait for itself.
+ */
+export function isConnectorCommandDetached(
+  command: Extract<HostConnectorCommand, { type: "request" }>,
+): boolean {
+  return command.request.type === "install_connector";
+}
+
 export class ConnectorCommandScheduler {
   private readonly lanes: Record<ConnectorCommandLane, Lane>;
   private sequence = 0;
@@ -104,6 +116,10 @@ export class ConnectorCommandScheduler {
 
   enqueue(command: Extract<HostConnectorCommand, { type: "request" }>): void {
     if (this.closed) return;
+    if (isConnectorCommandDetached(command)) {
+      void this.handle(command).catch(() => {});
+      return;
+    }
     const lane = this.lanes[connectorCommandLane(command)];
     lane.pending.push({
       command,

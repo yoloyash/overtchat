@@ -79,6 +79,10 @@ function failureMessage(alias: string, failure: SshFailure): string {
   if (failure.killed) {
     return `The Host Connector install on ${alias} did not finish in time.`;
   }
+  // What cmd.exe and PowerShell say when asked for `sh`.
+  if (/'sh' is not recognized/u.test(failure.stderr ?? "")) {
+    return `${alias} runs Windows, where a Host Connector cannot be installed over SSH. It keeps working over SSH.`;
+  }
   const lines = (failure.stderr ?? "")
     .split(/\r?\n/u)
     .map((line) => line.trim())
