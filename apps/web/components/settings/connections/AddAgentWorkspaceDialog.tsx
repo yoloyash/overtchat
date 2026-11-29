@@ -39,7 +39,10 @@ import {
   type AgentSshHostCandidate,
   type DetectedAgentInstallation,
 } from "@overtchat/agent-bridge";
-import { agentConnectionMatchesTarget } from "@/lib/agents/workspaces";
+import {
+  agentConnectionMatchesTarget,
+  agentHostLabel,
+} from "@/lib/agents/workspaces";
 import {
   useAgentSshHosts,
   useAgentTargetDirectories,
@@ -59,6 +62,7 @@ type RemoteMode = "detected" | "manual";
 
 export function AddAgentWorkspaceDialog({
   connectorId,
+  localName,
   connections,
   open,
   onOpenChange,
@@ -67,6 +71,8 @@ export function AddAgentWorkspaceDialog({
   finalFocus,
 }: {
   connectorId: string;
+  /** What the connector's own machine is called, when it is not the server. */
+  localName?: string;
   connections: AgentConnectionListItem[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -79,6 +85,13 @@ export function AddAgentWorkspaceDialog({
 }) {
   const { t } = useTranslation();
   const createMutation = useCreateAgentWorkspaceGroup();
+  // The machine's stored name, once it has a workspace, is what lists show.
+  const localHost = connections.find(
+    ({ host }) => host.connectorId === connectorId && host.transport === "local",
+  )?.host;
+  const localLabel =
+    localName ??
+    (localHost ? agentHostLabel(localHost, t) : t("connections.hosts.thisServer"));
   const initialTransport: Transport = initialTarget?.transport ?? "local";
   const initialSshAlias =
     initialTarget?.transport === "ssh" ? initialTarget.sshAlias : null;
@@ -307,7 +320,7 @@ export function AddAgentWorkspaceDialog({
               >
                 <TransportChoice
                   value="local"
-                  label={t("connections.hosts.thisServer")}
+                  label={localLabel}
                   icon={Server}
                 />
                 <TransportChoice

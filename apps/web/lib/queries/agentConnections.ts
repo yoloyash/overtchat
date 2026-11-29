@@ -25,6 +25,7 @@ import type {
   DetectedAgentInstallation,
   HostConnectorListItem,
   HostConnectorPairing,
+  HostConnectorPairingRequest,
 } from "@overtchat/agent-bridge";
 import {
   isAgentSessionDirectoryEntry,
@@ -194,8 +195,14 @@ export function useHostConnectors() {
 
 export function useCreateHostConnectorPairing() {
   return useMutation({
-    mutationFn: async (): Promise<HostConnectorPairing> => {
-      const response = await fetch(apiUrl("/api/host-connectors"), { method: "POST" });
+    mutationFn: async (
+      request: HostConnectorPairingRequest,
+    ): Promise<HostConnectorPairing> => {
+      const response = await fetch(apiUrl("/api/host-connectors"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(request),
+      });
       if (!response.ok) throw await responseError(response);
       return (await response.json()) as HostConnectorPairing;
     },

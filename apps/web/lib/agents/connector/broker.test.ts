@@ -232,6 +232,75 @@ describe("host connector daemon broker", () => {
     expect(listener).toHaveBeenCalledTimes(3);
   });
 
+  it("stops a connector's work for workspaces that moved and ignores its reports", async () => {
+    const commands: HostConnectorCommand[] = [];
+    const broker = new HostConnectorBroker(0);
+    broker.register("server", ["moved", "kept"], (command) =>
+      commands.push(command),
+    );
+    await broker.acceptBatch("server", "daemon-epoch", [
+      {
+        sequence: 1,
+        payload: {
+          type: "session_directory",
+          sessions: [
+            { sessionId: "moved", runtimeStatus: "running" },
+            { sessionId: "kept", runtimeStatus: "running" },
+          ],
+        },
+      },
+    ]);
+
+    const released = broker.releaseWorkspaces("server", {
+      workspaceIds: ["workspace"],
+      sessionIds: ["moved"],
+    });
+    const request = commands.at(-1);
+    expect(request).toMatchObject({
+      type: "request",
+      request: { type: "stop_workspace", workspaceId: "workspace" },
+    });
+    if (request?.type !== "request") throw new Error("missing request");
+    expect(broker.runtimeStatusForSession("moved")).toBe("idle");
+    await broker.acceptBatch("server", "daemon-epoch", [
+      response(2, request.requestId, { stopped: true }),
+      {
+        sequence: 3,
+        payload: {
+          type: "session_update",
+          session: { sessionId: "moved", runtimeStatus: "running" },
+        },
+      },
+    ]);
+    await released;
+
+    // The machine's own connector reports the session from here on.
+    expect(broker.runtimeStatusForSession("moved")).toBe("idle");
+    expect(broker.runtimeStatusForSession("kept")).toBe("running");
+    broker.register("laptop", ["moved"], vi.fn());
+    await broker.acceptBatch("laptop", "laptop-epoch", [
+      {
+        sequence: 1,
+        payload: {
+          type: "session_update",
+          session: { sessionId: "moved", runtimeStatus: "running" },
+        },
+      },
+    ]);
+    expect(broker.runtimeStatusForSession("moved")).toBe("running");
+  });
+
+  it("leaves an offline connector alone when its workspaces move", async () => {
+    const broker = new HostConnectorBroker(0);
+
+    await expect(
+      broker.releaseWorkspaces("offline", {
+        workspaceIds: ["workspace"],
+        sessionIds: ["moved"],
+      }),
+    ).resolves.toBeUndefined();
+  });
+
   it("starts an exact connection epoch and resolves agent-level requests", async () => {
     const commands: HostConnectorCommand[] = [];
     const broker = new HostConnectorBroker();

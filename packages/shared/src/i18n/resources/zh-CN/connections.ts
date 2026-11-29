@@ -3,7 +3,7 @@ import type { Translation } from "../../catalog";
 export const connections: Translation["connections"] = {
   page: {
     title: "智能体",
-    description: "在此服务器或通过 SSH 在项目文件夹中运行编程智能体。",
+    description: "在此服务器、你的其他机器或通过 SSH 在项目文件夹中运行编程智能体。",
     supportedAgentsLabel: "支持的智能体：{{providers}}。",
     addWorkspace: "添加工作区",
   },
@@ -34,6 +34,21 @@ export const connections: Translation["connections"] = {
     infoTitle: "主机连接器",
     infoDescription: "让 OvertChat 使用其所在电脑（此服务器或你自己的电脑）上的智能体程序、项目和 SSH 主机。它只会主动向 OvertChat 发起出站连接。",
     viewInstallerSource: "查看安装脚本源码",
+  },
+  machines: {
+    title: "机器",
+    summary_other: "{{count}} 台机器 · {{online}} 台在线",
+    managed: "由 overtchat setup 配置",
+    overSsh: "通过 {{name}} 的 SSH 连接",
+    addMachine: "添加机器",
+    installConnector: "安装连接器",
+    addWorkspaceOn: "在 {{name}} 上添加工作区",
+    pairAgainDescription:
+      "在 {{name}} 的终端中运行此命令以重新连接。其工作区和对话会保留。",
+    installOnMachineTitle: "在 {{name}} 上安装主机连接器",
+    installOnMachineDescription:
+      "在 {{name}}（Linux 或 macOS）的终端中运行此命令。之后那里的智能体会直接在该机器上运行，而不是通过 SSH，并使用你自己会话中的登录状态和工具。其工作区和对话会保留；仍通过 SSH 在那里运行的任务会被停止。",
+    connected: "{{name}} 已连接",
   },
   workspaces: {
     title: "智能体工作区",

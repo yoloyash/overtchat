@@ -597,6 +597,34 @@ export class HostConnectorBroker {
     };
   }
 
+  /**
+   * Ends a connector's part in workspaces that now belong to another
+   * connector: stops what it runs for them and ignores what it still reports.
+   */
+  async releaseWorkspaces(
+    connectorId: string,
+    released: { workspaceIds: string[]; sessionIds: string[] },
+  ): Promise<void> {
+    const channel = this.channels.get(connectorId);
+    for (const sessionId of released.sessionIds) {
+      channel?.sessionIds.delete(sessionId);
+      if (this.sessionDirectory.get(sessionId)?.connectorId === connectorId) {
+        this.upsertSessionDirectory(connectorId, {
+          sessionId,
+          runtimeStatus: "idle",
+        });
+      }
+    }
+    if (!channel) return;
+    await Promise.all(
+      released.workspaceIds.map((workspaceId) =>
+        this.request(connectorId, { type: "stop_workspace", workspaceId }).catch(
+          () => {},
+        ),
+      ),
+    );
+  }
+
   async listSshHosts(connectorId: string): Promise<ConnectorSshHost[]> {
     const value = await this.request(connectorId, { type: "list_ssh_hosts" });
     if (!Array.isArray(value) || !value.every(isConnectorSshHost)) {

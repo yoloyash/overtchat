@@ -1,7 +1,8 @@
 export const connections = {
   page: {
     title: "Agents",
-    description: "Run coding agents in project folders on this server or over SSH.",
+    description:
+      "Run coding agents in project folders on this server, on your other machines, or over SSH.",
     supportedAgentsLabel: "Supported agents: {{providers}}.",
     addWorkspace: "Add workspace",
   },
@@ -36,6 +37,22 @@ export const connections = {
     infoDescription:
       "Lets OvertChat use the agent binaries, projects, and SSH hosts on the computer where it runs: this server or your own computer. It only makes outbound connections to OvertChat.",
     viewInstallerSource: "View installer source",
+  },
+  machines: {
+    title: "Machines",
+    summary_one: "{{count}} machine · {{online}} online",
+    summary_other: "{{count}} machines · {{online}} online",
+    managed: "Set up by overtchat setup",
+    overSsh: "Over SSH from {{name}}",
+    addMachine: "Add a machine",
+    installConnector: "Install connector",
+    addWorkspaceOn: "Add workspace on {{name}}",
+    pairAgainDescription:
+      "Run this command in a terminal on {{name}} to connect it again. Its workspaces and chats stay.",
+    installOnMachineTitle: "Install Host Connector on {{name}}",
+    installOnMachineDescription:
+      "Run this command in a terminal on {{name}} (Linux or macOS). Agents there then run on the machine itself instead of over SSH, with the sign-ins and tools of your own session. Its workspaces and chats stay; anything still running there over SSH is stopped.",
+    connected: "{{name}} connected",
   },
   workspaces: {
     title: "Agent workspaces",

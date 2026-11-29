@@ -40,18 +40,55 @@ raw.exec(`
     updated_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)),
     FOREIGN KEY (user_id) REFERENCES user(id) ON DELETE CASCADE
   );
-  CREATE UNIQUE INDEX host_connectors_userId_idx
+  CREATE INDEX host_connectors_userId_idx
     ON host_connectors (user_id);
   CREATE TABLE host_connector_pairings (
     id TEXT PRIMARY KEY NOT NULL,
     user_id TEXT NOT NULL,
     secret_hash TEXT NOT NULL,
+    connector_id TEXT REFERENCES host_connectors(id) ON DELETE CASCADE,
+    adopt_connector_id TEXT REFERENCES host_connectors(id) ON DELETE CASCADE,
+    adopt_ssh_alias TEXT,
     expires_at INTEGER NOT NULL,
     created_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)),
     FOREIGN KEY (user_id) REFERENCES user(id) ON DELETE CASCADE
   );
-  CREATE UNIQUE INDEX host_connector_pairings_userId_idx
+  CREATE INDEX host_connector_pairings_userId_idx
     ON host_connector_pairings (user_id);
+  CREATE TABLE agent_hosts (
+    id TEXT PRIMARY KEY NOT NULL,
+    user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    connector_id TEXT NOT NULL REFERENCES host_connectors(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    transport TEXT NOT NULL,
+    ssh_alias TEXT,
+    created_at INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE agent_connections (
+    id TEXT PRIMARY KEY NOT NULL,
+    host_id TEXT NOT NULL REFERENCES agent_hosts(id) ON DELETE CASCADE,
+    provider TEXT NOT NULL,
+    executable TEXT NOT NULL,
+    shell_mode TEXT NOT NULL DEFAULT 'login',
+    detected_version TEXT,
+    last_validated_at INTEGER,
+    created_at INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE agent_workspaces (
+    id TEXT PRIMARY KEY NOT NULL,
+    connection_id TEXT NOT NULL REFERENCES agent_connections(id) ON DELETE CASCADE,
+    path TEXT NOT NULL,
+    name TEXT NOT NULL,
+    worktree_parent_path TEXT,
+    created_at INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE agent_sessions (
+    id TEXT PRIMARY KEY NOT NULL,
+    workspace_id TEXT NOT NULL REFERENCES agent_workspaces(id) ON DELETE CASCADE
+  );
 `);
 
 let repository: typeof import("./hostConnectors");
@@ -62,6 +99,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   raw.exec(`
+    DELETE FROM agent_hosts;
     DELETE FROM host_connector_pairings;
     DELETE FROM host_connectors;
     DELETE FROM user;
@@ -75,6 +113,15 @@ afterAll(() => {
   raw.close();
   fs.rmSync(databasePath, { force: true });
 });
+
+function pair(name: string) {
+  const pairing = repository.createHostConnectorPairing("alice");
+  return repository.consumeHostConnectorPairing({
+    pairCode: pairing.pairCode,
+    name,
+    version: "0.22.0",
+  })!;
+}
 
 describe("Host Connector pairing", () => {
   it("consumes a pairing once and authenticates only the issued token", () => {
@@ -116,7 +163,10 @@ describe("Host Connector pairing", () => {
       name: "Old name",
       version: "0.1.0",
     })!;
-    const secondPairing = repository.createHostConnectorPairing("alice");
+    const secondPairing = repository.createHostConnectorPairing("alice", {
+      type: "connector",
+      connectorId: first.connector.id,
+    });
     const second = repository.consumeHostConnectorPairing({
       pairCode: secondPairing.pairCode,
       name: "New name",
@@ -131,6 +181,126 @@ describe("Host Connector pairing", () => {
     });
     expect(repository.getOwnedHostConnector(first.connector.id, "bob")).toBeNull();
     expect(repository.listHostConnectors("alice")).toHaveLength(1);
+  });
+
+  it("adds a connector for each machine an administrator pairs", () => {
+    const server = pair("Server");
+    const laptop = pair("Laptop");
+
+    expect(laptop.connector.id).not.toBe(server.connector.id);
+    expect(repository.authenticateHostConnectorToken(server.token))
+      .toMatchObject({ id: server.connector.id });
+    expect(
+      repository.listHostConnectors("alice").map((connector) => connector.name),
+    ).toEqual(["Server", "Laptop"]);
+  });
+
+  it("keeps codes for different machines valid and replaces one asked for twice", () => {
+    const server = pair("Server");
+    const another = repository.createHostConnectorPairing("alice");
+    const again = repository.createHostConnectorPairing("alice", {
+      type: "connector",
+      connectorId: server.connector.id,
+    });
+    const replacement = repository.createHostConnectorPairing("alice");
+
+    const consume = (pairCode: string) =>
+      repository.consumeHostConnectorPairing({
+        pairCode,
+        name: "Machine",
+        version: null,
+      });
+    expect(consume(another.pairCode)).toBeNull();
+    expect(consume(again.pairCode)?.connector.id).toBe(server.connector.id);
+    expect(consume(replacement.pairCode)?.connector.id).not.toBe(
+      server.connector.id,
+    );
+  });
+
+  it("does not pair a connector that was removed after its code was issued", () => {
+    const server = pair("Server");
+    const again = repository.createHostConnectorPairing("alice", {
+      type: "connector",
+      connectorId: server.connector.id,
+    });
+    expect(repository.deleteHostConnector(server.connector.id, "alice")).toBe(
+      true,
+    );
+
+    expect(
+      repository.consumeHostConnectorPairing({
+        pairCode: again.pairCode,
+        name: "Server",
+        version: null,
+      }),
+    ).toBeNull();
+    expect(repository.listHostConnectors("alice")).toEqual([]);
+  });
+
+  it("moves an SSH machine's records to the connector installed on it", () => {
+    raw.prepare("UPDATE user SET role = 'admin' WHERE id = 'bob'").run();
+    const server = pair("Server");
+    raw.exec(`
+      INSERT INTO agent_hosts (id, user_id, connector_id, name, transport, ssh_alias) VALUES
+        ('laptop-claude', 'alice', '${server.connector.id}', 'laptop', 'ssh', 'laptop'),
+        ('laptop-codex', 'alice', '${server.connector.id}', 'laptop', 'ssh', 'laptop'),
+        ('desktop-claude', 'alice', '${server.connector.id}', 'desktop', 'ssh', 'desktop'),
+        ('server-claude', 'alice', '${server.connector.id}', 'This server', 'local', NULL),
+        ('bob-laptop', 'bob', '${server.connector.id}', 'laptop', 'ssh', 'laptop');
+      INSERT INTO agent_connections (id, host_id, provider, executable) VALUES
+        ('c-laptop-claude', 'laptop-claude', 'claude', 'claude'),
+        ('c-laptop-codex', 'laptop-codex', 'codex', 'codex'),
+        ('c-desktop-claude', 'desktop-claude', 'claude', 'claude');
+      INSERT INTO agent_workspaces (id, connection_id, path, name) VALUES
+        ('w-laptop-claude', 'c-laptop-claude', '/src/app', 'app'),
+        ('w-laptop-codex', 'c-laptop-codex', '/src/app', 'app'),
+        ('w-desktop-claude', 'c-desktop-claude', '/src/app', 'app');
+      INSERT INTO agent_sessions (id, workspace_id) VALUES
+        ('s-laptop', 'w-laptop-claude'),
+        ('s-desktop', 'w-desktop-claude');
+    `);
+    expect(repository.hasSshAgentMachine("alice", server.connector.id, "laptop"))
+      .toBe(true);
+    expect(repository.hasSshAgentMachine("alice", server.connector.id, "nas"))
+      .toBe(false);
+
+    const pairing = repository.createHostConnectorPairing("alice", {
+      type: "machine",
+      connectorId: server.connector.id,
+      sshAlias: "laptop",
+    });
+    const paired = repository.consumeHostConnectorPairing({
+      pairCode: pairing.pairCode,
+      name: "laptop",
+      version: "0.22.0",
+    })!;
+
+    expect(paired.connector.id).not.toBe(server.connector.id);
+    expect(paired.adopted).toEqual({
+      fromConnectorId: server.connector.id,
+      sshAlias: "laptop",
+      workspaceIds: expect.arrayContaining(["w-laptop-claude", "w-laptop-codex"]),
+      sessionIds: ["s-laptop"],
+    });
+    expect(paired.adopted!.workspaceIds).toHaveLength(2);
+    const hosts = raw
+      .prepare(
+        "SELECT id, connector_id AS connectorId, name, transport, ssh_alias AS sshAlias FROM agent_hosts ORDER BY id",
+      )
+      .all();
+    expect(hosts).toEqual([
+      // Another administrator's machine of the same name stays where it is.
+      { id: "bob-laptop", connectorId: server.connector.id, name: "laptop", transport: "ssh", sshAlias: "laptop" },
+      { id: "desktop-claude", connectorId: server.connector.id, name: "desktop", transport: "ssh", sshAlias: "desktop" },
+      { id: "laptop-claude", connectorId: paired.connector.id, name: "laptop", transport: "local", sshAlias: null },
+      { id: "laptop-codex", connectorId: paired.connector.id, name: "laptop", transport: "local", sshAlias: null },
+      { id: "server-claude", connectorId: server.connector.id, name: "This server", transport: "local", sshAlias: null },
+    ]);
+    expect(repository.hasSshAgentMachine("alice", server.connector.id, "laptop"))
+      .toBe(false);
+    expect(repository.hostConnectorMachineName(paired.connector.id)).toBe(
+      "laptop",
+    );
   });
 
   it("keeps an unmanaged connector private to the administrator who paired it", () => {
@@ -211,6 +381,48 @@ describe("managed Host Connector", () => {
     expect(repository.authenticateHostConnectorToken(managed.token))
       .toMatchObject({ id: legacy.connector.id });
     expect(repository.listHostConnectors("alice")).toHaveLength(1);
+  });
+
+  it("is added beside several paired connectors instead of replacing one", () => {
+    const first = pair("Laptop");
+    const second = pair("Desktop");
+    const managed = repository.provisionManagedHostConnector({
+      name: "Managed host",
+      version: "0.4.0",
+    });
+
+    expect([first.connector.id, second.connector.id]).not.toContain(
+      managed.connector.id,
+    );
+    expect(repository.authenticateHostConnectorToken(first.token))
+      .toMatchObject({ id: first.connector.id });
+    expect(
+      repository.listAvailableHostConnectors("alice").map((connector) => connector.name),
+    ).toEqual(["Managed host", "Laptop", "Desktop"]);
+    expect(repository.hostConnectorMachineName(managed.connector.id)).toBe(
+      "This server",
+    );
+  });
+
+  it("cannot be paired again with a code", () => {
+    const managed = repository.provisionManagedHostConnector({
+      name: "Managed host",
+      version: "0.4.0",
+    });
+    const pairing = repository.createHostConnectorPairing("alice", {
+      type: "connector",
+      connectorId: managed.connector.id,
+    });
+
+    expect(
+      repository.consumeHostConnectorPairing({
+        pairCode: pairing.pairCode,
+        name: "Impostor",
+        version: null,
+      }),
+    ).toBeNull();
+    expect(repository.authenticateHostConnectorToken(managed.token))
+      .toMatchObject({ id: managed.connector.id, name: "Managed host" });
   });
 
   it("is available to another administrator without transferring ownership", () => {
