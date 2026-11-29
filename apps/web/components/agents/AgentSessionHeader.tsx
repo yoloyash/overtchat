@@ -13,6 +13,8 @@ import {
   PanelBottom,
   PanelRight,
   Pencil,
+  Pin,
+  PinOff,
   Sparkles,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -41,6 +43,8 @@ export function AgentSessionHeader({
   running,
   commandPending,
   readOnly,
+  pinned,
+  onSetPinned,
   onRename,
   onCompact,
   onShowSessionUsage,
@@ -60,6 +64,9 @@ export function AgentSessionHeader({
   running: boolean;
   commandPending: boolean;
   readOnly: boolean;
+  /** Whether the session is pinned; undefined when it cannot be. */
+  pinned: boolean | undefined;
+  onSetPinned: (pinned: boolean) => void;
   onRename: () => void;
   onCompact: () => void;
   onShowSessionUsage: () => void;
@@ -232,6 +239,19 @@ export function AgentSessionHeader({
                   <ChartNoAxesColumnIncreasing className="size-3.5 text-muted-foreground" />
                   {t("agents.session.sessionUsage")}
                 </Menu.Item>
+                {pinned !== undefined && (
+                  <Menu.Item
+                    onClick={() => onSetPinned(!pinned)}
+                    className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2.5 outline-none motion-colors data-[highlighted]:bg-accent"
+                  >
+                    {pinned ? (
+                      <PinOff className="size-3.5 text-muted-foreground" />
+                    ) : (
+                      <Pin className="size-3.5 text-muted-foreground" />
+                    )}
+                    {pinned ? t("agents.session.unpin") : t("agents.session.pin")}
+                  </Menu.Item>
+                )}
                 {providerMetadata.capabilities.renameSession !== false && (
                   <Menu.Item
                     disabled={readOnly}

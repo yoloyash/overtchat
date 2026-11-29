@@ -1738,6 +1738,14 @@ test("shows durable turn activity without changing completed tool status", async
   const sessionUsage = page.getByRole("dialog", { name: "Session usage" });
   await expect(sessionUsage).toContainText("Tool calls");
   await sessionUsage.getByRole("button", { name: "Done" }).click();
+  // The open session is pinned from its own menu, without finding its row.
+  const pinnedSessions = page.getByRole("region", { name: "Pinned", exact: true });
+  await page.getByRole("button", { name: "Session actions" }).click();
+  await page.getByRole("menuitem", { name: "Pin session" }).click();
+  await expect(pinnedSessions.getByRole("link")).toHaveCount(1);
+  await page.getByRole("button", { name: "Session actions" }).click();
+  await page.getByRole("menuitem", { name: "Unpin session" }).click();
+  await expect(pinnedSessions).toHaveCount(0);
   const newSessionButton = page.getByRole("button", {
     name: "New session in Runtime test",
   });

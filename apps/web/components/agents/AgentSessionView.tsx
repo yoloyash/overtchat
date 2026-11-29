@@ -81,7 +81,15 @@ import { AgentMessageList } from "./AgentMessageList";
 import { MiniSpeechPlayer } from "@/components/chat/MiniSpeechPlayer";
 import { useSpeech } from "@/lib/useSpeech";
 import { authClient } from "@/lib/auth/client";
-import { useMarkAgentSessionSeen } from "@/lib/queries/agentSessionRead";
+import {
+  agentSessionCanPin,
+  agentSessionIsPinned,
+} from "@/lib/agents/attention";
+import { useSetAgentSessionPin } from "@/lib/queries/agentSessionPin";
+import {
+  useAgentSessionListItem,
+  useMarkAgentSessionSeen,
+} from "@/lib/queries/agentSessionRead";
 import type { AgentRunActivity } from "./AgentActivity";
 import { AgentSessionContext } from "./AgentSessionContext";
 import { AgentSessionHeader } from "./AgentSessionHeader";
@@ -248,6 +256,8 @@ export function AgentSessionView({
   const navigate = useNavigate();
   const session = useAgentSession(sessionId);
   useMarkAgentSessionSeen(sessionId);
+  const listed = useAgentSessionListItem(sessionId);
+  const setPin = useSetAgentSessionPin();
   const speech = useSpeech();
   const stopSpeech = speech.stop;
   useEffect(() => () => stopSpeech(), [sessionId, stopSpeech]);
@@ -661,6 +671,17 @@ export function AgentSessionView({
             running={running}
             commandPending={command.isPending}
             readOnly={Boolean(readOnly)}
+            pinned={
+              listed && agentSessionCanPin(listed)
+                ? agentSessionIsPinned(listed)
+                : undefined
+            }
+            onSetPinned={(pinned) =>
+              setPin.mutate(
+                { sessionId, change: { pinned } },
+                { onError: (error) => toast.error({ title: error.message }) },
+              )
+            }
             accountUsageAvailable={snapshot.capabilities.usage === true}
             accountUsagePending={usageCommand.isPending}
             filesOpen={filesOpen}
