@@ -69,6 +69,10 @@ function ConnectionList() {
       sshAlias: host.sshAlias,
     });
   }
+  // Only a server that reports installs knows a pairing can be for one
+  // machine. An older one would answer with a command that pairs its only
+  // connector again, so the rows stay hidden there.
+  const canInstall = hosts.data?.installs !== undefined;
   const installs = hosts.data?.installs ?? [];
   const installFor = (machine: SshMachine) =>
     installs.find(
@@ -270,7 +274,7 @@ function ConnectionList() {
           disabled={action.busy}
           onPress={() => void createPairing(NEW_MACHINE, null)}
         />
-        {[...sshMachines.values()].map((machine) => {
+        {(canInstall ? [...sshMachines.values()] : []).map((machine) => {
           const install = installFor(machine);
           const installing = install?.status === "running";
           return (
