@@ -10,6 +10,7 @@ import {
   formatAgentSessionAge,
   formatAgentWorkingTime,
   mostUrgentAgentSessionState,
+  pinnedAgentSessions,
   type AgentAttentionEntry,
   type AgentSessionState,
 } from "@overtchat/shared/agent-attention";
@@ -70,7 +71,11 @@ export function agentSessionRowTitle(entry: AgentAttentionItem, t: TFunction): s
   return sessionTitle(entry.item.session, t);
 }
 
+/** The key the Pinned group folds under, beside the status and folder keys. */
+export const AGENT_PINNED_GROUP_KEY = "pinned";
+
 export type AgentDrawerEntry =
+  | { kind: "pinned"; key: string; label: string; collapsed: boolean }
   | {
       kind: "group";
       key: string;
@@ -114,9 +119,55 @@ export function agentDrawerEntries(
   options: AgentDrawerOptions,
   t: TFunction,
 ): AgentDrawerEntry[] {
-  return options.grouping === "workspace"
-    ? workspaceEntries(groups, options, t)
-    : statusEntries(groups, options, t);
+  const entries = [
+    ...pinnedEntries(groups, options, t),
+    ...(options.grouping === "workspace"
+      ? workspaceEntries(groups, options, t)
+      : statusEntries(groups, options, t)),
+  ];
+  if (entries.length) return entries;
+  return [
+    {
+      kind: "empty",
+      key: "empty",
+      text:
+        options.grouping === "workspace"
+          ? t("agents.mobile.drawer.noWorkspacesYet")
+          : t("sidebar.agents.noSessionsYet"),
+    },
+  ];
+}
+
+/**
+ * The Pinned group, which leads either grouping in the order its owner
+ * arranged. Pinned sessions are listed here and nowhere below.
+ */
+function pinnedEntries(
+  groups: readonly WorkspaceGroup[],
+  options: AgentDrawerOptions,
+  t: TFunction,
+): AgentDrawerEntry[] {
+  const pinned = pinnedAgentSessions(groups);
+  if (pinned.length === 0) return [];
+  const collapsed = options.collapsed.includes(AGENT_PINNED_GROUP_KEY);
+  const entries: AgentDrawerEntry[] = [
+    {
+      kind: "pinned",
+      key: AGENT_PINNED_GROUP_KEY,
+      label: t("sidebar.sections.pinned"),
+      collapsed,
+    },
+  ];
+  if (collapsed) return entries;
+  for (const entry of pinned) {
+    entries.push({
+      kind: "session",
+      key: entry.item.session.id,
+      entry,
+      context: "all",
+    });
+  }
+  return entries;
 }
 
 function statusEntries(
@@ -124,7 +175,7 @@ function statusEntries(
   options: AgentDrawerOptions,
   t: TFunction,
 ): AgentDrawerEntry[] {
-  const sections = agentAttentionSections(groups);
+  const sections = agentAttentionSections(groups, null, { withoutPinned: true });
   const entries: AgentDrawerEntry[] = [];
   for (const { key, state } of AGENT_ATTENTION_SECTIONS) {
     const items = sections[key];
@@ -163,9 +214,7 @@ function statusEntries(
       });
     }
   }
-  return entries.length
-    ? entries
-    : [{ kind: "empty", key: "empty", text: t("sidebar.agents.noSessionsYet") }];
+  return entries;
 }
 
 function workspaceEntries(
@@ -175,7 +224,7 @@ function workspaceEntries(
 ): AgentDrawerEntry[] {
   const entries: AgentDrawerEntry[] = [];
   for (const group of groups) {
-    const sections = agentAttentionSections([group]);
+    const sections = agentAttentionSections([group], null, { withoutPinned: true });
     const items = Object.values(sections).flat();
     const holdsActive = items.some(
       (entry) => entry.item.session.id === options.activeSessionId,
@@ -186,11 +235,12 @@ function workspaceEntries(
       kind: "workspace",
       key: group.key,
       group,
-      state: mostUrgentAgentSessionState(group.sessions.map(({ session }) => session)),
+      state: mostUrgentAgentSessionState(items.map(({ item }) => item.session)),
       collapsed,
     });
     if (collapsed) continue;
-    if (items.length === 0) {
+    // A folder whose sessions are all pinned has nothing left to list.
+    if (group.sessions.length === 0) {
       entries.push({
         kind: "empty",
         key: `${group.key}:empty`,
@@ -207,7 +257,5 @@ function workspaceEntries(
       });
     }
   }
-  return entries.length
-    ? entries
-    : [{ kind: "empty", key: "empty", text: t("agents.mobile.drawer.noWorkspacesYet") }];
+  return entries;
 }

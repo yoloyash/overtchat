@@ -1,3 +1,7 @@
+import {
+  agentSessionCanPin,
+  agentSessionIsPinned,
+} from "@overtchat/shared/agent-attention";
 import { resolveAgentSessionThinking } from "@overtchat/shared/agent-creation";
 import { restoreAgentComposer } from "@overtchat/shared/agent-presentation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -53,10 +57,11 @@ import {
   useAgentSession,
   useAgentSessionListing,
   useMarkAgentSessionSeen,
+  useSetAgentSessionPin,
 } from "@/lib/queries/agents";
 import { ErrorNotice } from "@/components/ErrorNotice";
 import { useTheme } from "@/lib/theme";
-import { toastSuccess } from "@/lib/toast";
+import { toastError, toastSuccess } from "@/lib/toast";
 import { useSpeech } from "@/lib/useSpeech";
 import { MiniSpeechPlayer } from "@/components/chat/MiniSpeechPlayer";
 import { getAuthClient } from "@/lib/auth/client";
@@ -101,6 +106,7 @@ function AgentSession({
   useFocusEffect(useCallback(() => () => stopSpeech(), [stopSpeech]));
   const snapshot = session.snapshot;
   useMarkAgentSessionSeen(id, snapshot?.status);
+  const setPin = useSetAgentSessionPin();
   const mutation = useAgentCommand(id);
   const { draft, setDraft, storageError, saveDraftToSession } =
     useAgentDraft(id);
@@ -330,6 +336,20 @@ function AgentSession({
               commandPending={mutation.isPending}
               usageSupported={snapshot?.capabilities.usage === true}
               workspaceKnown={!!workspace}
+              pinned={
+                listing && agentSessionCanPin(listing.item.session)
+                  ? agentSessionIsPinned(listing.item.session)
+                  : undefined
+              }
+              onSetPinned={(pinned) =>
+                setPin.mutate(
+                  { sessionId: id, change: { pinned } },
+                  {
+                    onError: (error) =>
+                      toastError(t("agents.errors.pinSaveFailed"), error),
+                  },
+                )
+              }
               providerSessionId={listing?.item.session.providerSessionId ?? null}
               workspacePath={listing?.group.path ?? null}
               onRename={() => renameRef.current?.present()}

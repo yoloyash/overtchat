@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   // One object, as the real hook returns, so effects keyed on it run once.
   navigation: { setParams: (params: object) => mocks.setParams(params) },
   setRead: vi.fn(),
+  setPin: vi.fn(),
   sync: vi.fn(),
   pathname: "/chat",
   canGoBack: false,
@@ -525,6 +526,7 @@ vi.mock("@/lib/queries/agents", async () => {
   useAgentCommand: () => ({ mutateAsync: mocks.send, isPending: false }),
   useMarkAgentSessionSeen: () => {},
   useSetAgentSessionRead: () => ({ mutate: mocks.setRead, isPending: false }),
+  useSetAgentSessionPin: () => ({ mutate: mocks.setPin, isPending: false }),
   useSyncAgentWorkspaces: () => ({ mutate: mocks.sync, isPending: false }),
   useAgentConnections: () => ({
     data: mocks.connections,
@@ -2030,6 +2032,59 @@ describe("agents drawer and navigation", () => {
     await click("Agent list options");
     await click("Refresh sessions");
     expect(mocks.sync).toHaveBeenCalledTimes(1);
+  });
+
+  it("lists pinned sessions first in either grouping and pins from a row", async () => {
+    setupSessions();
+    await renderAgentsDrawer();
+    // A server that predates pinning says nothing about pins, so none is offered.
+    await longPress("Done 0, Codex, Project · My computer");
+    expect(container.querySelector('[role="menu"] button[aria-label="Pin session"]')).toBeNull();
+    await click("Mark as unread");
+    expect(container.textContent).not.toContain("Pinned");
+
+    await render(<div key="remount" />);
+    for (const item of mocks.connections.flatMap((entry) =>
+      entry.workspaces.flatMap((workspace) => workspace.sessions),
+    )) {
+      item.pinOrder = item.id === "Index" ? 0 : item.id === "Done 3" ? 1 : null;
+    }
+    await renderAgentsDrawer();
+    // Pinned sessions lead in the order they were arranged, with their state,
+    // and leave their status groups.
+    expect(rowLabels().slice(0, 3)).toEqual([
+      "Working: Index, Codex, Project · My computer",
+      "Done 3, Codex, Project · My computer",
+      "Needs approval: Deploy, Codex, Project · My computer",
+    ]);
+    expect(rowLabels().filter((label) => label?.startsWith("Done 3"))).toHaveLength(1);
+    expect(container.querySelector('button[aria-label="Collapse Pinned"]')).not.toBeNull();
+    expect(container.querySelector('button[aria-label="Collapse Working"]')).toBeNull();
+
+    await longPress("Done 3, Codex, Project · My computer");
+    await click("Unpin session");
+    expect(mocks.setPin).toHaveBeenLastCalledWith(
+      { sessionId: "Done 3", change: { pinned: false } },
+      expect.anything(),
+    );
+    await longPress("Finished: Refactor, Codex, Project · My computer");
+    await click("Pin session");
+    expect(mocks.setPin).toHaveBeenLastCalledWith(
+      { sessionId: "Refactor", change: { pinned: true } },
+      expect.anything(),
+    );
+
+    // Grouped by workspace, they are still listed once, above the folders.
+    await click("Agent list options");
+    await click("Group by workspace");
+    expect(rowLabels().slice(0, 2)).toEqual([
+      "Working: Index, Codex, Project · My computer",
+      "Done 3, Codex, Project · My computer",
+    ]);
+    expect(rowLabels().filter((label) => label?.startsWith("Done 3"))).toHaveLength(1);
+    await click("Collapse Pinned");
+    expect(rowLabels().some((label) => label?.startsWith("Done 3"))).toBe(false);
+    expect(JSON.parse(mocks.storage.get("overtchat.drawer.agentGroupsCollapsed")!)).toEqual(["pinned"]);
   });
 
   it("explains how to add a workspace when there is none", async () => {

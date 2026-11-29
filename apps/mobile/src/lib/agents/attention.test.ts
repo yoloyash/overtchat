@@ -215,6 +215,74 @@ describe("agent drawer entries", () => {
     expect(agentSessionRowMeta(rows[1]!, "workspace", i18n.t)).toBe("Codex");
   });
 
+  it("leads either grouping with the pinned sessions, listed once", () => {
+    const pinnedGroups = groupWorkspaces(
+      connections.map((item) => ({
+        ...item,
+        workspaces: item.workspaces.map((workspace) => ({
+          ...workspace,
+          sessions: workspace.sessions.map((entry) => ({
+            ...entry,
+            pinOrder: entry.id === "claude-done" ? 0 : entry.id === "working" ? 1 : null,
+          })),
+        })),
+      })),
+    );
+    const listed = (entries: ReturnType<typeof agentDrawerEntries>) =>
+      entries.map((entry) =>
+        entry.kind === "pinned" || entry.kind === "group"
+          ? `# ${entry.label}`
+          : entry.kind === "workspace"
+            ? `/ ${entry.group.name}`
+            : entry.kind === "session"
+              ? `${entry.entry.item.session.id} (${entry.context})`
+              : entry.kind,
+      );
+    const options = { collapsed: [], showAllDone: false, activeSessionId: null };
+
+    const byStatus = agentDrawerEntries(pinnedGroups, { ...options, grouping: "status" }, i18n.t);
+    expect(listed(byStatus).slice(0, 5)).toEqual([
+      "# Pinned",
+      "claude-done (all)",
+      "working (all)",
+      "# Needs input",
+      "approval (all)",
+    ]);
+    // Working had only the pinned session, so the group is gone.
+    expect(listed(byStatus)).not.toContain("# Working");
+    expect(listed(byStatus).filter((row) => row.startsWith("claude-done"))).toHaveLength(1);
+
+    const byWorkspace = agentDrawerEntries(
+      pinnedGroups,
+      { ...options, grouping: "workspace", activeSessionId: "claude-done" },
+      i18n.t,
+    );
+    expect(listed(byWorkspace).slice(0, 4)).toEqual([
+      "# Pinned",
+      "claude-done (all)",
+      "working (all)",
+      "/ app",
+    ]);
+    // A folder whose only session is pinned lists nothing, and a pinned open
+    // session does not hold its folder open.
+    expect(listed(byWorkspace).slice(-3)).toEqual(["/ empty", "empty", "/ app"]);
+    expect(
+      agentDrawerEntries(
+        pinnedGroups,
+        { ...options, grouping: "workspace", collapsed: [pinnedGroups[2]!.key], activeSessionId: "claude-done" },
+        i18n.t,
+      ).at(-1),
+    ).toMatchObject({ kind: "workspace", collapsed: true });
+
+    const folded = agentDrawerEntries(
+      pinnedGroups,
+      { ...options, grouping: "status", collapsed: ["pinned"] },
+      i18n.t,
+    );
+    expect(listed(folded).slice(0, 2)).toEqual(["# Pinned", "# Needs input"]);
+    expect(folded[0]).toMatchObject({ kind: "pinned", collapsed: true });
+  });
+
   it("says what a waiting session asks, else where it runs", () => {
     const entries = agentDrawerEntries(groups, {
       grouping: "status",
