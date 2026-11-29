@@ -31,6 +31,7 @@ const input: AgentSessionMenuInput = {
   workspaceKnown: true,
   providerSessionId: "provider-session",
   workspacePath: "/workspace",
+  onSetPinned: () => {},
   onRename: () => {},
   onCompact: () => {},
   onUsage: () => {},
@@ -79,4 +80,24 @@ it("hides rename and usage when the provider does not support them", () => {
   );
   const keys = sections.flatMap((section) => section.items).map((entry) => entry.key);
   expect(keys).toEqual(["compact", "workspace", "copy-session", "copy-path"]);
+});
+
+it("offers pinning first when the session can be pinned, whatever the session is doing", () => {
+  const keys = (overrides: Partial<AgentSessionMenuInput>) =>
+    agentSessionMenuSections({ ...input, ...overrides }, i18n.t)
+      .flatMap((section) => section.items)
+      .map((entry) => entry.key);
+  expect(keys({})).not.toContain("pin");
+  expect(keys({ pinned: false })[0]).toBe("pin");
+
+  const onSetPinned = vi.fn();
+  const pin = item("pin", { pinned: false, onSetPinned, ready: false, commandPending: true });
+  expect(pin.label).toBe("Pin session");
+  expect(pin.disabled).toBeFalsy();
+  pin.onSelect();
+  expect(onSetPinned).toHaveBeenLastCalledWith(true);
+  const unpin = item("pin", { pinned: true, onSetPinned });
+  expect(unpin.label).toBe("Unpin session");
+  unpin.onSelect();
+  expect(onSetPinned).toHaveBeenLastCalledWith(false);
 });

@@ -1258,7 +1258,8 @@ For navigation changes, check the drawer's Chat | Agents toggle as an
 administrator (each half returns to the screen it was left on; the count on
 Agents while in Chat), the status groups and their folding across an app
 restart, the workspace grouping, long-press mark read/unread and pin (the
-Pinned group leads both groupings, in the order set on the web), the
+Pinned group leads both groupings, in the order set on the web), pin and
+unpin from an open session's menu, the
 new-session home with its machine, folder and agent pills, History search and
 filters, starting a session from a folder, and opening both chat types from
 push notifications. Check native Back alongside the conversation menu,

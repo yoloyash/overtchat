@@ -23,6 +23,9 @@ export type AgentSessionMenuInput = {
   workspaceKnown: boolean;
   providerSessionId: string | null;
   workspacePath: string | null;
+  /** Whether the session is pinned; undefined when it cannot be. */
+  pinned?: boolean;
+  onSetPinned: (pinned: boolean) => void;
   onRename: () => void;
   onCompact: () => void;
   onUsage: () => void;
@@ -36,6 +39,15 @@ export function agentSessionMenuSections(
   t: TFunction,
 ): AgentMenuSection[] {
   const session: AgentMenuSection = { items: [] };
+  const { pinned } = input;
+  // Pinning is the list's own state, so it does not wait on the session.
+  if (pinned !== undefined)
+    session.items.push({
+      key: "pin",
+      label: pinned ? t("agents.session.unpin") : t("agents.session.pin"),
+      icon: "pin-outline",
+      onSelect: () => input.onSetPinned(!pinned),
+    });
   if (input.renameSupported)
     session.items.push({
       key: "rename",
