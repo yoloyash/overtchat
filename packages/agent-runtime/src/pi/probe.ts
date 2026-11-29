@@ -15,6 +15,17 @@ import { startPi } from "@overtchat/agent-runtime/pi/client";
 
 const MODEL_PROBE_TIMEOUT_MS = 120_000;
 
+// Model discovery stops Pi as soon as it answers. Online, Pi starts refreshing
+// expired logins and its model catalog in the background right after startup,
+// and stopping it mid-refresh can lose a newly issued login token. Offline, it
+// answers from its saved catalog; sessions still start online and refresh it.
+export const PI_DISCOVERY_ARGS: readonly string[] = [
+  "--offline",
+  "--no-skills",
+  "--no-prompt-templates",
+  "--no-context-files",
+];
+
 export async function probePiTarget(
   target: HostTarget,
   executable: string,
@@ -37,7 +48,7 @@ export async function probePiTarget(
   const client = startPi(resolved.target, {
     executable,
     noSession: true,
-    extraArgs: ["--no-skills", "--no-prompt-templates", "--no-context-files"],
+    extraArgs: [...PI_DISCOVERY_ARGS],
   });
   try {
     await client.getState();

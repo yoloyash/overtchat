@@ -8,7 +8,7 @@ import {
 } from "@overtchat/agent-bridge";
 import { startPi } from "@overtchat/agent-runtime/pi/client";
 import { parsePiCommands } from "@overtchat/agent-runtime/pi/protocol";
-import { probePiTarget } from "@overtchat/agent-runtime/pi/probe";
+import { PI_DISCOVERY_ARGS, probePiTarget } from "@overtchat/agent-runtime/pi/probe";
 import { listPiWorkspaceSessions } from "@overtchat/agent-runtime/pi/sessions";
 import { targetForConnectionDraft } from "@overtchat/agent-runtime/runtime/discovery";
 import type { HostTarget } from "@overtchat/agent-runtime/runtime/process";
@@ -86,11 +86,7 @@ async function fetchCatalog(
     executable: launch.executable,
     cwd: launch.cwd,
     noSession: true,
-    extraArgs: [
-      "--no-skills",
-      "--no-prompt-templates",
-      "--no-context-files",
-    ],
+    extraArgs: [...PI_DISCOVERY_ARGS],
   });
   try {
     await client.getState();
