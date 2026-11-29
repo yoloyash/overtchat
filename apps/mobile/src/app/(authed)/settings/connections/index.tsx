@@ -1,11 +1,13 @@
 import { useTranslation } from "react-i18next";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { router } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import {
   agentProviderMetadata,
+  type HostConnectorInstallStatus,
   type HostConnectorListItem,
   type HostConnectorPairing,
+  type HostConnectorPairingRequest,
   type AgentConnectionListItem,
 } from "@overtchat/agent-bridge";
 import { useFormatLocale } from "@/components/I18nProvider";
@@ -22,6 +24,10 @@ import {
   useAction,
   useRefreshOnFocus,
 } from "@/components/settings/SettingsUI";
+import {
+  agentConnectionTarget,
+  agentTargetKey,
+} from "@/lib/agents/workspaces";
 import { useSettingsQuery, settingsRequest } from "@/lib/queries/settings";
 import { toastSuccess } from "@/lib/toast";
 
@@ -32,20 +38,80 @@ export default function Connections() {
     </AdminGate>
   );
 }
+/** A machine a connector reaches over SSH, which has no connector of its own. */
+type SshMachine = { connectorId: string; sshAlias: string };
+
+const NEW_MACHINE: HostConnectorPairingRequest = { target: "new" };
+
 function ConnectionList() {
   const { t } = useTranslation();
   const locale = useFormatLocale();
-  const hosts = useSettingsQuery<{ connectors: HostConnectorListItem[] }>(
-    "/host-connectors",
-    true,
-  );
+  const hosts = useSettingsQuery<{
+    connectors: HostConnectorListItem[];
+    installs?: HostConnectorInstallStatus[];
+  }>("/host-connectors", true);
   const connections = useSettingsQuery<{
     connections: AgentConnectionListItem[];
   }>("/agent-connections", true);
   const action = useAction();
-  const [pairing, setPairing] = useState<HostConnectorPairing | null>(null);
+  const [pairing, setPairing] = useState<{
+    command: HostConnectorPairing;
+    /** The SSH machine the command is for; null for a new machine. */
+    machine: string | null;
+  } | null>(null);
   useRefreshOnFocus(hosts.refetch);
   useRefreshOnFocus(connections.refetch);
+  const sshMachines = new Map<string, SshMachine>();
+  for (const { host } of connections.data?.connections ?? []) {
+    if (host.transport !== "ssh" || !host.sshAlias) continue;
+    sshMachines.set(JSON.stringify([host.connectorId, host.sshAlias]), {
+      connectorId: host.connectorId,
+      sshAlias: host.sshAlias,
+    });
+  }
+  const installs = hosts.data?.installs ?? [];
+  const installFor = (machine: SshMachine) =>
+    installs.find(
+      (install) =>
+        install.connectorId === machine.connectorId &&
+        install.sshAlias === machine.sshAlias,
+    );
+  // A machine leaves this list when its own connector takes it over.
+  const pairingMachine =
+    pairing?.machine == null
+      ? null
+      : [...sshMachines.values()].find(
+          (machine) => machine.sshAlias === pairing.machine,
+        );
+  const shownPairing =
+    pairing && (pairing.machine === null || pairingMachine) ? pairing : null;
+  // An install, and the connector it produces, arrive without a tap.
+  const watching =
+    installs.some((install) => install.status === "running") ||
+    shownPairing !== null;
+  const refetchHosts = hosts.refetch;
+  const refetchConnections = connections.refetch;
+  useEffect(() => {
+    if (!watching) return;
+    const timer = setInterval(() => {
+      void refetchHosts();
+      void refetchConnections();
+    }, 3_000);
+    return () => clearInterval(timer);
+  }, [watching, refetchHosts, refetchConnections]);
+  const createPairing = (
+    request: HostConnectorPairingRequest,
+    machine: string | null,
+  ) =>
+    action.run(async () => {
+      const command = await settingsRequest<HostConnectorPairing>(
+        "/host-connectors",
+        "POST",
+        request,
+      );
+      setPairing({ command, machine });
+      await refetchHosts();
+    });
   const groups = new Map<
     string,
     {
@@ -54,12 +120,14 @@ function ConnectionList() {
     }
   >();
   for (const connection of connections.data?.connections ?? []) {
-    const group = groups.get(connection.host.id) ?? {
+    // A machine has a host record per agent, so the machine is the key.
+    const key = agentTargetKey(agentConnectionTarget(connection));
+    const group = groups.get(key) ?? {
       host: connection.host,
       connections: [],
     };
     group.connections.push(connection);
-    groups.set(connection.host.id, group);
+    groups.set(key, group);
   }
   return (
     <SettingsPage
@@ -81,7 +149,7 @@ function ConnectionList() {
           (item) => item.id === host.connectorId,
         );
         return (
-          <Section key={host.id} title={host.name}>
+          <Section key={agentTargetKey(agentConnectionTarget(items[0]!))} title={host.name}>
             <Row
               title={
                 host.transport === "ssh"
@@ -200,42 +268,77 @@ function ConnectionList() {
           icon="add-circle-outline"
           detail={t("connections.mobile.setup.pairComputerDetail")}
           disabled={action.busy}
-          onPress={() =>
-            void action.run(async () => {
-              setPairing(
-                await settingsRequest<HostConnectorPairing>(
-                  "/host-connectors",
-                  "POST",
-                ),
-              );
-            })
-          }
+          onPress={() => void createPairing(NEW_MACHINE, null)}
         />
+        {[...sshMachines.values()].map((machine) => {
+          const install = installFor(machine);
+          const installing = install?.status === "running";
+          return (
+            <Row
+              key={JSON.stringify([machine.connectorId, machine.sshAlias])}
+              title={
+                installing
+                  ? t("connections.mobile.setup.installing", {
+                      name: machine.sshAlias,
+                    })
+                  : t("connections.mobile.setup.installConnector", {
+                      name: machine.sshAlias,
+                    })
+              }
+              icon="download-outline"
+              detail={
+                installing
+                  ? t("connections.mobile.setup.installingDetail")
+                  : (install?.error ??
+                    t("connections.mobile.setup.installConnectorDetail"))
+              }
+              disabled={action.busy || installing}
+              onPress={() =>
+                void createPairing(
+                  { target: "machine", ...machine, install: true },
+                  machine.sshAlias,
+                )
+              }
+            />
+          );
+        })}
         <WebRow
           title={t("connections.mobile.setup.manageOnWebTitle")}
           path="/settings/connections"
           detail={t("connections.mobile.setup.manageOnWebDetail")}
         />
       </Section>
-      {pairing && (
-        <Section
-          title={t("connections.mobile.pairing.title")}
-          description={t("connections.mobile.pairing.description", {
-            time: new Date(pairing.expiresAt).toLocaleTimeString(locale),
-          })}
-        >
-          <Row
-            title={t("connections.mobile.pairing.copy")}
-            icon="copy-outline"
-            onPress={() =>
-              void action.run(async () => {
-                await Clipboard.setStringAsync(pairing.command);
-                toastSuccess(t("connections.mobile.pairing.copied"));
-              })
+      {shownPairing &&
+        !(pairingMachine && installFor(pairingMachine)?.status === "running") && (
+          <Section
+            title={t("connections.mobile.pairing.title")}
+            description={
+              shownPairing.machine === null
+                ? t("connections.mobile.pairing.description", {
+                    time: new Date(
+                      shownPairing.command.expiresAt,
+                    ).toLocaleTimeString(locale),
+                  })
+                : t("connections.mobile.pairing.machineDescription", {
+                    name: shownPairing.machine,
+                    time: new Date(
+                      shownPairing.command.expiresAt,
+                    ).toLocaleTimeString(locale),
+                  })
             }
-          />
-        </Section>
-      )}
+          >
+            <Row
+              title={t("connections.mobile.pairing.copy")}
+              icon="copy-outline"
+              onPress={() =>
+                void action.run(async () => {
+                  await Clipboard.setStringAsync(shownPairing.command.command);
+                  toastSuccess(t("connections.mobile.pairing.copied"));
+                })
+              }
+            />
+          </Section>
+        )}
       {action.error && <Label error>{action.error}</Label>}
     </SettingsPage>
   );
