@@ -9,6 +9,7 @@ import {
   agentAttentionSections,
   agentSessionHasUnseenTurn,
   agentSessionState,
+  pinnedAgentSessions,
   formatAgentSessionAge,
   formatAgentWorkingTime,
   mostUrgentAgentSessionState,
@@ -212,6 +213,54 @@ describe("agent attention sections", () => {
     expect(
       Object.values(sections).flat().map((entry) => entry.item.session.id).sort(),
     ).toEqual(["ready-new", "ready-old", "stopped", "working-new"]);
+  });
+
+  it("lists pinned sessions on their own, in the order they were arranged", () => {
+    const pinnedConnections = [
+      connection("codex", [
+        {
+          id: "codex-app",
+          name: "app",
+          sessions: [
+            session("approval", { runtimeStatus: "running", attention: approval, pinOrder: 1 }),
+            session("idle", { lastTurn: completed, readTurnEndedAt: 40, pinOrder: null }),
+          ],
+        },
+      ]),
+      connection("claude", [
+        {
+          id: "claude-app",
+          name: "app",
+          sessions: [
+            session("ready", { lastTurn: completed, pinOrder: 0 }),
+            // A server that predates pinning says nothing.
+            session("stopped", { lastTurn: stopped }),
+          ],
+        },
+      ]),
+    ];
+    const groups = groupAgentWorkspaces(pinnedConnections);
+    expect(
+      pinnedAgentSessions(groups).map((entry) => [entry.item.session.id, entry.state]),
+    ).toEqual([
+      ["ready", "unread"],
+      ["approval", "approval"],
+    ]);
+    expect(
+      pinnedAgentSessions(groups, "codex").map((entry) => entry.item.session.id),
+    ).toEqual(["approval"]);
+
+    const listed = (sections: ReturnType<typeof agentAttentionSections>) =>
+      Object.values(sections).flat().map((entry) => entry.item.session.id).sort();
+    expect(listed(agentAttentionSections(groups))).toEqual([
+      "approval",
+      "idle",
+      "ready",
+      "stopped",
+    ]);
+    expect(
+      listed(agentAttentionSections(groups, null, { withoutPinned: true })),
+    ).toEqual(["idle", "stopped"]);
   });
 
   it("counts sessions that need the owner and unseen results", () => {

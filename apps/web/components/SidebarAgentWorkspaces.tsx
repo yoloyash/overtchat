@@ -28,9 +28,11 @@ import {
   visibleAgentSessions,
 } from "@/lib/agents/sidebar";
 import {
+  agentSessionIsPinned,
   agentSessionState,
   agentSessionStateSince,
   mostUrgentAgentSessionState,
+  pinnedAgentSessions,
 } from "@/lib/agents/attention";
 import { agentHostLabel } from "@/lib/agents/workspaces";
 import {
@@ -64,6 +66,7 @@ import {
   AgentSessionListToggle,
   AgentSessionRow,
 } from "@/components/agents/AgentSessionRow";
+import { SidebarAgentPinned } from "@/components/SidebarAgentPinned";
 import { useNow } from "@/lib/useNow";
 import { authClient } from "@/lib/auth/client";
 import { getApiOrigin } from "@/lib/api-url";
@@ -161,6 +164,14 @@ export function SidebarAgentWorkspaces({
     () => orderAgentWorkspaces(groupAgentWorkspaces(connections), savedOrder),
     [connections, savedOrder],
   );
+  // Pinned sessions are listed once, above the workspaces.
+  const pinned = useMemo(
+    () => pinnedAgentSessions(orderedGroups, providerFilter),
+    [orderedGroups, providerFilter],
+  );
+  const now = useNow(
+    pinned.some(({ state }) => state === "working") ? 1_000 : 30_000,
+  );
   const nested = useMemo(
     () => nestAgentWorkspaceGroups(orderedGroups),
     [orderedGroups],
@@ -170,7 +181,9 @@ export function SidebarAgentWorkspaces({
     if (!session?.user.id) return;
     const activeGroup = orderedGroups.find((group) =>
       group.sessions.some(
-        ({ session }) => location.pathname === `/agents/${session.id}`,
+        ({ session }) =>
+          location.pathname === `/agents/${session.id}` &&
+          !agentSessionIsPinned(session),
       ),
     );
     if (!activeGroup) {
@@ -210,6 +223,7 @@ export function SidebarAgentWorkspaces({
   const groups = dragGroups ?? nested.roots;
   return (
     <>
+      <SidebarAgentPinned items={pinned} now={now} className="mb-3" />
       <DragDropProvider
         onDragStart={() => setDragGroups(nested.roots)}
         onDragEnd={(event) => {
@@ -388,18 +402,23 @@ function WorkspaceNode({
   const { closeMobile } = useSidebar();
   const [createOpen, setCreateOpen] = useState(false);
   const [worktreeOpen, setWorktreeOpen] = useState(false);
-  const hasActiveSession = group.sessions.some(
+  // Pinned sessions are listed above the workspaces instead.
+  const sessions = group.sessions.filter(
+    ({ session }) => !agentSessionIsPinned(session),
+  );
+  const hasActiveSession = sessions.some(
     ({ session }) => pathname === `/agents/${session.id}`,
   );
   const hasActiveWorktreeSession = worktrees.some((worktree) =>
     worktree.sessions.some(
-      ({ session }) => pathname === `/agents/${session.id}`,
+      ({ session }) =>
+        pathname === `/agents/${session.id}` && !agentSessionIsPinned(session),
     ),
   );
   const open = expanded ?? (hasActiveSession || hasActiveWorktreeSession);
   const sessionListId = useId();
   const [sessionsExpanded, setSessionsExpanded] = useState(false);
-  const hasRunningSession = group.sessions.some(({ session }) =>
+  const hasRunningSession = sessions.some(({ session }) =>
     agentSessionIsRunning(session),
   );
   // Running times tick each second; ages only need the minute.
@@ -414,11 +433,15 @@ function WorkspaceNode({
     running: hasRunningSession,
   }).data;
   const activeSessionId =
-    group.sessions.find(({ session }) => pathname === `/agents/${session.id}`)
+    sessions.find(({ session }) => pathname === `/agents/${session.id}`)
       ?.session.id ?? null;
   const filteredSessions = providerFilter
-    ? group.sessions.filter(({ provider }) => provider === providerFilter)
-    : group.sessions;
+    ? sessions.filter(({ provider }) => provider === providerFilter)
+    : sessions;
+  // A workspace whose sessions are all pinned lists none, but is not empty.
+  const hasSessions = group.sessions.some(
+    ({ provider }) => !providerFilter || provider === providerFilter,
+  );
   const urgentState = mostUrgentAgentSessionState(
     filteredSessions.map(({ session }) => session),
   );
@@ -626,7 +649,7 @@ function WorkspaceNode({
                 />
               );
             })}
-            {filteredSessions.length === 0 && (
+            {!hasSessions && (
               <li className="py-1.5 pr-2 pl-4 text-xs text-muted-foreground">
                 {providerFilter
                   ? t("sidebar.agents.noProviderSessions", {

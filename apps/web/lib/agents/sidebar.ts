@@ -11,6 +11,7 @@ export const AGENT_SESSION_PREVIEW_COUNT = 7;
 
 export {
   agentSessionDisplayTitle,
+  withAgentSessionPin,
   withAgentSessionReadState,
 } from "@overtchat/shared/agent-attention";
 

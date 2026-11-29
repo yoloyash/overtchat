@@ -29,6 +29,10 @@ import type {
   AgentTurnSummary,
 } from "@overtchat/agent-bridge";
 import type { ConnectorShellMode } from "@overtchat/agent-bridge";
+import {
+  arrangePinnedAgentSessions,
+  type AgentSessionPinChange,
+} from "@overtchat/shared/agent-attention";
 import { resolveInitialAgentSessionTitle } from "@/lib/agents/sessionTitle";
 
 export type AgentHostRow = typeof agentHosts.$inferSelect;
@@ -98,6 +102,7 @@ export function toSessionListItem(row: AgentSessionRow): AgentSessionListItem {
     attention: null,
     lastTurn: row.lastTurn ?? null,
     readTurnEndedAt: row.readTurnEndedAt,
+    pinOrder: row.pinOrder,
   };
 }
 
@@ -929,6 +934,54 @@ export function markAgentSessionUnread(id: string): boolean {
     )
     .run();
   return result.changes > 0;
+}
+
+/**
+ * Pins, unpins or moves a session, then numbers its owner's pinned sessions
+ * from zero in their new order. One transaction, so two changes cannot
+ * interleave.
+ */
+export function setAgentSessionPin(
+  userId: string,
+  id: string,
+  change: AgentSessionPinChange,
+): void {
+  db.transaction((tx) => {
+    const pinned = tx
+      .select({ id: agentSessions.id })
+      .from(agentSessions)
+      .innerJoin(
+        agentWorkspaces,
+        eq(agentSessions.workspaceId, agentWorkspaces.id),
+      )
+      .innerJoin(
+        agentConnections,
+        eq(agentWorkspaces.connectionId, agentConnections.id),
+      )
+      .innerJoin(agentHosts, eq(agentConnections.hostId, agentHosts.id))
+      .where(
+        and(eq(agentHosts.userId, userId), isNotNull(agentSessions.pinOrder)),
+      )
+      .orderBy(agentSessions.pinOrder, agentSessions.id)
+      .all();
+    const order = arrangePinnedAgentSessions(
+      pinned.map((row) => row.id),
+      id,
+      change,
+    );
+    if (!change.pinned) {
+      tx.update(agentSessions)
+        .set({ pinOrder: null })
+        .where(eq(agentSessions.id, id))
+        .run();
+    }
+    order.forEach((sessionId, pinOrder) => {
+      tx.update(agentSessions)
+        .set({ pinOrder })
+        .where(eq(agentSessions.id, sessionId))
+        .run();
+    });
+  });
 }
 
 export async function renameAgentSession(

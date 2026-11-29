@@ -1,5 +1,6 @@
 "use client";
 
+import type { Ref } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import type { TFunction } from "i18next";
@@ -74,11 +75,16 @@ export function AgentSessionRow({
   now,
   context,
   onNavigate,
+  rowRef,
+  dragging = false,
 }: {
   entry: AgentAttentionItem;
   now: number;
   context: AgentSessionRowContext;
   onNavigate?: () => void;
+  /** Set by a list whose rows can be dragged into another order. */
+  rowRef?: Ref<HTMLLIElement>;
+  dragging?: boolean;
 }) {
   const { t } = useTranslation();
   const locale = useFormatLocale();
@@ -90,10 +96,20 @@ export function AgentSessionRow({
   const active = pathname === `/agents/${session.id}`;
   const toggleable = agentSessionCanToggleRead(session, state);
   return (
-    <AgentSessionRowMenu entry={entry} className="group relative">
+    <AgentSessionRowMenu
+      entry={entry}
+      rowRef={rowRef}
+      dragging={dragging}
+      className={cn(
+        "group relative",
+        dragging && "z-10 rounded-lg bg-sidebar shadow-md",
+      )}
+    >
       <Link
         to="/agents/$id"
         params={{ id: session.id }}
+        // The browser would otherwise drag the link itself.
+        draggable={rowRef ? false : undefined}
         onClick={() => {
           onNavigate?.();
           closeMobile();

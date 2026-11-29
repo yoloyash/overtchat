@@ -196,6 +196,7 @@ test("a right click on a session row offers its actions", async ({ page }) => {
   await done.getByRole("link", { name: /^Old refactor/ }).click({ button: "right" });
   await expect(menu.getByRole("menuitem")).toHaveText([
     "Mark as unread",
+    "Pin session",
     "Rename session",
     "New session in api",
     "Copy workspace path",
@@ -209,7 +210,7 @@ test("a right click on a session row offers its actions", async ({ page }) => {
 
   // A session without a finished turn has no read state to change.
   await section(page, "Working").getByRole("link").click({ button: "right" });
-  await expect(menu.getByRole("menuitem").first()).toHaveText("Rename session");
+  await expect(menu.getByRole("menuitem").first()).toHaveText("Pin session");
   await expect(menu.getByRole("menuitem", { name: /^Mark as/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
@@ -267,7 +268,7 @@ test("a right click on a session row offers its actions", async ({ page }) => {
     .getByRole("link")
     .filter({ hasText: "Parser cleanup" })
     .click({ button: "right" });
-  await expect(menu.getByRole("menuitem")).toHaveCount(6);
+  await expect(menu.getByRole("menuitem")).toHaveCount(7);
   await menu.getByRole("menuitem", { name: "New session in api" }).click();
   await page.waitForURL("**/agents/new?workspaceId=claude-api&provider=claude");
 
@@ -279,7 +280,7 @@ test("a right click on a session row offers its actions", async ({ page }) => {
     .getByRole("list", { name: "Agent workspaces", exact: true })
     .getByRole("link", { name: /^Parser cleanup/ })
     .click({ button: "right" });
-  await expect(menu.getByRole("menuitem")).toHaveCount(6);
+  await expect(menu.getByRole("menuitem")).toHaveCount(7);
 });
 
 test("the Agents home explains how to start when no folder is connected", async ({
