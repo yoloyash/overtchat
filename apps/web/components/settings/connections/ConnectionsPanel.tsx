@@ -99,19 +99,23 @@ function pairingKey(request: HostConnectorPairingRequest): string {
   ]);
 }
 
-/** The connector a pairing command produced, once it is there. */
+/**
+ * The connector a pairing command produced, once it is connected. Pairing
+ * comes before the service starts, so a connector can be listed a moment
+ * before it is online.
+ */
 function pairedConnector(
   active: ActivePairing,
   connectors: HostConnectorListItem[],
 ): HostConnectorListItem | undefined {
   const { request } = active;
-  return request.target === "connector"
-    ? connectors.find(
-        (connector) => connector.id === request.connectorId && connector.online,
-      )
-    : connectors.find(
-        (connector) => !active.knownConnectorIds.includes(connector.id),
-      );
+  return connectors.find(
+    (connector) =>
+      connector.online &&
+      (request.target === "connector"
+        ? connector.id === request.connectorId
+        : !active.knownConnectorIds.includes(connector.id)),
+  );
 }
 
 export function ConnectionsPanel({
