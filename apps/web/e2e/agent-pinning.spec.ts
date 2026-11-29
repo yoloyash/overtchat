@@ -105,6 +105,8 @@ test("pinned sessions lead both groupings in the order they are dragged into", a
   await expectRows(pinned, ["Write the docs", "Add pagination", "Old refactor"]);
   await page.getByRole("button", { name: "Expand api" }).click();
   await expect(workspaces.getByRole("link", { name: /Old refactor/ })).toHaveCount(0);
+  // Both of the folder's sessions are pinned: it lists none, but is not empty.
+  await expect(workspaces.getByText("No sessions")).toHaveCount(0);
 
   // Unpinning returns a session to its folder.
   await pinned.getByRole("link", { name: /Old refactor/ }).click({ button: "right" });

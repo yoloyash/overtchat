@@ -438,6 +438,10 @@ function WorkspaceNode({
   const filteredSessions = providerFilter
     ? sessions.filter(({ provider }) => provider === providerFilter)
     : sessions;
+  // A workspace whose sessions are all pinned lists none, but is not empty.
+  const hasSessions = group.sessions.some(
+    ({ provider }) => !providerFilter || provider === providerFilter,
+  );
   const urgentState = mostUrgentAgentSessionState(
     filteredSessions.map(({ session }) => session),
   );
@@ -645,7 +649,7 @@ function WorkspaceNode({
                 />
               );
             })}
-            {filteredSessions.length === 0 && (
+            {!hasSessions && (
               <li className="py-1.5 pr-2 pl-4 text-xs text-muted-foreground">
                 {providerFilter
                   ? t("sidebar.agents.noProviderSessions", {
