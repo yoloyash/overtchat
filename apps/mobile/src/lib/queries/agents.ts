@@ -27,7 +27,11 @@ import type {
   AgentUsageSnapshot,
   AgentProviderNotice,
 } from "@overtchat/agent-bridge";
-import { withAgentSessionReadState } from "@overtchat/shared/agent-attention";
+import {
+  withAgentSessionPin,
+  withAgentSessionReadState,
+  type AgentSessionPinChange,
+} from "@overtchat/shared/agent-attention";
 import { getApiBase } from "@/lib/api";
 import { agentFetch, agentJson } from "@/lib/agents/api";
 import { AgentSessionStream, type StreamStatus } from "@/lib/agents/stream";
@@ -70,6 +74,40 @@ export function useSetAgentSessionRead() {
     );
   return useMutation({
     mutationFn: putAgentSessionRead,
+    retry: false,
+    onMutate: async (change) => {
+      // A list fetched before the change would undo it.
+      await queryClient.cancelQueries({ queryKey: key });
+      apply(change);
+    },
+    onSuccess: (_result, change) => apply(change),
+    onError: () => queryClient.invalidateQueries({ queryKey: key }),
+  });
+}
+
+type PinChange = { sessionId: string; change: AgentSessionPinChange };
+
+async function putAgentSessionPin({ sessionId, change }: PinChange) {
+  await agentFetch(`/api/agent-sessions/${encodeURIComponent(sessionId)}/pin`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(change),
+  });
+}
+
+/**
+ * Pins or unpins a session. The session list moves at once so the drawer
+ * follows the tap, and is refetched if the server refuses.
+ */
+export function useSetAgentSessionPin() {
+  const queryClient = useQueryClient();
+  const key = queryKeys.agentConnections(getApiBase());
+  const apply = ({ sessionId, change }: PinChange) =>
+    queryClient.setQueryData<AgentConnectionListItem[]>(key, (current) =>
+      current ? withAgentSessionPin(current, sessionId, change) : current,
+    );
+  return useMutation({
+    mutationFn: putAgentSessionPin,
     retry: false,
     onMutate: async (change) => {
       // A list fetched before the change would undo it.

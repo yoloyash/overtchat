@@ -14,8 +14,10 @@ import {
 } from "react-native";
 import {
   agentAttentionSections,
+  agentSessionCanPin,
   agentSessionCanToggleRead,
   agentSessionHasUnseenTurn,
+  agentSessionIsPinned,
   type AgentSessionState,
 } from "@overtchat/shared/agent-attention";
 import {
@@ -40,6 +42,7 @@ import {
 } from "@/lib/agents/workspaces";
 import {
   useAgentConnections,
+  useSetAgentSessionPin,
   useSetAgentSessionRead,
   useSyncAgentWorkspaces,
 } from "@/lib/queries/agents";
@@ -120,6 +123,7 @@ export function AgentsDrawer({
   // Running times tick each second; ages only need the minute.
   const now = useNow(working ? 1_000 : 30_000);
   const setRead = useSetAgentSessionRead();
+  const setPin = useSetAgentSessionPin();
   const sync = useSyncAgentWorkspaces();
 
   function setGrouping(next: AgentDrawerGrouping) {
@@ -318,6 +322,14 @@ export function AgentsDrawer({
           }
           renderItem={({ item: entry }) => {
             switch (entry.kind) {
+              case "pinned":
+                return (
+                  <GroupHeader
+                    label={entry.label}
+                    collapsed={entry.collapsed}
+                    onToggle={() => toggleCollapsed(entry.key)}
+                  />
+                );
               case "group":
                 return (
                   <GroupHeader
@@ -349,6 +361,15 @@ export function AgentsDrawer({
                     onOpenWorkspace={() => openWorkspace(entry.entry.group)}
                     onSetRead={(read) =>
                       setRead.mutate({ sessionId: entry.entry.item.session.id, read })
+                    }
+                    onSetPinned={(pinned) =>
+                      setPin.mutate(
+                        { sessionId: entry.entry.item.session.id, change: { pinned } },
+                        {
+                          onError: (error) =>
+                            toastError(t("agents.errors.pinSaveFailed"), error),
+                        },
+                      )
                     }
                   />
                 );
@@ -461,7 +482,10 @@ function ListLabel({
   );
 }
 
-/** A status group's heading; it wears the mark its rows do, and folds. */
+/**
+ * A group's heading, which folds. A status group wears the mark its rows do;
+ * the Pinned group, whose rows are in any state, wears a pin.
+ */
 function GroupHeader({
   label,
   state,
@@ -469,7 +493,7 @@ function GroupHeader({
   onToggle,
 }: {
   label: string;
-  state: AgentSessionState;
+  state?: AgentSessionState;
   collapsed: boolean;
   onToggle: () => void;
 }) {
@@ -496,8 +520,10 @@ function GroupHeader({
       <View style={styles.groupMark}>
         {collapsed ? (
           <Ionicons name="chevron-forward" size={13} color={colors.mutedForeground} />
-        ) : (
+        ) : state ? (
           <AgentSessionStatusIcon state={state} />
+        ) : (
+          <Ionicons name="pin-outline" size={13} color={colors.mutedForeground} />
         )}
       </View>
       <Text
@@ -614,7 +640,7 @@ function WorkspaceHeader({
   );
 }
 
-/** A session row whose long press offers read state and its workspace. */
+/** A session row whose long press offers read state, pinning and its workspace. */
 function SessionRow({
   entry,
   context,
@@ -623,6 +649,7 @@ function SessionRow({
   onOpen,
   onOpenWorkspace,
   onSetRead,
+  onSetPinned,
 }: {
   entry: AgentAttentionItem;
   context: "all" | "workspace";
@@ -631,6 +658,7 @@ function SessionRow({
   onOpen: () => void;
   onOpenWorkspace: () => void;
   onSetRead: (read: boolean) => void;
+  onSetPinned: (pinned: boolean) => void;
 }) {
   const menu = useMeasuredPopoverAnchor();
   const { t } = useTranslation();
@@ -645,6 +673,16 @@ function SessionRow({
         : t("agents.sessionState.markUnread"),
       icon: unseen ? "checkmark-outline" : "ellipse-outline",
       onSelect: () => onSetRead(unseen),
+    });
+  }
+  // A server that predates pinning has nothing to pin with.
+  if (agentSessionCanPin(session)) {
+    const pinned = agentSessionIsPinned(session);
+    items.push({
+      key: "pin",
+      label: pinned ? t("agents.session.unpin") : t("agents.session.pin"),
+      icon: "pin-outline",
+      onSelect: () => onSetPinned(!pinned),
     });
   }
   items.push({
