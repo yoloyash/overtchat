@@ -146,6 +146,16 @@ describe("per-device push settings", () => {
     ).rejects.toThrow("Couldn't save");
     expect(notificationSettings(scope).chats).toBe(false);
   });
+  it("registers a token the push service reported without fetching the device token again", async () => {
+    await changeNotificationPreferences(scope, { chats: true });
+    mocks.token.mockClear();
+    const reported = { type: "android", data: "rolled-device-token" } as const;
+    await syncNotifications(scope, reported);
+    expect(mocks.token).toHaveBeenCalledWith({
+      projectId: "project",
+      devicePushToken: reported,
+    });
+  });
   it("revokes server delivery when OS permission is removed without prompting again", async () => {
     await changeNotificationPreferences(scope, { chats: true });
     mocks.permissions.mockResolvedValue({ granted: false, canAskAgain: true });

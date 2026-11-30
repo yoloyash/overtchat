@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   active: vi.fn(),
   clearActive: vi.fn(),
   remove: vi.fn(),
+  token: undefined as ((token: { type: string; data: unknown }) => void) | undefined,
 }));
 vi.mock("expo-notifications", () => ({
   DEFAULT_ACTION_IDENTIFIER: "default",
@@ -28,7 +29,10 @@ vi.mock("expo-notifications", () => ({
   clearLastNotificationResponse: () => {
     mocks.last = null;
   },
-  addPushTokenListener: () => ({ remove: vi.fn() }),
+  addPushTokenListener: (listener: typeof mocks.token) => {
+    mocks.token = listener;
+    return { remove: vi.fn() };
+  },
   addNotificationResponseReceivedListener: (
     listener: typeof mocks.listener,
   ) => {
@@ -237,4 +241,25 @@ it("checks for a sign-in request as soon as one arrives in the foreground", asyn
     mocks.received?.(notification("sign-in", "other-server:alice").notification),
   );
   expect(mocks.invalidate).toHaveBeenCalledTimes(1);
+});
+it("registers again only when the push service reports a different token", async () => {
+  await render();
+  expect(mocks.sync).toHaveBeenCalledTimes(1);
+  // Each sync fetches the token, and fetching reports it again.
+  mocks.sync.mockImplementation(async () => {
+    mocks.token!({ type: "android", data: "device-token" });
+  });
+  await act(async () => mocks.token!({ type: "android", data: "device-token" }));
+  expect(mocks.sync).toHaveBeenCalledTimes(2);
+  await act(async () => mocks.token!({ type: "android", data: "device-token" }));
+  expect(mocks.sync).toHaveBeenCalledTimes(2);
+  // The service rolled the token: that is worth telling the server.
+  mocks.sync.mockResolvedValue(undefined);
+  await act(async () => mocks.token!({ type: "android", data: "rolled-token" }));
+  expect(mocks.sync).toHaveBeenCalledTimes(3);
+  // Registered with the token as reported, so it is not fetched again.
+  expect(mocks.sync).toHaveBeenLastCalledWith(
+    { server: "http://server", userId: "alice", cookie: "cookie" },
+    { type: "android", data: "rolled-token" },
+  );
 });
