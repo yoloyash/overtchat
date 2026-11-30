@@ -231,7 +231,7 @@ describe("title helpers", () => {
       expect.objectContaining({
         maxRetries: 0,
         prompt: expect.stringContaining("<user_message>"),
-        providerOptions: { custom: { reasoningEffort: "none" } },
+        providerOptions: undefined,
       }),
     );
     expect(mocks.generateText.mock.calls[0][0]).not.toHaveProperty(
@@ -321,10 +321,12 @@ describe("title helpers", () => {
     );
   });
 
-  it("preserves saved provider options while disabling reasoning", async () => {
+  it("sends saved provider options without adding thinking fields", async () => {
     mocks.createConfiguredLanguageModel.mockReturnValue({
       model: "model",
-      providerOptions: { custom: { user: "saved-user" } },
+      providerOptions: {
+        custom: { user: "saved-user", reasoning_effort: "off" },
+      },
       providerOptionsKey: "custom",
     });
 
@@ -337,7 +339,7 @@ describe("title helpers", () => {
     expect(mocks.generateText).toHaveBeenCalledWith(
       expect.objectContaining({
         providerOptions: {
-          custom: { user: "saved-user", reasoningEffort: "none" },
+          custom: { user: "saved-user", reasoning_effort: "off" },
         },
       }),
     );
