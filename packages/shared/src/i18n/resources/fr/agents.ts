@@ -10,11 +10,11 @@ export const agents: Translation["agents"] = {
     synced_many: "{{count}} espaces de travail d’agents synchronisés.",
     synced_other: "{{count}} espaces de travail d’agents synchronisés.",
     syncedWithFailures_one:
-      "{{count}} espace de travail d’agents synchronisé ; {{failed}} en échec.",
+      "{{count}} espace de travail d’agents synchronisé ; {{failed}} en échec.",
     syncedWithFailures_many:
-      "{{count}} espaces de travail d’agents synchronisés ; {{failed}} en échec.",
+      "{{count}} espaces de travail d’agents synchronisés ; {{failed}} en échec.",
     syncedWithFailures_other:
-      "{{count}} espaces de travail d’agents synchronisés ; {{failed}} en échec.",
+      "{{count}} espaces de travail d’agents synchronisés ; {{failed}} en échec.",
   },
   sessionState: {
     approval: "Approbation requise",
@@ -22,7 +22,7 @@ export const agents: Translation["agents"] = {
     failed: "Échec",
     working: "En cours",
     unread: "Terminée",
-    prefix: "{{state}} :",
+    prefix: "{{state}} :",
     markRead: "Marquer comme lu",
     markUnread: "Marquer comme non lu",
     markSessionRead: "Marquer {{title}} comme lu",
@@ -34,10 +34,10 @@ export const agents: Translation["agents"] = {
     requestedActionLabel: "Action demandée",
     permissionRequired: "Autorisation requise",
     titles: {
-      shell: "Exécuter la commande ?",
-      edit: "Autoriser les modifications de fichiers ?",
-      write: "Écrire le fichier ?",
-      other: "Autoriser l’utilisation d’un outil ?",
+      shell: "Exécuter la commande ?",
+      edit: "Autoriser les modifications de fichiers ?",
+      write: "Écrire le fichier ?",
+      other: "Autoriser l’utilisation d’un outil ?",
     },
     choices: {
       allowOnce: "Autoriser une fois",
@@ -50,7 +50,7 @@ export const agents: Translation["agents"] = {
   questions: {
     formLabel: "Questions de l’agent",
     tabsLabel: "Questions",
-    tabLabel: "Question {{index}} sur {{total}} : {{label}}",
+    tabLabel: "Question {{index}} sur {{total}} : {{label}}",
     answered: "Réponse fournie",
     noFields: "L’agent n’a fourni aucun champ de réponse.",
     otherPlaceholder: "Autre (saisissez votre réponse)",
@@ -187,7 +187,7 @@ export const agents: Translation["agents"] = {
     allWorkspaces: "Tous les espaces de travail",
     allAgents: "Tous les agents",
     sortBy: "Trier par",
-    sortLabel: "Tri : {{sort}}",
+    sortLabel: "Tri : {{sort}}",
     sortActivity: "Dernière activité",
     sortCreated: "Date de création",
     sessionCount_one: "{{count}} session",
@@ -256,7 +256,7 @@ export const agents: Translation["agents"] = {
     renameDescription:
       "Cela met à jour le nom de la session native {{provider}}.",
     nameLabel: "Nom",
-    compactTitle: "Compacter le contexte ?",
+    compactTitle: "Compacter le contexte ?",
     compactDescription:
       "{{provider}} résumera le contexte plus ancien dans cette session native.",
     instructionsLabel: "Instructions <optional>(facultatif)</optional>",
@@ -265,8 +265,8 @@ export const agents: Translation["agents"] = {
     planName: "Forfait {{plan}}",
     currentAccountLimits: "Limites actuelles du compte",
     loadingAccountUsage: "Chargement de l’utilisation du compte…",
-    usedPercent: "{{percent}} % utilisé",
-    resetsInHours: "Réinitialisation dans {{hours}} h",
+    usedPercent: "{{percent}} % utilisé",
+    resetsInHours: "Réinitialisation dans {{hours}} h",
     resetsAt: "Réinitialisation {{time}}",
     credits: "Crédits",
     unlimited: "Illimité",
@@ -321,9 +321,9 @@ export const agents: Translation["agents"] = {
     taskPending: "En attente",
     tokensBudget: "{{used}} / {{budget}} tokens",
     tokensUsed: "{{used}} tokens",
-    elapsedSeconds: "{{seconds}} s écoulées",
-    elapsedMinutes: "{{minutes}} min écoulées",
-    elapsedHoursMinutes: "{{hours}} h {{minutes}} min écoulées",
+    elapsedSeconds: "{{seconds}} s écoulées",
+    elapsedMinutes: "{{minutes}} min écoulées",
+    elapsedHoursMinutes: "{{hours}} h {{minutes}} min écoulées",
   },
   composer: {
     commandSource: {
@@ -343,10 +343,10 @@ export const agents: Translation["agents"] = {
     maxImages_one: "Joindre jusqu’à {{count}} image",
     maxImages_many: "Joindre jusqu’à {{count}} images",
     maxImages_other: "Joindre jusqu’à {{count}} images",
-    imageExceedsLimit: "{{name}} dépasse 10 Mo",
-    imageExceedsLimitUnnamed: "L’image dépasse 10 Mo",
+    imageExceedsLimit: "{{name}} dépasse 10 Mo",
+    imageExceedsLimitUnnamed: "L’image dépasse 10 Mo",
     totalImagesExceedLimit:
-      "Les images jointes doivent totaliser 20 Mo ou moins",
+      "Les images jointes doivent totaliser 20 Mo ou moins",
     commandsLabel: "Commandes {{provider}}",
     pendingMessages: "Messages en attente",
     attachedImages_one: "{{count}} image jointe",
@@ -378,13 +378,13 @@ export const agents: Translation["agents"] = {
     fastModeTitle:
       "Le mode rapide utilise l’inférence prioritaire avec une consommation plus élevée",
     permissions: "Autorisations",
-    permissionsSelected: "Autorisations : {{mode}}",
-    enableModeTitle: "Activer {{mode}} ?",
+    permissionsSelected: "Autorisations : {{mode}}",
+    enableModeTitle: "Activer {{mode}} ?",
     enableModeFallback:
       "{{provider}} pourra exécuter des commandes et modifier des fichiers sans les limites de l’environnement isolé et sans avoir à demander d’autorisation.",
     enableModeConfirm: "Activer {{mode}}",
-    modelAndEffortSelected: "Modèle et effort : {{model}}, {{effort}}",
-    modelSelected: "Modèle : {{model}}",
+    modelAndEffortSelected: "Modèle et effort : {{model}}, {{effort}}",
+    modelSelected: "Modèle : {{model}}",
     modelDefaultsLoading:
       "Les valeurs par défaut des modèles se chargent encore",
     loadingModel: "Chargement du modèle…",
@@ -414,13 +414,13 @@ export const agents: Translation["agents"] = {
       "Choisissez un modèle {{provider}} acceptant les images pour en joindre une.",
   },
   activity: {
-    elapsedSeconds: "{{seconds}} s",
-    elapsedMinutesSeconds: "{{minutes}} min {{seconds}} s",
-    elapsedHoursMinutes: "{{hours}} h {{minutes}} min",
-    elapsedMinutes: "{{minutes}} min",
-    elapsedHours: "{{hours}} h",
-    elapsedHoursSeconds: "{{hours}} h {{seconds}} s",
-    elapsedHoursMinutesSeconds: "{{hours}} h {{minutes}} min {{seconds}} s",
+    elapsedSeconds: "{{seconds}} s",
+    elapsedMinutesSeconds: "{{minutes}} min {{seconds}} s",
+    elapsedHoursMinutes: "{{hours}} h {{minutes}} min",
+    elapsedMinutes: "{{minutes}} min",
+    elapsedHours: "{{hours}} h",
+    elapsedHoursSeconds: "{{hours}} h {{seconds}} s",
+    elapsedHoursMinutesSeconds: "{{hours}} h {{minutes}} min {{seconds}} s",
     status: {
       working: "En cours",
       stopping: "Arrêt en cours",
@@ -428,16 +428,16 @@ export const agents: Translation["agents"] = {
       reconnecting: "Reconnexion",
     },
     statusAria: {
-      working: "{{provider}} : en cours",
-      stopping: "{{provider}} : arrêt en cours",
-      compacting: "{{provider}} : compactage",
-      reconnecting: "{{provider}} : reconnexion",
+      working: "{{provider}} : en cours",
+      stopping: "{{provider}} : arrêt en cours",
+      compacting: "{{provider}} : compactage",
+      reconnecting: "{{provider}} : reconnexion",
     },
     statusAriaElapsed: {
-      working: "{{provider}} : en cours depuis {{elapsed}}",
-      stopping: "{{provider}} : arrêt en cours depuis {{elapsed}}",
-      compacting: "{{provider}} : compactage depuis {{elapsed}}",
-      reconnecting: "{{provider}} : reconnexion depuis {{elapsed}}",
+      working: "{{provider}} : en cours depuis {{elapsed}}",
+      stopping: "{{provider}} : arrêt en cours depuis {{elapsed}}",
+      compacting: "{{provider}} : compactage depuis {{elapsed}}",
+      reconnecting: "{{provider}} : reconnexion depuis {{elapsed}}",
     },
     workingFor: "En cours depuis {{elapsed}}",
     thinking: "Réflexion",
@@ -450,13 +450,13 @@ export const agents: Translation["agents"] = {
       stopped: "arrêté",
     },
     toolGroupAria: "{{label}}, {{status}}",
-    toolStepAriaWithSummary: "{{label}} : {{summary}}, {{status}}",
+    toolStepAriaWithSummary: "{{label}} : {{summary}}, {{status}}",
     prompt: "Prompt",
     activityHeading: "Activité",
     commandCancelled: "Commande annulée.",
     exitedWithCode: "Terminé avec le code {{code}}.",
     commandExitedWithCode: "La commande s’est terminée avec le code {{code}}.",
-    outputTruncated: "Sortie tronquée. Sortie complète : {{path}}",
+    outputTruncated: "Sortie tronquée. Sortie complète : {{path}}",
     content: "Contenu",
     input: "Entrée",
     output: "Sortie",
@@ -557,7 +557,7 @@ export const agents: Translation["agents"] = {
     cancelLoadingSpeech: "Annuler le chargement de la parole",
     stopReading: "Arrêter la lecture",
     readAloudLimit:
-      "La lecture à voix haute prend en charge jusqu’à 5 000 caractères",
+      "La lecture à voix haute prend en charge jusqu’à 5 000 caractères",
     readAloud: "Lire à voix haute",
     copyResponse: "Copier la réponse",
     copiedResponse: "Réponse copiée",
@@ -583,10 +583,10 @@ export const agents: Translation["agents"] = {
   },
   age: {
     now: "maintenant",
-    minutes: "{{count}} min",
-    hours: "{{count}} h",
-    days: "{{count}} j",
-    weeks: "{{count}} sem",
+    minutes: "{{count}} min",
+    hours: "{{count}} h",
+    days: "{{count}} j",
+    weeks: "{{count}} sem",
   },
   toolDetails: {
     emptyList: "Liste vide",
@@ -604,7 +604,7 @@ export const agents: Translation["agents"] = {
     cancelled: "Annulé",
     outputLimit: "Limite de sortie",
     truncatedWithPath:
-      "La sortie a été tronquée par l’agent. Sortie complète sur l’hôte : {{path}}",
+      "La sortie a été tronquée par l’agent. Sortie complète sur l’hôte : {{path}}",
     truncated: "La sortie a été tronquée par l’agent.",
   },
   compaction: {
@@ -641,7 +641,7 @@ export const agents: Translation["agents"] = {
       "Le Host Connector a renvoyé une synchronisation de session non valide.",
     invalidHistoryPage: "Page d’historique d’agent non valide.",
     connectionLostWhileSending:
-      "La connexion a été perdue pendant l’envoi ; l’issue de la commande est donc inconnue. Inspectez la session avant de réessayer ; une nouvelle tentative inchangée réutilisera le même identifiant de commande.",
+      "La connexion a été perdue pendant l’envoi ; l’issue de la commande est donc inconnue. Inspectez la session avant de réessayer ; une nouvelle tentative inchangée réutilisera le même identifiant de commande.",
     noAccountUsage:
       "Le Host Connector n’a pas renvoyé l’utilisation du compte.",
   },
@@ -694,14 +694,14 @@ export const agents: Translation["agents"] = {
     refreshFiles: "Actualiser les fichiers de l’espace de travail",
     loadingFiles: "Chargement des fichiers…",
     empty: "Cet espace de travail est vide.",
-    truncatedEntries: "Affichage des 1 000 premières entrées.",
+    truncatedEntries: "Affichage des 1 000 premières entrées.",
     symlinkNotPreviewable:
       "{{path}} est un lien symbolique et ne peut pas être prévisualisé",
     filePathCopied: "Chemin du fichier copié",
     filePathCopyFailed: "Impossible de copier le chemin du fichier",
     fileContentsCopied: "Contenu du fichier copié",
     fileContentsCopyFailed: "Impossible de copier le contenu du fichier",
-    filePathLabel: "Chemin du fichier : {{path}}",
+    filePathLabel: "Chemin du fichier : {{path}}",
     showChanges: "Afficher les modifications",
     showPreview: "Afficher l’aperçu",
     showSource: "Afficher la source",
@@ -714,12 +714,12 @@ export const agents: Translation["agents"] = {
     loadingFile: "Chargement du fichier…",
     fileNotPreviewable: "Le fichier ne peut pas être prévisualisé",
     binaryDiff:
-      "Il s’agit d’un fichier binaire ; ses modifications ne peuvent donc pas être affichées sous forme de texte.",
+      "Il s’agit d’un fichier binaire ; ses modifications ne peuvent donc pas être affichées sous forme de texte.",
     modeOrRenameDiff:
-      "Ce fichier a été renommé ou son mode a changé ; ses lignes sont inchangées.",
+      "Ce fichier a été renommé ou son mode a changé ; ses lignes sont inchangées.",
     noUncommittedChanges: "Ce fichier n’a aucune modification non validée.",
     diffTruncated:
-      "Ce diff est long ; seuls ses 512 premiers Ko sont affichés.",
+      "Ce diff est long ; seuls ses 512 premiers Ko sont affichés.",
     svgRenderError: "Ce SVG n’a pas pu être rendu. Sa source reste disponible.",
     loadingImage: "Chargement de l’image…",
     fileFallback: "Fichier de l’espace de travail",
@@ -751,7 +751,7 @@ export const agents: Translation["agents"] = {
       workspaceUnavailableDrawer:
         "Cet espace de travail n’est plus disponible. Choisissez-en un autre dans le panneau.",
       workspaceUnavailableSync:
-        "Cet espace de travail n’est plus disponible. Retournez dans « Connexions aux agents », puis lancez une synchronisation.",
+        "Cet espace de travail n’est plus disponible. Retournez dans « Connexions aux agents », puis lancez une synchronisation.",
       startSessionFailed: "Impossible de démarrer la session.",
       startSessionFailedHint:
         "{{message}} Si la connexion a été perdue, consultez la liste des sessions avant de réessayer.",
@@ -779,9 +779,9 @@ export const agents: Translation["agents"] = {
       maxImages_many: "Joindre jusqu’à {{count}} images.",
       maxImages_other: "Joindre jusqu’à {{count}} images.",
       supportedImageTypes: "Utilisez des images PNG, JPEG, GIF ou WebP.",
-      imageExceedsLimit: "{{name}} dépasse 10 Mo.",
+      imageExceedsLimit: "{{name}} dépasse 10 Mo.",
       totalImagesExceedLimit:
-        "Les images jointes doivent totaliser 20 Mo ou moins.",
+        "Les images jointes doivent totaliser 20 Mo ou moins.",
       attachImagesFailed: "Impossible de joindre les images.",
       cameraPermissionRequired:
         "L’autorisation d’accéder à l’appareil photo est requise.",
@@ -806,7 +806,7 @@ export const agents: Translation["agents"] = {
     },
     contextUsage: {
       triggerPercent:
-        "Contexte : {{percentage}} % utilisé. Afficher les détails",
+        "Contexte : {{percentage}} % utilisé. Afficher les détails",
       triggerUnavailable:
         "Utilisation du contexte indisponible. Afficher les détails",
       title: "Utilisation du contexte",
@@ -819,7 +819,7 @@ export const agents: Translation["agents"] = {
       notReported: "L’agent n’a pas encore signalé l’utilisation du contexte.",
       stale:
         "Dernière utilisation signalée. Les mises à jour reprendront une fois connecté.",
-      percentUsed: "{{percentage}} % utilisé",
+      percentUsed: "{{percentage}} % utilisé",
     },
     controls: {
       enableModeFallback:
@@ -863,7 +863,7 @@ export const agents: Translation["agents"] = {
     navigation: {
       sessionRowLabel: "{{title}}, {{provider}}, {{workspace}} · {{host}}",
       sessionRowLabelWithState:
-        "{{state}} : {{title}}, {{provider}}, {{workspace}} · {{host}}",
+        "{{state}} : {{title}}, {{provider}}, {{workspace}} · {{host}}",
       gitUnavailable: "Git indisponible",
       uncommittedChanges: "Modifications non validées",
     },
@@ -876,7 +876,7 @@ export const agents: Translation["agents"] = {
       loadingConversation: "Chargement du chat",
       namePlaceholder: "Nom de la session",
       renamedToast: "Renommée",
-      implementPlanTitle: "Mettre ce plan en œuvre ?",
+      implementPlanTitle: "Mettre ce plan en œuvre ?",
       implementPlanDescription:
         "L’agent commencera à mettre en œuvre le plan dans cet espace de travail.",
       implementPlanConfirm: "Mettre en œuvre",
@@ -889,17 +889,17 @@ export const agents: Translation["agents"] = {
         "Envoi non confirmé. Vérifiez la conversation avant de réessayer.",
       alreadyDelivered: "Déjà livré",
       sendAgainEllipsis: "Renvoyer…",
-      sendAsNewTitle: "Envoyer comme nouveau message ?",
+      sendAsNewTitle: "Envoyer comme nouveau message ?",
       sendAsNewDescription:
         "Ne renvoyez que si vous avez vérifié le chat et que le message n’a pas été livré. Sinon, il pourrait être envoyé deux fois.",
       sendAgain: "Renvoyer",
-      usageWindow: "{{label}} · {{percent}} % utilisé",
-      usageCredits: "Crédits : {{value}}",
+      usageWindow: "{{label}} · {{percent}} % utilisé",
+      usageCredits: "Crédits : {{value}}",
     },
     setup: {
-      machineLabel: "Machine : {{machine}}",
-      workspaceLabel: "Espace de travail : {{workspace}}",
-      agentLabel: "Agent : {{agent}}",
+      machineLabel: "Machine : {{machine}}",
+      workspaceLabel: "Espace de travail : {{workspace}}",
+      agentLabel: "Agent : {{agent}}",
       searchMachine: "Rechercher une machine",
       searchWorkspace: "Rechercher un espace de travail",
       searchAgent: "Rechercher un agent",
@@ -913,7 +913,7 @@ export const agents: Translation["agents"] = {
       waitingForOutput: "En attente de la sortie…",
       noDetails: "L’agent n’a fourni aucun détail.",
       empty: "(vide)",
-      linesTotal: "Nombre de lignes : {{formattedCount}}",
+      linesTotal: "Nombre de lignes : {{formattedCount}}",
       title: "Détails de l’outil",
       closeLabel: "Fermer les détails de l’outil",
       copy: {
@@ -952,7 +952,7 @@ export const agents: Translation["agents"] = {
     transcript: {
       compactingContext: "Compactage du contexte",
       loadingOlder: "Chargement des messages plus anciens",
-      emptyTitle: "Sur quoi souhaitez-vous travailler ?",
+      emptyTitle: "Sur quoi souhaitez-vous travailler ?",
       emptyDescription:
         "Les échanges ont lieu dans cet espace de travail, sur votre machine connectée.",
       jumpToLatest: "Aller au plus récent",
@@ -1000,7 +1000,7 @@ export const agents: Translation["agents"] = {
       startFirstSession: "Démarrer votre première session",
       tryAnotherSearch: "Essayez une autre recherche.",
       startFirstSessionHint:
-        "Utilisez Nouvelle session ; l’agent peut être changé avant l’envoi.",
+        "Utilisez Nouvelle session ; l’agent peut être changé avant l’envoi.",
     },
   },
   files: {

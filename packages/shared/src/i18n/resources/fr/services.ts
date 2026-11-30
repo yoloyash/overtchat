@@ -53,7 +53,7 @@ export const services: Translation["services"] = {
   fields: {
     providerTitle: "Fournisseur",
     bundledMissingDescription:
-      "{{provider}} n’est pas installé sur ce serveur. Exécutez : overtchat setup",
+      "{{provider}} n’est pas installé sur ce serveur. Exécutez : overtchat setup",
     providerOptionNotInstalled: "{{provider}} — Non installé",
     apiBaseUrlTitle: "URL de base de l’API",
     apiKeyTitle: "Clé API",

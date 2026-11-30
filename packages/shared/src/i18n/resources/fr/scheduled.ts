@@ -12,7 +12,7 @@ export const scheduled: Translation["scheduled"] = {
   empty: {
     title: "Aucune tâche planifiée pour l’instant",
     description:
-      "Créez-en une ici ou demandez dans n’importe quel chat : « Chaque jour ouvré à 8 h, envoie-moi un résumé de l’actualité. »",
+      "Créez-en une ici ou demandez dans n’importe quel chat : « Chaque jour ouvré à 8 h, envoie-moi un résumé de l’actualité. »",
   },
   actions: {
     newTask: "Nouvelle tâche",
@@ -52,7 +52,7 @@ export const scheduled: Translation["scheduled"] = {
     },
   },
   deleteDialog: {
-    title: "Supprimer la tâche ?",
+    title: "Supprimer la tâche ?",
     description:
       "<name>{{name}}</name> cessera de s’exécuter. Les chats qu’elle a créés sont conservés.",
   },
@@ -113,7 +113,7 @@ export const scheduled: Translation["scheduled"] = {
     instructionsPlaceholder:
       "Recherchez les principales actualités technologiques du jour et résumez les cinq articles les plus importants.",
     instructionsHint:
-      "Chaque exécution repart de zéro : indiquez tout ce qu’elle doit savoir.",
+      "Chaque exécution repart de zéro : indiquez tout ce qu’elle doit savoir.",
     repeats: "Répétition",
     minutePastHour: "Minute de l’heure",
     time: "Heure",
@@ -147,7 +147,7 @@ export const scheduled: Translation["scheduled"] = {
   },
   describe: {
     everyHour: "Toutes les heures",
-    everyHourAt: "Toutes les heures à :{{minute}}",
+    everyHourAt: "Toutes les heures à :{{minute}}",
     once: "Une fois le {{date}} à {{time}}",
     daily: "Tous les jours à {{time}}",
     weekdays: "Les jours ouvrés à {{time}}",
@@ -173,16 +173,16 @@ export const scheduled: Translation["scheduled"] = {
     checked_one: "{{count}} tâche planifiée vérifiée",
     checked_many: "{{count}} tâches planifiées vérifiées",
     checked_other: "{{count}} tâches planifiées vérifiées",
-    scheduledNamed: "« {{name}} » planifiée",
+    scheduledNamed: "« {{name}} » planifiée",
     scheduled: "Tâche programmée",
-    updatedNamed: "« {{name}} » mise à jour",
+    updatedNamed: "« {{name}} » mise à jour",
     updated: "Tâche planifiée mise à jour",
-    deletedNamed: "« {{name}} » supprimée",
+    deletedNamed: "« {{name}} » supprimée",
     deleted: "Tâche planifiée supprimée",
   },
   mobile: {
     emptyDescription:
-      "Ajoutez-en une ici ou demandez dans n’importe quel chat : « Chaque jour ouvré à 8 h, envoie-moi un résumé de l’actualité. »",
+      "Ajoutez-en une ici ou demandez dans n’importe quel chat : « Chaque jour ouvré à 8 h, envoie-moi un résumé de l’actualité. »",
     runOnScheduleLabel: "Exécuter {{name}} selon sa planification",
     notFound: "Cette tâche n’existe plus.",
     whenSection: "Quand",

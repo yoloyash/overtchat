@@ -50,8 +50,8 @@ export const activity: Translation["activity"] = {
     },
   },
   heatmap: {
-    gridLabel: "{{name}} : activité de tokens sur les 365 derniers jours",
-    dayLabel: "{{date}} : {{tokens}} tokens utilisés, {{responses}} réponses",
+    gridLabel: "{{name}} : activité de tokens sur les 365 derniers jours",
+    dayLabel: "{{date}} : {{tokens}} tokens utilisés, {{responses}} réponses",
     tooltipTokens: "{{tokens}} tokens le {{date}}",
     tooltipResponses_one: "{{formatted}} réponse",
     tooltipResponses_many: "{{formatted}} réponses",

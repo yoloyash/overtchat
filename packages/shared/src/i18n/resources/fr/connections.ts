@@ -5,7 +5,7 @@ export const connections: Translation["connections"] = {
     title: "Agents",
     description:
       "Exécutez des agents de programmation dans des dossiers de projet sur ce serveur ou via SSH.",
-    supportedAgentsLabel: "Agents compatibles : {{providers}}.",
+    supportedAgentsLabel: "Agents compatibles : {{providers}}.",
     addWorkspace: "Ajouter un espace de travail",
   },
   host: {
@@ -37,7 +37,7 @@ export const connections: Translation["connections"] = {
     infoLabel: "À propos du connecteur hôte",
     infoTitle: "Connecteur hôte",
     infoDescription:
-      "Permet à OvertChat d’utiliser les binaires d’agents, les projets et les hôtes SSH de l’ordinateur où il s’exécute : ce serveur ou votre propre ordinateur. Il n’établit que des connexions sortantes vers OvertChat.",
+      "Permet à OvertChat d’utiliser les binaires d’agents, les projets et les hôtes SSH de l’ordinateur où il s’exécute : ce serveur ou votre propre ordinateur. Il n’établit que des connexions sortantes vers OvertChat.",
     viewInstallerSource: "Voir la source de l’installateur",
   },
   workspaces: {
@@ -73,11 +73,11 @@ export const connections: Translation["connections"] = {
     workspaceAddedWithErrorsTitle:
       "Espace de travail ajouté avec des erreurs d’agents",
     workspaceAddedWithErrorsDescription_one:
-      "{{count}} agent connecté ; {{failed}} en échec.",
+      "{{count}} agent connecté ; {{failed}} en échec.",
     workspaceAddedWithErrorsDescription_many:
-      "{{count}} agents connectés ; {{failed}} en échec.",
+      "{{count}} agents connectés ; {{failed}} en échec.",
     workspaceAddedWithErrorsDescription_other:
-      "{{count}} agents connectés ; {{failed}} en échec.",
+      "{{count}} agents connectés ; {{failed}} en échec.",
     workspaceAddedTitle: "Espace de travail d’agents ajouté",
     workspaceAddedDescription_one: "{{count}} agent détecté et synchronisé.",
     workspaceAddedDescription_many:
@@ -86,9 +86,9 @@ export const connections: Translation["connections"] = {
       "{{count}} agents détectés et synchronisés.",
   },
   detachDialog: {
-    removeWorktreeTitle: "Supprimer le worktree ?",
-    removeWorkspaceTitle: "Supprimer l’espace de travail ?",
-    removeConnectorTitle: "Supprimer le connecteur hôte ?",
+    removeWorktreeTitle: "Supprimer le worktree ?",
+    removeWorkspaceTitle: "Supprimer l’espace de travail ?",
+    removeConnectorTitle: "Supprimer le connecteur hôte ?",
     connectorDescription:
       "<name>{{name}}</name> et tous les agents qui l’utilisent seront supprimés d’OvertChat. Les fichiers et les sessions d’agents natives restent sur leurs machines.",
     workspaceDescription:

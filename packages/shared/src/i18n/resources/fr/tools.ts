@@ -22,7 +22,7 @@ export const tools: Translation["tools"] = {
       "Les modèles compatibles affichent des graphiques, tableaux, formulaires et cartes interactifs avec OpenUI. L’accès aux outils à la demande est recommandé.",
     toolAccessTitle: "Accès aux outils",
     toolAccessDescription:
-      "À la demande charge les instructions OpenUI lorsqu’un message nécessite une interface, ou lorsque vous en demandez une depuis le menu + ou /openui. Toujours disponible ajoute environ 6 800 tokens à chaque requête.",
+      "À la demande charge les instructions OpenUI lorsqu’un message nécessite une interface, ou lorsque vous en demandez une depuis le menu + ou /openui. Toujours disponible ajoute environ 6 800 tokens à chaque requête.",
     toolAccessLabel: "Accès à l’outil d’interface interactive",
   },
   accessChoice: {
@@ -63,13 +63,13 @@ export const tools: Translation["tools"] = {
         description:
           "Autorisez les modèles à rechercher, lire et organiser votre courrier, et à rédiger des e-mails que vous enverrez.",
         toolAccess:
-          "Le mode « À la demande » charge la compétence de messagerie lorsqu’un message nécessite l’accès à votre courrier ou lorsque vous saisissez /gmail. Le mode « Toujours disponible » ajoute environ 1 100 tokens à chaque requête.",
+          "Le mode « À la demande » charge la compétence de messagerie lorsqu’un message nécessite l’accès à votre courrier ou lorsque vous saisissez /gmail. Le mode « Toujours disponible » ajoute environ 1 100 tokens à chaque requête.",
       },
       calendar: {
         description:
           "Autorisez les modèles à consulter votre agenda et à ajouter, modifier ou supprimer des événements.",
         toolAccess:
-          "Le mode « À la demande » charge la compétence d’agenda lorsqu’un message nécessite l’accès à votre agenda ou lorsque vous saisissez /calendar. Le mode « Toujours disponible » ajoute environ 900 tokens à chaque requête.",
+          "Le mode « À la demande » charge la compétence d’agenda lorsqu’un message nécessite l’accès à votre agenda ou lorsque vous saisissez /calendar. Le mode « Toujours disponible » ajoute environ 900 tokens à chaque requête.",
       },
     },
     row: {
@@ -119,7 +119,7 @@ export const tools: Translation["tools"] = {
       removedTitle: "Accès à Google supprimé",
       removeErrorFallback: "Impossible de supprimer l’accès à Google.",
       confirmRemoval:
-        "Supprimer l’accès à Google ? La connexion Google de tous les utilisateurs de ce serveur sera supprimée, et aucun utilisateur ne pourra se connecter tant qu’il n’est pas configuré à nouveau.",
+        "Supprimer l’accès à Google ? La connexion Google de tous les utilisateurs de ce serveur sera supprimée, et aucun utilisateur ne pourra se connecter tant qu’il n’est pas configuré à nouveau.",
       clientIdLabel: "ID client",
       clientIdChangeWarning:
         "Un ID client différent déconnecte tous les utilisateurs jusqu’à ce qu’ils se reconnectent.",
@@ -150,11 +150,11 @@ export const tools: Translation["tools"] = {
       toolCount_many: "{{count}} outils",
       toolCount_other: "{{count}} outils",
       workingTitle_one:
-        "Opérationnel — {{count}} outil découvert en {{elapsedMs}} ms",
+        "Opérationnel — {{count}} outil découvert en {{elapsedMs}} ms",
       workingTitle_many:
-        "Opérationnel — {{count}} outils découverts en {{elapsedMs}} ms",
+        "Opérationnel — {{count}} outils découverts en {{elapsedMs}} ms",
       workingTitle_other:
-        "Opérationnel — {{count}} outils découverts en {{elapsedMs}} ms",
+        "Opérationnel — {{count}} outils découverts en {{elapsedMs}} ms",
       down: "Indisponible",
     },
     manage: {
@@ -176,7 +176,7 @@ export const tools: Translation["tools"] = {
       availabilityErrorFallback: "Le serveur n’a pas été modifié.",
       deletedTitle: "Serveur MCP supprimé",
       deleteErrorFallback: "Impossible de supprimer le serveur MCP",
-      deleteDialogTitle: "Supprimer le serveur MCP ?",
+      deleteDialogTitle: "Supprimer le serveur MCP ?",
       deleteDialogDescription:
         "<name>{{name}}</name> et sa configuration seront supprimés.",
     },
@@ -240,7 +240,7 @@ export const tools: Translation["tools"] = {
     interactiveUiDescription:
       "Les modèles compatibles affichent des graphiques, tableaux, formulaires et cartes interactifs avec OpenUI. L’accès aux outils à la demande est recommandé. Enregistré sur cet appareil.",
     interactiveUiToolAccessDetail:
-      "À la demande charge les instructions OpenUI lorsqu’un message nécessite une interface, ou lorsque vous en demandez une depuis le menu +. Toujours disponible ajoute environ 6 800 tokens à chaque requête.",
+      "À la demande charge les instructions OpenUI lorsqu’un message nécessite une interface, ou lorsque vous en demandez une depuis le menu +. Toujours disponible ajoute environ 6 800 tokens à chaque requête.",
     connectedToolsTitle: "Outils connectés",
     connectedToolsDescription:
       "Vos choix s’appliquent à votre compte sur ce serveur.",

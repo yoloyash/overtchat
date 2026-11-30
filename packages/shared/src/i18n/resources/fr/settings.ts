@@ -66,12 +66,12 @@ export const settings: Translation["settings"] = {
     description:
       "Lorsqu’une réponse est prête en arrière-plan. Uniquement sur cet appareil, et uniquement tant qu’OvertChat est ouvert.",
     descriptionWithAgents:
-      "Lorsqu’une réponse est prête en arrière-plan, et lorsqu’un agent a besoin de vous, se termine ou échoue. Uniquement sur cet appareil, et uniquement tant qu’OvertChat est ouvert; sinon, votre téléphone est prévenu.",
+      "Lorsqu’une réponse est prête en arrière-plan, et lorsqu’un agent a besoin de vous, se termine ou échoue. Uniquement sur cet appareil, et uniquement tant qu’OvertChat est ouvert ; sinon, votre téléphone est prévenu.",
     sound: {
       title: "Jouer un son",
       description: "Un bref carillon lorsqu’une réponse est terminée.",
       descriptionWithAgents:
-        "Un bref carillon : montant lorsqu’un agent a besoin de vous, descendant lorsqu’il a terminé ou qu’une réponse est prête.",
+        "Un bref carillon : montant lorsqu’un agent a besoin de vous, descendant lorsqu’il a terminé ou qu’une réponse est prête.",
     },
     system: {
       title: "Notifications système",
@@ -114,7 +114,7 @@ export const settings: Translation["settings"] = {
       openInBrowser: "Ouvrir dans le navigateur",
     },
     unsaved: {
-      title: "Abandonner les modifications ?",
+      title: "Abandonner les modifications ?",
       message: "Vos modifications n’ont pas été enregistrées.",
       keepEditing: "Continuer les modifications",
       discard: "Abandonner",
@@ -153,7 +153,7 @@ export const settings: Translation["settings"] = {
       address: "Adresse",
       openInBrowser: "Ouvrir le serveur dans le navigateur",
       changeDescription: "Changer de serveur vous déconnecte sur cet appareil.",
-      confirmTitle: "Changer de serveur ?",
+      confirmTitle: "Changer de serveur ?",
       confirmMessage:
         "Vous serez déconnecté sur cet appareil avant de choisir un autre serveur.",
       changeServer: "Changer de serveur",

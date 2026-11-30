@@ -7,7 +7,7 @@ export const models: Translation["models"] = {
       "Gérez les modèles de chat, d’image et de tâches en arrière-plan. Un seul modèle d’image peut être activé à la fois.",
     addModel: "Ajouter un modèle",
     searchPlaceholder: "Rechercher des modèles",
-    configuredCount: "Configurés : {{count}}",
+    configuredCount: "Configurés : {{count}}",
     empty: "Aucun modèle configuré.",
     addFirstModel: "Ajouter votre premier modèle",
     noMatches: "Aucun modèle ne correspond à <query>{{query}}</query>.",
@@ -42,7 +42,7 @@ export const models: Translation["models"] = {
     deleteLabel: "Supprimer {{label}}",
   },
   deleteDialog: {
-    title: "Supprimer le modèle ?",
+    title: "Supprimer le modèle ?",
     description:
       "<name>{{name}}</name> sera retiré des chats. Les chats existants conservent leurs messages.",
     descriptionTaskModel:
@@ -71,7 +71,7 @@ export const models: Translation["models"] = {
     checkTitle: "Cliquez pour vérifier la connexion",
     checking: "Vérification…",
     checkingTitle: "Vérification de la connexion…",
-    workingTitle: "Opérationnel — réponse en {{elapsedMs}} ms",
+    workingTitle: "Opérationnel — réponse en {{elapsedMs}} ms",
     down: "Indisponible",
   },
   connectionTester: {
@@ -79,9 +79,9 @@ export const models: Translation["models"] = {
     testing: "Test en cours…",
     testConnection: "Tester la connexion",
     connected: "Connecté",
-    elapsedMs: "{{elapsedMs}} ms",
+    elapsedMs: "{{elapsedMs}} ms",
     elapsedMsWithTokens:
-      "{{elapsedMs}} ms · {{inputTokens}} en entrée / {{outputTokens}} en sortie",
+      "{{elapsedMs}} ms · {{inputTokens}} en entrée / {{outputTokens}} en sortie",
   },
   editor: {
     editTitle: "Modifier le modèle",
@@ -110,7 +110,7 @@ export const models: Translation["models"] = {
     toolCallingUnsupported:
       "Ce modèle ou service ne signale pas la prise en charge des outils. Ne l’activez que si la configuration du service l’ajoute.",
     toolCallingUnknown:
-      "Autorisez des outils comme la recherche web. Les serveurs personnalisés signalent rarement cela de façon fiable ; utilisez donc Tester la connexion pour vérifier le modèle et l’analyseur du service.",
+      "Autorisez des outils comme la recherche web. Les serveurs personnalisés signalent rarement cela de façon fiable ; utilisez donc Tester la connexion pour vérifier le modèle et l’analyseur du service.",
     toolCallingDisableLabel: "Désactiver l’appel d’outils",
     toolCallingEnableLabel: "Activer l’appel d’outils",
     testConnectionWithTools:
@@ -148,7 +148,7 @@ export const models: Translation["models"] = {
     usageCostCustom:
       "Estime le coût des images à partir de l’utilisation de tokens signalée par le backend pour chaque image. Les images restent sans tarif lorsqu’il n’en signale aucune.",
     usageCostDefault:
-      "Estime le coût des images dans l’utilisation du chat. Les fournisseurs facturent les images comme des tokens de sortie ; la taille et la qualité sont donc déjà prises en compte dans chaque décompte.",
+      "Estime le coût des images dans l’utilisation du chat. Les fournisseurs facturent les images comme des tokens de sortie ; la taille et la qualité sont donc déjà prises en compte dans chaque décompte.",
     usageCostOpenRouterNotice:
       "Aucun tarif n’est nécessaire pour les modèles d’image OpenRouter.",
     perUserSaveFirst:
@@ -158,7 +158,7 @@ export const models: Translation["models"] = {
     addModels_other: "Ajouter {{count}} modèles",
     errors: {
       invalidProviderOptions:
-        "Les options du fournisseur doivent être un objet JSON valide : {{error}}",
+        "Les options du fournisseur doivent être un objet JSON valide : {{error}}",
       invalidJson: "JSON non valide",
       invalidImagePricing:
         "Saisissez des tarifs d’entrée et de sortie sous forme de nombres positifs ou nuls.",
@@ -167,12 +167,12 @@ export const models: Translation["models"] = {
       updateAppForProvider:
         "Mettez à jour l’application pour modifier les modèles qui utilisent {{provider}}.",
       invalidInput: "Saisie non valide",
-      invalidModel: "{{model}} : {{error}}",
+      invalidModel: "{{model}} : {{error}}",
       tooManyHeaders:
         "Un modèle peut envoyer au maximum {{max}} en-têtes de requête",
       emptyHeaderName: "Le nom d’un en-tête de requête ne peut pas être vide",
       invalidHeaderName:
-        "« {{name}} » n’est pas un nom d’en-tête de requête valide",
+        "« {{name}} » n’est pas un nom d’en-tête de requête valide",
       reservedHeaderName:
         "L’en-tête de requête {{name}} est défini par l’application et ne peut pas être modifié",
       duplicateHeaderName:
@@ -218,7 +218,7 @@ export const models: Translation["models"] = {
     requiredPlaceholder: "Obligatoire",
     optionalPlaceholder: "Facultative",
     previouslyUsedGroupLabel: "Clés API utilisées précédemment",
-    previouslyUsed: "Utilisée précédemment :",
+    previouslyUsed: "Utilisée précédemment :",
     modelTitle: "Modèle",
     modelImageDescription:
       "Choisissez un modèle d’image ou saisissez son ID manuellement.",
@@ -248,11 +248,11 @@ export const models: Translation["models"] = {
     chooseFetchedModel: "Choisir un modèle récupéré",
     chooseFetchedModels: "Choisir des modèles récupérés",
     manualModelNotice:
-      "L’ID du modèle actuel n’a pas été renvoyé par le serveur ; il est donc conservé comme saisie manuelle.",
+      "L’ID du modèle actuel n’a pas été renvoyé par le serveur ; il est donc conservé comme saisie manuelle.",
     manualModelsNotice:
-      "Le serveur n’a pas renvoyé ces ID ; ils sont donc conservés tels quels : {{models}}",
+      "Le serveur n’a pas renvoyé ces ID ; ils sont donc conservés tels quels : {{models}}",
     repeatedModelsNotice:
-      "Déjà ajoutés : {{models}}. Les ajouter à nouveau crée une seconde copie.",
+      "Déjà ajoutés : {{models}}. Les ajouter à nouveau crée une seconde copie.",
     severalModelsNotice_one:
       "Ajout de {{count}} modèle avec son nom, son appel d’outils, sa réflexion, sa fenêtre de contexte et ses tarifs par défaut. Modifiez ensuite un modèle pour changer ces valeurs.",
     severalModelsNotice_many:
@@ -343,7 +343,7 @@ export const models: Translation["models"] = {
     levelsCustomDescription:
       "Les niveaux personnalisés remplacent les valeurs du catalogue et détectées.",
     levelsKnownDescription:
-      "Niveaux connus : {{levels}} ({{defaultLevel}} par défaut).",
+      "Niveaux connus : {{levels}} ({{defaultLevel}} par défaut).",
     levelsUnknownDescription:
       "Aucun niveau de réflexion n’est connu pour ce modèle. Choisissez Personnalisé pour les configurer.",
     modeAutomatic: "Automatique",
@@ -361,7 +361,7 @@ export const models: Translation["models"] = {
     },
     requestFieldsTitle: "Champs de requête",
     requestFieldsDescription:
-      "Une entrée par niveau : on, off, minimal, low, medium, high, xhigh ou max. Chaque entrée est fusionnée dans le corps de la requête ; null supprime un champ. Un objet vide masque le sélecteur de réflexion.",
+      "Une entrée par niveau : on, off, minimal, low, medium, high, xhigh ou max. Chaque entrée est fusionnée dans le corps de la requête ; null supprime un champ. Un objet vide masque le sélecteur de réflexion.",
     requestFieldsAriaLabel: "JSON des champs de requête de réflexion",
     requestFieldsMustBeObject:
       "Doit être un objet JSON dont les valeurs sont des objets.",
@@ -375,7 +375,7 @@ export const models: Translation["models"] = {
     checkWithServer: "Vérifier avec le serveur",
     useAsDefault: "Utiliser {{level}} par défaut",
     checkUnavailable:
-      "Ce serveur ne permet pas de prévisualiser le prompt ; les champs ne peuvent donc pas être vérifiés sans générer de réponse.",
+      "Ce serveur ne permet pas de prévisualiser le prompt ; les champs ne peuvent donc pas être vérifiés sans générer de réponse.",
     checkRejected: "Le serveur a refusé les champs pour {{levels}}.",
     checkIdentical: "{{levels}} produisent le même prompt.",
     checkDistinct: "Chaque niveau produit un prompt distinct.",
@@ -392,7 +392,7 @@ export const models: Translation["models"] = {
       max: "Maximale",
     },
     unknownLevel:
-      "Niveau de réflexion inconnu « {{level}} ». Utilisez {{levels}}.",
+      "Niveau de réflexion inconnu « {{level}} ». Utilisez {{levels}}.",
     missingOnOffOrEffort:
       "Configurez à la fois on et off, ou au moins un niveau d’effort.",
     missingDefaultLevel:
@@ -400,7 +400,7 @@ export const models: Translation["models"] = {
     defaultLevelNotConfigured:
       "Le niveau de réflexion par défaut doit être l’un des niveaux configurés.",
     onOnlyDefaultWithEfforts:
-      "Lorsque des niveaux d’effort sont configurés, « on » n’est proposé que comme niveau par défaut.",
+      "Lorsque des niveaux d’effort sont configurés, « on » n’est proposé que comme niveau par défaut.",
     checking: "Vérification…",
   },
   userCredentials: {
@@ -484,7 +484,7 @@ export const models: Translation["models"] = {
       showAdvanced: "Afficher les paramètres avancés",
       contextWindowHint: "Laissez vide pour la détection automatique.",
       contextWindowHintDetected:
-        "Laissez vide pour la détection automatique ({{tokens}} tokens).",
+        "Laissez vide pour la détection automatique ({{tokens}} tokens).",
       providerOptionsLabel: "Options du fournisseur (JSON)",
       pricing: {
         input: "Tarif d’entrée",
@@ -496,7 +496,7 @@ export const models: Translation["models"] = {
       imageOptionsTitle: "Options d’image",
       imageOptionsDescription:
         "Taille, format de réponse, prise en charge de l’édition et champs de requête supplémentaires.",
-      connectedInMs: "Connecté en {{elapsedMs}} ms.",
+      connectedInMs: "Connecté en {{elapsedMs}} ms.",
       save: "Enregistrer le modèle",
       manageTitle: "Gérer le modèle",
       deleteAction: "Supprimer le modèle",

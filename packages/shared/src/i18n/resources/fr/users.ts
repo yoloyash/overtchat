@@ -47,8 +47,8 @@ export const users: Translation["users"] = {
       "{{email}} peut se connecter avec son mot de passe et configurer à nouveau l’authentification à deux facteurs.",
   },
   roleDialog: {
-    grantTitle: "Accorder l’accès administrateur ?",
-    removeTitle: "Retirer l’accès administrateur ?",
+    grantTitle: "Accorder l’accès administrateur ?",
+    removeTitle: "Retirer l’accès administrateur ?",
     grantDescription:
       "<email>{{email}}</email> pourra gérer les utilisateurs, les modèles et les espaces de travail d’agents, y compris exécuter du code et ouvrir des connexions SSH depuis ce serveur. Cet utilisateur sera déconnecté de tous les appareils.",
     removeDescription:
@@ -57,7 +57,7 @@ export const users: Translation["users"] = {
     makeUser: "Passer en utilisateur",
   },
   deleteDialog: {
-    title: "Supprimer l’utilisateur ?",
+    title: "Supprimer l’utilisateur ?",
     description:
       "<email>{{email}}</email> ne pourra plus se connecter. Les chats et projets existants ne sont pas supprimés.",
   },
@@ -74,7 +74,7 @@ export const users: Translation["users"] = {
   },
   resetPasswordDialog: {
     description:
-      "Définissez un mot de passe de remplacement pour {{email}}. Cet utilisateur sera déconnecté de tous les appareils. Communiquez le mot de passe en privé; il pourra le modifier dans les paramètres de sécurité.",
+      "Définissez un mot de passe de remplacement pour {{email}}. Cet utilisateur sera déconnecté de tous les appareils. Communiquez le mot de passe en privé ; il pourra le modifier dans les paramètres de sécurité.",
     currentPasswordLabel: "Votre mot de passe actuel",
     replacementPasswordLabel: "Mot de passe de remplacement",
     confirmPasswordLabel: "Confirmer le mot de passe de remplacement",

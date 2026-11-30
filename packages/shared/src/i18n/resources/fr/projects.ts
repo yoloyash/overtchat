@@ -11,7 +11,7 @@ export const projects: Translation["projects"] = {
     removeFromProject: "Retirer du projet",
   },
   deleteDialog: {
-    title: "Supprimer le projet ?",
+    title: "Supprimer le projet ?",
     description:
       "<name>{{name}}</name> sera supprimé. Les chats qu’il contient rejoindront votre liste principale.",
   },
@@ -39,7 +39,7 @@ export const projects: Translation["projects"] = {
     responding: "Réponse en cours…",
     actionsLabel: "Actions pour {{title}}",
     deleteDialog: {
-      title: "Supprimer le chat ?",
+      title: "Supprimer le chat ?",
       description: "<title>{{title}}</title> sera définitivement supprimé.",
     },
     toast: {
@@ -97,7 +97,7 @@ export const projects: Translation["projects"] = {
     add: "Ajouter des instructions",
     dialogTitle: "Instructions du projet",
     dialogDescription:
-      "Indiquez au modèle comment répondre dans {{name}} : contexte, ton ou préférences à toujours respecter.",
+      "Indiquez au modèle comment répondre dans {{name}} : contexte, ton ou préférences à toujours respecter.",
     placeholder:
       "ex. Répondez toujours par des listes à puces concises. Considérez que le lecteur est un ingénieur senior.",
     unsavedChanges: "Modifications non enregistrées",
@@ -115,7 +115,7 @@ export const projects: Translation["projects"] = {
     accountDefault: "Valeur par défaut du compte",
     noModels: "Aucun modèle configuré",
     unavailable:
-      "Le modèle sélectionné est indisponible ; les nouveaux chats utilisent donc la valeur par défaut de votre compte.",
+      "Le modèle sélectionné est indisponible ; les nouveaux chats utilisent donc la valeur par défaut de votre compte.",
     toast: {
       changeError: "Impossible de changer le modèle par défaut",
     },
@@ -130,9 +130,9 @@ export const projects: Translation["projects"] = {
       "Dans {{project}}. Enregistrez à nouveau pour remplacer ou conserver les deux.",
     saveToProjectTitle: "Enregistrer dans {{project}}",
     conflictDialog: {
-      title: "Remplacer {{filename}} ?",
+      title: "Remplacer {{filename}} ?",
       description:
-        "<project>{{project}}</project> contient déjà un fichier portant ce nom. Le remplacer laisse les chats passés intacts ; conserver les deux donne un nom numéroté au nouveau fichier.",
+        "<project>{{project}}</project> contient déjà un fichier portant ce nom. Le remplacer laisse les chats passés intacts ; conserver les deux donne un nom numéroté au nouveau fichier.",
       keepBoth: "Conserver les deux",
       replace: "Remplacer",
     },
@@ -170,7 +170,7 @@ export const projects: Translation["projects"] = {
     instructions: {
       saveError: "Impossible d’enregistrer les instructions",
       sheetSubtitle:
-        "Ajoutées à chaque chat de {{name}} : contexte, ton ou préférences que le modèle doit toujours respecter.",
+        "Ajoutées à chaque chat de {{name}} : contexte, ton ou préférences que le modèle doit toujours respecter.",
       saveLabel: "Enregistrer les instructions",
     },
     files: {
@@ -191,7 +191,7 @@ export const projects: Translation["projects"] = {
         "Documents de référence que le modèle peut lire dans tous les chats de ce projet",
       addFilesExistingDetail:
         "Le modèle les lit et y effectue des recherches lorsqu’une question le nécessite.",
-      removeConfirmTitle: "Retirer du projet ?",
+      removeConfirmTitle: "Retirer du projet ?",
       removeConfirmMessage:
         "{{filename}} ne sera plus disponible pour les chats de ce projet. Les messages qui le contenaient en conservent une copie.",
     },

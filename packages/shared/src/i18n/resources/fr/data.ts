@@ -55,12 +55,12 @@ export const data: Translation["data"] = {
     },
     import: {
       description:
-        "Exports JSON ou ZIP de ChatGPT, Claude.ai, OpenWebUI et OvertChat, jusqu’à 50 Mo. Le texte visible et le raisonnement sont conservés; les pièces jointes, les images et les branches ne sont pas importés.",
+        "Exports JSON ou ZIP de ChatGPT, Claude.ai, OpenWebUI et OvertChat, jusqu’à 50 Mo. Le texte visible et le raisonnement sont conservés ; les pièces jointes, les images et les branches ne sont pas importés.",
       chooseFile: "Choisir le fichier à importer",
-      tooLarge: "Les fichiers à importer doivent faire 50 Mo ou moins.",
-      confirmTitle: "Importer les chats ?",
+      tooLarge: "Les fichiers à importer doivent faire 50 Mo ou moins.",
+      confirmTitle: "Importer les chats ?",
       confirmMessage:
-        "Importer {{name}} dans votre compte ? Importer à nouveau le même fichier peut créer des doublons.",
+        "Importer {{name}} dans votre compte ? Importer à nouveau le même fichier peut créer des doublons.",
       complete: "{{chats}}, {{messages}} et {{memories}} importés.",
       messageCount_one: "{{count}} message",
       messageCount_many: "{{count}} messages",

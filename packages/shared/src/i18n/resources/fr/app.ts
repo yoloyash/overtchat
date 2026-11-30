@@ -23,7 +23,7 @@ export const app: Translation["app"] = {
     title: "Impossible de charger OvertChat",
     description:
       "Vérifiez votre connexion et que le serveur fonctionne, puis réessayez.",
-    server: "Serveur : {{origin}}",
+    server: "Serveur : {{origin}}",
     changeServer: "Changer de serveur",
     changingServer: "Changement de serveur…",
     changeServerError:
@@ -53,7 +53,7 @@ export const app: Translation["app"] = {
     library: {
       title: "Bibliothèque",
       description:
-        "Fichiers issus de vos chats enregistrés. Réutilisez-les avec « Ajouter depuis la bibliothèque » dans n’importe quel chat.",
+        "Fichiers issus de vos chats enregistrés. Réutilisez-les avec « Ajouter depuis la bibliothèque » dans n’importe quel chat.",
     },
     activity: {
       title: "Activité",
@@ -101,7 +101,7 @@ export const app: Translation["app"] = {
   desktopUpdate: {
     checking: "Vérification…",
     available: "Mise à jour de l’application de bureau disponible",
-    downloading: "Téléchargement {{percent}} %",
+    downloading: "Téléchargement {{percent}} %",
     ready: "Mise à jour de l’application de bureau prête",
     installing: "Redémarrage…",
     error: "Réessayer la mise à jour de l’application de bureau",
@@ -115,7 +115,7 @@ export const app: Translation["app"] = {
     failedTitle: "Impossible de mettre à jour l’application de bureau",
     failedFallback: "Réessayez.",
     confirmTitle: "Mise à jour prête",
-    confirmDescription: "Redémarrer pour installer la v{{version}} ?",
+    confirmDescription: "Redémarrer pour installer la v{{version}} ?",
     later: "Plus tard",
     updateAndRestart: "Mettre à jour et redémarrer",
   },
@@ -150,7 +150,7 @@ export const app: Translation["app"] = {
       addressLabel: "Adresse du serveur",
       continue: "Continuer",
       noServerYet:
-        "Vous n’avez pas encore de serveur ? <setup>Installez-en un</setup>",
+        "Vous n’avez pas encore de serveur ? <setup>Installez-en un</setup>",
       errors: {
         connectFailed: "Impossible de se connecter au serveur. Réessayez.",
         addressRequired: "Saisissez l’adresse de votre serveur.",
@@ -253,7 +253,7 @@ export const app: Translation["app"] = {
       downloading:
         "Téléchargement de la version de l’application de bureau v{{version}} en arrière-plan.",
       none: "Aucune mise à jour compatible de l’application de bureau n’est disponible.",
-      installed: "Version de l’application de bureau installée : v{{version}}",
+      installed: "Version de l’application de bureau installée : v{{version}}",
       later: "Plus tard",
       restart: "Redémarrer pour mettre à jour",
       download: "Télécharger la mise à jour",
@@ -392,7 +392,7 @@ export const app: Translation["app"] = {
         notServerAddress:
           "Ce code n’est pas une adresse de serveur. Ouvrez Connecter votre téléphone dans la fenêtre mobile de l’application web et scannez ce code.",
         localOnly:
-          "Cette adresse ne fonctionne que sur le serveur. Exécutez overtchat setup et choisissez « Sur mon réseau domestique », puis ouvrez l’adresse réseau pour scanner à nouveau.",
+          "Cette adresse ne fonctionne que sur le serveur. Exécutez overtchat setup et choisissez « Sur mon réseau domestique », puis ouvrez l’adresse réseau pour scanner à nouveau.",
         cameraMount:
           "Impossible de démarrer la caméra. Réessayez ou saisissez l’adresse du serveur manuellement.",
         openPermissions:

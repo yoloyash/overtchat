@@ -60,7 +60,7 @@ export const common: Translation["common"] = {
     downloadTableAsMarkdown: "Télécharger le tableau au format Markdown",
     imageNotAvailable: "Image indisponible",
     downloadImage: "Télécharger l’image",
-    openExternalLink: "Ouvrir le lien externe ?",
+    openExternalLink: "Ouvrir le lien externe ?",
     externalLinkWarning:
       "Vous êtes sur le point de visiter un site web externe.",
     close: "Fermer",
@@ -72,11 +72,11 @@ export const common: Translation["common"] = {
   relativeTime: {
     justNow: "À l’instant",
     justNowInline: "à l’instant",
-    minutesAgo: "il y a {{minutes}} min",
-    hoursAgo: "il y a {{hours}} h",
+    minutesAgo: "il y a {{minutes}} min",
+    hoursAgo: "il y a {{hours}} h",
     yesterday: "Hier",
     yesterdayInline: "hier",
-    daysAgo: "il y a {{days}} j",
+    daysAgo: "il y a {{days}} j",
   },
   errors: {
     generic: "Une erreur s’est produite. Veuillez réessayer.",

@@ -25,7 +25,7 @@ export const auth: Translation["auth"] = {
     ssoWaiting: "En attente de {{provider}}…",
     ssoInBrowser:
       "Terminez la connexion dans votre navigateur. Pour recommencer, choisissez Continuer avec {{provider}}.",
-    forgotPassword: "Mot de passe oublié ?",
+    forgotPassword: "Mot de passe oublié ?",
     recoveryAdmin:
       "Contactez l’administrateur de votre serveur pour réinitialiser votre mot de passe. Si vous êtes administrateur, un autre administrateur peut également vous aider.",
     recoveryCli:
@@ -59,7 +59,7 @@ export const auth: Translation["auth"] = {
     },
   },
   signInRequest: {
-    title: "Est-ce bien vous qui vous connectez ?",
+    title: "Est-ce bien vous qui vous connectez ?",
     instruction: "Choisissez le numéro affiché sur l’écran de connexion.",
     choicesLabel: "Choix du numéro",
     deny: "Non, ce n’est pas moi",
@@ -67,7 +67,7 @@ export const auth: Translation["auth"] = {
       approvedTitle: "Connexion approuvée",
       mismatchTitle: "Connexion bloquée",
       mismatchDescription:
-        "Ce numéro ne correspondait pas. Si vous tentiez de vous connecter, réessayez ; sinon, changez votre mot de passe.",
+        "Ce numéro ne correspondait pas. Si vous tentiez de vous connecter, réessayez ; sinon, changez votre mot de passe.",
       deniedTitle: "Connexion refusée",
       deniedDescription: "Si ce n’était pas vous, changez votre mot de passe.",
       expiredTitle: "Cette demande a expiré",
@@ -92,7 +92,7 @@ export const auth: Translation["auth"] = {
       verify: "Vérifier",
       verifying: "Vérification…",
       lostHelp:
-        "Vous avez perdu votre application d’authentification et vos codes de secours ? Demandez à un administrateur du serveur de réinitialiser l’authentification à deux facteurs.",
+        "Vous avez perdu votre application d’authentification et vos codes de secours ? Demandez à un administrateur du serveur de réinitialiser l’authentification à deux facteurs.",
     },
     approval: {
       title: "Approuver cette connexion",
@@ -109,7 +109,7 @@ export const auth: Translation["auth"] = {
       ended: {
         denied: "La connexion a été refusée sur votre autre appareil.",
         mismatch:
-          "Le mauvais numéro a été choisi ; la connexion a donc été bloquée.",
+          "Le mauvais numéro a été choisi ; la connexion a donc été bloquée.",
         expired:
           "La demande a expiré. Envoyez-en une nouvelle ou utilisez une autre méthode.",
       },
@@ -153,7 +153,7 @@ export const auth: Translation["auth"] = {
         "<lead>1. Scannez ce code</lead> avec une application d’authentification telle que 1Password, Google Authenticator ou Authy.",
       qrLabel: "Code de configuration de l’application d’authentification",
       manualKey:
-        "Impossible de le scanner ? Saisissez plutôt cette clé : <key>{{key}}</key>",
+        "Impossible de le scanner ? Saisissez plutôt cette clé : <key>{{key}}</key>",
       verifyStep: "2. Saisissez le code à 6 chiffres affiché",
       turnOn: "Activer l’authentification à deux facteurs",
       backupCodesIntro:
@@ -174,7 +174,7 @@ export const auth: Translation["auth"] = {
       recoveryAlertMessage:
         "Contactez l’administrateur de votre serveur pour réinitialiser votre mot de passe. Un autre administrateur peut aussi vous aider si vous êtes administrateur.\n\nSi tous les administrateurs sont bloqués, le propriétaire du serveur peut exécuter overtchat reset-password sur le serveur, ou overtchat reset-two-factor en cas de perte de l’application d’authentification.",
       changeServerShort: "Changer",
-      serverLabel: "Serveur : {{origin}}",
+      serverLabel: "Serveur : {{origin}}",
     },
     requiredTwoFactor: {
       description:

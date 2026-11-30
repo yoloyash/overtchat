@@ -2,7 +2,7 @@ import type { Translation } from "../../catalog";
 
 export const chat: Translation["chat"] = {
   empty: {
-    title: "Comment puis-je vous aider ?",
+    title: "Comment puis-je vous aider ?",
     temporaryTitle: "Chat temporaire",
     noModels:
       "Aucun modèle configuré. Un administrateur peut en ajouter dans Paramètres → Modèles.",
@@ -15,8 +15,8 @@ export const chat: Translation["chat"] = {
     disableTemporary: "Désactiver le chat temporaire",
     temporaryTooltip: "Chat temporaire — non enregistré dans l’historique",
     scheduled: "Planifié",
-    scheduledTitle: "Lancée par la tâche planifiée « {{name}} »",
-    scheduledLabel: "Tâche planifiée : {{name}}",
+    scheduledTitle: "Lancée par la tâche planifiée « {{name}} »",
+    scheduledLabel: "Tâche planifiée : {{name}}",
   },
   composer: {
     resumeVoicePlaceholder: "Reprenez la voix pour continuer",
@@ -41,7 +41,7 @@ export const chat: Translation["chat"] = {
     connectorOn: "{{connector}} est activé pour ce chat",
     removeConnector: "Retirer {{connector}} de ce chat",
     quotedText: "Texte cité",
-    quoteFormat: "« {{text}} »",
+    quoteFormat: "« {{text}} »",
     removeQuote: "Retirer la citation",
     stopGenerating: "Arrêter la génération",
     endVoiceSession: "Terminer la session vocale",
@@ -94,7 +94,7 @@ export const chat: Translation["chat"] = {
     selectModel: "Sélectionner un modèle",
     commands: "Commandes",
     noModelsMatch: "Aucun modèle ne correspond à cette recherche.",
-    noCommandsMatchQuery: "Aucune commande ne correspond à « /{{query}} ».",
+    noCommandsMatchQuery: "Aucune commande ne correspond à « /{{query}} ».",
     noCommandsMatch: "Aucune commande ne correspond à votre recherche.",
     groups: {
       actions: "Actions",
@@ -157,7 +157,7 @@ export const chat: Translation["chat"] = {
     saveMessage: "Enregistrer le message en file d’attente",
     cancelEdit: "Annuler la modification",
     stopFailed:
-      "Impossible d’arrêter la réponse. Votre message en file d’attente est toujours là ; réessayez Envoyer maintenant.",
+      "Impossible d’arrêter la réponse. Votre message en file d’attente est toujours là ; réessayez Envoyer maintenant.",
     sendFailed:
       "Impossible d’envoyer le message en file d’attente. Vérifiez votre connexion et réessayez.",
   },
@@ -166,7 +166,7 @@ export const chat: Translation["chat"] = {
     searching: "Recherche",
     noResults: "Aucun résultat",
     incompleteHistoryTitle:
-      "Les messages plus anciens n’ont pas pu être chargés ; ils ne sont donc pas inclus dans la recherche.",
+      "Les messages plus anciens n’ont pas pu être chargés ; ils ne sont donc pas inclus dans la recherche.",
     previousMatch: "Occurrence précédente",
     previousMatchShortcut: "Occurrence précédente (Maj+Entrée)",
     nextMatch: "Occurrence suivante",
@@ -205,7 +205,7 @@ export const chat: Translation["chat"] = {
   },
   inference: {
     processingPrompt: "Traitement du prompt",
-    processingPromptPercent: "Traitement du prompt {{percent}} %",
+    processingPromptPercent: "Traitement du prompt {{percent}} %",
     tokensProgressNew: "{{completed}} / {{total}} nouveaux",
     tokensProgress: "{{completed}} / {{total}} tokens",
     cachedTokens: "{{count}} en cache",
@@ -216,7 +216,7 @@ export const chat: Translation["chat"] = {
     thinking: "Réflexion",
     thought: "Pensée",
     thoughts: "Pensées",
-    thoughtForSeconds: "Réflexion pendant {{duration}} s",
+    thoughtForSeconds: "Réflexion pendant {{duration}} s",
     running: "En cours",
     failed: "Échec",
     done: "Terminé",
@@ -241,13 +241,13 @@ export const chat: Translation["chat"] = {
     matches_one: "{{formattedCount}} correspondance",
     matches_many: "{{formattedCount}} correspondances",
     matches_other: "{{formattedCount}} correspondances",
-    searchingQuery: "Recherche de « {{query}} »",
+    searchingQuery: "Recherche de « {{query}} »",
     searchingWeb: "Recherche sur le web…",
     readingDomain: "Lecture de {{domain}}",
     readingPage: "Lecture de la page…",
     readingFile: "Lecture du fichier…",
     readingNamedFile: "Lecture de {{file}}",
-    searchingFilesQuery: "Recherche de « {{query}} » dans les fichiers",
+    searchingFilesQuery: "Recherche de « {{query}} » dans les fichiers",
     runningCode: "Exécution du code…",
     runningMcpServerTool: "Exécution de {{server}} · {{tool}}",
     runningMcpTool: "Exécution d’un outil MCP…",
@@ -291,7 +291,7 @@ export const chat: Translation["chat"] = {
       failed: "Échec",
       running: "En cours…",
       timedOut: "Délai dépassé",
-      done: "Terminé · {{duration}} s",
+      done: "Terminé · {{duration}} s",
       stopped: "Arrêté ({{signal}})",
       exitCode: "Code de sortie {{code}}",
     },
@@ -324,7 +324,7 @@ export const chat: Translation["chat"] = {
       "Les fichiers que vous joignez et ceux que l’assistant crée apparaissent ici.",
     outputs: "Sorties",
     uploads: "Fichiers envoyés",
-    panelLabel: "Fichier : {{name}}",
+    panelLabel: "Fichier : {{name}}",
     resizePanel: "Redimensionner le panneau",
     showPreview: "Afficher l’aperçu",
     showSource: "Afficher la source",
@@ -338,7 +338,7 @@ export const chat: Translation["chat"] = {
     tooLarge:
       "Ce fichier est trop volumineux pour être prévisualisé. Téléchargez-le pour l’ouvrir.",
     emptyFile: "Ce fichier est vide.",
-    tableRowsShown: "Lignes affichées : {{shown}} sur {{total}}.",
+    tableRowsShown: "Lignes affichées : {{shown}} sur {{total}}.",
     previewTitle: "Aperçu de {{name}}",
     projectFiles: "Fichiers du projet",
     attachProjectFile: "Joindre un fichier du projet",
@@ -348,9 +348,9 @@ export const chat: Translation["chat"] = {
     thisFile: "Ce fichier",
     unsupportedAttachment:
       "{{label}} n’est pas un type de pièce jointe pris en charge.",
-    sizeBytes: "{{size}} o",
-    sizeKb: "{{size}} Ko",
-    sizeMb: "{{size}} Mo",
+    sizeBytes: "{{size}} o",
+    sizeKb: "{{size}} Ko",
+    sizeMb: "{{size}} Mo",
     media: {
       file: "Fichier",
       word: "Document Word",
@@ -374,7 +374,7 @@ export const chat: Translation["chat"] = {
     couldNotCreate: "Impossible de créer {{title}}",
     couldNotUpdate: "Impossible de mettre à jour {{title}}",
     exportFailedTitle: "Impossible d’exporter le document",
-    panelLabel: "Document : {{title}}",
+    panelLabel: "Document : {{title}}",
     versions: "Versions",
     previousVersion: "Version précédente",
     nextVersion: "Version suivante",
@@ -417,7 +417,7 @@ export const chat: Translation["chat"] = {
     downloadSvg: "Télécharger le diagramme en SVG",
     viewFullscreen: "Afficher en plein écran",
     exitFullscreen: "Quitter le plein écran",
-    mermaidError: "Erreur Mermaid : {{error}}",
+    mermaidError: "Erreur Mermaid : {{error}}",
     showCode: "Afficher le code",
     fullscreenInstructions:
       "Faites glisser pour déplacer. Faites défiler ou pincez pour zoomer. Utilisez Ajuster pour afficher tout le diagramme.",
@@ -462,7 +462,7 @@ export const chat: Translation["chat"] = {
   image: {
     createTitleWithModel: "Créer une image · {{model}}",
     sizeLabel: "Taille",
-    sizeConfigured: "Taille : {{size}}",
+    sizeConfigured: "Taille : {{size}}",
     backendDefault: "Valeur par défaut du backend",
     imageSizeAria: "Taille de l’image",
     qualityLabel: "Qualité",
@@ -478,9 +478,9 @@ export const chat: Translation["chat"] = {
     generatedAlt: "Image générée",
     editOrReference: "Modifier / Utiliser comme référence",
     detailsSummary: "{{model}} · Détails de l’image",
-    requestedFormat: "Format demandé : {{format}}",
+    requestedFormat: "Format demandé : {{format}}",
     requestedFormatWithQuality:
-      "Format demandé : {{format}} · Qualité : {{quality}}",
+      "Format demandé : {{format}} · Qualité : {{quality}}",
     auto: "Auto",
     sizes: {
       auto: "Auto",
@@ -497,18 +497,18 @@ export const chat: Translation["chat"] = {
   },
   usage: {
     title: "Utilisation",
-    triggerSingle: "Utilisation : {{first}}. Afficher les détails",
-    triggerBoth: "Utilisation : {{first}} ; {{second}}. Afficher les détails",
+    triggerSingle: "Utilisation : {{first}}. Afficher les détails",
+    triggerBoth: "Utilisation : {{first}} ; {{second}}. Afficher les détails",
     contextUsageUnavailable: "utilisation du contexte indisponible",
     contextLimitUnknown: "limite de contexte inconnue",
-    contextPercentUsed: "{{percentage}} % du contexte utilisé",
+    contextPercentUsed: "{{percentage}} % du contexte utilisé",
     knownSessionCost: "coût de session connu {{cost}}",
     sessionCost: "coût de session {{cost}}",
     context: "Contexte",
     contextUsed: "Contexte utilisé",
-    percentUsed: "{{percentage}} % utilisé",
-    tokensUsed: "Utilisés : {{count}}",
-    tokensRemaining: "Restants : {{count}}",
+    percentUsed: "{{percentage}} % utilisé",
+    tokensUsed: "Utilisés : {{count}}",
+    tokensRemaining: "Restants : {{count}}",
     contextUnavailableDetail:
       "Utilisation du contexte indisponible. En attente d’une mesure de l’agent.",
     tokensCount: "{{count}} tokens",
@@ -536,8 +536,8 @@ export const chat: Translation["chat"] = {
     ttft: "TTFT",
     tps: "TPS",
     finishReason: "Motif de fin",
-    durationMs: "{{value}} ms",
-    durationSec: "{{value}} s",
+    durationMs: "{{value}} ms",
+    durationSec: "{{value}} s",
     tpsValue: "{{value}} tokens/s",
   },
   voice: {
@@ -738,7 +738,7 @@ export const chat: Translation["chat"] = {
       },
       active: {
         search: "Recherche dans Gmail…",
-        searchQuery: "Recherche de « {{query}} » dans Gmail",
+        searchQuery: "Recherche de « {{query}} » dans Gmail",
         read: "Lecture de l’e-mail…",
         attachment: "Lecture de la pièce jointe…",
         labels: "Liste des libellés Gmail…",
@@ -849,11 +849,11 @@ export const chat: Translation["chat"] = {
     composer: {
       messagePlaceholder: "Message…",
       addToChatNoSearch:
-        "Ajouter au chat ; recherche web indisponible pour ce modèle",
+        "Ajouter au chat ; recherche web indisponible pour ce modèle",
       turnOffSearch: "Désactiver la recherche pour ce message",
       turnOffOpenUI: "Désactiver l’interface interactive pour ce message",
-      modelAndThinking: "Modèle et réflexion : {{model}}, {{thinking}}",
-      modelLabel: "Modèle : {{model}}",
+      modelAndThinking: "Modèle et réflexion : {{model}}, {{thinking}}",
+      modelLabel: "Modèle : {{model}}",
     },
     dictation: {
       start: "Dicter",
@@ -927,8 +927,8 @@ export const chat: Translation["chat"] = {
     image: {
       saved: "Image enregistrée",
       saveFailed: "Impossible d’enregistrer l’image",
-      sizeOption: "Taille de l’image : {{size}}",
-      qualityOption: "Qualité de l’image : {{quality}}",
+      sizeOption: "Taille de l’image : {{size}}",
+      qualityOption: "Qualité de l’image : {{quality}}",
     },
     memory: {
       manageMemories: "Gérer les souvenirs",
@@ -942,7 +942,7 @@ export const chat: Translation["chat"] = {
     },
     stats: {
       outputTokens: "{{count}} en sortie",
-      ttft: "{{seconds}} s jusqu’au premier token",
+      ttft: "{{seconds}} s jusqu’au premier token",
     },
     queue: {
       sending: "Envoi du message en file d’attente",
@@ -950,12 +950,12 @@ export const chat: Translation["chat"] = {
     modelPicker: {
       setAsDefaultHint:
         "Utiliser {{model}} pour les nouveaux chats sur tous vos appareils",
-      thinkingLevel: "Niveau de réflexion : {{level}}",
+      thinkingLevel: "Niveau de réflexion : {{level}}",
       clearSearch: "Effacer la recherche de modèles",
       loading: "Chargement des modèles…",
       noModelsHint:
         "Un administrateur peut en ajouter dans Paramètres → Modèles sur le web.",
-      noMatches: "Aucun modèle ne correspond à « {{query}} »",
+      noMatches: "Aucun modèle ne correspond à « {{query}} »",
       noMatchesHint:
         "Essayez un nom de modèle, de fournisseur ou une URL d’API.",
       reasoningDefault: "Par défaut",
@@ -998,7 +998,7 @@ export const chat: Translation["chat"] = {
       deleteDialogNamed: "{{name}} sera définitivement supprimé.",
       renamePlaceholder: "Titre du chat",
       deletedTitle: "Chat supprimé",
-      deleteDialogTitle: "Supprimer le chat ?",
+      deleteDialogTitle: "Supprimer le chat ?",
       deleteDialogUnnamed: "Ce chat sera définitivement supprimé.",
     },
     noModelsTitle: "Aucun modèle configuré",

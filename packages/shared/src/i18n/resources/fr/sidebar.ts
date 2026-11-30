@@ -45,7 +45,7 @@ export const sidebar: Translation["sidebar"] = {
   searchPalette: {
     placeholder: "Rechercher des chats…",
     results: "Résultats",
-    noMatches: "Aucun chat ne correspond à « {{query}} »",
+    noMatches: "Aucun chat ne correspond à « {{query}} »",
   },
   chat: {
     newResult: "Nouveau résultat",
@@ -59,7 +59,7 @@ export const sidebar: Translation["sidebar"] = {
     moveTo: "Déplacer vers",
     noProject: "Aucun projet",
     export: "Exporter",
-    deleteDialogTitle: "Supprimer le chat ?",
+    deleteDialogTitle: "Supprimer le chat ?",
     deleteDialogNamed: "<name>{{name}}</name> sera définitivement supprimé.",
     deleteDialogUnnamed: "Ce chat sera définitivement supprimé.",
     deleteDialogFilesNote:
@@ -119,8 +119,8 @@ export const sidebar: Translation["sidebar"] = {
     worktreeRemoved: "Worktree supprimé",
     workspaceRemoved: "Espace de travail supprimé",
     removeErrorFallback: "Impossible de supprimer l’espace de travail.",
-    removeWorktreeTitle: "Supprimer le worktree ?",
-    removeWorkspaceTitle: "Supprimer l’espace de travail ?",
+    removeWorktreeTitle: "Supprimer le worktree ?",
+    removeWorkspaceTitle: "Supprimer l’espace de travail ?",
     removeWorkspaceDescription:
       "<name>{{name}}</name> et ses chats d’agents seront supprimés d’OvertChat. Les fichiers et les sessions d’agents natives restent sur l’hôte.",
     collapseWorkspace: "Réduire {{name}}",
@@ -195,7 +195,7 @@ export const sidebar: Translation["sidebar"] = {
       tooShort: "Saisissez quelques caractères de plus.",
       prompt: "Recherchez dans vos chats par contenu ou par titre.",
       failed: "Échec de la recherche",
-      noMatches: "Aucun chat ne correspond à « {{query}} ».",
+      noMatches: "Aucun chat ne correspond à « {{query}} ».",
     },
   },
 };

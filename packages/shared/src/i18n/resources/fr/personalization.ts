@@ -17,7 +17,7 @@ export const personalization: Translation["personalization"] = {
     },
     preferredName: {
       title: "Nom d’usage",
-      description: "Comment souhaitez-vous qu’OvertChat vous appelle ?",
+      description: "Comment souhaitez-vous qu’OvertChat vous appelle ?",
     },
     occupation: {
       title: "Profession",
@@ -37,7 +37,7 @@ export const personalization: Translation["personalization"] = {
       "Les modèles peuvent ajouter, mettre à jour ou supprimer ces entrées lorsque vous leur demandez explicitement de se souvenir ou d’oublier quelque chose. Votre profil et vos souvenirs partagent un budget de contexte de 4 Kio.",
     usageTooltip:
       "{{bytes}} sur {{limit}} octets de contexte, profil compris · {{entries}} souvenirs sur {{entryLimit}}",
-    usageBadge: "{{percent}} % utilisés",
+    usageBadge: "{{percent}} % utilisés",
     clearedToast: "Souvenirs effacés",
     add: "Ajouter un souvenir",
     searchPlaceholder: "Rechercher des souvenirs",
@@ -51,7 +51,7 @@ export const personalization: Translation["personalization"] = {
     dialog: {
       description:
         "Les souvenirs enregistrés sont inclus dans les futurs chats lorsque la personnalisation est activée.",
-      valueLabel: "De quoi OvertChat doit-il se souvenir ?",
+      valueLabel: "De quoi OvertChat doit-il se souvenir ?",
       valueAriaLabel: "Valeur du souvenir",
       valuePlaceholder: "Préférer des réponses concises.",
       keyLabel: "Libellé",
@@ -66,14 +66,14 @@ export const personalization: Translation["personalization"] = {
     deleteDialog: {
       ariaLabel: "Supprimer {{key}}",
       buttonTitle: "Supprimer le souvenir",
-      title: "Supprimer ce souvenir ?",
+      title: "Supprimer ce souvenir ?",
       description: "OvertChat ne l’inclura plus dans les futurs chats.",
       deletedToast: "Souvenir supprimé",
       error: "Impossible de supprimer le souvenir.",
     },
     clearDialog: {
       trigger: "Tout effacer",
-      title: "Effacer tous les souvenirs ?",
+      title: "Effacer tous les souvenirs ?",
       description:
         "Cette action supprime définitivement tous les souvenirs enregistrés. Vos champs de profil ne sont pas concernés.",
       clearing: "Suppression…",
@@ -97,11 +97,11 @@ export const personalization: Translation["personalization"] = {
       deleteError: "Impossible de supprimer le souvenir",
       clearError: "Impossible d’effacer les souvenirs",
       usageAccessibility:
-        "{{percent}} % utilisés, {{bytes}} sur {{limit}} octets de contexte, {{entries}} souvenirs sur {{entryLimit}}",
+        "{{percent}} % utilisés, {{bytes}} sur {{limit}} octets de contexte, {{entries}} souvenirs sur {{entryLimit}}",
       usageDetail:
         "{{bytes}} sur {{limit}} octets · {{entries}} souvenirs sur {{entryLimit}}",
       clearAllLabel: "Effacer tous les souvenirs",
-      noMatches: "Aucun souvenir ne correspond à « {{query}} ».",
+      noMatches: "Aucun souvenir ne correspond à « {{query}} ».",
       saveError: "Impossible d’enregistrer le souvenir.",
       keyHint:
         "Commencez par une lettre et utilisez des lettres minuscules, des chiffres ou des traits de soulignement.",
