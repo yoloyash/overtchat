@@ -254,6 +254,42 @@ describe("provider registry", () => {
     },
   );
 
+  it.each([[75], [null], [true]])(
+    "still sends the request when reasoning_effort is saved as %j",
+    async (value) => {
+      let requestBody: Record<string, unknown> | undefined;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+          requestBody = JSON.parse(String(init?.body)) as Record<
+            string,
+            unknown
+          >;
+          return Response.json(
+            { error: { message: "intentional test response" } },
+            { status: 400 },
+          );
+        }),
+      );
+      const configured = createConfiguredLanguageModel({
+        ...baseConfig,
+        providerId: "custom",
+        apiFormat: "openai-chat",
+        providerOptions: { reasoning_effort: value },
+      });
+
+      await expect(
+        generateText({
+          model: configured.model,
+          prompt: "Hello",
+          providerOptions: configured.providerOptions,
+        }),
+      ).rejects.toThrow("intentional test response");
+
+      expect(requestBody).not.toHaveProperty("reasoning_effort");
+    },
+  );
+
   it("merges native provider defaults with saved options", () => {
     const configured = createConfiguredLanguageModel({
       ...baseConfig,

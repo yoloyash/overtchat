@@ -77,7 +77,8 @@ const SDK_OPTION_FOR_API_FIELD: Record<string, string> = {
 /**
  * The SDK copies unknown provider options into the request body as written,
  * then overwrites these fields from its own option names. A value saved under
- * the API's name would be dropped, so it is moved to the SDK's name.
+ * the API's name would be dropped, so a string value is moved to the SDK's
+ * name.
  */
 export function apiFieldNamesMiddleware(
   providerName: string,
@@ -89,8 +90,11 @@ export function apiFieldNamesMiddleware(
       if (!options) return params;
       const renamed = { ...options };
       for (const [field, option] of Object.entries(SDK_OPTION_FOR_API_FIELD)) {
-        if (!(field in renamed)) continue;
-        if (renamed[option] == null) renamed[option] = renamed[field];
+        // The SDK accepts only strings here and fails the whole request on
+        // anything else, so other values are left to be dropped as before.
+        const value = renamed[field];
+        if (typeof value !== "string") continue;
+        if (renamed[option] == null) renamed[option] = value;
         delete renamed[field];
       }
       return {
