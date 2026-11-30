@@ -35,6 +35,7 @@ export function connectorCommandLane(
     case "subscribe_session":
     case "unsubscribe_session":
     case "session_history":
+    case "session_search":
       return "session";
     case "git_status":
     case "watch_git_status":

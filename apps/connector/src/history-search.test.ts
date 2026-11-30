@@ -1,0 +1,137 @@
+import { describe, expect, it } from "vitest";
+import { searchAgentHistory } from "./history-search.js";
+
+const user = (content: unknown) => ({ role: "user", content });
+const assistant = (...parts: unknown[]) => ({ role: "assistant", content: parts });
+const text = (value: string) => ({ type: "text", text: value });
+
+async function counts(messages: unknown[], query: string) {
+  return (await searchAgentHistory(messages, query)).matches;
+}
+
+describe("agent transcript search", () => {
+  it("finds a query in prompts and replies, whatever its case", async () => {
+    const messages = [
+      user("Why does the Deploy job fail?"),
+      assistant(text("The deploy job fails twice: deploy, then DEPLOY again.")),
+      user([text("first line"), { type: "image", data: "deploy" }, text("deploy it")]),
+      assistant(text("Done.")),
+    ];
+    expect(await counts(messages, "deploy")).toEqual([
+      { index: 0, count: 1 },
+      { index: 1, count: 3 },
+      { index: 2, count: 1 },
+    ]);
+    expect(await counts(messages, "  Deploy job ")).toEqual([
+      { index: 0, count: 1 },
+      { index: 1, count: 1 },
+    ]);
+    expect(await counts(messages, "   ")).toEqual([]);
+  });
+
+  it("reads a reply as it is shown, not as it is written", async () => {
+    const reply = assistant(
+      text(
+        [
+          "# Retry **budget**",
+          "",
+          "The [retry budget](https://example.com/budget-docs) is `three` tries,",
+          "soft-wrapped onto a second line.",
+          "",
+          "| Setting | Value |",
+          "| --- | --- |",
+          "| retry | budget |",
+          "",
+          "```ts",
+          "const retryBudget = 3; // retry budget",
+          "```",
+          "",
+          "<details>retry budget</details>",
+        ].join("\n"),
+      ),
+    );
+    // The heading, the link's label and the code comment; not across two table
+    // cells, and not inside raw HTML.
+    expect(await counts([reply], "retry budget")).toEqual([{ index: 0, count: 3 }]);
+    // Formatting marks and link addresses are not text.
+    expect(await counts([reply], "**budget**")).toEqual([]);
+    expect(await counts([reply], "budget-docs")).toEqual([]);
+    expect(await counts([reply], "`three`")).toEqual([]);
+    expect(await counts([reply], "is three tries")).toEqual([{ index: 0, count: 1 }]);
+    // A soft line break reads as a space, and code keeps its punctuation.
+    expect(await counts([reply], "tries, soft-wrapped")).toEqual([{ index: 0, count: 1 }]);
+    expect(await counts([reply], "retryBudget = 3;")).toEqual([{ index: 0, count: 1 }]);
+  });
+
+  it("keeps a phrase inside one paragraph, list item or line of a prompt's blocks", async () => {
+    expect(
+      await counts([assistant(text("- alpha\n- beta\n\nalpha\n\nbeta"))], "alpha beta"),
+    ).toEqual([]);
+    // A prompt is one block, shown as written.
+    expect(await counts([user("alpha\nbeta **gamma**")], "alpha beta **gamma**")).toEqual([
+      { index: 0, count: 1 },
+    ]);
+  });
+
+  it("searches commentary and every text part, and nothing collapsed on screen", async () => {
+    const messages = [
+      assistant(
+        { type: "thinking", thinking: "needle in reasoning" },
+        { type: "commentary", text: "Looking for the needle." },
+        { type: "toolCall", id: "call", name: "bash", arguments: { command: "grep needle" } },
+        text("Found the needle."),
+      ),
+      { role: "toolResult", toolCallId: "call", content: [text("needle needle")] },
+      { role: "custom", content: "needle notice" },
+      { role: "turnFooter", content: "needle" },
+      assistant(text("   ")),
+      null,
+      "needle",
+    ];
+    expect(await counts(messages, "needle")).toEqual([{ index: 0, count: 2 }]);
+  });
+
+  it("does not overlap matches and handles text whose case changes its length", async () => {
+    expect(await counts([user("aaaa")], "aa")).toEqual([{ index: 0, count: 2 }]);
+    // "İ" lower-cases to two code units; such text compares as written.
+    expect(await counts([user("İstanbul İSTANBUL")], "İstanbul")).toEqual([
+      { index: 0, count: 1 },
+    ]);
+  });
+
+  it("matches punctuation-only queries and non-Latin text", async () => {
+    expect(await counts([assistant(text("a -> b -> c"))], "->")).toEqual([
+      { index: 0, count: 2 },
+    ]);
+    expect(await counts([assistant(text("请检查重试预算。"))], "重试预算")).toEqual([
+      { index: 0, count: 1 },
+    ]);
+  });
+
+  it("keeps the newest messages when more match than it reports", async () => {
+    const messages = Array.from({ length: 6 }, (_, index) => user(`needle ${index}`));
+    expect(await searchAgentHistory(messages, "needle", 4)).toEqual({
+      matches: [2, 3, 4, 5].map((index) => ({ index, count: 1 })),
+      truncated: true,
+    });
+    expect(await searchAgentHistory(messages, "needle", 6)).toEqual({
+      matches: messages.map((_, index) => ({ index, count: 1 })),
+      truncated: false,
+    });
+  });
+
+  it("stays responsive on a long transcript", async () => {
+    const paragraph = "Some **formatted** prose with `code`, a [link](https://example.com) and more words.\n\n";
+    const messages = Array.from({ length: 4_000 }, (_, index) =>
+      index % 2 ? assistant(text(paragraph.repeat(20) + `marker-${index}`)) : user(`prompt ${index}`),
+    );
+    let turns = 0;
+    const timer = setInterval(() => (turns += 1), 1);
+    const result = await searchAgentHistory(messages, "formatted prose");
+    clearInterval(timer);
+    expect(result.matches).toHaveLength(2_000);
+    expect(result.matches[0]).toEqual({ index: 1, count: 20 });
+    // Other work ran while it scanned.
+    expect(turns).toBeGreaterThan(1);
+  });
+});

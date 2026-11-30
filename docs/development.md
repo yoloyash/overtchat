@@ -1961,6 +1961,23 @@ release, open an image, a changed file and a deleted file on a real SSH host
 and a Windows target, and open a changed file against a connector without
 `workspace-files-v2`: the pane must offer the file's contents instead.
 
+### Session search validation
+
+A client holds a window of a session, so it cannot search the messages it has
+not loaded. Connectors with `session-search-v1` answer `session_search` for the
+messages older than the client's history cursor: the transcript position of
+each message that holds the phrase, oldest first, with how often it does. Only
+prompts and reply prose are read, without Markdown syntax, never across two
+blocks. Counts are estimates that a client corrects once it renders a message.
+Past 2,000 messages the oldest are left out and the result says so. A stale
+cursor is refused like a stale history page. The scan yields to live sessions
+every few milliseconds.
+
+```sh
+npm run test -w packages/agent-bridge -- src/transcript.test.ts src/protocol.test.ts
+npm run test -w apps/connector -- src/history-search.test.ts src/timeline.test.ts
+```
+
 ## Agent display transcript lifecycle
 
 The connector owns the display transcript. Model, effort, permissions, usage,

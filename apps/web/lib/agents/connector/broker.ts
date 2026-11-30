@@ -61,6 +61,7 @@ function sessionIdForRequest(request: AgentDaemonRequest): string | undefined {
       return request.sessionId;
     case "open_session":
     case "session_history":
+    case "session_search":
     case "session_command":
     case "subscribe_session":
       return request.session.sessionId;
