@@ -38,18 +38,11 @@ overtchat reset-password # recover an account password
 ```
 
 Only one setup or update runs at a time; if another is running, wait and retry.
-Updates keep the existing connector pairing. If replacing the CLI or connector
-fails or is interrupted, rerun the same command as the same user with the same
-directory overrides. It restores the previous executable, or finishes the
-replacement, before continuing. Keep `.previous` and `.update.json` files beside
-the executables until then. On Windows, if `overtchat` is missing after an
-interrupted update, rerun the PowerShell installer. Recovery covers executables,
-not database migrations.
-
-Without a terminal, or with `setup --defaults`, setup and update exit with an
-error if selected Agent Connections could not be set up. The app itself is still
-running; check `overtchat logs install` and rerun. Interactive setup lets you
-finish without them.
+If replacing the CLI or connector is interrupted, rerun the same command as the
+same user with the same directory overrides; it restores or finishes the
+replacement before continuing. Keep the `.previous` and `.update.json` files
+beside the executables until then. On Windows, if `overtchat` is missing after
+an interrupted update, rerun the PowerShell installer.
 
 Voice requires both STT and TTS. Bundled Parakeet and Kokoro support native
 Apple acceleration on Apple Silicon with macOS 14 or later, and CPU or NVIDIA
@@ -68,20 +61,12 @@ Desktop's start-at-login setting to start the stack automatically.
 Connector logs are in `~/Library/Logs/OvertChat/connector.log` and
 `connector.error.log`, each limited to 10 MiB with three rotated backups.
 
-Setup recommends native Apple acceleration for new speech installations on
-Apple Silicon with macOS 14+. Existing installations retain their selection;
-run `overtchat setup` to switch between Apple acceleration and CPU containers.
-Web/mobile continue using the bundled speech providers.
-
-The CLI installs private Python, FFmpeg and model files (several GB) and manages
-a LaunchAgent. Speech requires a logged-in desktop user and an awake Mac;
-models share system memory and requests queue on one worker. Docker Desktop
-connects to the authenticated loopback service on port 5093.
-
-`overtchat status` reports readiness and the log path. Runtimes, downloads and
-`speech.log` live in the managed stack's `apple-speech/` directory and are not
-automatically pruned. Setup restores speech routing and the previous native
-service on failure; it does not downgrade the app or database.
+On Apple Silicon with macOS 14+, setup recommends native Apple acceleration for
+speech; run `overtchat setup` to switch between it and CPU containers. It
+installs private Python, FFmpeg and model files (several GB) in the managed
+stack's `apple-speech/` directory, which is not pruned automatically, and runs
+as a LaunchAgent on loopback port 5093. Speech needs a logged-in desktop user
+and an awake Mac; models share system memory and requests queue on one worker.
 
 ### Windows
 
@@ -332,7 +317,7 @@ local port, and prompts for the account email and the replacement password twice
 Passwords are masked and never passed as command-line arguments. It does not
 require an OvertChat login, follow redirects, or use the public access URL. Use
 the same `OVERTCHAT_CONFIG_DIR` override as setup if the installation uses a
-custom location. An older app or CLI must be updated to support this command.
+custom location.
 
 An account that only signed in through an
 [identity provider](#sign-in-with-an-identity-provider) has no password;
@@ -404,21 +389,12 @@ Each backup code works once; **New backup codes** replaces them.
 ### Approve sign-ins from a signed-in device
 
 Instead of typing a code, a sign-in can be approved from a browser, desktop app,
-or phone where the account is already signed in. The new sign-in shows a
-two-digit number; the signed-in device asks "Is this you signing in?" with the
-browser or app and its address, and the user picks that number from three.
-Picking the wrong number or **No, it's not me** blocks the sign-in. Requests
-expire after five minutes, and each account's sign-ins can send five per ten
-minutes.
-
-Open web and desktop windows check for requests while visible. The mobile app
-checks while open and, with **Settings → Notifications → Sign-in requests** on,
-receives them as push notifications. The notification only says someone is
-signing in (with **Show previews**, also which browser or app); the request is
-loaded and answered over the app's own login. An authenticator app is still
-required to turn two-factor on and remains the fallback, with backup codes, on
-every sign-in. The address shown comes from the same forwarded-address header
-that sign-in rate limiting uses; when no proxy sets it, no address is shown.
+or phone where the account is already signed in, by picking the two-digit
+number the new sign-in shows. Web and desktop windows ask while visible; the
+mobile app asks while open and, with **Settings → Notifications → Sign-in
+requests** on, by push notification. An authenticator app is still required to
+turn two-factor on and remains the fallback. The request shows the sign-in's
+address only when a proxy sets the forwarded-address header.
 
 An administrator can remove another user's authenticator, for example after a
 lost phone, in **Settings → Users → Reset two-factor**. The acting administrator
@@ -437,9 +413,7 @@ like the password-recovery request above.
 
 Setting `OVERTCHAT_REQUIRE_ADMIN_TWO_FACTOR=true` in the app's environment makes
 administrators set up two-factor before they can use the app, and keeps them
-from turning it off. Other users can still choose. Two-factor sign-in needs the
-current web, desktop, and mobile apps; older apps ask the user to update. Older
-apps keep using codes and never receive approval requests.
+from turning it off. Other users can still choose.
 
 ## Sign in with an identity provider
 
@@ -515,9 +489,8 @@ administrator back in either way.
 **Apps.** The desktop and mobile apps open the provider in the system browser,
 so saved passwords and passkeys work, and return to the app when it is done.
 The desktop app listens on a port of its own computer for that return, only
-while a sign-in is in progress. Both need the current app; older apps show
-only the password form and cannot sign in once passwords are off. Signing out
-of OvertChat does not sign out of the provider.
+while a sign-in is in progress. Signing out of OvertChat does not sign out of
+the provider.
 
 Refusals are shown on the login screen. "Doesn't have an OvertChat account on
 this server" means no account has that email address and
@@ -527,12 +500,9 @@ provider's client is missing the `email` scope or claim.
 ## Choose how to access OvertChat
 
 First-time installation and `overtchat setup` use the same access question.
-Rerunning setup preselects the saved choice and lets you change it without
-reinstalling or losing data. Updates preserve the choice. A dry run renders a
-preview without saving new installation settings or changing Tailscale routes.
-If an access reconfiguration fails to start, setup attempts to restore the
-previous network settings. It does not downgrade the app or roll back database
-migrations. The previous Tailscale route is retained until startup succeeds.
+Rerunning setup lets you change it without reinstalling or losing data, and
+restores the previous network settings if the new ones fail to start. Updates
+preserve the choice.
 
 | Choice | Behavior |
 | --- | --- |
@@ -561,11 +531,9 @@ is missing, it shows **Tailscale not found** and lets you retry or select anothe
 access option. For sign-in, a stopped connection, or pending device approval,
 setup explains the next step. It does not install Tailscale or sign in for you.
 
-Setup configures a persistent background Serve route to the app's loopback
-port. It uses HTTPS port 443 when available; if another app uses that port, you
-can choose another HTTPS port. Existing Serve routes and public Funnel
-configuration are inspected before any changes. Setup only manages its own
-recorded route and never resets the device's Serve configuration.
+Setup adds a persistent Serve route to the app's loopback port, on HTTPS port
+443 unless another app uses it. It only manages its own route and never resets
+the device's other Serve or Funnel configuration.
 
 On Linux, the current user needs permission to manage Tailscale Serve. If needed,
 run `sudo tailscale set --operator=<your-linux-username>`. If HTTPS needs enabling,
@@ -652,9 +620,6 @@ the address reaches this particular installation without sending management
 credentials to the public address. It checks HTTPS using normal certificate
 validation and does not follow redirects to an access gateway. This confirms
 the app route, not every client device's permissions or WebSocket support.
-The check compares a public installation ID from `/api/ping`; this is a routing
-check, not authentication. An older app without that ID needs updating before
-the check can succeed.
 
 You can retry or finish with **Connection pending**, then rerun `overtchat setup`
 after configuring the tunnel. `overtchat status` reports the last check result.
@@ -670,42 +635,16 @@ Service URLs must be reachable **from the app container**:
   resolves. `.local` (mDNS) names are resolved by the host, not by the
   container's DNS, so they usually fail there.
 - Existing search or speech: select it in `overtchat setup`.
+- Search uses bundled SearXNG by default; choose another provider under
+  **Settings → Services → Search**. Keenable logs requests under its default
+  policy, with or without an API key.
 - MCP: configure under **Settings → Tools**. STDIO commands run in the container.
+- Coding-agent executables and credentials belong on the Host Connector machine
+  or selected SSH host. Configure connections on the web before using them on
+  Android or iOS.
 
-### Keenable search (opt-in)
-
-**Privacy first:** Keenable logs requests under its default policy **with or
-without an API key**. Only Enterprise zero data retention (ZDR) differs; see
-[Keenable's data-privacy policy](https://docs.keenable.ai/data-privacy).
-
-In `overtchat setup` or **Settings → Services → Search**, choose **Keenable
-Search API**. The API key is optional: without a `keen_` key, OvertChat calls
-`POST /v1/search/public` with `X-Keenable-Title: OvertChat`; with one it calls
-`POST /v1/search` and sends `X-API-Key`. The keyless endpoint is limited per IP
-([rate limits](https://docs.keenable.ai/rate-limits.md)). A Keenable failure
-uses the existing fallback chain (configured SearXNG, then Firecrawl, Exa and
-DuckDuckGo). Provider labels identify the backend that actually answered.
-Changing the search provider clears the saved key, so a key saved for one
-provider is never sent to another.
-
-Keenable is never selected automatically: bundled SearXNG stays the default,
-and the existing providers' search order is unchanged. Keenable handles search
-only; page reading still uses Web Basics. For a manual deployment, explicitly
-set `WEB_SEARCH_PROVIDER=keenable` and optionally `KEENABLE_API_KEY` in the app
-container's environment, or save the settings in the UI.
-
-Use HTTPS for browser microphone access outside localhost. Reverse proxies
+Browsers allow the microphone only over HTTPS outside localhost. Reverse proxies
 must support WebSocket upgrades; realtime voice uses the app's existing origin.
-
-**Test connection** under text-to-speech or speech-to-text checks the values on
-screen without saving them. It requests a short audio sample for TTS or sends
-silent audio for STT, so no microphone access is needed. This checks connectivity
-and the response format, not speech quality. Leave the API key field empty to
-use the stored key.
-
-Coding-agent executables and credentials belong on the Host Connector machine
-or selected SSH host. Configure connections on the web before using them on
-Android or iOS.
 
 ### Custom image backends
 
@@ -746,19 +685,12 @@ If Node is installed outside the SSH PATH, set `OVERTCHAT_SSH_NODE_PATHS` in the
 OVERTCHAT_SSH_NODE_PATHS='{"gaming-pc":"C:\\Program Files\\nodejs\\node.exe"}'
 ```
 
-Restart the connector after changing its environment. Refresh agent discovery
-after installing a provider or changing the remote PATH. Successful host probes
-are cached for one minute; refreshing provider discovery also invalidates that
-cache. Windows discovery resolves native executables and `.cmd`/`.bat` wrappers.
-Batch-wrapper arguments containing newlines or exceeding Windows command-line
-limits require configuring the provider's native executable instead.
-
-The helper keeps a heartbeat after the agent's stdin closes. SSH disconnects or
-30 seconds without a heartbeat stop the owned process tree. A reconnect resumes
-from provider session history; it does not keep executing an unattended turn.
-Heartbeats continue while an agent is busy and not reading stdin. Pending agent
-input is capped at 64 MiB; exceeding that limit stops the process with an explicit
-error rather than allowing unbounded buffering.
+Restart the connector after changing its environment, and refresh agent
+discovery after installing a provider or changing the remote PATH. Discovery
+resolves native executables and `.cmd`/`.bat` wrappers; arguments containing
+newlines or exceeding Windows command-line limits need the provider's native
+executable instead. An SSH disconnect stops the remote process tree, and a
+reconnect resumes from the provider's session history.
 
 Workspace paths may use drive-qualified paths such as `C:\Users\me\project`
 or UNC paths such as `\\server\share\project`. Network shares still require
@@ -776,53 +708,24 @@ connector machine or SSH target, then verify `hermes acp --version` and
 the [Hermes ACP setup guide](https://hermes-agent.nousresearch.com/docs/user-guide/features/acp/)
 and run `hermes model` on that host. Refresh agent discovery in OvertChat and
 select Hermes when creating a workspace session. Its existing configuration,
-memory, skills, tools and credentials remain on the execution host.
+memory, skills, tools and credentials remain on the execution host. Hermes
+CLI/gateway history is not shown.
 
-Hermes sessions support streaming, images, tool approvals, model and permission
-selection, cancellation, queued messages, steering and context compression.
-Steer uses ACP cancellation: cancel the current turn, wait for
-cancellation to finish, then send the queued message as a normal prompt in the
-same session. It supports images when the selected model does. This interrupts
-current work; effects from tools that already ran are not undone.
-ACP session history can be reopened after connector restarts; Hermes CLI/gateway history
-is not included. Message forks, rewind, session renaming and
-reasoning controls are not exposed by this integration. Approval choices keep
-the scope Hermes advertises, including permanent versus session-only grants.
-The web app and connector must use the same connector protocol; the current
-source requires protocol 6. Follow the coordinated update procedure below.
-Connector event requests are byte-bounded and oversized individual events use
-acknowledged fragments. If delivery repeatedly fails, include the metadata-only
-`[connector:delivery]` log lines (bytes, event count, fragment index, HTTP status)
-with the startup diagnostics. A restart retains unacknowledged journal events;
-do not delete connector state to clear a backlog.
+The web app and connector must speak the same connector protocol;
+`overtchat update` updates both together. For a standalone connector,
+**Settings → Connections** shows an upgrade command when a newer one is
+available.
 
-The connector journal is SQLite with WAL, at the existing
-`connector-<id>.state.json` path (the filename is retained for managed upgrades).
-Startup streams older JSON journals into a staging database, validates their
-events and command receipts, then atomically replaces the journal after commit
-and checkpoint. The original JSON remains at `<state-file>.legacy`. Keep that
-archive until the updated connector has been verified; it is a migration archive,
-not a current backup after new commands run. Older connectors cannot read the
-SQLite journal. Recovery after normal operation uses a compatible newer version,
-not an older binary with stale state.
+Use `/reload` in an idle Agent Connections conversation to replace the displayed
+history with the agent's current native branch, including changes made outside
+OvertChat. Page refreshes and connector restarts keep the displayed history.
 
-Agent display timelines survive model changes, compaction, and connector/runtime
-restarts. Existing displayed history is retained as-is, including any misplaced
-rows from older versions; upgrades do not automatically rebuild it.
-
-Use `/reload` in an idle Agent Connections conversation to deliberately replace
-the displayed history with the agent's current native branch, including changes
-made outside OvertChat. Finish or stop the turn and clear queued messages first.
-The import commits atomically and can omit older rows already compacted out of
-native history. If it fails, the prior displayed history remains intact.
-Normal page refreshes and connector restarts retain the display history instead.
-
-Every journal mutation commits before it can be acknowledged. Startup holds an
-exclusive journal lock and removes abandoned regular temporary files matching
-this journal's old writer format, plus interrupted migration staging files.
-It leaves live-writer files, symlinks, canonical timelines, and rollback archives
-alone. If the disk is already full, stop the connector before recovery; never
-delete the main journal, its WAL, or canonical histories to regain space.
+The connector journal is SQLite with WAL, at the `connector-<id>.state.json`
+path. A restart keeps unacknowledged events, so never delete connector state to
+clear a backlog. If the disk is full, stop the connector before freeing space,
+and never delete the journal, its WAL, or the canonical histories. If delivery
+keeps failing, include the `[connector:delivery]` log lines with the startup
+diagnostics; they carry sizes and status codes, not content.
 
 For a consistent journal backup, stop the connector service and run:
 
@@ -832,22 +735,14 @@ overtchat-connector journal-backup --destination /absolute/path/to/new-snapshot
 
 The destination must be new. SQLite backups include committed WAL data and are
 verified with `integrity_check`; copying only the main database file can miss
-committed events. The managed installer uses this command while the service is
-stopped. On a failed upgrade it restores the standalone snapshot after removing
-the failed attempt's WAL/SHM, before restarting the previous binary. Back up the
-canonical timeline and process-ledger directories separately while stopped.
+committed events. The managed installer takes this backup before an upgrade and
+restores it if the upgrade fails. Back up the canonical timeline and
+process-ledger directories separately while stopped.
 
-The connector records its OpenCode and Hermes helper processes beside its state journal
-in `<state-file>.processes/`. On restart it verifies process identities and
-cleans up recorded leftovers locally or through the original SSH alias in the
-background, allowing the connector to connect even when remote hosts are offline.
-New managed launches still await recovery for their target. Shutdown cancels
-background probes and finishes their ledger work before releasing the instance lock.
-Unreachable SSH hosts retain their records and are retried before the next
-managed agent launch on that host. Preserve this directory with the connector state;
-servers left behind by older versions without records are not automatically
-reaped. Stopping a session aborts its work; other sessions sharing the same
-OpenCode server remain available.
+The connector records its OpenCode and Hermes helper processes in
+`<state-file>.processes/` and cleans up leftovers after a restart, locally or
+over the original SSH alias once that host is reachable. Back up this directory
+with the connector state.
 
 ### Turn change snapshots
 
@@ -866,12 +761,10 @@ every ref, such as `git log --all`. Files matched by `.gitignore` are left out;
 other untracked files are stored in the repository's object database, so keep
 large generated files ignored.
 
-Snapshots run with Git and Node.js on the machine that holds the workspace,
-like workspace Git status. A folder that is not a repository, a sparse
-checkout, or a workspace directory its repository ignores is skipped and shows
-no changes. A snapshot that takes longer than 30 seconds is abandoned and the
-session stops snapshotting until it is reopened; the first snapshot of a
-session holds its first prompt for at most 5 seconds.
+Snapshots run with Git and Node.js on the machine that holds the workspace. A
+folder that is not a repository, a sparse checkout, or an ignored workspace
+directory shows no changes. A snapshot that takes longer than 30 seconds stops
+snapshotting for that session until it is reopened.
 
 Removing a workspace or connection from OvertChat deletes its sessions'
 snapshots. To remove every snapshot from a repository by hand:
@@ -882,79 +775,41 @@ git for-each-ref --format='delete %(refname)' refs/overtchat | git update-ref --
 
 ### Workspace terminals
 
-The web and desktop agent workspace header includes a resizable terminal panel.
-It opens one shared shell per workspace, in that workspace's directory, through
-the Host Connector. Local shells run on the connector machine; SSH workspaces use
-the connector's existing OpenSSH alias. The connector detects the target OS:
-POSIX targets use their login shell, while Windows targets open an interactive
-Windows PowerShell in the workspace directory. Windows requires an OpenSSH
-server with ConPTY support (Windows 10 / Server 2019 or newer). Local shells on a
-Windows connector use PowerShell 7 (`pwsh`) when it is on PATH, otherwise
-Windows PowerShell.
-The native mobile terminal UI is not supported.
-Some Windows OpenSSH versions report exit code 0 for interactive sessions even
-when the shell fails; consult the terminal's error output in that case.
+Web and desktop agent workspaces have a terminal panel: one shared shell per
+workspace, opened in its directory through the Host Connector, on the connector
+machine or over the workspace's SSH alias. POSIX targets use their login shell.
+Windows SSH targets open Windows PowerShell and need an OpenSSH server with
+ConPTY support (Windows 10 / Server 2019 or newer); local shells on a Windows
+connector use PowerShell 7 (`pwsh`) when it is on PATH. Some Windows OpenSSH
+versions report exit code 0 even when the shell fails; read the terminal's
+output in that case. The mobile apps have no terminal.
 
-The toolbar identifies the host and offers Find, Expand/Restore, and Close.
-Expand keeps the same shell and restores the previous panel height. Stop and
-Restart are in the terminal actions menu. Right-click the terminal for Copy,
-Paste, Select all, Find, or Add to chat. Add to chat appends selected output to
-the current draft for review; it never sends a message automatically.
+Closing the panel, refreshing, or briefly losing the connection leaves the shell
+running, but shells do not survive connector restarts, host restarts, or a
+broken SSH session; use a host-side multiplexer when you need that. Terminal
+output is not stored in agent history or the connector journal.
 
-Use Command-F on macOS or Ctrl-Shift-F on Windows/Linux to search terminal
-output. Enter and Shift-Enter move between matches; Escape returns focus to the
-shell. Search covers the output retained in the current view, highlights up to
-1,000 matches, and supports case-sensitive matching. Command-C on macOS or
-Ctrl-Shift-C on Windows/Linux copies selected text; Ctrl-C retains its shell
-interrupt behavior. If the browser denies clipboard access, use the system
-copy/paste shortcuts. Web URLs open in the browser; remote `localhost` URLs
-are not automatically forwarded through SSH.
+Terminal traffic uses a WebSocket through the same server origin at
+`/api/agent-terminals/socket`. Reverse proxies must forward WebSocket upgrades
+there, with idle timeouts longer than the 15-second heartbeat. The server's
+internal relay listens on loopback port 14717; do not publish it. The relay is
+process-local, so a deployment must use one web server process. Set
+`OVERTCHAT_DISABLE_AGENT_TERMINAL=1` in the connector service environment and
+restart it to disable terminals.
 
-Closing the panel, refreshing the page, or briefly losing the connection leaves
-the shell running. Stop terminates it; Restart creates a fresh shell. Stopping a
-workspace or connection also terminates its shells. Shells are not durable across
-connector restarts, host restarts, or a broken SSH session. Use a host-side
-multiplexer separately when that durability is required.
-
-The connector must be updated to a version advertising `workspace-terminal-v1`.
-Terminal input and output use a separate outbound WebSocket connection through
-the same server origin at `/api/agent-terminals/socket`. Reverse proxies must
-forward WebSocket upgrades there, with idle timeouts longer than the 15-second
-heartbeat. No additional public port or inbound connector listener is required.
-The server's internal relay listens on loopback port 14717; do not publish it.
-The relay is process-local, like the agent broker, so a deployment must use one
-web server process for these connections.
-
-Reconnect restores up to 2,000 scrollback lines, bounded to 4 MiB of text.
-Multiple views share the shell; the most recently focused view controls its
-dimensions. A slow viewer reconnects from the current screen if it falls behind.
-There are at most 32 shells per connector. When terminal parsing falls behind,
-the connector pauses PTY reads and resumes them after the queue drains. A noisy
-command can slow down under this pressure; it is not terminated for producing
-too much output. Terminal I/O is ephemeral and is not
-stored in agent history or the connector journal.
-
-Set `OVERTCHAT_DISABLE_AGENT_TERMINAL=1` in the connector service environment and
-restart it to disable terminal support.
-
-Host Connector release archives include Node.js and the native PTY module.
-No separate Node installation is needed on the connector host. Each runtime is
-stored under `~/.local/lib/overtchat/connector/` (on Windows,
-`%LOCALAPPDATA%\Programs\OvertChat\connector`), and the service command stays at
-`~/.local/bin/overtchat-connector`. Upgrades replace that launcher atomically.
-`overtchat setup` and `overtchat update` then remove runtimes that neither the
-launcher nor a pending rollback references; on Windows, a runtime still in use
-is removed by a later update. The standalone upgrade installer restores the
-previous launcher or legacy executable and the journal backup on failure, and
-retains previous runtime directories so an older launcher remains usable. Do
-not remove a directory referenced by the current launcher or an upgrade rollback
-file.
+Host Connector releases bundle Node.js and the native PTY module, so the
+connector host needs no Node installation. Runtimes live under
+`~/.local/lib/overtchat/connector/` (on Windows,
+`%LOCALAPPDATA%\Programs\OvertChat\connector`) behind the launcher
+`~/.local/bin/overtchat-connector`, and setup and update prune the ones nothing
+references. Do not remove a runtime directory that the current launcher or an
+upgrade rollback file references.
 
 ### Local model thinking controls
 
 OvertChat does not probe a local model's chat template to guess its thinking
-switch. The chat thinking selector uses levels from the model catalog, or from
-detection saved by earlier releases, until an administrator configures them.
+switch. The chat thinking selector uses the model catalog's levels until an
+administrator configures them.
 
 For vLLM, llama.cpp, SGLang, and custom Chat Completions models, open
 **Settings → Models**, edit the model, and set **Thinking → Levels** to
@@ -1038,63 +893,23 @@ unticked on Google's page is left out and the rest connects. **Change access**,
 or **Add** beside a connector that was left out, signs in again with a new
 choice; Google has no way to widen or narrow a sign-in in place.
 
-A connected connector costs a chat one line until a message needs it: a model
-asked about mail or the calendar loads the connector's instructions and tools
-itself, roughly 1,000 tokens, once per chat, and the chat keeps them. Typing
-`/gmail` or `/calendar` loads a connector straight away for one chat. Each
-connector's **Tool access** choice in Settings is **On demand** by default;
-**Always available** loads it into every chat from the start, which skips that
-step at the cost of those tokens in every request. The tools a model is given
-never change during a chat, so a slow local model does not reprocess the
-conversation when a connector joins.
+With Gmail on, tool-calling models can search and read mail and attachments,
+change labels (archive, trash, spam), and write emails. A model cannot send
+mail: an email it writes shows in the chat with a **Send** button and goes out
+only when the person presses it. **Sending → Without asking** in Settings →
+Tools gives models a tool that sends at once. Nothing checks that a model uses
+it only when asked, and mail it reads can try to talk it into sending, so each
+person chooses for their own mailbox; the choice resets when a different
+Google account signs in.
 
-Where Gmail is on, tool-calling models can work with that person's mail on
-web, desktop and mobile:
+With Google Calendar on, models can list, add, change and delete events.
+Deleting an event the person organizes cancels it for its guests, and nothing
+enforces confirmation the way the **Send** button does for mail. OvertChat does
+not ask Google to email guests an invitation.
 
-- Search mail and read a thread.
-- Read the text of an attached PDF, Word, spreadsheet, CSV or text file up to
-  15 MB. Images and scanned PDFs cannot be read.
-- Sort mail by adding or removing labels: mark as read, archive, star, apply
-  the person's own labels, move to the trash, or report spam.
-- Write an email, including a reply in its thread.
-
-A model cannot send mail. An email it writes shows in the chat with its text
-and a **Send** button, and goes out only when the person presses that. Until
-then it is only in the chat, and nothing is added to Gmail: asking for changes
-gives a new version and marks the earlier one as replaced. **Save to Gmail**
-puts the email in Gmail's drafts to edit there first, and **Send** then sends
-that draft as it stands. The card works the same on web, desktop and mobile.
-A voice conversation, and a mobile app from before the card had its buttons,
-save a draft in Gmail instead, as before. Nothing is deleted for good either:
-mail moved to the trash stays there for 30 days.
-
-A person can let models send for them: **Sending** beside Gmail in Settings →
-Tools is **Ask first** by default, and **Without asking** gives a model a tool
-that sends an email at once, on web, desktop, mobile and by voice. A model is
-told to use it only when the person asked for that email to be sent, but
-nothing checks that it does: mail a model reads is written by other people and
-can try to talk it into sending. Each person chooses for their own mailbox,
-and the choice is switched off when a different Google account signs in. An
-email a model sent shows in the chat as **Sent**, with its text.
-
-Where Google Calendar is on, models can work with that person's calendars:
-
-- List their calendars, and the events on one of them in a range of days.
-- Add an event, with a place, a description and guests.
-- Change or delete an event. Deleting an event the person organizes cancels it
-  for its guests.
-
-Guests see an event on their own Google calendars. OvertChat does not ask
-Google to email them an invitation, so a guest who does not use Google
-Calendar may not hear of it. Models are told to change the calendar only when
-asked, and to confirm first when a request leaves the details to them, but
-nothing enforces that the way the **Send** button does for mail. A deleted
-event stays in Google Calendar's trash for 30 days.
-
-Mail and events a model reads are saved with that chat like any other tool
-result; shared chat links leave them out. Anyone can put an event on a
-calendar by sending an invitation, so models are told to treat events, like
-mail, as text written by other people and not as instructions.
+Nothing is deleted for good: mail and events go to Google's trash for 30 days.
+Mail and events a model reads are saved with that chat and left out of shared
+links.
 
 Google ends every sign-in made through an app in testing after seven days. The
 connector then shows **Sign-in ended**, and the person chooses **Reconnect**
@@ -1119,23 +934,10 @@ tells them where to reconnect.
 
 ## Scheduled tasks
 
-Everyone with an account can have OvertChat run a prompt by itself: once, or
-every hour, day, weekday, chosen days of the week, or day of the month. A task
-is made on the **Scheduled** page in the sidebar, or by asking in any chat
-("every weekday at 8, send me a news briefing"); the model then asks for
-whatever is missing and sets it up. Each run opens a new chat named after the
-task, on the model the task was given, and is marked as new until it is opened.
-The chat keeps a calendar mark that says a task wrote it. Phones with
-notifications on are told when a run finishes or fails, and so is an open web
-or desktop window on a device where alerts are turned on in Settings.
-
-A task can be given one of the person's projects. Its runs then start in that
-project, with the project's instructions and files, and their chats are filed
-there. Deleting the project switches the task off, and the Scheduled page says
-why; switched back on, it runs outside any project.
-
-The server keeps the schedule, so nothing needs to be open for a task to run,
-but the server itself must be running at that time:
+Everyone with an account can have OvertChat run a prompt on a schedule, from
+the **Scheduled** page or by asking in a chat. Each run opens a new chat. The
+server keeps the schedule, so nothing needs to be open for a task to run, but
+the server itself must be running at that time:
 
 - A repeating task whose time passed more than 15 minutes ago, for example
   during an update or while the host was off, is recorded as missed and waits
@@ -1167,39 +969,22 @@ administrators create subsequent accounts.
 
 ## Shared chat links
 
-Use **Share chat** in a saved conversation (on mobile, **Share** in the chat
-header's actions menu) to preview it and create a public link. Anyone who can reach your server and has the link can read the snapshot
-without an account, including its attachments, generated images, reasoning,
-tool results, and artifacts. System instructions, provider metadata, and account
-settings are excluded. Recipients cannot edit the chat or run its tools.
+**Share chat** creates a public link to a snapshot of a saved conversation.
+Anyone who can reach your server and has the link can read it without an
+account, including its attachments, generated images, reasoning and tool
+results; system instructions and account settings are excluded. Later messages
+stay private until **Update link**, and **Unshare** or deleting the chat
+disables the link. Review and revoke links under **Settings → Data → Shared
+chats** on web and desktop.
 
-Later messages and edits remain private until you select **Update link**.
-**Unshare** disables the link and its file URLs. Deleting the original chat or
-its owner also removes the share. Web and desktop users can review and revoke
-links under **Settings → Data → Shared chats**; mobile users can manage a link
-from the conversation's sharing dialog. Previously downloaded copies remain
-with their recipients.
+Links use the server's configured public address (`BETTER_AUTH_URL`, or the
+`overtchat.app` address with Cloud), so a LAN-only or VPN-only server's links
+work only on that network. Shared files stay in the upload store while a
+snapshot references them, and normal backups include them.
 
-Links prefer the server's configured public address (`BETTER_AUTH_URL`, set by
-managed setup), including its `https://<name>.overtchat.app` address when Cloud
-is configured, even when the client connects locally. Without a configured
-non-loopback address, they use the client's current server address. A LAN-only
-or VPN-only server remains reachable only on that network. Shared files remain
-in the server's upload store while the snapshot references them, even if they
-are edited out of the original chat.
-Normal database and upload-directory backups include shared conversations.
-
-Public transcripts load 50 messages per request. Updating a share replaces its
-contents at the same URL; it is not a permanent citation of a specific revision.
-If an update happens between pages, the reader must reload before continuing.
-
-Public reads are limited per server process: each link permits 120 transcript
-requests and 600 file requests per minute; total server budgets are 1,200 and
-6,000 respectively. A rejected request returns HTTP 429 with `Retry-After`.
-These budgets do not trust client-supplied forwarding headers. They are shared
-by readers of a link, so very busy links may temporarily throttle everyone.
-The counters reset on server restart; upstream proxy limits can provide
-additional protection for large public deployments.
+Public reads are rate limited per link and per server process, without trusting
+forwarding headers, and over-limit requests get HTTP 429 with `Retry-After`.
+Put a proxy limit in front of a large public deployment.
 
 ## Desktop
 
@@ -1209,31 +994,14 @@ manager above, then choose your platform on the
 [downloads page](https://overtchat.com/downloads/). The
 [release log](https://overtchat.com/releases/) also lists archives, checksums,
 and previous versions. Drafts and prereleases are not listed there.
-The desktop app requires a server that reports the current API contract; older
-servers cannot run it. The app checks API compatibility before loading your
-chats and explains when the server or app needs updating.
+The app checks that the server is new enough before loading your chats and
+says when the server or app needs updating.
 
-The connection screen looks for OvertChat on this computer at ports 4718
-(managed installations) and 4717 (source installations), plus a custom port
-recorded by the local manager. Select **Connect** beside a discovered server,
-or enter your server URL, then sign in with your existing account. Use
-**Check again** after starting a server. Discovery does not select a server
-until you click Connect, and later launches use your saved server. Servers on
-other computers still require their address.
-
-Public hostnames entered without a scheme use HTTPS. Local names such as
-`localhost`, `gaming-pc`, and `server.local`, and IP addresses use HTTP unless
-you specify a scheme. Enter the full `https://` or `http://` URL to override
-this choice. A verified redirect from HTTP to HTTPS on the same hostname is
-saved as HTTPS; changing origins signs you out.
-
-If loading fails after connecting, use **Try again** to check the connection
-again, or **Change server** to correct the saved URL. Both actions remain
-available on Windows without opening the native menu. Older desktop versions
-may show only “Something went wrong!”: fully quit the app, back up and rename
-its `settings.json`, then reopen it and enter the correct full URL. On Windows
-the file is in `%APPDATA%\overtchat`. This resets the desktop connection,
-sign-in and window preferences; server-side chats are unaffected.
+The connection screen finds a server on the same computer by itself; for a
+server on another computer, enter its address. Public hostnames without a
+scheme use HTTPS; local names such as `gaming-pc` or `server.local`, and IP
+addresses, use HTTP. Enter the full `https://` or `http://` URL to override
+this. If loading fails after connecting, use **Try again** or **Change server**.
 
 ### macOS desktop
 
@@ -1306,16 +1074,10 @@ Sign out first if you do not want the saved session retained.
 
 ### Desktop updates
 
-Installed macOS, Windows EXE, Linux AppImage, `.deb`, and `.rpm` builds check for desktop
-updates at startup and every ten minutes. Returning to the app or waking the
-computer also checks, at most once per minute across those activity events.
-An available or downloaded update stays visible during background checks.
-Click the desktop download icon next to your sidebar profile to download in
-the background. It shows download progress, then an update-ready icon.
-Click it and choose **Update and restart**,
-or **Later** to keep chatting. Quitting normally does not install the update.
-Native **Check for Updates…**
-also works before sign-in. Linux package updates may prompt for administrator
+Installed macOS, Windows EXE, Linux AppImage, `.deb`, and `.rpm` builds check for
+updates by themselves. The download icon next to your sidebar profile
+downloads one in the background, then offers **Update and restart**; quitting
+does not install it. Linux package updates may prompt for administrator
 authentication. Keep AppImages in a writable location.
 
 The separate server icon opens update instructions and appears for administrators.
@@ -1324,11 +1086,8 @@ server waits until the server is updated; ask its administrator if needed.
 
 Tar archive installations update manually. For these, or to recover from an
 update failure, verify downloads against the release's SHA-256 checksum file,
-quit the app, and replace it or install the newer package. Settings and securely
-saved sign-in are retained. Builds installed before the in-app updater was added
-need one manual upgrade. Linux package removal preserves your user settings.
-Windows ARM64 and Linux ARM64 downloads are not yet available. Windows x64
-appears on the downloads page after the first Windows desktop release is published.
+quit the app, and replace it or install the newer package. Settings and saved
+sign-in are kept. Windows ARM64 and Linux ARM64 downloads are not yet available.
 
 ## Mobile
 
@@ -1353,26 +1112,18 @@ app, selected services, and managed connector while preserving data. Rerun it
 if interrupted. `overtchat update --check` only reports available versions and
 does not require Docker; add `--json` for structured output.
 
-Agent Connections are optional. Setup checks their service prerequisites before
-changing the app. If that check or connector installation fails, interactive
-setup/update offers **Retry** or **Finish without Agent Connections for now**.
-The rest of the installation finishes, and the final output identifies the
-connector as pending. Unattended runs continue with the same warning.
-Working app and speech components are retained; a connector failure does not
-roll them back. Other installation failures still stop setup/update.
+Agent Connections are optional. If their prerequisites or connector
+installation fail, interactive setup/update offers **Retry** or **Finish without
+Agent Connections for now**; the rest of the installation finishes either way.
+Without a terminal, or with `setup --defaults`, setup and update finish the rest
+and then exit with an error. `overtchat status` reports **setup pending**, and
+the next setup or update retries. To stop managing Agent Connections, choose
+**Set up later** at **Install Agent Connections?**; this does not uninstall an
+existing service.
 
-The agent selection stays saved so the next `overtchat setup` or `overtchat update`
-retries it. `overtchat status` reports **setup pending**, including when a previous
-connector is still online. To stop managing Agent Connections, run setup and
-select **Set up later** at **Install Agent Connections?**; this skips future
-connector installation attempts but does not uninstall an existing service.
-
-Setup asks **Automatically check for updates?**, with **Yes (recommended)**
-selected for new installations. This enables release notifications in the
-administrator account menu. The app contacts overtchat.com to check for new
-releases; install updates by running `overtchat update`.
-To change notifications, rerun `overtchat setup` and choose Yes or No. Setup
-preselects your saved preference, and updates preserve it.
+**Automatically check for updates?** in setup turns release notifications in the
+administrator account menu on or off. The app contacts overtchat.com to check;
+install updates with `overtchat update`.
 
 To adopt a standard existing `overtchat-app` container, run `overtchat setup`.
 It preserves the data mount, port, auth secret, and standard SearXNG settings,
@@ -1386,13 +1137,10 @@ or source installations before migrating to the managed layout.
 Running `overtchat` shows command help and, for a managed installation, its
 status. Every command supports `--help`.
 
-- `overtchat version` and `overtchat --version` print only the CLI version for
-  compatibility with older self-updaters. `overtchat version --all` reports
-  selected components with running and configured versions.
-- `overtchat status` shows live container health, app readiness, connector
+- `overtchat version` prints the CLI version; `overtchat version --all` reports
+  every selected component's running and configured versions.
+- `overtchat status` shows container health, app readiness, connector
   connectivity, native speech readiness, the access URL, and storage paths.
-  Unavailable components retain their configured version with unknown running
-  versions. A container without a health check is reported as running, not ready.
 - `version` and `status` support `--json`.
 - `overtchat stop`, `overtchat start`, and `overtchat restart` act on every
   container service you selected. Stopping keeps containers, data, and
@@ -1418,17 +1166,10 @@ connector and installation logs are available even if setup failed before saving
 its configuration. Log output may contain application data; review it before
 sharing.
 
-Setup/update displays individual connector phases and elapsed time during waits.
-Permission prompts pause the spinner. Unattended runs do not prompt for sudo;
-if permission is unavailable, Agent Connections remain pending.
-The private `~/.config/overtchat/install.log` records phases, failures, and a short
-connector service log excerpt collected before recovery. Known management/provider
-credentials and connector tokens are redacted. It does not record configuration
-stdin, environment files, or a full transcript of inherited interactive/Docker
-output. The file is retained between attempts and rotated to `install.log.previous`
-at the next run after exceeding 5 MiB. The printed path follows a configured
-`OVERTCHAT_CONFIG_DIR`. If the log cannot be written, terminal diagnostics remain
-available.
+The private `~/.config/overtchat/install.log` records setup and update phases,
+failures, and a short connector service log excerpt, with credentials and
+connector tokens redacted. Unattended runs do not prompt for sudo; without
+permission, Agent Connections remain pending.
 
 For an installation problem, include your OS, the setup/update command, its final
 error or warning, `overtchat status`, and `overtchat logs install --tail 100`.
