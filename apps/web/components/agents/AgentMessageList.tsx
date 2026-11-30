@@ -51,7 +51,10 @@ import {
   type AgentTranscriptItem,
   type AgentResponseActions,
 } from "@/lib/agents/presentation";
+import { agentFindFolds } from "@/lib/agents/find";
 import { cn } from "@/lib/utils";
+import { ChatFindBar } from "@/components/chat/ChatFindBar";
+import { AGENT_FIND_ROW_ATTRIBUTE, useAgentFind } from "./useAgentFind";
 import {
   AgentActivityGroup,
   AgentLiveRow,
@@ -129,6 +132,7 @@ function textOfContent(content: unknown): string {
 }
 
 export function AgentMessageList({
+  sessionId,
   speech,
   history,
   providerLabel,
@@ -147,9 +151,12 @@ export function AgentMessageList({
   onForkMessage,
   onImplementPlan,
 }: {
+  sessionId: string;
   speech: ReturnType<typeof useSpeech>;
   history?: {
     hasOlder: boolean;
+    /** The cursor older messages load from, which find searches behind. */
+    anchor?: string | null;
     loading: boolean;
     error?: string;
     load: () => void;
@@ -231,6 +238,23 @@ export function AgentMessageList({
       return next;
     });
   };
+  const findFolds = useMemo(() => agentFindFolds(transcript), [transcript]);
+  const liveItem = streaming ? projectedTranscript.at(-1) : undefined;
+  const find = useAgentFind({
+    sessionId,
+    items: projectedTranscript,
+    liveKey: liveItem?.type === "assistant_text" ? liveItem.key : undefined,
+    anchor: history?.anchor,
+    history,
+    scrollRef,
+    onSelect: (key) => {
+      // The view goes to the match, not back to the newest message, and the
+      // turn fold over the match opens.
+      stopScroll();
+      const fold = findFolds.get(key);
+      if (fold) setExpandedTurns((current) => new Set(current).add(fold));
+    },
+  });
   const responseActions = useMemo(
     () => agentResponseActions(projectedTranscript, unsettled),
     [projectedTranscript, unsettled],
@@ -335,6 +359,7 @@ export function AgentMessageList({
                     return (
                       <div
                         key={item.key}
+                        {...{ [AGENT_FIND_ROW_ATTRIBUTE]: item.key }}
                         className={cn(
                           index > 0 && (compact ? "mt-3" : "mt-6"),
                           (sequencePosition === "middle" ||
@@ -364,6 +389,7 @@ export function AgentMessageList({
                           onForkMessage={onForkMessage}
                           onImplementPlan={onImplementPlan}
                           activitySequencePosition={sequencePosition}
+                          findActive={find.activeKey === item.key}
                         />
                       </div>
                     );
@@ -394,6 +420,23 @@ export function AgentMessageList({
         </div>
         </AgentDisclosureContext.Provider>
       </div>
+
+      {find.open && (
+        <ChatFindBar
+          inputRef={find.inputRef}
+          label={t("agents.find.label")}
+          query={find.query}
+          total={find.total}
+          activeIndex={find.activeIndex}
+          pending={find.pending}
+          counting={find.counting}
+          notice={find.notice}
+          onQueryChange={find.setQuery}
+          onNext={find.next}
+          onPrevious={find.previous}
+          onClose={find.close}
+        />
+      )}
 
       {!isAtBottom && !suppressScrollButton && (
         <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center">
@@ -427,6 +470,7 @@ function AgentTranscriptRow({
   onForkMessage,
   onImplementPlan,
   activitySequencePosition,
+  findActive,
 }: {
   speech: ReturnType<typeof useSpeech>;
   item: AgentTranscriptItem;
@@ -441,6 +485,8 @@ function AgentTranscriptRow({
   onForkMessage: (messageId: string, chooseWorkspace?: boolean) => void;
   onImplementPlan: (plan: string) => void;
   activitySequencePosition: AgentActivitySequencePosition | null;
+  /** Find's selected match is in this row. */
+  findActive: boolean;
 }) {
   const { t } = useTranslation();
   const actionBar = responseActions && (
@@ -499,13 +545,16 @@ function AgentTranscriptRow({
         rewindOptions={rewindOptions}
         actionsDisabled={actionsDisabled}
         onRewindMessage={onRewindMessage}
+        findActive={findActive}
       />
     );
   }
   if (item.type === "assistant_text") {
     return (
       <div className="group/assistant relative text-sm leading-relaxed">
-        <Markdown streaming={active}>{item.text}</Markdown>
+        <div data-chat-find-text="">
+          <Markdown streaming={active}>{item.text}</Markdown>
+        </div>
         {actionBar}
       </div>
     );
@@ -820,11 +869,13 @@ function AgentMessage({
   rewindOptions,
   actionsDisabled,
   onRewindMessage,
+  findActive,
 }: {
   message: unknown;
   rewindOptions: Array<{ mode: AgentRewindMode; label: string }>;
   actionsDisabled: boolean;
   onRewindMessage: (messageId: string, mode: AgentRewindMode) => Promise<void>;
+  findActive: boolean;
 }) {
   const record = recordOf(message);
   if (!record) return null;
@@ -841,6 +892,7 @@ function AgentMessage({
         rewindOptions={rewindOptions}
         actionsDisabled={actionsDisabled}
         onRewindMessage={onRewindMessage}
+        findActive={findActive}
       />
     );
   }
@@ -868,12 +920,14 @@ function UserMessage({
   rewindOptions,
   actionsDisabled,
   onRewindMessage,
+  findActive,
 }: {
   content: unknown;
   messageId: string | null;
   rewindOptions: Array<{ mode: AgentRewindMode; label: string }>;
   actionsDisabled: boolean;
   onRewindMessage: (messageId: string, mode: AgentRewindMode) => Promise<void>;
+  findActive: boolean;
 }) {
   const { t } = useTranslation();
   const text = textOfContent(content);
@@ -915,7 +969,7 @@ function UserMessage({
       ))}
       {(text || images.length > 0) && (
         <div className="relative min-w-0 max-w-[80%]">
-          {text && <UserMessageText text={text} />}
+          {text && <UserMessageText text={text} findActive={findActive} />}
           {(text || rewindable) && (
             <div className="absolute right-full bottom-0 mr-1 flex items-center gap-0.5 opacity-0 motion-opacity group-hover/user:opacity-100 group-focus-within/user:opacity-100 has-[[data-popup-open]]:opacity-100 [@media(hover:none)]:opacity-100">
               {rewindable && messageId && (
@@ -941,11 +995,20 @@ const USER_MESSAGE_FOLD_THRESHOLD = 360;
 const USER_MESSAGE_FOLDED_HEIGHT = 240;
 
 /** A prompt's text. A long one is folded so the reply stays in reach. */
-function UserMessageText({ text }: { text: string }) {
+function UserMessageText({
+  text,
+  findActive,
+}: {
+  text: string;
+  findActive: boolean;
+}) {
   const { t } = useTranslation();
   const body = useRef<HTMLDivElement>(null);
   const [tall, setTall] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  // Find's match may sit below the fold, so the prompt opens for it and stays
+  // open, as if the reader had opened it.
+  if (findActive && !expanded) setExpanded(true);
   // Measured before paint, so a long prompt never shows at full height first.
   useLayoutEffect(() => {
     const element = body.current;
@@ -966,6 +1029,7 @@ function UserMessageText({ text }: { text: string }) {
     >
       <div
         ref={body}
+        data-chat-find-text=""
         className={cn(
           "whitespace-pre-wrap wrap-anywhere",
           folded &&

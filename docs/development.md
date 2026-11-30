@@ -1978,6 +1978,32 @@ npm run test -w packages/agent-bridge -- src/transcript.test.ts src/protocol.tes
 npm run test -w apps/connector -- src/history-search.test.ts src/timeline.test.ts
 ```
 
+### Find in session validation
+
+⌘F/Ctrl+F in an agent session searches prompts and reply prose, as find in a
+chat does, on web and desktop. Loaded messages are matched in the browser:
+counted from their text, corrected by what each row renders, and painted with
+CSS highlights. Matches in older messages come from the connector's
+[session search](#session-search-validation) and are loaded only when the
+reader steps to one, a history page at a time, so opening find never loads a
+whole session. Stepping forward past the newest match wraps to the oldest and
+loads the pages between. A match behind a finished turn's fold or under a long
+prompt's fold opens it. The reply still streaming is searched once it
+completes. The terminal and files panes keep the browser's own find. Against a
+connector without `session-search-v1`, find covers the loaded messages and says
+so.
+
+```sh
+npm run test -w apps/web -- lib/agents/find.test.ts lib/chat/find.test.ts 'app/api/agent-sessions/[id]/search'
+E2E_PORT=4819 npm run test:e2e -w apps/web -- agent-find.spec.ts chat-find.spec.ts
+```
+
+The browser tests run a real connector over a 35-turn transcript of which ten
+turns load first, and step through matches in a reply, under a prompt fold,
+behind a turn fold and in unloaded history, in both directions. Before release,
+step back through a long real session on a local and an SSH host and note how
+long each page takes, and check find in the desktop app.
+
 ## Agent display transcript lifecycle
 
 The connector owns the display transcript. Model, effort, permissions, usage,
