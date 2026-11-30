@@ -73,6 +73,11 @@ try {
       if (!request.url?.endsWith("/events")) {
         response.writeHead(200, { "Content-Type": "application/x-ndjson" });
         response.write("\n");
+        // As the server does: a channel that stays silent counts as dead, and
+        // a slow machine can take longer than that to drain.
+        const keepAlive = setInterval(() => response.write("\n"), 15_000);
+        keepAlive.unref();
+        response.on("close", () => clearInterval(keepAlive));
         return;
       }
       const chunks = [];
