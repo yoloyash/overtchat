@@ -3,7 +3,10 @@ import { useTranslation } from "react-i18next";
 import { Ionicons } from "@expo/vector-icons";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { agentProviderMetadata } from "@overtchat/agent-bridge";
+import { agentSessionDisplayTitle } from "@overtchat/shared/agent-attention";
+import { textMatchRanges } from "@overtchat/shared/text-match";
 import { useFormatLocale } from "@/components/I18nProvider";
+import { HighlightedText } from "@/components/ui/HighlightedText";
 import { useTheme } from "@/lib/theme";
 import {
   agentSessionRowMeta,
@@ -12,6 +15,11 @@ import {
   type AgentAttentionItem,
   type AgentSessionRowContext,
 } from "@/lib/agents/attention";
+import {
+  AGENT_SESSION_NAME_MATCH,
+  AGENT_SESSION_TEXT_MATCH,
+  type AgentSessionSnippet,
+} from "@/lib/agents/search";
 import { agentHostLabel } from "@/lib/agents/workspaces";
 import { useAgentGitStatus } from "@/lib/queries/agents";
 import { AgentProviderIcon } from "./AgentProviderIcon";
@@ -117,7 +125,8 @@ export function agentSessionRowLabel(
  * One agent session, in the web sidebar's row design: its state in a fixed
  * slot before the title, the age or live working time on the right, and a
  * second line led by the agent's mark. An optional third line carries what
- * the session asks, why it failed, or how it last replied.
+ * the session asks, why it failed, or how it last replied. A search marks its
+ * words where the row shows them.
  */
 export function AgentSessionRow({
   entry,
@@ -126,6 +135,7 @@ export function AgentSessionRow({
   time,
   selected = false,
   detail,
+  search = "",
   onPress,
   onLongPress,
 }: {
@@ -135,7 +145,9 @@ export function AgentSessionRow({
   /** Replaces the age, where a list is sorted by another time. */
   time?: string;
   selected?: boolean;
-  detail?: string | null;
+  detail?: AgentSessionSnippet | null;
+  /** The search that listed the row. */
+  search?: string;
   onPress: () => void;
   onLongPress?: () => void;
 }) {
@@ -145,6 +157,8 @@ export function AgentSessionRow({
   const { colors, fonts, radii } = theme;
   const { item, state } = entry;
   const emphasised = state !== "idle" && state !== "working";
+  const title = agentSessionRowTitle(entry, t);
+  const meta = agentSessionRowMeta(entry, context, t);
   return (
     <Pressable
       accessibilityRole="button"
@@ -180,7 +194,15 @@ export function AgentSessionRow({
               },
             ]}
           >
-            {agentSessionRowTitle(entry, t)}
+            <HighlightedText
+              text={title}
+              // A session with no title shows a placeholder the search never read.
+              ranges={
+                agentSessionDisplayTitle(item.session)
+                  ? textMatchRanges(search, title, AGENT_SESSION_NAME_MATCH)
+                  : []
+              }
+            />
           </Text>
           <Text
             style={[
@@ -200,7 +222,17 @@ export function AgentSessionRow({
               { color: colors.mutedForeground, fontFamily: fonts.sansRegular },
             ]}
           >
-            {agentSessionRowMeta(entry, context, t)}
+            <HighlightedText
+              text={meta}
+              // The line is the session's request when it has one, else its setup.
+              ranges={textMatchRanges(
+                search,
+                meta,
+                item.session.attention
+                  ? AGENT_SESSION_TEXT_MATCH
+                  : AGENT_SESSION_NAME_MATCH,
+              )}
+            />
           </Text>
         </View>
         {!!detail && (
@@ -210,14 +242,16 @@ export function AgentSessionRow({
               styles.detail,
               {
                 color:
-                  state === "failed" || state === "approval" || state === "question"
+                  (detail.kind === "error" && state === "failed") ||
+                  (detail.kind === "attention" &&
+                    (state === "approval" || state === "question"))
                     ? agentSessionStateColor(state, theme)
                     : colors.mutedForeground,
                 fontFamily: fonts.sansRegular,
               },
             ]}
           >
-            {detail}
+            <HighlightedText text={detail.text} ranges={detail.marks} />
           </Text>
         )}
       </View>

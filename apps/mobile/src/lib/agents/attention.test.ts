@@ -351,6 +351,9 @@ describe("agent session search", () => {
       searchAgentSessions(groups, { ...all, query: "bash npm" }, i18n.t).map((entry) => entry.item.session.id),
     ).toEqual(["approval"]);
     expect(
+      searchAgentSessions(groups, { ...all, query: "bsah npm" }, i18n.t).map((entry) => entry.item.session.id),
+    ).toEqual(["approval"]);
+    expect(
       searchAgentSessions(groups, { ...all, host: "home-server" }, i18n.t).map((entry) => entry.item.session.id),
     ).toEqual(["claude-done"]);
     expect(searchAgentSessions(groups, { ...all, provider: "claude", host: "This machine" }, i18n.t)).toEqual([]);

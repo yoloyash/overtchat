@@ -412,6 +412,28 @@ test("history searches every session and filters by machine, folder and agent", 
   await expect(results).toContainText("Add pagination");
   await expect(results).toContainText("Claude Code · api · home-server");
   await page.waitForURL((url) => url.searchParams.get("q") === "cursor pagination");
+  // The row marks the words where it shows them: in the title and the last reply.
+  await expect(results.locator("mark")).toHaveText(["pagination", "cursor", "pagination"]);
+
+  // Misspelled words still find the session, and mark the words they meant.
+  await page.getByRole("searchbox", { name: "Search sessions" }).fill("flakey tset");
+  await expect(results).toHaveCount(1);
+  await expect(results.locator("mark")).toHaveText(["flaky", "test"]);
+  // So do a name's letters in order.
+  await page.getByRole("searchbox", { name: "Search sessions" }).fill("hmsrv");
+  await expect(results).toHaveCount(2);
+  await expect(results.first().locator("mark")).toHaveText(["h", "m", "s", "rv"]);
+  // Words found only in the first message bring it in place of the last reply.
+  await page.getByRole("searchbox", { name: "Search sessions" }).fill("through");
+  await expect(results).toHaveCount(1);
+  await expect(results).toContainText("Page through /items with a cursor");
+  await expect(results).not.toContainText("Added cursor pagination");
+  await expect(results.locator("mark")).toHaveText(["through"]);
+  // Searching leaves the list in date order under its date headings.
+  await page.getByRole("searchbox", { name: "Search sessions" }).fill("the");
+  await expect(results).toHaveCount(3);
+  await expect(results.first()).toContainText("Upgrade the parser");
+  await expect(page.getByRole("main").getByRole("region", { name: "Today" })).toBeVisible();
 
   await page.getByRole("searchbox", { name: "Search sessions" }).fill("");
   // Filters narrow in order: the machine, a folder on it, then an agent with sessions there.

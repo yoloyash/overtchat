@@ -10,6 +10,7 @@ import {
   type AgentProviderId,
 } from "@overtchat/agent-bridge";
 import { formatUpdatedAt } from "@overtchat/shared";
+import { textMatchRanges } from "@overtchat/shared/text-match";
 import { useFormatLocale } from "@/components/I18nProvider";
 import { SidebarToggle } from "@/components/SidebarToggle";
 import {
@@ -20,6 +21,7 @@ import {
 import { agentSessionRowTitle } from "@/components/agents/AgentSessionRow";
 import { AgentSessionRowMenu } from "@/components/agents/AgentSessionRowMenu";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { HighlightedText } from "@/components/ui/highlighted-text";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -28,18 +30,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import type { AgentAttentionItem } from "@/lib/agents/attention";
 import {
-  agentSessionNeedsOwner,
-  type AgentAttentionItem,
-} from "@/lib/agents/attention";
-import {
+  AGENT_SESSION_NAME_MATCH,
   agentSessionCreatedAt,
   agentSessionHosts,
   agentSessionProviders,
+  agentSessionSnippet,
   agentSessionWorkspaces,
   searchAgentSessions,
   type AgentSessionSort,
 } from "@/lib/agents/search";
+import { agentSessionDisplayTitle } from "@/lib/agents/sidebar";
 import { agentHostLabel, groupAgentWorkspaces } from "@/lib/agents/workspaces";
 import { dateBucketLabel, groupByDate } from "@/lib/dateGroups";
 import { useAgentConnections } from "@/lib/queries/agentConnections";
@@ -364,6 +366,7 @@ export function AgentHistoryView({ search }: { search: AgentHistorySearch }) {
                       <HistoryRow
                         key={entry.item.session.id}
                         entry={entry}
+                        query={query}
                         time={formatUpdatedAt(updatedAt, t, locale, now)}
                       />
                     ))}
@@ -391,19 +394,24 @@ export function AgentHistoryView({ search }: { search: AgentHistorySearch }) {
   );
 }
 
-function HistoryRow({ entry, time }: { entry: AgentAttentionItem; time: string }) {
+function HistoryRow({
+  entry,
+  query,
+  time,
+}: {
+  entry: AgentAttentionItem;
+  /** The search, whose words are marked where the row shows them. */
+  query: string;
+  time: string;
+}) {
   const { t } = useTranslation();
   const { item, group, state } = entry;
   const { session, provider } = item;
   const title = agentSessionRowTitle(entry, t);
-  const needsOwner = agentSessionNeedsOwner(state);
-  // What it is asking, why it failed, or how it last replied.
-  const snippet = session.attention
-    ? [session.attention.title, session.attention.detail].filter(Boolean).join(" · ")
-    : state === "failed"
-      ? session.lastTurn?.error || t("agents.history.lastTurnFailed")
-      : session.lastTurn?.preview ||
-        (session.firstMessage && session.firstMessage !== title ? session.firstMessage : null);
+  const setup = `${agentProviderMetadata(provider).label} · ${group.name} · ${agentHostLabel(group.host, t)}`;
+  // What it is asking, why it failed, or how it last replied; under a search,
+  // whichever of them holds its words.
+  const snippet = agentSessionSnippet(entry, query, t);
   return (
     <AgentSessionRowMenu entry={entry} className="group">
       <Link
@@ -429,25 +437,36 @@ function HistoryRow({ entry, time }: { entry: AgentAttentionItem; time: string }
                 state !== "idle" && state !== "working" && "font-medium",
               )}
             >
-              {title}
+              <HighlightedText
+                text={title}
+                // A session with no title shows a placeholder the search never read.
+                ranges={
+                  agentSessionDisplayTitle(session)
+                    ? textMatchRanges(query, title, AGENT_SESSION_NAME_MATCH)
+                    : []
+                }
+              />
             </span>
             <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{time}</span>
           </span>
           <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
             <AgentProviderLogo provider={provider} />
             <span className="truncate">
-              {agentProviderMetadata(provider).label} · {group.name} · {agentHostLabel(group.host, t)}
+              <HighlightedText
+                text={setup}
+                ranges={textMatchRanges(query, setup, AGENT_SESSION_NAME_MATCH)}
+              />
             </span>
           </span>
           {snippet && (
             <span
               className={cn(
                 "mt-1 line-clamp-2 text-xs text-muted-foreground",
-                state === "failed" && "text-destructive/90",
-                needsOwner && state !== "failed" && "text-amber-600 dark:text-amber-400/90",
+                snippet.kind === "error" && state === "failed" && "text-destructive/90",
+                snippet.kind === "attention" && "text-amber-600 dark:text-amber-400/90",
               )}
             >
-              {snippet}
+              <HighlightedText text={snippet.text} ranges={snippet.marks} />
             </span>
           )}
         </span>

@@ -399,6 +399,14 @@ describe("agent session search", () => {
     expect(search({ query: "claude docs" })).toEqual([]);
   });
 
+  it("forgives misspelled words, and scattered letters in names", () => {
+    expect(search({ query: "paginaton" })).toEqual(["pagination"]);
+    expect(search({ query: "handsake sockte" })).toEqual(["flaky"]);
+    expect(search({ query: "hmsrv" })).toEqual(["flaky"]);
+    // Scattered letters are for names; "handshake" is a reply.
+    expect(search({ query: "hdsk" })).toEqual([]);
+  });
+
   it("filters by machine, folder and agent", () => {
     expect(search({ host: "home-server" })).toEqual(["flaky"]);
     expect(search({ workspace: "api" })).toEqual(["flaky"]);
