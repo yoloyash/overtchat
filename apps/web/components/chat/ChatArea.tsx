@@ -260,11 +260,11 @@ export function ChatArea({
   );
   useEffect(() => {
     if (temporary) {
-      document.title = "overtchat";
+      document.title = "OvertChat";
       return;
     }
     document.title =
-      chats?.find((chat) => chat.id === chatId)?.title?.trim() || "overtchat";
+      chats?.find((chat) => chat.id === chatId)?.title?.trim() || "OvertChat";
   }, [chatId, chats, temporary]);
 
   const [storedStats, setStoredStats] = useState<StoredMessageStats>(() =>

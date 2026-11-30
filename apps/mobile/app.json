@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "overtchat",
+    "name": "OvertChat",
     "slug": "overtchat",
     "version": "1.29.0",
     "orientation": "portrait",
@@ -15,7 +15,7 @@
         "usesNonExemptEncryption": false
       },
       "infoPlist": {
-        "NSPhotoLibraryAddUsageDescription": "Allow overtchat to save images from chats to your photos."
+        "NSPhotoLibraryAddUsageDescription": "Allow OvertChat to save images from chats to your photos."
       }
     },
     "android": {
@@ -50,14 +50,14 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow overtchat to access your photos so you can attach them to chats.",
-          "cameraPermission": "Allow overtchat to use your camera to scan server QR codes and attach photos to chats."
+          "photosPermission": "Allow OvertChat to access your photos so you can attach them to chats.",
+          "cameraPermission": "Allow OvertChat to use your camera to scan server QR codes and attach photos to chats."
         }
       ],
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow overtchat to use your camera to scan server QR codes and attach photos to chats.",
+          "cameraPermission": "Allow OvertChat to use your camera to scan server QR codes and attach photos to chats.",
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": true
         }
@@ -66,7 +66,7 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "Allow overtchat to use your microphone for dictation and live voice conversations."
+          "microphonePermission": "Allow OvertChat to use your microphone for dictation and live voice conversations."
         }
       ],
       [
