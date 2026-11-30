@@ -237,6 +237,71 @@ describe("provider registry", () => {
     });
   });
 
+  it.each([
+    {
+      name: "a field saved under the API's name",
+      providerId: "custom" as const,
+      apiFormat: "openai-chat" as const,
+      providerOptions: { reasoning_effort: "off", verbosity: "low" },
+      expectedBody: { reasoning_effort: "off", verbosity: "low" },
+    },
+    {
+      name: "the SDK option over the same field under the API's name",
+      providerId: "custom" as const,
+      apiFormat: "openai-chat" as const,
+      providerOptions: { reasoning_effort: "off", reasoningEffort: "low" },
+      expectedBody: { reasoning_effort: "low" },
+    },
+    {
+      name: "a field saved under the API's name for a local server",
+      providerId: "vllm" as const,
+      apiFormat: "auto" as const,
+      providerOptions: { reasoning_effort: "high" },
+      expectedBody: { reasoning_effort: "high" },
+    },
+    {
+      name: "the selected thinking level over a saved field",
+      providerId: "custom" as const,
+      apiFormat: "openai-chat" as const,
+      providerOptions: { reasoning_effort: "low" },
+      reasoningLevel: "high" as const,
+      expectedBody: { reasoning_effort: "high" },
+    },
+  ])(
+    "sends $name on Chat Completions",
+    async ({ name: _name, expectedBody, ...config }) => {
+      void _name;
+      let requestBody: Record<string, unknown> | undefined;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+          requestBody = JSON.parse(String(init?.body)) as Record<
+            string,
+            unknown
+          >;
+          return Response.json(
+            { error: { message: "intentional test response" } },
+            { status: 400 },
+          );
+        }),
+      );
+      const configured = createConfiguredLanguageModel({
+        ...baseConfig,
+        ...config,
+      });
+
+      await expect(
+        generateText({
+          model: configured.model,
+          prompt: "Hello",
+          providerOptions: configured.providerOptions,
+        }),
+      ).rejects.toThrow();
+
+      expect(requestBody).toMatchObject(expectedBody);
+    },
+  );
+
   it("merges native provider defaults with saved options", () => {
     const configured = createConfiguredLanguageModel({
       ...baseConfig,
