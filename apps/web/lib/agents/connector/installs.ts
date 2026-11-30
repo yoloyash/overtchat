@@ -63,7 +63,10 @@ export class HostConnectorInstalls {
       },
       (cause: unknown) => {
         const current = this.installs.get(key);
-        if (current?.attempt !== attempt) return;
+        // Pairing already settled it: the request was lost, not the install.
+        if (current?.attempt !== attempt || current.status === "installed") {
+          return;
+        }
         this.installs.set(key, {
           ...current,
           status: "failed",
@@ -75,6 +78,28 @@ export class HostConnectorInstalls {
         });
       },
     );
+  }
+
+  /**
+   * The machine's connector has paired, which is the install succeeding,
+   * whatever became of the request that started it: a connector that
+   * reconnects partway through loses that request, not the install.
+   */
+  settle(
+    userId: string,
+    machine: { connectorId: string; sshAlias: string },
+    machineConnectorId: string,
+  ): void {
+    const key = this.key(userId, machine.connectorId, machine.sshAlias);
+    const current = this.installs.get(key);
+    if (!current) return;
+    this.installs.set(key, {
+      ...current,
+      status: "installed",
+      error: null,
+      machineConnectorId,
+      endedAt: this.now(),
+    });
   }
 
   list(userId: string): HostConnectorInstallStatus[] {

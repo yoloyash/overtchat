@@ -67,6 +67,34 @@ describe("Host Connector installs over SSH", () => {
     expect(installs.list("alice")).toEqual([]);
   });
 
+  it("counts a machine as installed once its connector has paired", async () => {
+    const installs = new HostConnectorInstalls(() => 1_000);
+    const install = deferred();
+    installs.track("alice", machine, install.promise);
+
+    installs.settle("alice", machine, "laptop-connector");
+
+    const installed = {
+      ...machine,
+      status: "installed",
+      error: null,
+      machineConnectorId: "laptop-connector",
+    };
+    expect(installs.list("alice")).toEqual([installed]);
+    // The request that started it was lost when its connector reconnected.
+    install.reject(new Error("reconnected before the request completed"));
+    await install.promise.catch(() => {});
+    expect(installs.list("alice")).toEqual([installed]);
+  });
+
+  it("settles nothing for a machine no install was started for", () => {
+    const installs = new HostConnectorInstalls();
+
+    installs.settle("alice", machine, "laptop-connector");
+
+    expect(installs.list("alice")).toEqual([]);
+  });
+
   it("follows the newest install for a machine", async () => {
     const installs = new HostConnectorInstalls();
     const first = deferred();

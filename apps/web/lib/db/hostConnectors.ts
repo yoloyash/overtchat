@@ -15,6 +15,7 @@ import {
   notInArray,
   or,
 } from "drizzle-orm";
+import { MANAGED_HOST_CONNECTOR_NAME } from "@overtchat/agent-bridge";
 import { db } from "@/lib/db/client";
 import {
   agentConnections,
@@ -412,6 +413,17 @@ export function moveSshMachineToConnector(input: {
   });
 }
 
+/** Whether any account has a connector with this id. */
+export function hostConnectorExists(id: string): boolean {
+  return (
+    db
+      .select({ id: hostConnectors.id })
+      .from(hostConnectors)
+      .where(eq(hostConnectors.id, id))
+      .get() !== undefined
+  );
+}
+
 /** The connector installed on an SSH machine that another one links. */
 export function getLinkedHostConnectorId(
   viaConnectorId: string,
@@ -641,7 +653,9 @@ export function hostConnectorMachineName(connectorId: string): string {
     .from(hostConnectors)
     .where(eq(hostConnectors.id, connectorId))
     .get();
-  return !connector || connector.managed ? "This server" : connector.name;
+  return !connector || connector.managed
+    ? MANAGED_HOST_CONNECTOR_NAME
+    : connector.name;
 }
 
 /** Whether the user reaches a machine over SSH as `sshAlias` from a connector. */

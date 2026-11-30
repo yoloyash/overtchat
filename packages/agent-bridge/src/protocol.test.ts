@@ -253,6 +253,10 @@ describe("Host Connector protocol compatibility", () => {
     expect(request({ ...link, sshAlias: "" })).toBe(false);
     expect(request({ ...link, pairCode: undefined })).toBe(false);
     expect(request({ ...link, name: 7 })).toBe(false);
+    // The linked connector to take off the machine first, when one is named.
+    expect(request({ ...link, replace: "connector-gone" })).toBe(true);
+    expect(request({ ...link, replace: "" })).toBe(false);
+    expect(request({ ...link, replace: 7 })).toBe(false);
 
     expect(request({ type: "set_machine_links", sshAliases: [] })).toBe(true);
     expect(
@@ -281,6 +285,11 @@ describe("Host Connector protocol compatibility", () => {
     expect(
       request({ type: "unlink_machine", sshAlias: "", uninstall: true }),
     ).toBe(false);
+    // The only connector that may be removed there, when one is named.
+    const unlink = { type: "unlink_machine", sshAlias: "laptop", uninstall: true };
+    expect(request({ ...unlink, connectorId: "connector-laptop" })).toBe(true);
+    expect(request({ ...unlink, connectorId: "" })).toBe(false);
+    expect(request({ ...unlink, connectorId: 7 })).toBe(false);
   });
 
   it("validates a request for a connector to update itself", () => {

@@ -26,6 +26,8 @@ export type SshRunOptions = {
   /** Written to the remote command's standard input. */
   stdin?: string;
   timeoutMs?: number;
+  /** Ends the command early; it then rejects like any other failure. */
+  signal?: AbortSignal;
 };
 
 /** Resolves with stdout when `ssh` exits with 0; rejects with its stderr. */
@@ -43,6 +45,7 @@ export const runSsh: RunSsh = (args, options = {}) =>
         encoding: "utf8",
         timeout: options.timeoutMs ?? REMOTE_INSTALL_TIMEOUT_MS,
         maxBuffer: 4 * 1024 * 1024,
+        signal: options.signal,
       },
       (error, stdout, stderr) => {
         if (!error) {

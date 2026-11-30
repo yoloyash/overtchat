@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   listLinkedSshAliases: vi.fn(),
   getLinkedConnectorId: vi.fn(),
   moveSshMachine: vi.fn(),
+  connectorExists: vi.fn(),
   installs: { current: null as unknown },
   updates: { current: null as unknown },
 }));
@@ -65,6 +66,7 @@ vi.mock("@/lib/db/hostConnectors", () => ({
   listLinkedSshAliases: mocks.listLinkedSshAliases,
   getLinkedHostConnectorId: mocks.getLinkedConnectorId,
   moveSshMachineToConnector: mocks.moveSshMachine,
+  hostConnectorExists: mocks.connectorExists,
 }));
 
 import { HOST_CONNECTOR_RELEASE_VERSION } from "@overtchat/agent-bridge";
@@ -112,6 +114,7 @@ describe("Host Connectors route", () => {
     mocks.listLinkedSshAliases.mockReturnValue([]);
     mocks.getLinkedConnectorId.mockReturnValue(null);
     mocks.moveSshMachine.mockReturnValue(null);
+    mocks.connectorExists.mockReturnValue(true);
     vi.stubEnv("HOST_CONNECTOR_URL", "http://127.0.0.1:9000");
     mocks.getSession.mockResolvedValue({
       user: { id: "admin", role: "admin" },
@@ -243,6 +246,27 @@ describe("Host Connectors route", () => {
     );
     expect(missing.status).toBe(404);
     expect(mocks.createPairing).not.toHaveBeenCalled();
+  });
+
+  it("pairs a connector again on a server only its own computer can open", async () => {
+    // Linked machines count as connectors, yet need no outside address, so a
+    // server without one can still have several.
+    mocks.listConnectors.mockReturnValue([
+      { id: "managed", managed: true },
+      { id: "local", managed: false },
+      { id: "laptop", managed: false },
+    ]);
+    mocks.getOwnedConnector.mockReturnValue({ id: "local", managed: false });
+    vi.stubEnv("BETTER_AUTH_URL", "http://localhost:4718");
+
+    const response = await POST(
+      request("POST", "", { target: "connector", connectorId: "local" }),
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      command: expect.stringContaining("--server 'http://127.0.0.1:9000' "),
+    });
   });
 
   it("pairs a connector for a machine reached over SSH, under its name", async () => {
@@ -660,6 +684,8 @@ describe("Host Connectors route", () => {
     connectorSupports("machine-links-v1");
     vi.stubEnv("HOST_CONNECTOR_URL", "https://chat.example.com");
     mocks.daemonRequest.mockResolvedValue({ existing: { connectorId: "own" } });
+    mocks.getOwnedConnector.mockReturnValue({ id: "own", viaConnectorId: null });
+    mocks.isOnline.mockReturnValue(true);
     const moved = {
       fromConnectorId: "managed",
       sshAlias: "laptop",
@@ -710,6 +736,7 @@ describe("Host Connectors route", () => {
 
     // Paired with another server, or with another administrator here.
     mocks.daemonRequest.mockResolvedValue({ existing: { connectorId: "other" } });
+    mocks.getOwnedConnector.mockReturnValue(null);
     await install();
     await settled();
     await expect((await GET(request())).json()).resolves.toMatchObject({
@@ -736,6 +763,135 @@ describe("Host Connectors route", () => {
       ],
     });
     expect(mocks.moveSshMachine).not.toHaveBeenCalled();
+  });
+
+  it("leaves a machine on SSH while the connector it has is not running", async () => {
+    mocks.getAvailableConnector.mockReturnValue({ id: "managed", managed: true });
+    mocks.hasSshMachine.mockReturnValue(true);
+    connectorSupports("machine-links-v1");
+    vi.stubEnv("HOST_CONNECTOR_URL", "https://chat.example.com");
+    mocks.daemonRequest.mockResolvedValue({ existing: { connectorId: "own" } });
+    mocks.getOwnedConnector.mockReturnValue({ id: "own", viaConnectorId: null });
+    mocks.isOnline.mockReturnValue(false);
+    const install = () =>
+      POST(
+        request("POST", "", {
+          target: "machine",
+          connectorId: "managed",
+          sshAlias: "laptop",
+          install: true,
+        }),
+      );
+
+    await install();
+    await settled();
+
+    // Its folders would follow it to where nothing can run them.
+    expect(mocks.moveSshMachine).not.toHaveBeenCalled();
+    expect(mocks.releaseWorkspaces).not.toHaveBeenCalled();
+    await expect((await GET(request())).json()).resolves.toMatchObject({
+      installs: [
+        {
+          status: "failed",
+          error:
+            "The Host Connector already on laptop is not running. Start it on that machine, or remove it there. laptop keeps working over SSH.",
+        },
+      ],
+    });
+
+    // One this connector links is away only until its link is back.
+    mocks.getOwnedConnector.mockReturnValue({ id: "own", viaConnectorId: "managed" });
+    mocks.moveSshMachine.mockReturnValue({
+      fromConnectorId: "managed",
+      sshAlias: "laptop",
+      workspaceIds: [],
+      sessionIds: [],
+    });
+    await install();
+    await settled();
+    expect(mocks.moveSshMachine).toHaveBeenCalled();
+    await expect((await GET(request())).json()).resolves.toMatchObject({
+      installs: [{ status: "installed", machineConnectorId: "own" }],
+    });
+  });
+
+  it("replaces a linked connector left behind by a machine that was removed", async () => {
+    mocks.getAvailableConnector.mockReturnValue({ id: "managed", managed: true });
+    connectorSupports("machine-links-v1");
+    vi.stubEnv("HOST_CONNECTOR_URL", "https://chat.example.com");
+    // Removed while the machine was away: nothing took its connector off.
+    mocks.connectorExists.mockReturnValue(false);
+    mocks.daemonRequest
+      .mockResolvedValueOnce({ existing: { connectorId: "gone", linked: true } })
+      .mockResolvedValueOnce({ installed: true });
+    mocks.getLinkedConnectorId.mockReturnValue("laptop-connector");
+
+    await POST(
+      request("POST", "", {
+        target: "machine",
+        connectorId: "managed",
+        sshAlias: "laptop",
+        install: true,
+      }),
+    );
+    await settled();
+
+    const link = {
+      type: "link_machine",
+      sshAlias: "laptop",
+      pairCode: "ocp_pair.secret",
+      name: "laptop",
+    };
+    expect(mocks.daemonRequest.mock.calls).toEqual([
+      ["managed", link, 11 * 60_000],
+      ["managed", { ...link, replace: "gone" }, 11 * 60_000],
+    ]);
+    expect(mocks.connectorExists).toHaveBeenCalledWith("gone");
+    expect(mocks.moveSshMachine).not.toHaveBeenCalled();
+    await expect((await GET(request())).json()).resolves.toMatchObject({
+      installs: [{ status: "installed", machineConnectorId: "laptop-connector" }],
+    });
+  });
+
+  it("replaces no connector that an account still has, or that is not a link", async () => {
+    mocks.getAvailableConnector.mockReturnValue({ id: "managed", managed: true });
+    connectorSupports("machine-links-v1");
+    vi.stubEnv("HOST_CONNECTOR_URL", "https://chat.example.com");
+    mocks.getOwnedConnector.mockReturnValue(null);
+    const install = () =>
+      POST(
+        request("POST", "", {
+          target: "machine",
+          connectorId: "managed",
+          sshAlias: "laptop",
+          install: true,
+        }),
+      );
+
+    // Another administrator's link to the same machine.
+    mocks.connectorExists.mockReturnValue(true);
+    mocks.daemonRequest.mockResolvedValue({
+      existing: { connectorId: "theirs", linked: true },
+    });
+    await install();
+    await settled();
+    expect(mocks.daemonRequest).toHaveBeenCalledTimes(1);
+
+    // Paired by hand, perhaps with another server.
+    mocks.daemonRequest.mockClear();
+    mocks.connectorExists.mockReturnValue(false);
+    mocks.daemonRequest.mockResolvedValue({ existing: { connectorId: "other" } });
+    await install();
+    await settled();
+    expect(mocks.daemonRequest).toHaveBeenCalledTimes(1);
+    await expect((await GET(request())).json()).resolves.toMatchObject({
+      installs: [
+        {
+          status: "failed",
+          error: expect.stringContaining("paired with another OvertChat server"),
+        },
+      ],
+    });
   });
 
   it("adds no machine through a connector that cannot link, or under an unsafe name", async () => {
@@ -839,7 +995,13 @@ describe("Host Connectors route", () => {
       ["laptop", { type: "stop_all" }],
       [
         "managed",
-        { type: "unlink_machine", sshAlias: "laptop", uninstall: true },
+        // Named, so nothing else found on that machine is taken off it.
+        {
+          type: "unlink_machine",
+          sshAlias: "laptop",
+          uninstall: true,
+          connectorId: "laptop",
+        },
         90_000,
       ],
     ]);

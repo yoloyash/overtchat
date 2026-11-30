@@ -170,6 +170,8 @@ export class ConnectorDaemon {
   private readonly sessionTails = new Map<string, Promise<void>>();
   private readonly activeRequests = new Set<Promise<void>>();
   private readonly shutdownAbort = new AbortController();
+  /** Fires the moment stopping begins, before any request is waited for. */
+  private readonly stopping = new AbortController();
   private readonly serverCapabilities = new Set<string>();
   private connectionEpoch: string | null = null;
   private accepting = true;
@@ -286,6 +288,7 @@ export class ConnectorDaemon {
 
   async stop(): Promise<void> {
     this.accepting = false;
+    this.stopping.abort();
     if (!(await this.waitForActiveRequests(this.shutdownGraceMs))) {
       // The write-ahead command entry is already durable. Unblock the daemon's
       // request wrapper without pretending a provider outcome is known, then
@@ -454,10 +457,19 @@ export class ConnectorDaemon {
         this.requireMachineLinks().set(request.sshAliases);
         return {};
       case "unlink_machine":
-        await this.requireMachineLinks().unlink(request.sshAlias, request.uninstall);
+        await this.requireMachineLinks().unlink(
+          request.sshAlias,
+          request.uninstall,
+          request.connectorId,
+        );
         return {};
       case "update_connector":
-        return runSelfUpdate(request.version, CONNECTOR_VERSION);
+        return runSelfUpdate(
+          request.version,
+          CONNECTOR_VERSION,
+          process.env,
+          this.stopping.signal,
+        );
       case "provider_snapshot":
         if (request.refresh) this.processHost.refreshEnvironment(request.target.transport === "local"
           ? { transport: "local" }

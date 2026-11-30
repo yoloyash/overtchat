@@ -172,6 +172,11 @@ export function ConnectionsPanel({
   const onlineConnectors = connectors.filter((connector) => connector.online);
   // Workspaces are added on the machine asked for, else the first one online.
   const addConnector =
+    // An open dialog stays on its machine, even while that one is away: a
+    // poll that finds it offline must not move the dialog to another.
+    (addOpen
+      ? connectors.find((connector) => connector.id === addConnectorId)
+      : undefined) ??
     onlineConnectors.find((connector) => connector.id === addConnectorId) ??
     onlineConnectors[0];
   if (addOpen && addConnector && addConnector.id !== addConnectorId) {

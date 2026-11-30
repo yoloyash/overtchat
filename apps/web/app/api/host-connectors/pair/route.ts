@@ -1,4 +1,6 @@
 import { hostConnectorBroker } from "@/lib/agents/connector/broker";
+import { hostConnectorInstalls } from "@/lib/agents/connector/installs";
+import { syncMachineLinks } from "@/lib/agents/connector/links";
 import { consumeHostConnectorPairing } from "@/lib/db/hostConnectors";
 
 const MAX_NAME_LENGTH = 120;
@@ -41,6 +43,19 @@ export async function POST(request: Request) {
       paired.adopted.fromConnectorId,
       paired.adopted,
     );
+  }
+  const { viaConnectorId, viaSshAlias } = paired.connector;
+  if (viaConnectorId && viaSshAlias) {
+    // From here the link has to be kept, whether or not the request that
+    // started the install is still there to say so.
+    if (paired.connector.userId) {
+      hostConnectorInstalls.settle(
+        paired.connector.userId,
+        { connectorId: viaConnectorId, sshAlias: viaSshAlias },
+        paired.connector.id,
+      );
+    }
+    void syncMachineLinks(viaConnectorId);
   }
   return Response.json({
     connectorId: paired.connector.id,

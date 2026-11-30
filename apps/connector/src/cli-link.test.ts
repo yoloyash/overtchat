@@ -81,6 +81,7 @@ it("reports no pairing and no link on a machine that was never set up", async ()
   expect(JSON.parse(status.stdout)).toEqual({
     version: expect.stringMatching(/^\d+\.\d+\.\d+/u),
     connectorId: null,
+    serverUrl: null,
     linked: false,
     linkPort: null,
   });

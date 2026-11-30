@@ -38,6 +38,11 @@ import {
 export const HOST_CONNECTOR_PROTOCOL_VERSION = 6;
 /** Published connector artifact version; independent of wire compatibility. */
 export const HOST_CONNECTOR_RELEASE_VERSION = "0.23.0";
+/**
+ * The name stored for the computer of the connector setup installs. Clients
+ * show their own words for it in its place.
+ */
+export const MANAGED_HOST_CONNECTOR_NAME = "This server";
 export const HOST_CONNECTOR_EVENT_BATCH_LIMIT = 256;
 /** Headroom below Next.js's default 10 MiB proxy buffer. */
 export const HOST_CONNECTOR_EVENT_BATCH_BYTES = 8 * 1024 * 1024;
@@ -150,13 +155,29 @@ export type AgentDaemonRequest =
   /**
    * Gives an SSH machine its own Host Connector that reaches the server
    * through this one: installs it and pairs it with `pairCode`, or reports the
-   * connector that machine already has.
+   * connector that machine already has. `replace` names a linked connector the
+   * server no longer knows, left behind when its machine was removed while it
+   * could not be reached: that one is taken off the machine first.
    */
-  | { type: "link_machine"; sshAlias: string; pairCode: string; name: string }
+  | {
+      type: "link_machine";
+      sshAlias: string;
+      pairCode: string;
+      name: string;
+      replace?: string;
+    }
   /** The SSH machines whose links stay open. Replaces the previous set. */
   | { type: "set_machine_links"; sshAliases: string[] }
-  /** Closes a link; `uninstall` also removes that machine's connector. */
-  | { type: "unlink_machine"; sshAlias: string; uninstall: boolean }
+  /**
+   * Closes a link; `uninstall` also removes that machine's connector, when it
+   * still is the linked connector `connectorId`.
+   */
+  | {
+      type: "unlink_machine";
+      sshAlias: string;
+      uninstall: boolean;
+      connectorId?: string;
+    }
   /** Upgrades this connector to `version` and restarts it. */
   | { type: "update_connector"; version: string }
   | {
@@ -344,8 +365,11 @@ export type ConnectorUpdateResult =
 /** What `link_machine` found or did on the SSH machine. */
 export type LinkMachineResult =
   | { installed: true }
-  /** The machine already had a Host Connector; nothing was installed. */
-  | { existing: { connectorId: string } };
+  /**
+   * The machine already had a Host Connector; nothing was installed. `linked`
+   * marks one that reaches this connector's server through a link.
+   */
+  | { existing: { connectorId: string; linked?: boolean } };
 
 export type HostConnectorEvent = {
   sequence: number;
@@ -563,7 +587,8 @@ function isAgentDaemonRequest(value: unknown): value is AgentDaemonRequest {
       return (
         isNonEmptyString(value.sshAlias) &&
         isNonEmptyString(value.pairCode) &&
-        isNonEmptyString(value.name)
+        isNonEmptyString(value.name) &&
+        (value.replace === undefined || isNonEmptyString(value.replace))
       );
     case "set_machine_links":
       return (
@@ -573,7 +598,10 @@ function isAgentDaemonRequest(value: unknown): value is AgentDaemonRequest {
       );
     case "unlink_machine":
       return (
-        isNonEmptyString(value.sshAlias) && typeof value.uninstall === "boolean"
+        isNonEmptyString(value.sshAlias) &&
+        typeof value.uninstall === "boolean" &&
+        (value.connectorId === undefined ||
+          isNonEmptyString(value.connectorId))
       );
     case "update_connector":
       return (

@@ -7,6 +7,7 @@ import type {
   AgentSessionListItem,
   AgentWorkspaceListItem,
 } from "@overtchat/agent-bridge";
+import { MANAGED_HOST_CONNECTOR_NAME } from "@overtchat/agent-bridge";
 import { agentSessionDisplayTitle } from "@overtchat/shared/agent-attention";
 import {
   agentWorkspaceAgents,
@@ -32,7 +33,11 @@ export function agentHostLabel(
   host: Pick<AgentConnectionListItem["host"], "name" | "sshAlias">,
   t: TFunction,
 ): string {
-  return host.sshAlias || host.name || t("connections.hosts.thisServer");
+  if (host.sshAlias) return host.sshAlias;
+  // The stored name of the server's own computer is not one to show.
+  return host.name && host.name !== MANAGED_HOST_CONNECTOR_NAME
+    ? host.name
+    : t("connections.hosts.thisServer");
 }
 
 /**

@@ -68,15 +68,50 @@ function failure(output: string): SelfUpdateResult {
 }
 
 /**
+ * Waits for `work`, but no longer than until this connector begins to stop.
+ * The upgrade stops the connector, so a wait that outlasted the stop would
+ * hold it up until the upgrade gave up on it.
+ */
+export function untilStopping<T>(
+  work: Promise<T>,
+  stopping?: AbortSignal,
+): Promise<T> {
+  if (!stopping) return work;
+  return new Promise<T>((resolve, reject) => {
+    const fail = () =>
+      reject(new Error("The Host Connector is restarting for its update."));
+    if (stopping.aborted) {
+      fail();
+      return;
+    }
+    stopping.addEventListener("abort", fail, { once: true });
+    work.then(
+      (value) => {
+        stopping.removeEventListener("abort", fail);
+        resolve(value);
+      },
+      (error: unknown) => {
+        stopping.removeEventListener("abort", fail);
+        reject(error);
+      },
+    );
+  });
+}
+
+/**
  * Runs the upgrade outside this connector's service, because the upgrade
  * stops the service and everything that belongs to it. A successful upgrade
  * therefore ends this process before it can answer: the version the restarted
  * connector reports is the proof. Only the other outcomes return.
+ *
+ * `stopping` fires when this connector begins to stop, which the upgrade
+ * itself causes: the wait ends there, without an outcome to report.
  */
 export async function runSelfUpdate(
   version: string,
   current: string,
   environment: NodeJS.ProcessEnv = process.env,
+  stopping?: AbortSignal,
 ): Promise<SelfUpdateResult> {
   if (!isOlderVersion(current, version)) return { status: "current" };
   if (!canSelfUpdate(environment)) {
@@ -88,12 +123,16 @@ export async function runSelfUpdate(
     try {
       // Without --pipe: output held by this process would break the upgrade
       // the moment the service stops. The journal keeps it instead.
-      await execFileAsync(
-        "systemd-run",
-        ["--user", "--wait", "--collect", "--quiet", `--unit=${unit}`, "/bin/sh", "-c", command],
-        { timeout: UPDATE_TIMEOUT_MS },
+      await untilStopping(
+        execFileAsync(
+          "systemd-run",
+          ["--user", "--wait", "--collect", "--quiet", `--unit=${unit}`, "/bin/sh", "-c", command],
+          { timeout: UPDATE_TIMEOUT_MS },
+        ),
+        stopping,
       );
-    } catch {
+    } catch (error) {
+      if (stopping?.aborted) throw error;
       const journal = await execFileAsync(
         "journalctl",
         ["--user", "--unit", unit, "--output", "cat", "--no-pager", "--lines", "20"],
@@ -125,12 +164,15 @@ export async function runSelfUpdate(
       env: environment,
     });
     child.unref();
-    code = await new Promise<number | null>((resolve) => {
-      const timer = setTimeout(() => resolve(null), UPDATE_TIMEOUT_MS);
-      timer.unref();
-      child.once("exit", (exitCode) => resolve(exitCode ?? 1));
-      child.once("error", () => resolve(1));
-    });
+    code = await untilStopping(
+      new Promise<number | null>((resolve) => {
+        const timer = setTimeout(() => resolve(null), UPDATE_TIMEOUT_MS);
+        timer.unref();
+        child.once("exit", (exitCode) => resolve(exitCode ?? 1));
+        child.once("error", () => resolve(1));
+      }),
+      stopping,
+    );
   } finally {
     closeSync(log);
   }

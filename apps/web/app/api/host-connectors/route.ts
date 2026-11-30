@@ -20,6 +20,7 @@ import {
   getManagedHostConnector,
   getOwnedHostConnector,
   hasSshAgentMachine,
+  hostConnectorExists,
   listAvailableHostConnectors,
   listHostConnectors,
   listLinkedSshAliases,
@@ -361,7 +362,12 @@ export async function POST(request: Request) {
     target = connectorServerTarget(plan.anotherComputer);
   } catch (error) {
     if (error instanceof ConnectorServerUnreachableError) {
-      if (!linking) {
+      if (plan.target.type === "connector") {
+        // A server without an outside address may still link other machines,
+        // so their number says nothing about where this connector runs. With
+        // no other address to give, it is the one on this computer.
+        target = connectorServerTarget(false);
+      } else if (!linking) {
         return Response.json(
           { error: error.message, code: "connector_url_local_only" },
           { status: 400 },
@@ -395,25 +401,51 @@ export async function POST(request: Request) {
   if (linking && plan.target.type === "machine") {
     const machine = plan.target;
     const userId = result.user.id;
+    const link = (replace?: string) =>
+      hostConnectorBroker.request<LinkMachineResult>(
+        machine.connectorId,
+        {
+          type: "link_machine",
+          sshAlias: machine.sshAlias,
+          pairCode: pairing.pairCode,
+          name: machine.sshAlias,
+          ...(replace ? { replace } : {}),
+        },
+        INSTALL_REQUEST_TIMEOUT_MS,
+      );
     hostConnectorInstalls.track(
       userId,
       machine,
-      hostConnectorBroker
-        .request<LinkMachineResult>(
-          machine.connectorId,
-          {
-            type: "link_machine",
-            sshAlias: machine.sshAlias,
-            pairCode: pairing.pairCode,
-            name: machine.sshAlias,
-          },
-          INSTALL_REQUEST_TIMEOUT_MS,
+      link()
+        .then((linked) =>
+          // A linked connector no account has: its machine was removed while
+          // it could not be reached to take the connector off. It is replaced.
+          "existing" in linked &&
+          linked.existing.linked &&
+          !hostConnectorExists(linked.existing.connectorId)
+            ? link(linked.existing.connectorId)
+            : linked,
         )
         .then(async (linked) => {
           if ("existing" in linked) {
             if (linked.existing.connectorId === machine.connectorId) {
               throw new Error(
                 `${machine.sshAlias} is the machine this Host Connector runs on. It keeps working over SSH.`,
+              );
+            }
+            const existing = getOwnedHostConnector(
+              linked.existing.connectorId,
+              userId,
+            );
+            // One this connector links comes back when its link does. Any
+            // other that is away would take the machine's folders with it.
+            if (
+              existing &&
+              existing.viaConnectorId !== machine.connectorId &&
+              !hostConnectorBroker.isOnline(existing.id)
+            ) {
+              throw new Error(
+                `The Host Connector already on ${machine.sshAlias} is not running. Start it on that machine, or remove it there. ${machine.sshAlias} keeps working over SSH.`,
               );
             }
             // The machine has a connector already: its records join that one.
@@ -509,6 +541,7 @@ export async function DELETE(request: Request) {
           type: "unlink_machine",
           sshAlias: connector.viaSshAlias,
           uninstall: true,
+          connectorId: connector.id,
         },
         UNLINK_REQUEST_TIMEOUT_MS,
       )

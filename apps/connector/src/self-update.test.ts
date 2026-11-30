@@ -1,6 +1,11 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { canSelfUpdate, runSelfUpdate, selfUpdateCommand } from "./self-update.js";
+import {
+  canSelfUpdate,
+  runSelfUpdate,
+  selfUpdateCommand,
+  untilStopping,
+} from "./self-update.js";
 
 const home = path.resolve("/home/test");
 const installed = path.join(
@@ -109,5 +114,34 @@ describe("updating a connector", () => {
       status: "failed",
       error: "This Host Connector cannot update itself.",
     });
+  });
+});
+
+describe("waiting for an upgrade that stops the connector", () => {
+  it("passes on what the upgrade says when it ends first", async () => {
+    const stopping = new AbortController();
+    await expect(untilStopping(Promise.resolve(3), stopping.signal)).resolves.toBe(3);
+    await expect(
+      untilStopping(Promise.reject(new Error("no")), stopping.signal),
+    ).rejects.toThrow("no");
+    // Without a signal there is nothing else to wait for.
+    await expect(untilStopping(Promise.resolve(4))).resolves.toBe(4);
+  });
+
+  it("stops waiting the moment the connector begins to stop", async () => {
+    const stopping = new AbortController();
+    const waiting = untilStopping(new Promise<number>(() => {}), stopping.signal);
+    stopping.abort();
+    await expect(waiting).rejects.toThrow(
+      "The Host Connector is restarting for its update.",
+    );
+  });
+
+  it("does not start waiting once the connector is stopping", async () => {
+    const stopping = new AbortController();
+    stopping.abort();
+    await expect(
+      untilStopping(new Promise<number>(() => {}), stopping.signal),
+    ).rejects.toThrow("The Host Connector is restarting for its update.");
   });
 });

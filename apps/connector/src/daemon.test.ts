@@ -39,6 +39,7 @@ const mocks = vi.hoisted(() => ({
   removeGitWorktree: vi.fn(),
   createTurnChangeTracker: vi.fn(),
   deleteTurnSnapshots: vi.fn(),
+  runSelfUpdate: vi.fn(),
   registryOptions: null as {
     trackTurnChanges?: (descriptor: Record<string, unknown>) => unknown;
     runtimeExited?: (sessionId: string, runtime: unknown) => void | Promise<void>;
@@ -81,6 +82,13 @@ vi.mock("@overtchat/agent-runtime", async (importOriginal) => {
       stopConnection = mocks.stopConnection;
     },
   };
+});
+
+vi.mock("./self-update.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./self-update.js")>();
+  // The real one, unless a test stands in for the upgrade.
+  mocks.runSelfUpdate.mockImplementation(actual.runSelfUpdate);
+  return { ...actual, runSelfUpdate: mocks.runSelfUpdate };
 });
 
 import { ConnectorDaemon } from "./daemon.js";
@@ -1824,7 +1832,7 @@ describe("connector daemon command identity", () => {
 
     expect(machineLinks.link).toHaveBeenCalledWith(link);
     expect(machineLinks.set).toHaveBeenCalledWith(["laptop", "desk"]);
-    expect(machineLinks.unlink).toHaveBeenCalledWith("laptop", true);
+    expect(machineLinks.unlink).toHaveBeenCalledWith("laptop", true, undefined);
     expect(events).toEqual([
       {
         type: "response",
@@ -1863,6 +1871,47 @@ describe("connector daemon command identity", () => {
       { type: "response", requestId: "update", success: true, data: { status: "current" } },
     ]);
     await daemon.stop();
+    await timelines.close();
+    await journal.close();
+  });
+
+  it("does not hold its own stop up waiting for the upgrade that caused it", async () => {
+    const { journal, timelines } = await openJournal();
+    const events: HostConnectorEventPayload[] = [];
+    // Long enough that waiting out the request would fail the test.
+    const daemon = new ConnectorDaemon(
+      (event) => events.push(event),
+      async () => [],
+      journal,
+      timelines,
+      () => {},
+      60_000,
+    );
+    let stopping: AbortSignal | undefined;
+    // The upgrade stops this connector and only ends once it has stopped.
+    mocks.runSelfUpdate.mockImplementationOnce(
+      (_version: string, _current: string, _environment: unknown, signal: AbortSignal) => {
+        stopping = signal;
+        return new Promise((_, reject) => {
+          signal.addEventListener("abort", () =>
+            reject(new Error("The Host Connector is restarting for its update.")),
+          );
+        });
+      },
+    );
+
+    const update = daemon.handle({
+      type: "request",
+      requestId: "update",
+      request: { type: "update_connector", version: "99.0.0" },
+    });
+    await vi.waitFor(() => expect(stopping).toBeDefined());
+    expect(stopping!.aborted).toBe(false);
+
+    await daemon.stop();
+    await update;
+
+    expect(stopping!.aborted).toBe(true);
     await timelines.close();
     await journal.close();
   });

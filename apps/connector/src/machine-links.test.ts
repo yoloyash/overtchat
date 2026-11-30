@@ -22,6 +22,8 @@ type Installed = {
   connectorId: string | null;
   linked: boolean;
   linkPort: number | null;
+  /** The server it is paired with; this connector's own unless a test says. */
+  serverUrl?: string;
   /** A release from before links answers without the link fields. */
   beforeLinks?: boolean;
   /** Registered to start on the machine, as a server's own connector is. */
@@ -71,8 +73,16 @@ function machine(installed: Installed | null = null) {
     upgradeFailure: null as SshFailure | null,
     installFailures: [] as SshFailure[],
     uninstallFailure: null as SshFailure | null,
+    /** Held open by a test: the command of that kind answers when it ends. */
+    gates: {} as Partial<Record<"probe" | "install" | "upgrade", Promise<void>>>,
   };
-  const commands: Array<{ kind: string; args: string[]; command: string; stdin?: string }> = [];
+  const commands: Array<{
+    kind: string;
+    args: string[];
+    command: string;
+    stdin?: string;
+    signal?: AbortSignal;
+  }> = [];
   const links: FakeLink[] = [];
   const waits: Wait[] = [];
   const events: MachineLinkEvent[] = [];
@@ -80,28 +90,59 @@ function machine(installed: Installed | null = null) {
   const run: RunSsh = async (args, options) => {
     const command = args.at(-1)!;
     const record = (kind: string) =>
-      commands.push({ kind, args, command, stdin: options?.stdin });
+      commands.push({
+        kind,
+        args,
+        command,
+        stdin: options?.stdin,
+        signal: options?.signal,
+      });
+    /** Waits for the test, or fails the way a killed `ssh` does. */
+    const gate = async (kind: "probe" | "install" | "upgrade") => {
+      const held = state.gates[kind];
+      if (!held) return;
+      await Promise.race([
+        held,
+        new Promise<never>((_, reject) => {
+          options?.signal?.addEventListener(
+            "abort",
+            () => reject({ killed: true } satisfies SshFailure),
+            { once: true },
+          );
+        }),
+      ]);
+    };
     if (command.includes("link-status")) {
       record("probe");
+      await gate("probe");
       if (state.unreachable) throw state.unreachable;
       if (!state.installed) return "{}\n";
       const { beforeLinks, service, ...probe } = state.installed;
       return `${service ? "service=1\n" : ""}${JSON.stringify(
         beforeLinks
           ? { version: probe.version, connectorId: probe.connectorId ?? "" }
-          : probe,
+          : { serverUrl: SERVER, ...probe },
       )}\n`;
     }
     if (command.includes("--upgrade")) {
       record("upgrade");
+      await gate("upgrade");
       if (state.upgradeFailure) throw state.upgradeFailure;
       state.installed = { ...state.installed!, version: "0.23.0" };
       return "";
     }
     if (command.includes("--pair-code")) {
       record("install");
+      await gate("install");
       const failure = state.installFailures.shift();
       if (failure) throw failure;
+      // What the installer leaves behind: a linked connector on that port.
+      state.installed = {
+        version: "0.23.0",
+        connectorId: "connector-new",
+        linked: true,
+        linkPort: Number(/--link-port (\d+)/u.exec(command)![1]),
+      };
       return "";
     }
     if (command.includes("link-port --port")) {
@@ -132,6 +173,7 @@ function machine(installed: Installed | null = null) {
     environment: {},
     version: "0.23.0",
     settleMs: SETTLE_MS,
+    stopWaitMs: 15,
     sleep: (ms, signal) =>
       new Promise<void>((resolve) => {
         waits.push({ ms, signal, finish: resolve });
@@ -269,7 +311,7 @@ describe("giving an SSH machine a connector", () => {
       installed: true,
     });
 
-    expect(laptop.kinds()).toEqual(["probe", "install"]);
+    expect(laptop.kinds().slice(0, 2)).toEqual(["probe", "install"]);
     const install = laptop.commands[1]!;
     const forward = install.args[install.args.indexOf("-R") + 1]!;
     const port = Number(/^127\.0\.0\.1:(\d+):chat\.example\.com:443$/u.exec(forward)?.[1]);
@@ -279,6 +321,10 @@ describe("giving an SSH machine a connector", () => {
     expect(install.args).toEqual(
       expect.arrayContaining(["-o", "ExitOnForwardFailure=yes", "-o", "BatchMode=yes"]),
     );
+    // A shared connection would keep the forward after the install.
+    expect(install.args).toEqual(
+      expect.arrayContaining(["ControlMaster=no", "ControlPath=none"]),
+    );
     expect(install.args.indexOf("-R")).toBeLessThan(install.args.indexOf("laptop"));
     expect(install.args.at(-2)).toBe("laptop");
     // The connector is told the same port it is reached through.
@@ -287,6 +333,81 @@ describe("giving an SSH machine a connector", () => {
     expect(install.command).toContain("https://chat.example.com");
     expect(install.command).toContain("ocp_pair.secret");
     expect(install.command).toContain("install/connector/0.23.0");
+    // The link is kept from then on without waiting to be told.
+    expect((await laptop.link(0)).remotePort).toBe(port);
+  });
+
+  it("starts one link for a machine the server lists while it is being set up", async () => {
+    const laptop = track(machine());
+    let finishInstall = () => {};
+    laptop.state.gates.install = new Promise((resolve) => {
+      finishInstall = resolve;
+    });
+    const linking = laptop.machineLinks.link(request);
+    await until(() => expect(laptop.kinds()).toEqual(["probe", "install"]));
+
+    // The connector paired, so the server asks for its link already.
+    laptop.machineLinks.set(["laptop"]);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(laptop.links).toEqual([]);
+
+    finishInstall();
+    await linking;
+    await laptop.settle(0);
+    laptop.machineLinks.set(["laptop"]);
+    await until(() => expect(laptop.states().at(-1)).toBe("up"));
+    expect(laptop.links).toHaveLength(1);
+  });
+
+  it("keeps the link of a connector that paired although its install failed", async () => {
+    const laptop = track(machine());
+    let finishInstall = () => {};
+    laptop.state.gates.install = new Promise((resolve) => {
+      finishInstall = resolve;
+    });
+    laptop.state.installFailures.push({ code: 1, stderr: "could not start" });
+    const linking = laptop.machineLinks.link(request);
+    await until(() => expect(laptop.kinds()).toEqual(["probe", "install"]));
+    // It paired before the installer failed, so the server lists its link.
+    laptop.state.installed = { ...linked };
+    laptop.machineLinks.set(["laptop"]);
+
+    finishInstall();
+    await expect(linking).rejects.toThrow("could not start");
+
+    expect((await laptop.link(0)).remotePort).toBe(linked.linkPort);
+  });
+
+  it("replaces a linked connector the server no longer knows", async () => {
+    const laptop = track(machine({ ...linked }));
+
+    await expect(
+      laptop.machineLinks.link({ ...request, replace: "connector-laptop" }),
+    ).resolves.toEqual({ installed: true });
+
+    expect(laptop.kinds().slice(0, 3)).toEqual(["probe", "uninstall", "install"]);
+  });
+
+  it("replaces nothing that is not that link to this server", async () => {
+    for (const installed of [
+      // Another connector than the one named.
+      { ...linked, connectorId: "connector-other" },
+      // Paired by hand since.
+      { ...linked, linked: false, linkPort: null },
+      // A link to a different server.
+      { ...linked, serverUrl: "https://elsewhere.example.com" },
+    ]) {
+      const laptop = track(machine(installed));
+      await expect(
+        laptop.machineLinks.link({ ...request, replace: "connector-laptop" }),
+      ).resolves.toEqual({
+        existing: {
+          connectorId: installed.connectorId,
+          ...(installed.linked ? { linked: true } : {}),
+        },
+      });
+      expect(laptop.kinds()).toEqual(["probe"]);
+    }
   });
 
   it("does not install over a running connector whose pairing it cannot read", async () => {
@@ -315,7 +436,7 @@ describe("giving an SSH machine a connector", () => {
     await expect(laptop.machineLinks.link(request)).resolves.toEqual({
       installed: true,
     });
-    expect(laptop.kinds()).toEqual(["probe", "install"]);
+    expect(laptop.kinds().slice(0, 2)).toEqual(["probe", "install"]);
   });
 
   it("tries another port when the machine refuses the forward", async () => {
@@ -329,8 +450,8 @@ describe("giving an SSH machine a connector", () => {
       installed: true,
     });
 
-    expect(laptop.kinds()).toEqual(["probe", "install", "install"]);
-    for (const install of laptop.commands.slice(1)) {
+    expect(laptop.kinds().slice(0, 3)).toEqual(["probe", "install", "install"]);
+    for (const install of laptop.commands.slice(1, 3)) {
       const forward = install.args[install.args.indexOf("-R") + 1]!;
       expect(install.command).toContain(`--link-port ${forward.split(":")[1]}`);
     }
@@ -593,6 +714,18 @@ describe("keeping a machine's link open", () => {
     expect(laptop.kinds()).toEqual(["probe"]);
   });
 
+  it("does not upgrade a connector that was paired by hand since", async () => {
+    // Older than this connector, but no longer a link of ours to look after.
+    const laptop = track(
+      machine({ ...linked, version: "0.21.0", linked: false, linkPort: null }),
+    );
+    laptop.machineLinks.set(["laptop"]);
+
+    await until(() => expect(laptop.states().at(-1)).toBe("down"));
+    expect(laptop.kinds()).toEqual(["probe"]);
+    expect(laptop.state.installed?.version).toBe("0.21.0");
+  });
+
   it("waits longer between attempts, but never more than thirty seconds", async () => {
     const laptop = track(machine({ ...linked }));
     laptop.state.unreachable = { code: 255, stderr: "" };
@@ -690,9 +823,13 @@ describe("keeping a machine's link open", () => {
         pairCode: "ocp_pair.secret",
         name: "laptop",
       }),
-    ).resolves.toEqual({ existing: { connectorId: "connector-laptop" } });
+    ).resolves.toEqual({
+      existing: { connectorId: "connector-laptop", linked: true },
+    });
 
     expect(link.signals).toEqual(["SIGTERM"]);
+    // The server still wants that link, so it is opened again afterwards.
+    expect((await laptop.link(1)).remotePort).toBe(linked.linkPort);
   });
 });
 
@@ -702,15 +839,32 @@ describe("removing a machine", () => {
     laptop.machineLinks.set(["laptop"]);
     const link = await laptop.link(0);
 
-    await laptop.machineLinks.unlink("laptop", true);
+    await laptop.machineLinks.unlink("laptop", true, "connector-laptop");
 
     expect(link.signals).toEqual(["SIGTERM"]);
-    expect(laptop.kinds()).toEqual(["probe", "uninstall"]);
-    expect(laptop.commands[1]!.command).toContain("overtchat-connector\" uninstall");
+    // Looked at again first: it must still be the connector being removed.
+    expect(laptop.kinds()).toEqual(["probe", "probe", "uninstall"]);
+    expect(laptop.commands[2]!.command).toContain("overtchat-connector\" uninstall");
     expect(laptop.state.installed).toBeNull();
     // Nothing reconnects afterwards.
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(laptop.links).toHaveLength(1);
+  });
+
+  it("leaves a connector that is no longer the linked one", async () => {
+    for (const installed of [
+      // Paired by hand since, perhaps with another server.
+      { ...linked, linked: false, linkPort: null },
+      // Set up again through another connector.
+      { ...linked, connectorId: "connector-newer" },
+    ]) {
+      const laptop = track(machine(installed));
+
+      await laptop.machineLinks.unlink("laptop", true, "connector-laptop");
+
+      expect(laptop.kinds()).toEqual(["probe"]);
+      expect(laptop.state.installed).toEqual(installed);
+    }
   });
 
   it("only closes the link when the connector is to stay", async () => {
@@ -753,6 +907,30 @@ describe("shutting down", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(laptop.links).toHaveLength(2);
     expect(laptop.events).toHaveLength(before);
+  });
+
+  it("gives up a check that is still running", async () => {
+    const laptop = machine({ ...linked });
+    laptop.state.gates.probe = new Promise(() => {});
+    laptop.machineLinks.set(["laptop"]);
+    await until(() => expect(laptop.kinds()).toEqual(["probe"]));
+
+    await laptop.machineLinks.stop();
+
+    expect(laptop.commands[0]!.signal?.aborted).toBe(true);
+    expect(laptop.links).toEqual([]);
+  });
+
+  it("does not wait for an upgrade running on another machine", async () => {
+    const laptop = machine({ ...linked, version: "0.21.0" });
+    laptop.state.gates.upgrade = new Promise(() => {});
+    laptop.machineLinks.set(["laptop"]);
+    await until(() => expect(laptop.kinds()).toEqual(["probe", "upgrade"]));
+
+    await laptop.machineLinks.stop();
+
+    // Left to finish there: cutting it short could leave half an upgrade.
+    expect(laptop.commands[1]!.signal).toBeUndefined();
   });
 
   it("ends a wait between attempts instead of sitting it out", async () => {

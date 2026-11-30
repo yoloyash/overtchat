@@ -3,11 +3,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   consumePairing: vi.fn(),
   releaseWorkspaces: vi.fn(),
+  settleInstall: vi.fn(),
+  syncMachineLinks: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/agents/connector/broker", () => ({
   hostConnectorBroker: { releaseWorkspaces: mocks.releaseWorkspaces },
+}));
+vi.mock("@/lib/agents/connector/installs", () => ({
+  hostConnectorInstalls: { settle: mocks.settleInstall },
+}));
+vi.mock("@/lib/agents/connector/links", () => ({
+  syncMachineLinks: mocks.syncMachineLinks,
 }));
 vi.mock("@/lib/db/hostConnectors", () => ({
   consumeHostConnectorPairing: mocks.consumePairing,
@@ -26,6 +34,7 @@ describe("Host Connector pairing route", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.releaseWorkspaces.mockResolvedValue(undefined);
+    mocks.syncMachineLinks.mockResolvedValue(undefined);
   });
 
   it("issues the connector its token", async () => {
@@ -51,6 +60,36 @@ describe("Host Connector pairing route", () => {
       linked: false,
     });
     expect(mocks.releaseWorkspaces).not.toHaveBeenCalled();
+    // A connector that dials on its own has no link to keep.
+    expect(mocks.syncMachineLinks).not.toHaveBeenCalled();
+    expect(mocks.settleInstall).not.toHaveBeenCalled();
+  });
+
+  it("has a linked connector's link kept from the moment it pairs", async () => {
+    mocks.consumePairing.mockReturnValue({
+      connector: {
+        id: "laptop",
+        userId: "alice",
+        viaConnectorId: "server",
+        viaSshAlias: "laptop",
+      },
+      token: "oct_laptop.secret",
+      adopted: null,
+    });
+
+    const response = await POST(
+      request({ pairCode: "ocp_pair.secret", name: "laptop", linked: true }),
+    );
+
+    expect(response.status).toBe(200);
+    // Not left to the request that started the install, which is lost when
+    // the installing connector reconnects before it answers.
+    expect(mocks.syncMachineLinks).toHaveBeenCalledWith("server");
+    expect(mocks.settleInstall).toHaveBeenCalledWith(
+      "alice",
+      { connectorId: "server", sshAlias: "laptop" },
+      "laptop",
+    );
   });
 
   it("passes on that the connector reaches the server through another one", async () => {

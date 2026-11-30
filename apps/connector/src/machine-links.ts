@@ -25,6 +25,12 @@ const RETRY_BASE_MS = 1_000;
  */
 const RETRY_MAX_MS = 30_000;
 const INSTALL_PORT_ATTEMPTS = 3;
+/**
+ * How long stopping waits for an upgrade running on another machine. Most
+ * finish in it; a stop that waited longer would outlast this connector's own
+ * upgrade, which gives up on a service that does not stop.
+ */
+const STOP_WAIT_MS = 8_000;
 const REMOTE_CONNECTOR = '"$HOME/.local/bin/overtchat-connector"';
 
 /**
@@ -59,6 +65,8 @@ export type MachineLinkEvent = {
 type Probe = {
   version: string | null;
   connectorId: string | null;
+  /** The server its connector is paired with, when it says. */
+  serverUrl: string | null;
   linked: boolean;
   linkPort: number | null;
   /** Whether a connector is registered to start on the machine. */
@@ -76,6 +84,7 @@ export type MachineLinkDependencies = {
   version: string;
   sleep: (milliseconds: number, signal: AbortSignal) => Promise<void>;
   settleMs: number;
+  stopWaitMs: number;
 };
 
 const defaults: MachineLinkDependencies = {
@@ -99,6 +108,7 @@ const defaults: MachineLinkDependencies = {
       signal.addEventListener("abort", finish, { once: true });
     }),
   settleMs: LINK_SETTLE_MS,
+  stopWaitMs: STOP_WAIT_MS,
 };
 
 /** Where the forwarded port leads: the server as this connector reaches it. */
@@ -138,14 +148,24 @@ function parseProbe(output: string): Probe {
   const version = read("version");
   const connectorId = read("connectorId");
   const linkPort = read("linkPort");
+  const serverUrl = read("serverUrl");
   return {
     version: typeof version === "string" && version ? version : null,
     connectorId:
       typeof connectorId === "string" && connectorId ? connectorId : null,
+    serverUrl: typeof serverUrl === "string" && serverUrl ? serverUrl : null,
     linked: read("linked") === true,
     linkPort: typeof linkPort === "number" ? linkPort : null,
     service: /^service=1$/mu.test(output),
   };
+}
+
+function sameServer(left: string, right: string): boolean {
+  try {
+    return new URL(left).href === new URL(right).href;
+  } catch {
+    return false;
+  }
 }
 
 function randomLinkPort(): number {
@@ -182,6 +202,10 @@ type Link = {
  */
 export class MachineLinks {
   private readonly links = new Map<string, Link>();
+  /** Machines being set up: the install holds their forward until it ends. */
+  private readonly installing = new Set<string>();
+  /** The links the server last asked for. */
+  private wanted = new Set<string>();
   private readonly dependencies: MachineLinkDependencies;
   private stopped = false;
 
@@ -197,6 +221,7 @@ export class MachineLinks {
   set(aliases: readonly string[]): void {
     if (this.stopped) return;
     const wanted = new Set(aliases);
+    this.wanted = wanted;
     for (const [alias, link] of this.links) {
       if (!wanted.has(alias)) {
         this.links.delete(alias);
@@ -206,7 +231,8 @@ export class MachineLinks {
     for (const alias of wanted) {
       const link = this.links.get(alias);
       if (!link) {
-        this.start(alias);
+        // Started when the install ends, once its own forward has closed.
+        if (!this.installing.has(alias)) this.start(alias);
         continue;
       }
       // The server asks again whenever it reconnects, having forgotten.
@@ -243,7 +269,12 @@ export class MachineLinks {
   private async ssh(
     alias: string,
     command: string,
-    options: { stdin?: string; timeoutMs?: number; forward?: number } = {},
+    options: {
+      stdin?: string;
+      timeoutMs?: number;
+      forward?: number;
+      signal?: AbortSignal;
+    } = {},
   ): Promise<string> {
     const args = sshCommandArgs(alias, command);
     if (options.forward !== undefined) {
@@ -252,6 +283,11 @@ export class MachineLinks {
       args.splice(
         args.length - 2,
         0,
+        // A shared connection would take the forward and keep it afterwards.
+        "-o",
+        "ControlMaster=no",
+        "-o",
+        "ControlPath=none",
         "-o",
         "ExitOnForwardFailure=yes",
         "-R",
@@ -262,15 +298,25 @@ export class MachineLinks {
       (await this.dependencies.run(args, {
         stdin: options.stdin,
         timeoutMs: options.timeoutMs,
+        signal: options.signal,
       })) ?? ""
     );
   }
 
-  private async probe(alias: string): Promise<Probe> {
+  private async probe(alias: string, signal?: AbortSignal): Promise<Probe> {
     return parseProbe(
       await this.ssh(alias, `sh -c ${shellQuote(PROBE_SCRIPT)}`, {
         timeoutMs: PROBE_TIMEOUT_MS,
+        signal,
       }),
+    );
+  }
+
+  private async uninstall(alias: string): Promise<void> {
+    await this.ssh(
+      alias,
+      `sh -c ${shellQuote(`[ ! -x ${REMOTE_CONNECTOR} ] || ${REMOTE_CONNECTOR} uninstall`)}`,
+      { timeoutMs: 60_000 },
     );
   }
 
@@ -300,8 +346,15 @@ export class MachineLinks {
     while (!signal.aborted) {
       let retryNow = false;
       try {
-        let probe = await this.probe(alias);
+        let probe = await this.probe(alias, signal);
         if (signal.aborted) return;
+        // Before anything is changed there: a connector that is no link of
+        // ours, such as one paired by hand since, is left alone.
+        if (!probe.connectorId || !probe.linked) {
+          throw new Error(
+            `The Host Connector on ${alias} is no longer set up. Remove the machine and add it again.`,
+          );
+        }
         try {
           probe = await this.upgrade(alias, probe);
         } catch (failure) {
@@ -311,18 +364,13 @@ export class MachineLinks {
           );
         }
         if (signal.aborted) return;
-        if (!probe.connectorId || !probe.linked) {
-          throw new Error(
-            `The Host Connector on ${alias} is no longer set up. Remove the machine and add it again.`,
-          );
-        }
         let port = probe.linkPort;
         if (port === null || replacePort) {
           port = randomLinkPort();
           await this.ssh(
             alias,
             `sh -c ${shellQuote(`${REMOTE_CONNECTOR} link-port --port ${port}`)}`,
-            { timeoutMs: PROBE_TIMEOUT_MS },
+            { timeoutMs: PROBE_TIMEOUT_MS, signal },
           );
           replacePort = false;
         }
@@ -419,12 +467,28 @@ export class MachineLinks {
   ): Promise<LinkMachineResult> {
     const alias = request.sshAlias;
     await this.close(alias);
+    this.installing.add(alias);
     try {
       // A connector the machine already has is left exactly as it is: it may
       // belong to another server, and one of ours is upgraded by its owner.
       const probe = await this.probe(alias);
-      if (probe.connectorId) return { existing: { connectorId: probe.connectorId } };
-      if (probe.service) {
+      if (probe.connectorId) {
+        if (
+          request.replace !== probe.connectorId ||
+          !probe.linked ||
+          !probe.serverUrl ||
+          !sameServer(probe.serverUrl, this.serverUrl)
+        ) {
+          return {
+            existing: {
+              connectorId: probe.connectorId,
+              ...(probe.linked ? { linked: true as const } : {}),
+            },
+          };
+        }
+        // A link to this server that the server has since forgotten.
+        await this.uninstall(alias);
+      } else if (probe.service) {
         // Installing would replace a connector that keeps its pairing
         // somewhere else, such as the one of a server on that machine.
         throw new Error(
@@ -449,6 +513,8 @@ export class MachineLinks {
         );
         try {
           await this.ssh(alias, command, { stdin, forward: port });
+          // Kept from here on, whether or not the server hears of the install.
+          this.wanted.add(alias);
           return { installed: true };
         } catch (failure) {
           const stderr = ((failure ?? {}) as SshFailure).stderr ?? "";
@@ -460,20 +526,40 @@ export class MachineLinks {
     } catch (failure) {
       if (failure instanceof Error) throw failure;
       throw new Error(sshFailureMessage(alias, (failure ?? {}) as SshFailure));
+    } finally {
+      this.installing.delete(alias);
+      // Also a link that was closed to look at the machine, and one the
+      // server asked for while the install still held the forward.
+      if (!this.stopped && this.wanted.has(alias) && !this.links.has(alias)) {
+        this.start(alias);
+      }
     }
   }
 
-  /** Closes the link; with `uninstall`, removes that machine's connector. */
-  async unlink(alias: string, uninstall: boolean): Promise<void> {
+  /**
+   * Closes the link; with `uninstall`, removes that machine's connector when
+   * it still is the linked one. A connector paired there by hand since, or one
+   * of another server, is not ours to remove.
+   */
+  async unlink(
+    alias: string,
+    uninstall: boolean,
+    connectorId?: string,
+  ): Promise<void> {
+    this.wanted.delete(alias);
     await this.close(alias);
     if (!uninstall) return;
     try {
-      await this.ssh(
-        alias,
-        `sh -c ${shellQuote(`[ ! -x ${REMOTE_CONNECTOR} ] || ${REMOTE_CONNECTOR} uninstall`)}`,
-        { timeoutMs: 60_000 },
-      );
+      const probe = await this.probe(alias);
+      if (
+        !probe.linked ||
+        (connectorId !== undefined && probe.connectorId !== connectorId)
+      ) {
+        return;
+      }
+      await this.uninstall(alias);
     } catch (failure) {
+      if (failure instanceof Error) throw failure;
       throw new Error(
         sshFailureMessage(alias, (failure ?? {}) as SshFailure, "removal"),
       );
@@ -485,6 +571,15 @@ export class MachineLinks {
     const links = [...this.links.values()];
     this.links.clear();
     for (const link of links) link.abort.abort();
-    await Promise.all(links.map((link) => link.done));
+    // Only an upgrade on another machine is still running by now. It is not
+    // ended here, and not waited for without limit either.
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([
+      Promise.all(links.map((link) => link.done)),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, this.dependencies.stopWaitMs);
+      }),
+    ]);
+    clearTimeout(timer);
   }
 }

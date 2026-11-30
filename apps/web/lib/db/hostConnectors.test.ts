@@ -312,6 +312,8 @@ describe("Host Connector pairing", () => {
     expect(repository.hostConnectorMachineName(paired.connector.id)).toBe(
       "laptop",
     );
+    expect(repository.hostConnectorExists(paired.connector.id)).toBe(true);
+    expect(repository.hostConnectorExists("nobody-has-this")).toBe(false);
     // A connector paired by hand is not one another connector keeps reachable.
     expect(repository.listLinkedSshAliases(server.connector.id)).toEqual([]);
     expect(

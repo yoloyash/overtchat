@@ -179,6 +179,7 @@ async function linkStatus(): Promise<void> {
     JSON.stringify({
       version: CONNECTOR_VERSION,
       connectorId: config?.connectorId ?? null,
+      serverUrl: config?.serverUrl ?? null,
       linked: config?.linked === true,
       linkPort: readLinkPort(),
     }),
