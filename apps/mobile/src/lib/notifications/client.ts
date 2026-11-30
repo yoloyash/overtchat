@@ -20,7 +20,15 @@ export type NotificationScope = {
   userId: string;
   cookie: string;
 };
-type Settings = NotificationPreferences & { id: string; token?: string };
+type Settings = NotificationPreferences & {
+  id: string;
+  token?: string;
+  /**
+   * Saved once previews start on. A record without it was written while they
+   * started off, when off meant untouched far more often than chosen.
+   */
+  previewsStartOn?: true;
+};
 const cache = new Map<string, Settings>();
 const listeners = new Set<() => void>();
 let active: { scope: NotificationScope; viewing: string | null } | undefined;
@@ -66,6 +74,10 @@ export function notificationSettings(scope: NotificationScope): Settings {
       )
         settings = {
           ...saved,
+          // Saved while previews started off: they come on once, and the
+          // switch decides from then on.
+          previews: saved.previewsStartOn === true ? saved.previews : true,
+          previewsStartOn: true,
           // Saved before sign-in approval: devices that already notify also
           // get sign-in requests.
           signIns:
@@ -80,7 +92,8 @@ export function notificationSettings(scope: NotificationScope): Settings {
       id: Crypto.randomUUID(),
       chats: false,
       agents: false,
-      previews: false,
+      previews: true,
+      previewsStartOn: true,
       signIns: false,
     };
     cache.set(id, settings);
@@ -122,7 +135,12 @@ async function updateServer(
     const response = await authFetch(`${scope.server}/api/push-devices`, {
       method: enabled ? "POST" : "DELETE",
       headers: { "Content-Type": "application/json", Cookie: scope.cookie },
-      body: JSON.stringify(enabled ? settings : { id: settings.id }),
+      // `previewsStartOn` is this device's own note, not a preference.
+      body: JSON.stringify(
+        enabled
+          ? { ...settings, previewsStartOn: undefined }
+          : { id: settings.id },
+      ),
       signal: controller.signal,
     });
     if (!response.ok && !(response.status === 401 && !enabled)) {

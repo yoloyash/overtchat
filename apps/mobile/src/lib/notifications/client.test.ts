@@ -50,6 +50,13 @@ import {
   type NotificationScope,
 } from "./client";
 const handleNotification = mocks.handler.mock.calls[0][0].handleNotification;
+/** Where the app keeps one identity's settings on the device. */
+const storageKey = (scope: NotificationScope) =>
+  "overtchat.push." +
+  JSON.stringify([scope.server, scope.userId])
+    .split("")
+    .map((char) => char.charCodeAt(0).toString(16).padStart(4, "0"))
+    .join("");
 let scope: NotificationScope;
 beforeEach(() => {
   mocks.storage.clear();
@@ -73,10 +80,11 @@ beforeEach(() => {
 
 describe("per-device push settings", () => {
   it("starts opted out without requesting permission or registering", async () => {
+    // Previews are ready for whenever notifications are turned on.
     expect(notificationSettings(scope)).toMatchObject({
       chats: false,
       agents: false,
-      previews: false,
+      previews: true,
     });
     await syncNotifications(scope);
     expect(mocks.permissions).not.toHaveBeenCalled();
@@ -99,9 +107,50 @@ describe("per-device push settings", () => {
     expect(JSON.parse(init.body)).toMatchObject({
       chats: true,
       agents: false,
-      previews: false,
+      previews: true,
       token: "ExpoPushToken[device]",
     });
+    expect(JSON.parse(init.body)).not.toHaveProperty("previewsStartOn");
+  });
+  it("turns previews on once for a device saved while they started off, then keeps its choice", async () => {
+    // Settings saved by an app from before previews started on.
+    const deviceId = crypto.randomUUID();
+    mocks.storage.set(
+      storageKey(scope),
+      JSON.stringify({
+        id: deviceId,
+        token: "ExpoPushToken[device]",
+        chats: true,
+        agents: true,
+        previews: false,
+        signIns: true,
+      }),
+    );
+    expect(notificationSettings(scope)).toMatchObject({ id: deviceId, previews: true });
+
+    // The next launch tells the server, and saves that this happened.
+    await syncNotifications(scope);
+    expect(JSON.parse(mocks.authFetch.mock.calls[0][1].body)).toMatchObject({
+      id: deviceId,
+      chats: true,
+      previews: true,
+    });
+    expect(JSON.parse(mocks.storage.get(storageKey(scope))!)).toMatchObject({
+      previews: true,
+      previewsStartOn: true,
+    });
+
+    // Turned off since: what a later launch reads from storage stays off.
+    await changeNotificationPreferences(scope, { previews: false });
+    expect(JSON.parse(mocks.authFetch.mock.calls.at(-1)![1].body).previews).toBe(false);
+    expect(JSON.parse(mocks.storage.get(storageKey(scope))!)).toMatchObject({
+      previews: false,
+      previewsStartOn: true,
+    });
+    // Settings are read from storage once per launch: a copy stands in for the next one.
+    const relaunched = { ...scope, server: `http://relaunch-${crypto.randomUUID()}` };
+    mocks.storage.set(storageKey(relaunched), mocks.storage.get(storageKey(scope))!);
+    expect(notificationSettings(relaunched)).toMatchObject({ id: deviceId, previews: false });
   });
   it("keeps opt-in off on denied permission or registration failure", async () => {
     mocks.permissions.mockResolvedValue({ granted: false, canAskAgain: false });
@@ -196,14 +245,8 @@ describe("sign-in requests", () => {
     // Settings saved by an app from before sign-in approval.
     const saved = (server: string, chats: boolean) => {
       const legacy = { ...scope, server };
-      const storageKey =
-        "overtchat.push." +
-        JSON.stringify([legacy.server, legacy.userId])
-          .split("")
-          .map((char) => char.charCodeAt(0).toString(16).padStart(4, "0"))
-          .join("");
       mocks.storage.set(
-        storageKey,
+        storageKey(legacy),
         JSON.stringify({ id: crypto.randomUUID(), chats, agents: false, previews: false }),
       );
       return notificationSettings(legacy);
@@ -249,7 +292,7 @@ describe("notification introduction after login", () => {
     expect(notificationSettings(scope)).toMatchObject({
       chats: true,
       agents: true,
-      previews: false,
+      previews: true,
     });
   });
   it("does not nag after dismissal or when switching accounts", () => {
