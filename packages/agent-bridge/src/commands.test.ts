@@ -89,7 +89,7 @@ describe("agent slash commands", () => {
     expect(normalizeAgentSessionCommand(command, {})).toBe(command);
   });
 
-  it("routes Overtchat built-ins to native RPC commands", () => {
+  it("routes OvertChat built-ins to native RPC commands", () => {
     expect(
       normalizeAgentSessionCommand({ type: "prompt", message: "/new" }, {}),
     ).toEqual({ type: "new_session" });

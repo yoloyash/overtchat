@@ -4,7 +4,7 @@ export const data = {
   import: {
     title: "Import",
     description:
-      "Supports ChatGPT, Claude.ai, OpenWebUI, and overtchat exports.",
+      "Supports ChatGPT, Claude.ai, OpenWebUI, and OvertChat exports.",
     fileTitle: "Import file",
     fileDescription:
       "Choose a downloaded JSON or ZIP file. Imports preserve visible chat text and reasoning, but not attachments, images, or branches.",
@@ -23,7 +23,7 @@ export const data = {
   },
   export: {
     title: "Export",
-    description: "Download every chat as a single overtchat JSON file.",
+    description: "Download every chat as a single OvertChat JSON file.",
     fileTitle: "Export file",
     fileDescription: "Use this file for backup or a lossless re-import.",
     download: "Download export",

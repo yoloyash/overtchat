@@ -238,7 +238,7 @@ it("rejects a reachable address that is not an OvertChat server", async () => {
   await click("Scan QR code");
   await act(async () => mocks.scan?.({ data: "https://example.com" }));
   expect(container.textContent).toContain(
-    "doesn't look like an overtchat server",
+    "doesn't look like an OvertChat server",
   );
   expect(mocks.setServer).not.toHaveBeenCalled();
   expect(mocks.replace).not.toHaveBeenCalled();

@@ -238,7 +238,7 @@ const smokeTools = {
       sources: [
         {
           url: "https://example.com/cache-smoke",
-          title: "Overtchat provider cache smoke",
+          title: "OvertChat provider cache smoke",
           snippet: `Deterministic result for ${query} (limit ${limit}).`,
         },
       ],
