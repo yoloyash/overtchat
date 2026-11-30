@@ -76,11 +76,13 @@ export function notificationSettings(scope: NotificationScope): Settings {
     } catch {
       /* A missing/corrupt preference starts opted out. */
     }
+    // Settings are saved once notifications are turned on. A phone that saved
+    // them while previews started off keeps what it saved.
     settings ??= {
       id: Crypto.randomUUID(),
       chats: false,
       agents: false,
-      previews: false,
+      previews: true,
       signIns: false,
     };
     cache.set(id, settings);
