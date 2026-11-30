@@ -49,27 +49,23 @@ export async function ensureChatTitle({
     const prompt = buildTitlePromptText(userParts);
     if (!prompt) return null;
 
-    const { model, providerOptions, providerOptionsKey } =
-      createConfiguredLanguageModel({
-        providerId: modelConfig.providerId,
-        apiFormat: modelConfig.apiFormat,
-        baseUrl: modelConfig.baseUrl,
-        apiKey: modelConfig.apiKey,
-        headers: modelConfig.headers,
-        chatId,
-        model: modelConfig.model,
-        providerOptions: modelConfig.providerOptions,
-      });
+    // No thinking fields are added here: endpoints disagree on how "off" is
+    // spelled and reject values they do not know. The model's saved request
+    // parameters still apply.
+    const { model, providerOptions } = createConfiguredLanguageModel({
+      providerId: modelConfig.providerId,
+      apiFormat: modelConfig.apiFormat,
+      baseUrl: modelConfig.baseUrl,
+      apiKey: modelConfig.apiKey,
+      headers: modelConfig.headers,
+      chatId,
+      model: modelConfig.model,
+      providerOptions: modelConfig.providerOptions,
+    });
     const result = await generateText({
       model,
       prompt,
-      providerOptions: {
-        ...providerOptions,
-        [providerOptionsKey]: {
-          ...providerOptions?.[providerOptionsKey],
-          reasoningEffort: "none",
-        },
-      },
+      providerOptions,
       // Do not cap title-task output tokens here. Some reasoning models spend
       // the first output budget on thoughts before emitting final text.
       maxRetries: 0,
