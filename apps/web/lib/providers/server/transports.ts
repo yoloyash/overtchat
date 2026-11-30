@@ -7,6 +7,7 @@ import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import {
   isJSONObject,
   type LanguageModelV4,
+  type LanguageModelV4Middleware,
   type LanguageModelV4Usage,
 } from "@ai-sdk/provider";
 import { wrapLanguageModel } from "ai";
@@ -58,10 +59,46 @@ export function createOpenAICompatibleChatModel(
 
   return wrapLanguageModel({
     model,
-    middleware: openAICompatibleToolImagesMiddleware({
-      supportsImageInput: config.supportsImageInput,
-    }),
+    middleware: [
+      apiFieldNamesMiddleware(config.providerName),
+      openAICompatibleToolImagesMiddleware({
+        supportsImageInput: config.supportsImageInput,
+      }),
+    ],
   });
+}
+
+/** Chat Completions fields the SDK only sends under its own option name. */
+const SDK_OPTION_FOR_API_FIELD: Record<string, string> = {
+  reasoning_effort: "reasoningEffort",
+  verbosity: "textVerbosity",
+};
+
+/**
+ * The SDK copies unknown provider options into the request body as written,
+ * then overwrites these fields from its own option names. A value saved under
+ * the API's name would be dropped, so it is moved to the SDK's name.
+ */
+export function apiFieldNamesMiddleware(
+  providerName: string,
+): LanguageModelV4Middleware {
+  return {
+    specificationVersion: "v4",
+    transformParams: async ({ params }) => {
+      const options = params.providerOptions?.[providerName];
+      if (!options) return params;
+      const renamed = { ...options };
+      for (const [field, option] of Object.entries(SDK_OPTION_FOR_API_FIELD)) {
+        if (!(field in renamed)) continue;
+        if (renamed[option] == null) renamed[option] = renamed[field];
+        delete renamed[field];
+      }
+      return {
+        ...params,
+        providerOptions: { ...params.providerOptions, [providerName]: renamed },
+      };
+    },
+  };
 }
 
 export function convertOpenAICompatibleUsage(
