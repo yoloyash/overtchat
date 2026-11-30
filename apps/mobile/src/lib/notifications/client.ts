@@ -20,15 +20,7 @@ export type NotificationScope = {
   userId: string;
   cookie: string;
 };
-type Settings = NotificationPreferences & {
-  id: string;
-  token?: string;
-  /**
-   * Saved once previews start on. A record without it was written while they
-   * started off, when off meant untouched far more often than chosen.
-   */
-  previewsStartOn?: true;
-};
+type Settings = NotificationPreferences & { id: string; token?: string };
 const cache = new Map<string, Settings>();
 const listeners = new Set<() => void>();
 let active: { scope: NotificationScope; viewing: string | null } | undefined;
@@ -74,10 +66,6 @@ export function notificationSettings(scope: NotificationScope): Settings {
       )
         settings = {
           ...saved,
-          // Saved while previews started off: they come on once, and the
-          // switch decides from then on.
-          previews: saved.previewsStartOn === true ? saved.previews : true,
-          previewsStartOn: true,
           // Saved before sign-in approval: devices that already notify also
           // get sign-in requests.
           signIns:
@@ -88,12 +76,13 @@ export function notificationSettings(scope: NotificationScope): Settings {
     } catch {
       /* A missing/corrupt preference starts opted out. */
     }
+    // Settings are saved once notifications are turned on. A phone that saved
+    // them while previews started off keeps what it saved.
     settings ??= {
       id: Crypto.randomUUID(),
       chats: false,
       agents: false,
       previews: true,
-      previewsStartOn: true,
       signIns: false,
     };
     cache.set(id, settings);
@@ -135,12 +124,7 @@ async function updateServer(
     const response = await authFetch(`${scope.server}/api/push-devices`, {
       method: enabled ? "POST" : "DELETE",
       headers: { "Content-Type": "application/json", Cookie: scope.cookie },
-      // `previewsStartOn` is this device's own note, not a preference.
-      body: JSON.stringify(
-        enabled
-          ? { ...settings, previewsStartOn: undefined }
-          : { id: settings.id },
-      ),
+      body: JSON.stringify(enabled ? settings : { id: settings.id }),
       signal: controller.signal,
     });
     if (!response.ok && !(response.status === 401 && !enabled)) {

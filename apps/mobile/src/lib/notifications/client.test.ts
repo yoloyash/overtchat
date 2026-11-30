@@ -110,9 +110,8 @@ describe("per-device push settings", () => {
       previews: true,
       token: "ExpoPushToken[device]",
     });
-    expect(JSON.parse(init.body)).not.toHaveProperty("previewsStartOn");
   });
-  it("turns previews on once for a device saved while they started off, then keeps its choice", async () => {
+  it("keeps the previews choice a phone saved while they started off", async () => {
     // Settings saved by an app from before previews started on.
     const deviceId = crypto.randomUUID();
     mocks.storage.set(
@@ -126,31 +125,12 @@ describe("per-device push settings", () => {
         signIns: true,
       }),
     );
-    expect(notificationSettings(scope)).toMatchObject({ id: deviceId, previews: true });
-
-    // The next launch tells the server, and saves that this happened.
+    expect(notificationSettings(scope)).toMatchObject({ id: deviceId, previews: false });
     await syncNotifications(scope);
     expect(JSON.parse(mocks.authFetch.mock.calls[0][1].body)).toMatchObject({
       id: deviceId,
-      chats: true,
-      previews: true,
-    });
-    expect(JSON.parse(mocks.storage.get(storageKey(scope))!)).toMatchObject({
-      previews: true,
-      previewsStartOn: true,
-    });
-
-    // Turned off since: what a later launch reads from storage stays off.
-    await changeNotificationPreferences(scope, { previews: false });
-    expect(JSON.parse(mocks.authFetch.mock.calls.at(-1)![1].body).previews).toBe(false);
-    expect(JSON.parse(mocks.storage.get(storageKey(scope))!)).toMatchObject({
       previews: false,
-      previewsStartOn: true,
     });
-    // Settings are read from storage once per launch: a copy stands in for the next one.
-    const relaunched = { ...scope, server: `http://relaunch-${crypto.randomUUID()}` };
-    mocks.storage.set(storageKey(relaunched), mocks.storage.get(storageKey(scope))!);
-    expect(notificationSettings(relaunched)).toMatchObject({ id: deviceId, previews: false });
   });
   it("keeps opt-in off on denied permission or registration failure", async () => {
     mocks.permissions.mockResolvedValue({ granted: false, canAskAgain: false });
