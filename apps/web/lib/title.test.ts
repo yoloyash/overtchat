@@ -345,6 +345,36 @@ describe("title helpers", () => {
     );
   });
 
+  it("joins a title request already under way for the same chat", async () => {
+    let finish: (value: ReturnType<typeof generationResult>) => void = () => {};
+    mocks.generateText.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const input = {
+      chatId: "chat",
+      userId: "user",
+      fallbackModelConfig: modelConfig,
+    };
+
+    const first = ensureChatTitle(input);
+    const second = ensureChatTitle(input);
+    const other = ensureChatTitle({ ...input, chatId: "other-chat" });
+    await vi.waitFor(() =>
+      expect(mocks.generateText).toHaveBeenCalledTimes(2),
+    );
+    finish(generationResult("Shared Title"));
+
+    await expect(first).resolves.toBe("Shared Title");
+    await expect(second).resolves.toBe("Shared Title");
+    await expect(other).resolves.toBe("Server Owned Titles");
+    expect(mocks.generateText).toHaveBeenCalledTimes(2);
+
+    await ensureChatTitle(input);
+    expect(mocks.generateText).toHaveBeenCalledTimes(3);
+  });
+
   it("does not persist anything when generation fails", async () => {
     const err = new Error("provider down");
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
