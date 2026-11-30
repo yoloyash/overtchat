@@ -1,5 +1,6 @@
 import "server-only";
 import { generateText, type UIMessage } from "ai";
+import { modelSupportsChatReasoningLevel } from "@overtchat/shared";
 import { stripCitationMarkers } from "@/lib/citations";
 import { getChatTitleContext, setTitleIfNull } from "@/lib/db/chats";
 import { tryRecordGenerationUsage } from "@/lib/db/generationUsage";
@@ -7,8 +8,14 @@ import {
   getTaskModelConfig,
   type ModelConfigRow,
 } from "@/lib/db/modelConfigs";
+import { readReasoningOverride } from "@/lib/model-config/reasoning-override";
+import { isProviderConfigurationError } from "@/lib/providers/server/errors";
+import { resolveModelCapabilities } from "@/lib/providers/server/model-catalog";
 import { estimateGenerationCost } from "@/lib/providers/server/model-cost";
-import { createConfiguredLanguageModel } from "@/lib/providers/server/registry";
+import {
+  createConfiguredLanguageModel,
+  type ConfiguredLanguageModel,
+} from "@/lib/providers/server/registry";
 
 const TITLE_CONTEXT_CHAR_LIMIT = 2000;
 const TITLE_OUTPUT_CHAR_LIMIT = 80;
@@ -22,6 +29,8 @@ type TitleModelConfig = Pick<
   | "model"
   | "pricing"
   | "providerOptions"
+  | "discoveredCapabilities"
+  | "reasoningOverride"
 > &
   Partial<Pick<ModelConfigRow, "headers">>;
 
@@ -49,27 +58,14 @@ export async function ensureChatTitle({
     const prompt = buildTitlePromptText(userParts);
     if (!prompt) return null;
 
-    const { model, providerOptions, providerOptionsKey } =
-      createConfiguredLanguageModel({
-        providerId: modelConfig.providerId,
-        apiFormat: modelConfig.apiFormat,
-        baseUrl: modelConfig.baseUrl,
-        apiKey: modelConfig.apiKey,
-        headers: modelConfig.headers,
-        chatId,
-        model: modelConfig.model,
-        providerOptions: modelConfig.providerOptions,
-      });
+    const { model, providerOptions } = createTitleLanguageModel(
+      modelConfig,
+      chatId,
+    );
     const result = await generateText({
       model,
       prompt,
-      providerOptions: {
-        ...providerOptions,
-        [providerOptionsKey]: {
-          ...providerOptions?.[providerOptionsKey],
-          reasoningEffort: "none",
-        },
-      },
+      providerOptions,
       // Do not cap title-task output tokens here. Some reasoning models spend
       // the first output budget on thoughts before emitting final text.
       maxRetries: 0,
@@ -114,6 +110,50 @@ export async function ensureChatTitle({
   } catch (err) {
     console.error("[title-generation]", err);
     return null;
+  }
+}
+
+/**
+ * A title needs no thinking, so the model's own "off" level is requested when
+ * it has one. A model without that level gets no thinking fields at all:
+ * endpoints disagree on how "off" is spelled and reject values they do not
+ * know.
+ */
+function createTitleLanguageModel(
+  modelConfig: TitleModelConfig,
+  chatId: string,
+): ConfiguredLanguageModel {
+  const config = {
+    providerId: modelConfig.providerId,
+    apiFormat: modelConfig.apiFormat,
+    baseUrl: modelConfig.baseUrl,
+    apiKey: modelConfig.apiKey,
+    headers: modelConfig.headers,
+    chatId,
+    model: modelConfig.model,
+    providerOptions: modelConfig.providerOptions,
+  };
+  const capabilities = resolveModelCapabilities(
+    modelConfig.discoveredCapabilities,
+    modelConfig.providerId,
+    modelConfig.model,
+    modelConfig.reasoningOverride,
+  );
+  if (!modelSupportsChatReasoningLevel(capabilities, "off")) {
+    return createConfiguredLanguageModel(config);
+  }
+  try {
+    return createConfiguredLanguageModel({
+      ...config,
+      reasoningLevel: "off",
+      reasoningRequest: readReasoningOverride(modelConfig.reasoningOverride)
+        ?.requests.off,
+    });
+  } catch (error) {
+    // Some connections advertise the level but cannot send it, such as a
+    // custom provider on the Responses API.
+    if (!isProviderConfigurationError(error)) throw error;
+    return createConfiguredLanguageModel(config);
   }
 }
 

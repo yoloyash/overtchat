@@ -26,6 +26,7 @@ vi.mock("@/lib/providers/server/registry", () => ({
   createConfiguredLanguageModel: mocks.createConfiguredLanguageModel,
 }));
 
+import { ProviderConfigurationError } from "@/lib/providers/server/errors";
 import {
   buildTitlePromptText,
   cleanGeneratedTitle,
@@ -43,6 +44,8 @@ const modelConfig = {
   model: "title-model",
   pricing: null,
   providerOptions: null,
+  discoveredCapabilities: null,
+  reasoningOverride: null,
 };
 
 function text(value: string): Part {
@@ -231,9 +234,13 @@ describe("title helpers", () => {
       expect.objectContaining({
         maxRetries: 0,
         prompt: expect.stringContaining("<user_message>"),
-        providerOptions: { custom: { reasoningEffort: "none" } },
+        providerOptions: undefined,
       }),
     );
+    expect(mocks.createConfiguredLanguageModel).toHaveBeenCalledOnce();
+    expect(
+      mocks.createConfiguredLanguageModel.mock.calls[0][0],
+    ).not.toHaveProperty("reasoningLevel");
     expect(mocks.generateText.mock.calls[0][0]).not.toHaveProperty(
       "maxOutputTokens",
     );
@@ -321,7 +328,7 @@ describe("title helpers", () => {
     );
   });
 
-  it("preserves saved provider options while disabling reasoning", async () => {
+  it("sends saved provider options without adding thinking fields", async () => {
     mocks.createConfiguredLanguageModel.mockReturnValue({
       model: "model",
       providerOptions: { custom: { user: "saved-user" } },
@@ -336,11 +343,79 @@ describe("title helpers", () => {
 
     expect(mocks.generateText).toHaveBeenCalledWith(
       expect.objectContaining({
-        providerOptions: {
-          custom: { user: "saved-user", reasoningEffort: "none" },
-        },
+        providerOptions: { custom: { user: "saved-user" } },
       }),
     );
+  });
+
+  it("turns thinking off for a model that can turn it off", async () => {
+    await ensureChatTitle({
+      chatId: "chat",
+      userId: "user",
+      fallbackModelConfig: {
+        ...modelConfig,
+        discoveredCapabilities: {
+          reasoningControls: { toggle: true, defaultLevel: "on" },
+        },
+      },
+    });
+
+    expect(mocks.createConfiguredLanguageModel).toHaveBeenCalledWith(
+      expect.objectContaining({
+        reasoningLevel: "off",
+        reasoningRequest: undefined,
+      }),
+    );
+  });
+
+  it("turns thinking off with the fields configured for the model", async () => {
+    await ensureChatTitle({
+      chatId: "chat",
+      userId: "user",
+      fallbackModelConfig: {
+        ...modelConfig,
+        reasoningOverride: {
+          defaultLevel: "on",
+          requests: {
+            on: { reasoning_effort: "high" },
+            off: { reasoning_effort: "off" },
+          },
+        },
+      },
+    });
+
+    expect(mocks.createConfiguredLanguageModel).toHaveBeenCalledWith(
+      expect.objectContaining({
+        reasoningLevel: "off",
+        reasoningRequest: { reasoning_effort: "off" },
+      }),
+    );
+  });
+
+  it("sends no thinking fields when the connection cannot send the off level", async () => {
+    mocks.createConfiguredLanguageModel.mockImplementationOnce(() => {
+      throw new ProviderConfigurationError(
+        "Custom thinking controls require the Chat Completions API.",
+      );
+    });
+
+    const title = await ensureChatTitle({
+      chatId: "chat",
+      userId: "user",
+      fallbackModelConfig: {
+        ...modelConfig,
+        apiFormat: "openai-responses",
+        discoveredCapabilities: {
+          reasoningControls: { toggle: true, defaultLevel: "on" },
+        },
+      },
+    });
+
+    expect(mocks.createConfiguredLanguageModel).toHaveBeenCalledTimes(2);
+    expect(
+      mocks.createConfiguredLanguageModel.mock.calls[1][0],
+    ).not.toHaveProperty("reasoningLevel");
+    expect(title).toBe("Server Owned Titles");
   });
 
   it("does not persist anything when generation fails", async () => {
