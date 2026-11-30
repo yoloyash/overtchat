@@ -34,6 +34,7 @@ export const models = {
     disableLabel: "Disable {{label}}",
     enableLabel: "Enable {{label}}",
     editLabel: "Edit {{label}}",
+    duplicateLabel: "Duplicate {{label}}",
     deleteLabel: "Delete {{label}}",
   },
   deleteDialog: {

@@ -211,12 +211,16 @@ export const modelsSettingsRoute = createRoute({
 export const newModelSettingsRoute = createRoute({
   ...settingsPage,
   path: "models/new",
+  validateSearch: (search: Record<string, unknown>): { from?: string } => ({
+    from: optionalString(search.from),
+  }),
   beforeLoad: requireAdmin,
   loader: ({ context }) =>
     context.queryClient.ensureQueryData(adminModelConfigsQuery),
   component: withPages(
     function NewModelPage() {
-      return <ModelEditor />;
+      const { from } = newModelSettingsRoute.useSearch();
+      return <ModelEditor key={from} duplicateOf={from} />;
     },
     ModelEditor,
   ),

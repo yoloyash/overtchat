@@ -34,6 +34,7 @@ export const models: Translation["models"] = {
     disableLabel: "禁用 {{label}}",
     enableLabel: "启用 {{label}}",
     editLabel: "编辑 {{label}}",
+    duplicateLabel: "创建 {{label}} 的副本",
     deleteLabel: "删除 {{label}}",
   },
   deleteDialog: {
