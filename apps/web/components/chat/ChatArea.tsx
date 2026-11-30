@@ -318,7 +318,7 @@ export function ChatArea({
   useEffect(() => {
     temporaryRef.current = temporary;
   }, [temporary]);
-  const replyAlert = useChatReplyAlert(chatId);
+  const replyAlert = useChatReplyAlert(chatId, persistedTitle);
   const replyFinishedRef = useRef(replyAlert.replyFinished);
   useEffect(() => {
     replyFinishedRef.current = replyAlert.replyFinished;
