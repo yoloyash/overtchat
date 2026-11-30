@@ -257,4 +257,9 @@ it("registers again only when the push service reports a different token", async
   mocks.sync.mockResolvedValue(undefined);
   await act(async () => mocks.token!({ type: "android", data: "rolled-token" }));
   expect(mocks.sync).toHaveBeenCalledTimes(3);
+  // Registered with the token as reported, so it is not fetched again.
+  expect(mocks.sync).toHaveBeenLastCalledWith(
+    { server: "http://server", userId: "alice", cookie: "cookie" },
+    { type: "android", data: "rolled-token" },
+  );
 });

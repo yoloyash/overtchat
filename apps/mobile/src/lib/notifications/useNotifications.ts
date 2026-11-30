@@ -61,13 +61,16 @@ export function useNotifications(chat: ChatSession) {
       )
         void syncNotifications(scope);
     });
-    // Registering again on a token we already know would fetch it again,
-    // which reports it again: a sync loop for as long as the app is open.
-    const token = Notifications.addPushTokenListener(({ data }) => {
-      const next = typeof data === "string" ? data : JSON.stringify(data);
+    // Fetching a token reports it here. A changed token is registered as
+    // reported, never fetched again, and our own fetches are not changes.
+    const token = Notifications.addPushTokenListener((reported) => {
+      const next =
+        typeof reported.data === "string"
+          ? reported.data
+          : JSON.stringify(reported.data);
       if (next === reportedToken) return;
       reportedToken = next;
-      void syncNotifications(scope);
+      void syncNotifications(scope, reported);
     });
     return () => {
       state.remove();
