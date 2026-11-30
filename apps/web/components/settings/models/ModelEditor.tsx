@@ -63,18 +63,23 @@ import { RepeatablePairs, pairs, type Pair } from "../RepeatablePairs";
 export interface ModelEditorProps {
   /** When provided, editor loads the existing config from cache; otherwise a new one is being created. */
   modelId?: string;
+  /** A new model that starts as a copy of this one. */
+  duplicateOf?: string;
 }
 
 type ModelEditorDraft = Omit<ModelConfigInput, "pricing"> & {
   pricing: ModelPricingDraft | null;
 };
 
-export function ModelEditor({ modelId }: ModelEditorProps) {
+export function ModelEditor({ modelId, duplicateOf }: ModelEditorProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { data: list = [] } = useAdminModelConfigs();
-  const existing: AdminModelConfig | undefined = modelId
-    ? list.find((m) => m.id === modelId)
+  // The model the form starts from: the one being edited, or the one a new
+  // model copies.
+  const existingId = modelId ?? duplicateOf;
+  const existing: AdminModelConfig | undefined = existingId
+    ? list.find((m) => m.id === existingId)
     : undefined;
   const isEditing = Boolean(modelId);
 
@@ -82,7 +87,8 @@ export function ModelEditor({ modelId }: ModelEditorProps) {
     if (existing) {
       return {
         modelType: existing.modelType,
-        label: existing.label,
+        // A copy is named after its model unless the admin names it.
+        label: isEditing ? existing.label : "",
         providerId: existing.providerId,
         apiFormat: existing.apiFormat,
         baseUrl: existing.baseUrl,
@@ -585,10 +591,20 @@ export function ModelEditor({ modelId }: ModelEditorProps) {
             onCatalogPricing={(next) => setCatalogPricing(next ?? null)}
             onCapabilitySuggestion={(next) => {
               if (!isEditing && typeof next?.toolCalling === "boolean") {
-                setDraft((current) => ({
-                  ...current,
-                  toolCallingEnabled: next.toolCalling ?? true,
-                }));
+                setDraft((current) =>
+                  // A copy keeps the copied setting until it points at
+                  // another model.
+                  existing &&
+                  current.providerId === existing.providerId &&
+                  current.apiFormat === existing.apiFormat &&
+                  current.baseUrl === existing.baseUrl &&
+                  current.model === existing.model
+                    ? current
+                    : {
+                        ...current,
+                        toolCallingEnabled: next.toolCalling ?? true,
+                      },
+                );
               }
             }}
             autoFetchModels={!isEditing}

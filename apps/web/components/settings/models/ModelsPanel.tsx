@@ -5,7 +5,15 @@ import { useMemo, useState } from "react";
 import type { TFunction } from "i18next";
 import { Trans, useTranslation } from "react-i18next";
 import { AlertDialog } from "@base-ui/react/alert-dialog";
-import { ArrowDown, ArrowUp, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Copy,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -406,6 +414,25 @@ export function ModelsPanel() {
                       >
                         <Pencil data-icon="inline-start" />
                         {t("common.actions.edit")}
+                      </Button>
+                      <Button
+                        render={
+                          <Link
+                            to="/settings/models/new"
+                            search={{ from: m.id }}
+                          />
+                        }
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={t("models.item.duplicateLabel", {
+                          label: m.label,
+                        })}
+                        title={t("models.item.duplicateLabel", {
+                          label: m.label,
+                        })}
+                        className="text-muted-foreground"
+                      >
+                        <Copy />
                       </Button>
                       <Button
                         type="button"
