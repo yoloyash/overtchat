@@ -751,7 +751,7 @@ export const agents: Translation["agents"] = {
       workspaceUnavailableDrawer:
         "Cet espace de travail n’est plus disponible. Choisissez-en un autre dans le panneau.",
       workspaceUnavailableSync:
-        "Cet espace de travail n’est plus disponible. Revenez aux connexions d’agents et synchronisez.",
+        "Cet espace de travail n’est plus disponible. Retournez dans « Connexions aux agents », puis lancez une synchronisation.",
       startSessionFailed: "Impossible de démarrer la session.",
       startSessionFailedHint:
         "{{message}} Si la connexion a été perdue, consultez la liste des sessions avant de réessayer.",
@@ -980,7 +980,7 @@ export const agents: Translation["agents"] = {
       loadingWorkspaces: "Chargement des espaces de travail",
       emptyTitle: "Vos agents, sur votre téléphone",
       emptyDescription:
-        "Ajoutez une connexion d’agent et un espace de travail sur le web, puis démarrez une session ici.",
+        "Ajoutez une connexion à un agent et un espace de travail sur le web, puis démarrez une session ici.",
       agentConnections: "Connexions aux agents",
       loadingModels: "Chargement des modèles",
       chatHistoryAttachedIn: "Historique de chat joint · {{workspace}}",

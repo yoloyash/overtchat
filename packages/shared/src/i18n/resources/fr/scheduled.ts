@@ -135,7 +135,7 @@ export const scheduled: Translation["scheduled"] = {
     webSearch: "Recherche web",
     webSearchHint:
       "Autorisez les exécutions à effectuer des recherches web et à lire des pages.",
-    schedule: "Planification",
+    schedule: "Planifier",
   },
   validation: {
     missingName: "Donnez un nom à la tâche.",

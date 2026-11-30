@@ -135,7 +135,7 @@ export const settings: Translation["settings"] = {
       dataAndBackups: "Données et sauvegardes",
       adminDescription:
         "Les modifications ici affectent tout le monde sur ce serveur.",
-      agentConnections: "Connexions d’agents",
+      agentConnections: "Connexions aux agents",
       appGroup: "Application",
       server: "Serveur",
       about: "À propos",

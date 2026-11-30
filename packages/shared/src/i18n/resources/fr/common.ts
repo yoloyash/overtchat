@@ -39,7 +39,7 @@ export const common: Translation["common"] = {
     sending: "Envoi…",
     untitled: "Sans titre",
     updating: "Mise à jour…",
-    uploading: "Envoi",
+    uploading: "Envoi…",
     working: "En cours…",
   },
   markdown: {

@@ -32,7 +32,7 @@ export const activity: Translation["activity"] = {
     chatTokensTitle: "{{tokens}} tokens utilisés",
   },
   profile: {
-    loadError: "Impossible de charger l'activité de ce profil.",
+    loadError: "Impossible de charger l’activité de ce profil.",
     returnToLeaderboard: "Retour au classement",
     memberSince: "Membre depuis le {{date}}",
     tokenActivity: "Utilisation des tokens",

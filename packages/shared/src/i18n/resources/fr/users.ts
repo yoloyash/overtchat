@@ -74,7 +74,7 @@ export const users: Translation["users"] = {
   },
   resetPasswordDialog: {
     description:
-      "Définissez un mot de passe de remplacement pour {{email}}. Cet utilisateur sera déconnecté de tous les appareils. Communiquez le mot de passe en privé; elle pourra le modifier dans les paramètres de sécurité.",
+      "Définissez un mot de passe de remplacement pour {{email}}. Cet utilisateur sera déconnecté de tous les appareils. Communiquez le mot de passe en privé; il pourra le modifier dans les paramètres de sécurité.",
     currentPasswordLabel: "Votre mot de passe actuel",
     replacementPasswordLabel: "Mot de passe de remplacement",
     confirmPasswordLabel: "Confirmer le mot de passe de remplacement",
