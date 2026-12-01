@@ -9,11 +9,12 @@ import type { AgentWorkspaceGroup } from "@/lib/agents/workspaces";
 // The search is shared with the mobile client so both find the same sessions;
 // this module binds it to the web's workspace groups.
 export {
-  AGENT_SESSION_NAME_MATCH,
   agentSessionCreatedAt,
   agentSessionHosts,
+  agentSessionLineMarks,
   agentSessionProviders,
   agentSessionSnippet,
+  agentSessionTitleMarks,
   agentSessionWorkspaces,
   type AgentSessionSearch,
   type AgentSessionSnippet,

@@ -32,19 +32,31 @@ export type MatchText = {
 const BEYOND_ASCII = /[^\t\n\r -~]/;
 const WORD_CHARACTER = /[\p{L}\p{N}]/u;
 const WORDS = /[\p{L}\p{N}]+/gu;
+// Written without spaces between words, so a run of it is a sentence, not a word.
+const UNSPACED_SCRIPT =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
+
+// Runs of plain text, and between them one character at a time.
+const RUNS = /[\t\n\r -~]+|[^\t\n\r -~]/gu;
 
 function foldCharacter(character: string): string {
-  return character
-    .normalize("NFKD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase();
+  return (
+    character
+      .normalize("NFKD")
+      .replace(/\p{Diacritic}/gu, "")
+      .toLowerCase()
+      // A final sigma is the same letter as any other.
+      .replace(/ς/g, "σ")
+  );
 }
 
 /** Lower case without accents, for both the query and the text it searches. */
 function fold(text: string): string {
   if (!BEYOND_ASCII.test(text)) return text.toLowerCase();
   let folded = "";
-  for (const character of text) folded += foldCharacter(character);
+  for (const [run] of text.matchAll(RUNS)) {
+    folded += run.charCodeAt(0) < 0x80 ? run.toLowerCase() : foldCharacter(run);
+  }
   return folded;
 }
 
@@ -56,16 +68,25 @@ export function matchText(source: string): MatchText {
   const starts: number[] = [];
   const ends: number[] = [];
   let offset = 0;
-  for (const character of source) {
-    const piece = foldCharacter(character);
-    const end = offset + character.length;
-    for (let index = 0; index < piece.length; index += 1) {
-      starts.push(offset);
-      ends.push(end);
+  for (const [run] of source.matchAll(RUNS)) {
+    const end = offset + run.length;
+    if (run.charCodeAt(0) < 0x80) {
+      // Most text is plain even where some of it is not.
+      folded += run.toLowerCase();
+      for (let index = offset; index < end; index += 1) {
+        starts.push(index);
+        ends.push(index + 1);
+      }
+    } else {
+      const piece = foldCharacter(run);
+      for (let index = 0; index < piece.length; index += 1) {
+        starts.push(offset);
+        ends.push(end);
+      }
+      // A combining mark folds to nothing; it belongs to the letter before it.
+      if (!piece && ends.length) ends[ends.length - 1] = end;
+      folded += piece;
     }
-    // A combining mark folds to nothing; it belongs to the letter before it.
-    if (!piece && ends.length) ends[ends.length - 1] = end;
-    folded += piece;
     offset = end;
   }
   return { source, folded, starts, ends };
@@ -130,10 +151,12 @@ function findSubsequence(word: string, text: string): TextMatchRange[] | null {
  * only swapped neighbours: any other single change turns "main" into "mail",
  * "maid" or "rain".
  */
-function typoBudget(length: number): { edits: number; swapOnly: boolean } | null {
-  if (length <= 3) return null;
-  if (length === 4) return { edits: 1, swapOnly: true };
-  return { edits: length <= 7 ? 1 : 2, swapOnly: false };
+function typoBudget(word: string): { edits: number; swapOnly: boolean } | null {
+  // A misspelling is told apart from another word by the word's length, which
+  // a script without spaces does not give.
+  if (word.length <= 3 || UNSPACED_SCRIPT.test(word)) return null;
+  if (word.length === 4) return { edits: 1, swapOnly: true };
+  return { edits: word.length <= 7 ? 1 : 2, swapOnly: false };
 }
 
 /** Whether the two differ by exactly one swap of neighbouring characters. */
@@ -191,19 +214,21 @@ function isWithinEdits(left: string, right: string, budget: number): boolean {
  * would otherwise spend the budget.
  */
 function findTypo(word: string, text: string): TextMatchRange | null {
-  const budget = typoBudget(word.length);
+  const budget = typoBudget(word);
   if (!budget) return null;
   for (const match of text.matchAll(WORDS)) {
     const candidate = match[0];
-    const close = [
-      candidate,
-      candidate.slice(0, word.length),
-      candidate.slice(0, word.length + budget.edits),
-    ].some((part) =>
-      budget.swapOnly
+    const lengths = new Set([
+      candidate.length,
+      Math.min(candidate.length, word.length),
+      Math.min(candidate.length, word.length + budget.edits),
+    ]);
+    const close = [...lengths].some((length) => {
+      const part = candidate.slice(0, length);
+      return budget.swapOnly
         ? isNeighbourSwap(word, part)
-        : isWithinEdits(word, part, budget.edits),
-    );
+        : isWithinEdits(word, part, budget.edits);
+    });
     // The mistyped letters are not in the text to point at, so the mark is the word.
     if (close) return { start: match.index, end: match.index + candidate.length };
   }
@@ -232,16 +257,32 @@ export function textHasWord(
   return findWord(word, prepared(text).folded, options) !== null;
 }
 
-/** Whether every word of the query is found in at least one of the texts. */
-export function textsMatchQuery(
-  query: string,
-  texts: readonly (string | MatchText)[],
+/**
+ * Where one word of a query (see `textMatchWords`) is found in the text, or
+ * null when it is not there.
+ */
+export function textWordRanges(
+  word: string,
+  text: string | MatchText,
   options: TextMatchOptions = {},
-): boolean {
-  const fields = texts.map(prepared);
-  return textMatchWords(query).every((word) =>
-    fields.some((field) => textHasWord(word, field, options)),
-  );
+): TextMatchRange[] | null {
+  const { folded, starts, ends } = prepared(text);
+  const found = findWord(word, folded, options);
+  if (!found || !starts || !ends) return found;
+  return found.map(({ start, end }) => ({ start: starts[start], end: ends[end - 1] }));
+}
+
+/** The ranges in reading order, with those that touch or overlap joined. */
+export function mergeTextMatchRanges(
+  found: readonly TextMatchRange[],
+): TextMatchRange[] {
+  const ranges: TextMatchRange[] = [];
+  for (const range of [...found].sort((left, right) => left.start - right.start)) {
+    const last = ranges.at(-1);
+    if (last && range.start <= last.end) last.end = Math.max(last.end, range.end);
+    else ranges.push({ ...range });
+  }
+  return ranges;
 }
 
 /**
@@ -255,21 +296,12 @@ export function textMatchRanges(
   text: string | MatchText,
   options: TextMatchOptions = {},
 ): TextMatchRange[] {
-  const { folded, starts, ends } = prepared(text);
-  const found = textMatchWords(query)
-    .flatMap((word) => findWord(word, folded, options) ?? [])
-    .map(({ start, end }) => ({
-      start: starts ? starts[start] : start,
-      end: ends ? ends[end - 1] : end,
-    }))
-    .sort((left, right) => left.start - right.start);
-  const ranges: TextMatchRange[] = [];
-  for (const range of found) {
-    const last = ranges.at(-1);
-    if (last && range.start <= last.end) last.end = Math.max(last.end, range.end);
-    else ranges.push(range);
-  }
-  return ranges;
+  const field = prepared(text);
+  return mergeTextMatchRanges(
+    textMatchWords(query).flatMap(
+      (word) => textWordRanges(word, field, options) ?? [],
+    ),
+  );
 }
 
 export type TextMatchSegment = { text: string; marked: boolean };

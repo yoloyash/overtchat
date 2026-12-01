@@ -4,7 +4,6 @@ import { Ionicons } from "@expo/vector-icons";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { agentProviderMetadata } from "@overtchat/agent-bridge";
 import { agentSessionDisplayTitle } from "@overtchat/shared/agent-attention";
-import { textMatchRanges } from "@overtchat/shared/text-match";
 import { useFormatLocale } from "@/components/I18nProvider";
 import { HighlightedText } from "@/components/ui/HighlightedText";
 import { useTheme } from "@/lib/theme";
@@ -16,8 +15,8 @@ import {
   type AgentSessionRowContext,
 } from "@/lib/agents/attention";
 import {
-  AGENT_SESSION_NAME_MATCH,
-  AGENT_SESSION_TEXT_MATCH,
+  agentSessionLineMarks,
+  agentSessionTitleMarks,
   type AgentSessionSnippet,
 } from "@/lib/agents/search";
 import { agentHostLabel } from "@/lib/agents/workspaces";
@@ -199,7 +198,7 @@ export function AgentSessionRow({
               // A session with no title shows a placeholder the search never read.
               ranges={
                 agentSessionDisplayTitle(item.session)
-                  ? textMatchRanges(search, title, AGENT_SESSION_NAME_MATCH)
+                  ? agentSessionTitleMarks(search, title)
                   : []
               }
             />
@@ -224,13 +223,14 @@ export function AgentSessionRow({
           >
             <HighlightedText
               text={meta}
-              // The line is the session's request when it has one, else its setup.
-              ranges={textMatchRanges(
+              // Only the folder in a setup line is read as a name; a request
+              // or an agent's label is found as written.
+              ranges={agentSessionLineMarks(
                 search,
                 meta,
-                item.session.attention
-                  ? AGENT_SESSION_TEXT_MATCH
-                  : AGENT_SESSION_NAME_MATCH,
+                !item.session.attention && context === "all"
+                  ? entry.group.name
+                  : null,
               )}
             />
           </Text>

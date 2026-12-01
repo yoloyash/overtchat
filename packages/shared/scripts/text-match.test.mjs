@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   matchText,
+  mergeTextMatchRanges,
   splitTextMatch,
   textHasWord,
   textMatchRanges,
   textMatchWords,
-  textsMatchQuery,
+  textWordRanges,
 } from "../src/text-match.ts";
 
 const NAME = { subsequence: true, typos: true };
@@ -78,14 +79,42 @@ test("a misspelling of a word's opening letters is found, and marks the word", (
   assert.deepEqual(marked("Reglagse", "Document the Réglages page", PROSE), ["Réglages"]);
 });
 
-test("every word must be found, in any of the texts", () => {
-  const texts = ["Fix the flaky test", "Retried the socket handshake", "Claude Code"];
-  assert.equal(textsMatchQuery("claude flaky", texts), true);
-  assert.equal(textsMatchQuery("SOCKET handshake", texts), true);
-  assert.equal(textsMatchQuery("claude docs", texts), false);
-  assert.equal(textsMatchQuery("cluade flakey", texts, PROSE), true);
-  assert.equal(textsMatchQuery("", texts), true);
-  assert.equal(textsMatchQuery("anything", []), false);
+test("a script written without spaces gets no misspellings", () => {
+  // The run is a sentence, so one changed character is another sentence.
+  assert.equal(textHasWord("删除用户数据", "删除用户数组的重复项", PROSE), false);
+  assert.equal(textHasWord("修复登陆问题", "修复登录问题", PROSE), false);
+  assert.equal(textHasWord("登录问题", "请修复登录问题", PROSE), true);
+});
+
+test("capitals fold to the letter a query types", () => {
+  assert.equal(textHasWord(textMatchWords("οδός")[0], "ΟΔΟΣ"), true);
+  assert.equal(textHasWord(textMatchWords("ΟΔΟΣ")[0], "η οδός"), true);
+  // Plain letters beside others are folded the same way.
+  assert.deepEqual(marked("fix", "Réglages — FIX the page"), ["FIX"]);
+});
+
+test("one word's ranges are in the text's own offsets, or null", () => {
+  assert.deepEqual(textWordRanges("reglages", "Les Réglages"), [{ start: 4, end: 12 }]);
+  assert.deepEqual(textWordRanges("relnot", "release-notes", NAME), [
+    { start: 0, end: 3 },
+    { start: 8, end: 11 },
+  ]);
+  assert.equal(textWordRanges("missing", "Les Réglages", NAME), null);
+});
+
+test("ranges are merged in reading order", () => {
+  assert.deepEqual(
+    mergeTextMatchRanges([
+      { start: 8, end: 10 },
+      { start: 0, end: 3 },
+      { start: 3, end: 5 },
+      { start: 9, end: 12 },
+    ]),
+    [
+      { start: 0, end: 5 },
+      { start: 8, end: 12 },
+    ],
+  );
 });
 
 test("marks follow the text's own characters, in order and without overlaps", () => {

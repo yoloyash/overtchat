@@ -10,7 +10,6 @@ import {
   type AgentProviderId,
 } from "@overtchat/agent-bridge";
 import { formatUpdatedAt } from "@overtchat/shared";
-import { textMatchRanges } from "@overtchat/shared/text-match";
 import { useFormatLocale } from "@/components/I18nProvider";
 import { SidebarToggle } from "@/components/SidebarToggle";
 import {
@@ -32,11 +31,12 @@ import {
 } from "@/components/ui/select";
 import type { AgentAttentionItem } from "@/lib/agents/attention";
 import {
-  AGENT_SESSION_NAME_MATCH,
   agentSessionCreatedAt,
   agentSessionHosts,
+  agentSessionLineMarks,
   agentSessionProviders,
   agentSessionSnippet,
+  agentSessionTitleMarks,
   agentSessionWorkspaces,
   searchAgentSessions,
   type AgentSessionSort,
@@ -442,7 +442,7 @@ function HistoryRow({
                 // A session with no title shows a placeholder the search never read.
                 ranges={
                   agentSessionDisplayTitle(session)
-                    ? textMatchRanges(query, title, AGENT_SESSION_NAME_MATCH)
+                    ? agentSessionTitleMarks(query, title)
                     : []
                 }
               />
@@ -454,7 +454,7 @@ function HistoryRow({
             <span className="truncate">
               <HighlightedText
                 text={setup}
-                ranges={textMatchRanges(query, setup, AGENT_SESSION_NAME_MATCH)}
+                ranges={agentSessionLineMarks(query, setup, group.name)}
               />
             </span>
           </span>

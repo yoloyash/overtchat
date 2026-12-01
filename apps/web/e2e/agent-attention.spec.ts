@@ -420,9 +420,15 @@ test("history searches every session and filters by machine, folder and agent", 
   await expect(results).toHaveCount(1);
   await expect(results.locator("mark")).toHaveText(["flaky", "test"]);
   // So do a name's letters in order.
+  await page.getByRole("searchbox", { name: "Search sessions" }).fill("parsr");
+  await expect(results).toHaveCount(1);
+  await expect(results.locator("mark")).toHaveText(["pars", "r"]);
+  // A machine is one of a few fixed labels, found only as it is written.
   await page.getByRole("searchbox", { name: "Search sessions" }).fill("hmsrv");
+  await expect(results).toHaveCount(0);
+  await page.getByRole("searchbox", { name: "Search sessions" }).fill("home-server");
   await expect(results).toHaveCount(2);
-  await expect(results.first().locator("mark")).toHaveText(["h", "m", "s", "rv"]);
+  await expect(results.first().locator("mark")).toHaveText(["home-server"]);
   // Words found only in the first message bring it in place of the last reply.
   await page.getByRole("searchbox", { name: "Search sessions" }).fill("through");
   await expect(results).toHaveCount(1);
