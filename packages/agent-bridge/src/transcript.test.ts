@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { AgentRuntimeSnapshot } from "./agents";
-import { agentHistoryPage, windowAgentSnapshot } from "./transcript";
+import {
+  agentHistoryAnchor,
+  agentHistoryBefore,
+  agentHistoryOffset,
+  agentHistoryPage,
+  isAgentHistorySearch,
+  windowAgentSnapshot,
+} from "./transcript";
 import { prependAgentHistoryPage } from "./replica";
 
 function snapshot(): AgentRuntimeSnapshot {
@@ -99,3 +106,103 @@ describe("agent transcript windows", () => {
     ).toBe(8);
   });
 });
+
+describe("agent transcript search", () => {
+  it("offers exactly the messages a client has not loaded, however many pages it has", () => {
+    const original = snapshot();
+    const cursor = { epoch: "epoch", sequence: 7 };
+    let replica = {
+      snapshot: windowAgentSnapshot(original, cursor.epoch),
+      cursor,
+    };
+    expect(agentHistoryOffset(original)).toBe(0);
+    while (replica.snapshot.history?.beforeCursor) {
+      const anchor = replica.snapshot.history.beforeCursor;
+      const offset = agentHistoryOffset(replica.snapshot);
+      expect(agentHistoryAnchor(anchor)).toEqual({
+        epoch: cursor.epoch,
+        before: offset,
+      });
+      // The loaded window starts where the unloaded messages end.
+      expect(original.messages.slice(offset)).toEqual(
+        replica.snapshot.messages,
+      );
+      expect(agentHistoryBefore(original, cursor, anchor)).toEqual(
+        original.messages.slice(0, offset),
+      );
+      replica = prependAgentHistoryPage(
+        replica,
+        agentHistoryPage(original, cursor, anchor),
+      ) as typeof replica;
+    }
+    expect(agentHistoryOffset(replica.snapshot)).toBe(0);
+  });
+
+  it("refuses an anchor from a transcript that has since changed", () => {
+    const original = snapshot();
+    const cursor = { epoch: "epoch", sequence: 7 };
+    const anchor = windowAgentSnapshot(original, cursor.epoch).history!
+      .beforeCursor!;
+    expect(() =>
+      agentHistoryBefore(original, { ...cursor, epoch: "new" }, anchor),
+    ).toThrow("history changed");
+    expect(() =>
+      agentHistoryBefore(
+        { ...original, messages: original.messages.slice(5) },
+        cursor,
+        anchor,
+      ),
+    ).toThrow("history changed");
+    // An anchor this connector never wrote is refused the same way.
+    for (const unreadable of ["not json", "null", "7", "{}"]) {
+      expect(() => agentHistoryBefore(original, cursor, unreadable)).toThrow(
+        "history changed",
+      );
+    }
+  });
+
+  it("reads an unreadable anchor as nothing unloaded", () => {
+    const original = snapshot();
+    for (const beforeCursor of [
+      "not json",
+      "null",
+      '{"epoch":"epoch","before":-3}',
+      '{"before":4}',
+      "{}",
+    ]) {
+      expect(agentHistoryAnchor(beforeCursor)).toBeNull();
+      expect(
+        agentHistoryOffset({ ...original, history: { beforeCursor } }),
+      ).toBe(0);
+    }
+    expect(agentHistoryAnchor(null)).toBeNull();
+  });
+
+  it("accepts only ordered matches with a positive count", () => {
+    const search = {
+      sessionId: "session",
+      cursor: { epoch: "epoch", sequence: 7 },
+      anchor: "anchor",
+      matches: [
+        { index: 2, count: 1 },
+        { index: 9, count: 3 },
+      ],
+      truncated: false,
+    };
+    expect(isAgentHistorySearch(search)).toBe(true);
+    expect(isAgentHistorySearch({ ...search, matches: [] })).toBe(true);
+    for (const matches of [
+      [{ index: 9, count: 1 }, { index: 2, count: 1 }],
+      [{ index: 2, count: 1 }, { index: 2, count: 1 }],
+      [{ index: 2, count: 0 }],
+      [{ index: -1, count: 1 }],
+      [{ index: 1.5, count: 1 }],
+      [null],
+    ]) {
+      expect(isAgentHistorySearch({ ...search, matches })).toBe(false);
+    }
+    expect(isAgentHistorySearch({ ...search, truncated: undefined })).toBe(false);
+    expect(isAgentHistorySearch({ ...search, cursor: null })).toBe(false);
+  });
+});
+

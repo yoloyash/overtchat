@@ -547,6 +547,15 @@ export const agents: Translation["agents"] = {
       withStopped: "{{summary}}, {{formattedCount}} arrêté(s)",
     },
   },
+  find: {
+    label: "Rechercher dans la session",
+    olderSearchFailed:
+      "La recherche dans les messages plus anciens a échoué.",
+    olderNotSearched:
+      "Seuls les messages chargés sont inclus dans la recherche. Mettez à jour le connecteur hôte de cette machine pour rechercher dans toute la session.",
+    olderTruncated:
+      "Cette session contient plus de résultats que la recherche ne peut en afficher. Les plus anciens sont omis.",
+  },
   messages: {
     loadOlder: "Charger les messages plus anciens",
     scrollToBottom: "Faire défiler jusqu’en bas",
@@ -640,6 +649,8 @@ export const agents: Translation["agents"] = {
     invalidSessionSync:
       "Le Host Connector a renvoyé une synchronisation de session non valide.",
     invalidHistoryPage: "Page d’historique d’agent non valide.",
+    invalidHistorySearch:
+      "Résultat de recherche dans l’historique d’agent non valide.",
     connectionLostWhileSending:
       "La connexion a été perdue pendant l’envoi ; l’issue de la commande est donc inconnue. Inspectez la session avant de réessayer ; une nouvelle tentative inchangée réutilisera le même identifiant de commande.",
     noAccountUsage:

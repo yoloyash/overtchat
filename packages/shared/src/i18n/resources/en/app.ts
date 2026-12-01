@@ -203,7 +203,7 @@ export const app = {
       stopSpeaking: "Stop Speaking",
       view: "View",
       toggleSidebar: "Toggle Sidebar",
-      searchChats: "Search Chats",
+      search: "Search",
       reload: "Reload",
       forceReload: "Force Reload",
       toggleDevTools: "Toggle Developer Tools",

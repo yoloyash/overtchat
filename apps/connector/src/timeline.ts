@@ -19,9 +19,12 @@ import {
   type AgentSessionSync,
   reconcileAgentRuntimeSnapshot,
   windowAgentSnapshot,
+  agentHistoryBefore,
   agentHistoryPage,
   type AgentHistoryPage,
+  type AgentHistorySearch,
 } from "@overtchat/agent-bridge";
+import { searchAgentHistory } from "./history-search.js";
 
 const FORMAT = 1;
 const COMMIT_DELAY_MS = 25;
@@ -374,6 +377,32 @@ export class ConnectorTimelineStore {
         before,
       );
     });
+  }
+
+  /** Where `query` occurs in the messages older than the `before` anchor. */
+  async searchHistory(
+    sessionId: string,
+    before: string,
+    query: string,
+  ): Promise<AgentHistorySearch> {
+    this.assertOpen();
+    await this.flushPending(sessionId);
+    const { cursor, messages } = await this.enqueue(sessionId, async () => {
+      const state = await this.requireState(sessionId);
+      const cursor = { epoch: state.epoch, sequence: state.sequence };
+      return {
+        cursor,
+        messages: agentHistoryBefore(state.snapshot, cursor, before),
+      };
+    });
+    // Snapshots are replaced, never edited, so a long transcript is read
+    // outside the session's queue and live events keep committing meanwhile.
+    return {
+      sessionId,
+      cursor,
+      anchor: before,
+      ...(await searchAgentHistory(messages, query)),
+    };
   }
 
   async flush(sessionId: string): Promise<void> {

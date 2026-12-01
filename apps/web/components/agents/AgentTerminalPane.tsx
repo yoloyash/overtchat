@@ -625,6 +625,8 @@ export function AgentTerminalPane({
   return (
     <section
       className="relative flex h-full min-h-0 flex-col bg-background"
+      // The terminal has its own find, and its shell reads Ctrl+F.
+      data-agent-find-elsewhere=""
       aria-label={t("agents.terminal.workspaceTerminal")}
     >
       <div className="flex h-10 shrink-0 items-center gap-2 border-b bg-muted/25 px-3">
