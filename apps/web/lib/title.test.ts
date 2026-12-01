@@ -4,6 +4,7 @@ import type { UIMessage } from "ai";
 const mocks = vi.hoisted(() => ({
   createConfiguredLanguageModel: vi.fn(),
   generateText: vi.fn(),
+  getChat: vi.fn(),
   getChatTitleContext: vi.fn(),
   getTaskModelConfig: vi.fn(),
   setTitleIfNull: vi.fn(),
@@ -13,6 +14,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("server-only", () => ({}));
 vi.mock("ai", () => ({ generateText: mocks.generateText }));
 vi.mock("@/lib/db/chats", () => ({
+  getChat: mocks.getChat,
   getChatTitleContext: mocks.getChatTitleContext,
   setTitleIfNull: mocks.setTitleIfNull,
 }));
@@ -27,6 +29,7 @@ vi.mock("@/lib/providers/server/registry", () => ({
 }));
 
 import {
+  awaitedChatTitle,
   buildTitlePromptText,
   cleanGeneratedTitle,
   ensureChatTitle,
@@ -231,7 +234,7 @@ describe("title helpers", () => {
       expect.objectContaining({
         maxRetries: 0,
         prompt: expect.stringContaining("<user_message>"),
-        providerOptions: { custom: { reasoningEffort: "none" } },
+        providerOptions: undefined,
       }),
     );
     expect(mocks.generateText.mock.calls[0][0]).not.toHaveProperty(
@@ -321,10 +324,12 @@ describe("title helpers", () => {
     );
   });
 
-  it("preserves saved provider options while disabling reasoning", async () => {
+  it("sends saved provider options without adding thinking fields", async () => {
     mocks.createConfiguredLanguageModel.mockReturnValue({
       model: "model",
-      providerOptions: { custom: { user: "saved-user" } },
+      providerOptions: {
+        custom: { user: "saved-user", reasoning_effort: "off" },
+      },
       providerOptionsKey: "custom",
     });
 
@@ -337,10 +342,73 @@ describe("title helpers", () => {
     expect(mocks.generateText).toHaveBeenCalledWith(
       expect.objectContaining({
         providerOptions: {
-          custom: { user: "saved-user", reasoningEffort: "none" },
+          custom: { user: "saved-user", reasoning_effort: "off" },
         },
       }),
     );
+  });
+
+  it("joins a title request already under way for the same chat", async () => {
+    let finish: (value: ReturnType<typeof generationResult>) => void = () => {};
+    mocks.generateText.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const input = {
+      chatId: "chat",
+      userId: "user",
+      fallbackModelConfig: modelConfig,
+    };
+
+    const first = ensureChatTitle(input);
+    const second = ensureChatTitle(input);
+    const other = ensureChatTitle({ ...input, chatId: "other-chat" });
+    await vi.waitFor(() =>
+      expect(mocks.generateText).toHaveBeenCalledTimes(2),
+    );
+    finish(generationResult("Shared Title"));
+
+    await expect(first).resolves.toBe("Shared Title");
+    await expect(second).resolves.toBe("Shared Title");
+    await expect(other).resolves.toBe("Server Owned Titles");
+    expect(mocks.generateText).toHaveBeenCalledTimes(2);
+
+    await ensureChatTitle(input);
+    expect(mocks.generateText).toHaveBeenCalledTimes(3);
+  });
+
+  it("reads a title once the one being generated has landed, without waiting past the limit", async () => {
+    let finish: (value: ReturnType<typeof generationResult>) => void = () => {};
+    mocks.generateText.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    mocks.getChat.mockResolvedValue({ title: null });
+    const generating = ensureChatTitle({
+      chatId: "chat",
+      userId: "user",
+      fallbackModelConfig: modelConfig,
+    });
+    await vi.waitFor(() => expect(mocks.generateText).toHaveBeenCalled());
+
+    // Still being written when the wait runs out: no title yet.
+    await expect(awaitedChatTitle("chat", "user", 1)).resolves.toBeNull();
+
+    const waiting = awaitedChatTitle("chat", "user", 60_000);
+    await Promise.resolve();
+    expect(mocks.getChat).toHaveBeenCalledTimes(1);
+    mocks.getChat.mockResolvedValue({ title: " Landed Title " });
+    finish(generationResult("Landed Title"));
+    await expect(waiting).resolves.toBe("Landed Title");
+    await generating;
+
+    // Nothing under way: the saved title, read for its owner.
+    await expect(awaitedChatTitle("chat", "user", 60_000)).resolves.toBe("Landed Title");
+    expect(mocks.getChat).toHaveBeenLastCalledWith("chat", "user");
+    mocks.getChat.mockResolvedValue(null);
+    await expect(awaitedChatTitle("gone", "user", 60_000)).resolves.toBeNull();
   });
 
   it("does not persist anything when generation fails", async () => {

@@ -188,7 +188,7 @@ services:
     container_name: overtchat-sandbox-full
     profiles: [sandbox-full]
 
-  # To expose overtchat via Cloudflare Tunnel, uncomment below and paste your
+  # To expose OvertChat via Cloudflare Tunnel, uncomment below and paste your
   # tunnel token. Nothing else on this stack is reachable from the internet —
   # searxng and kokoro stay on the internal Docker network.
   #

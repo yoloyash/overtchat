@@ -674,7 +674,6 @@ export async function runChat(
   const streamId = crypto.randomUUID();
   const controller = temporary ? null : new AbortController();
   let streamClaimed = false;
-  let titlePromise: Promise<string | null> | null = null;
 
   if (controller) {
     cancelRegistry.register(streamId, controller);
@@ -974,7 +973,10 @@ export async function runChat(
       !options.unattended &&
       (existingChat?.title ?? null) === null
     ) {
-      titlePromise = ensureChatTitle({
+      // The reply does not wait for the title: a slow title model would keep
+      // a finished reply open. Clients ask for the chat list again until the
+      // title lands.
+      void ensureChatTitle({
         chatId,
         userId,
         fallbackModelConfig: modelConfig,
@@ -1247,7 +1249,6 @@ export async function runChat(
           }
         } finally {
           cancelRegistry.unregister(streamId);
-          if (titlePromise) await titlePromise;
         }
       },
     });
