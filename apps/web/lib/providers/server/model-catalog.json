@@ -2103,52 +2103,6 @@
         ]
       }
     },
-    "claude-sonnet-4-5": {
-      "context": 200000,
-      "output": 64000,
-      "cost": {
-        "cache_read": 0.3,
-        "cache_write": 3.75,
-        "input": 3,
-        "output": 15
-      },
-      "input_modalities": [
-        "text",
-        "image",
-        "pdf"
-      ],
-      "output_modalities": [
-        "text"
-      ],
-      "attachment": true,
-      "tool_call": true,
-      "reasoning": true,
-      "structured_output": true,
-      "temperature": true
-    },
-    "claude-sonnet-4-5-20250929": {
-      "context": 200000,
-      "output": 64000,
-      "cost": {
-        "cache_read": 0.3,
-        "cache_write": 3.75,
-        "input": 3,
-        "output": 15
-      },
-      "input_modalities": [
-        "text",
-        "image",
-        "pdf"
-      ],
-      "output_modalities": [
-        "text"
-      ],
-      "attachment": true,
-      "tool_call": true,
-      "reasoning": true,
-      "structured_output": true,
-      "temperature": true
-    },
     "claude-sonnet-4-6": {
       "context": 1000000,
       "output": 128000,
