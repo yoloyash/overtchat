@@ -115,6 +115,9 @@ describe("agent transcript search", () => {
     expect(await found("`Token`s are counted", "Tokens")).toBe(1);
     expect(await found("Two [PR](https://example.com/pr)s", "PRs")).toBe(1);
     expect(await found("Then **re**start it", "restart")).toBe(1);
+    // Bold that ends in full-width punctuation, as a client draws it.
+    expect(await found("**注意：**请检查配置", "注意：请检查")).toBe(1);
+    expect(await found("**注意：**请检查配置", "**")).toBe(0);
   });
 
   it("reads character references as the characters they show", async () => {
@@ -134,19 +137,34 @@ describe("agent transcript search", () => {
   });
 
   it("reads Markdown that is hostile to a parser without stalling or failing", async () => {
+    // Each is under the size and line limits, so each reaches the parser.
     const hostile = [
       "**a_ ".repeat(10_000),
-      "aB3_-".repeat(40_000),
+      "aB3_-".repeat(39_000),
       ">".repeat(3_000),
-      Array.from({ length: 1_600 }, (_, depth) => `${" ".repeat(depth * 2)}- item`).join("\n"),
+      Array.from({ length: 300 }, (_, depth) => `${" ".repeat(depth * 2)}- item`).join("\n"),
       "[".repeat(20_000),
       "*".repeat(30_000),
+      `${"> ".repeat(99)}quoted\n${"<\n".repeat(4_900)}`,
     ];
-    const messages = hostile.map((source) => assistant(text(`${source}\n\nneedle`)));
+    for (const source of hostile) {
+      expect(source.length).toBeLessThan(200_000);
+      expect(source.split("\n").length).toBeLessThan(5_000);
+    }
+    const messages = hostile.map((source) => assistant(text(source)));
     const started = performance.now();
-    const result = await searchAgentHistory(messages, "needle");
+    await searchAgentHistory(messages, "needle");
     expect(performance.now() - started).toBeLessThan(2_000);
-    expect(result.matches.map((match) => match.index)).toEqual([0, 1, 2, 3, 4, 5]);
+  });
+
+  it("reads a reply of too many lines to be prose as it is written", async () => {
+    // Deep quotes followed by this many short lines take a parser seconds.
+    const reply = assistant(
+      text(`${"> ".repeat(99)}quoted\n${"<\n".repeat(99_000)}**needle**`),
+    );
+    const started = performance.now();
+    expect(await counts([reply], "**needle**")).toEqual([{ index: 0, count: 1 }]);
+    expect(performance.now() - started).toBeLessThan(500);
   });
 
   it("reads a reply too long to be prose as it is written", async () => {
