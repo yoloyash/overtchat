@@ -163,8 +163,8 @@ signs everyone out and invalidates stored two-factor secrets.
 
 This stack has no bundled search, speech, or voice containers. Configure Brave
 or an existing SearXNG instance, and OpenAI-compatible TTS or STT, under
-**Settings → Services**. Redis lets an interrupted response resume after a
-reload; remove the `redis` service and `REDIS_URL` to run without it. Reverse
+**Settings → Services**. The app no longer uses Redis; you can remove the
+`redis` service and `REDIS_URL`. Reverse
 proxies must forward WebSocket upgrades (see
 [Cloudflare Tunnel or another reverse proxy](#cloudflare-tunnel-or-another-reverse-proxy)).
 To reach a model server on the host, use `host.containers.internal` with Podman;

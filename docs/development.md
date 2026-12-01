@@ -42,9 +42,9 @@ origin, configure `EXTRA_TRUSTED_ORIGINS` and Next.js `allowedDevOrigins`.
 | `OVERTCHAT_DEV_REDIS_PORT` | Override the development Redis port |
 
 Chat generation runs on the server. SQLite persists its status and completed
-messages; Redis buffers live events for reconnecting clients. Without Redis,
-generations still complete and clients recover saved messages, but cannot
-replay missed live deltas.
+messages; the server process holds a running reply's live events, so a client
+that lost its connection continues from the last event it received. The Redis
+container the stack starts is no longer used by the app.
 
 ## Dependency updates
 
@@ -471,12 +471,12 @@ a different time zone when the change touches times.
 
 ```sh
 npm run test -w packages/shared --
-npm run test -w apps/web -- lib/scheduled-tasks lib/db/scheduledTasks.test.ts app/api/scheduled-tasks app/api/chat/route.test.ts lib/chat/request.test.ts lib/notifications/chat.test.ts lib/streams/context.test.ts lib/db/chatTurns.test.ts app/api/capabilities/route.test.ts
-REDIS_URL=redis://127.0.0.1:6379 E2E_PORT=4791 npm run test:e2e -w apps/web -- scheduled-tasks.spec.ts
+npm run test -w apps/web -- lib/scheduled-tasks lib/db/scheduledTasks.test.ts app/api/scheduled-tasks app/api/chat/route.test.ts lib/chat/request.test.ts lib/notifications/chat.test.ts lib/streams lib/db/chatTurns.test.ts app/api/capabilities/route.test.ts
+E2E_PORT=4791 npm run test:e2e -w apps/web -- scheduled-tasks.spec.ts
 ```
 
-The spec runs against the standalone build. With `REDIS_URL` set it also stops
-a run in progress, which is the check that the startup code and the routes
+The spec runs against the standalone build. It also stops a run in progress,
+which is the check that the startup code and the routes
 share state (`globalThis`, since the standalone build bundles them apart).
 
 To watch a real model use the skill, point a model configuration at a local

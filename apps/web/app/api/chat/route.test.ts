@@ -45,8 +45,8 @@ const mocks = vi.hoisted(() => {
     cancelRegister: vi.fn(),
     cancelUnregister: vi.fn(),
     cancelHas: vi.fn(),
-    getStreamContext: vi.fn(),
-    resumeChatStreamResponse: vi.fn(),
+    publishReply: vi.fn(),
+    replyStreamResponse: vi.fn(),
     currentDateSystemPrompt: vi.fn(),
     consumeStream: vi.fn(),
     generateText: vi.fn(),
@@ -243,11 +243,13 @@ vi.mock("@/lib/streams/cancel-registry", () => ({
   unregister: mocks.cancelUnregister,
   has: mocks.cancelHas,
 }));
-vi.mock("@/lib/streams/context", () => ({
-  getStreamContext: mocks.getStreamContext,
+vi.mock("@/lib/streams/reply-events", () => ({
+  publishReply: mocks.publishReply,
+  keepReplyAlive: (work: Promise<unknown>) => void work,
 }));
-vi.mock("@/lib/streams/http", () => ({
-  resumeChatStreamResponse: mocks.resumeChatStreamResponse,
+vi.mock("@/lib/streams/http", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/streams/http")>(),
+  replyStreamResponse: mocks.replyStreamResponse,
 }));
 
 import { ProviderConfigurationError } from "@/lib/providers/server/errors";
@@ -295,13 +297,16 @@ const modelConfig = {
   sortOrder: 0,
 };
 
-function request(): Request {
+function request(headers: Record<string, string> = {}): Request {
   return new Request("http://server.test/api/chat", {
     method: "POST",
-    headers: { Origin: "exp://mobile" },
+    headers: { Origin: "exp://mobile", ...headers },
     body: "{}",
   });
 }
+
+/** A send from a client that reads the reply from the stream route. */
+const receiptRequest = () => request({ Accept: "application/json" });
 
 function existingChat(activeStreamId: string | null = null) {
   return {
@@ -387,10 +392,12 @@ describe("chat route setup boundary", () => {
     mocks.commitChatTurn.mockReturnValue("committed");
     mocks.completeChatStream.mockReturnValue(true);
     mocks.failChatStream.mockReturnValue(true);
-    mocks.resumeChatStreamResponse.mockResolvedValue(null);
+    mocks.publishReply.mockResolvedValue(undefined);
+    mocks.replyStreamResponse.mockImplementation(
+      () => new Response("stream", { status: 200 }),
+    );
     mocks.clearActiveStreamId.mockResolvedValue(undefined);
     mocks.ensureChatTitle.mockResolvedValue(null);
-    mocks.getStreamContext.mockReturnValue(null);
     mocks.currentDateSystemPrompt.mockReturnValue(mocks.currentDatePrompt);
     mocks.consumeStream.mockResolvedValue(undefined);
     mocks.agentStream.mockImplementation(async () => ({
@@ -1308,54 +1315,76 @@ describe("chat route setup boundary", () => {
     });
   });
 
-  it("consumes the response stream so abort cleanup runs without resumability", async () => {
+  it("reads a temporary reply to its end so abort cleanup runs", async () => {
+    mocks.parseChatRequest.mockResolvedValue({
+      ...parsedRequest,
+      temporary: true,
+    });
+
     await POST(request());
 
-    expect(mocks.getStreamContext).toHaveBeenCalledOnce();
     expect(mocks.responseOptions?.consumeSseStream).toBe(mocks.consumeStream);
     expect(mocks.consumeStream).toHaveBeenCalledWith({
       stream: mocks.responseStream,
     });
+    expect(mocks.publishReply).not.toHaveBeenCalled();
   });
 
-  it("buffers a response-stream copy when resumability is enabled", async () => {
-    const createNewResumableStream = vi.fn().mockResolvedValue(undefined);
-    mocks.getStreamContext.mockReturnValue({ createNewResumableStream });
+  it("answers a temporary send with the reply even when a receipt is asked for", async () => {
+    mocks.parseChatRequest.mockResolvedValue({
+      ...parsedRequest,
+      temporary: true,
+    });
 
+    const response = await POST(receiptRequest());
+
+    expect(response.status).toBe(200);
+    await expect(response.text()).resolves.toBe("stream");
+    expect(mocks.publishReply).not.toHaveBeenCalled();
+  });
+
+  it("publishes a saved chat's reply whoever reads it", async () => {
     await POST(request());
     const claim = mocks.commitChatTurn.mock.calls[0][0];
 
-    expect(createNewResumableStream).toHaveBeenCalledWith(
+    expect(mocks.publishReply).toHaveBeenCalledExactlyOnceWith(
       claim.streamId,
-      expect.any(Function),
+      expect.any(ReadableStream),
     );
-    expect(createNewResumableStream.mock.calls[0][1]()).toBe(
-      mocks.responseStream,
-    );
+    expect(mocks.createUIMessageStreamResponse).not.toHaveBeenCalled();
     expect(mocks.consumeStream).not.toHaveBeenCalled();
   });
 
-  it("registers the resumable stream before returning the response", async () => {
-    let markReady = () => {};
-    const ready = new Promise<void>((resolve) => {
-      markReady = resolve;
-    });
-    const createNewResumableStream = vi.fn().mockReturnValue(ready);
-    mocks.getStreamContext.mockReturnValue({ createNewResumableStream });
+  it("answers a send with the reply for a client from before receipts", async () => {
+    const response = await POST(request());
+    const claim = mocks.commitChatTurn.mock.calls[0][0];
 
-    let didReturn = false;
-    const responsePromise = POST(request()).then((response) => {
-      didReturn = true;
-      return response;
-    });
+    expect(response.status).toBe(200);
+    await expect(response.text()).resolves.toBe("stream");
+    expect(mocks.replyStreamResponse).toHaveBeenCalledExactlyOnceWith(
+      claim.streamId,
+    );
+    // The reply is registered before anything reads it.
+    expect(mocks.publishReply.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.replyStreamResponse.mock.invocationCallOrder[0],
+    );
+  });
 
-    await vi.waitFor(() => {
-      expect(createNewResumableStream).toHaveBeenCalledOnce();
-    });
-    expect(didReturn).toBe(false);
+  it("answers a send with a receipt naming the reply", async () => {
+    const response = await POST(receiptRequest());
+    const claim = mocks.commitChatTurn.mock.calls[0][0];
 
-    markReady();
-    await expect(responsePromise).resolves.toHaveProperty("status", 200);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toContain("application/json");
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    await expect(response.json()).resolves.toEqual({
+      streamId: claim.streamId,
+    });
+    expect(mocks.publishReply).toHaveBeenCalledExactlyOnceWith(
+      claim.streamId,
+      expect.any(ReadableStream),
+    );
+    expect(mocks.replyStreamResponse).not.toHaveBeenCalled();
   });
 
   it("blocks a second request while the claimed stream is active", async () => {
@@ -1405,7 +1434,7 @@ describe("chat route setup boundary", () => {
       startedAt: new Date(),
       completedAt: null,
     });
-    mocks.resumeChatStreamResponse.mockResolvedValue(
+    mocks.replyStreamResponse.mockReturnValue(
       new Response("resumed", { status: 200 }),
     );
 
@@ -1413,9 +1442,7 @@ describe("chat route setup boundary", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("X-OvertChat-Generation")).toBe("resumed");
-    expect(mocks.resumeChatStreamResponse).toHaveBeenCalledWith(
-      "existing-stream",
-    );
+    expect(mocks.replyStreamResponse).toHaveBeenCalledWith("existing-stream");
     expect(mocks.getModelConfig).not.toHaveBeenCalled();
     expect(mocks.agentStream).not.toHaveBeenCalled();
     expect(mocks.commitChatTurn).not.toHaveBeenCalled();
@@ -1441,9 +1468,81 @@ describe("chat route setup boundary", () => {
     await expect(response.text()).resolves.toBe(
       "Generation request was already completed",
     );
-    expect(mocks.resumeChatStreamResponse).not.toHaveBeenCalled();
+    expect(mocks.replyStreamResponse).not.toHaveBeenCalled();
     expect(mocks.getModelConfig).not.toHaveBeenCalled();
     expect(mocks.agentStream).not.toHaveBeenCalled();
+  });
+
+  it("refuses a duplicate start whose reply cannot be read here", async () => {
+    mocks.getChatGenerationByRequestId.mockResolvedValue({
+      id: "existing-stream",
+      chatId: "chat",
+      userId: "user",
+      clientRequestId: "client-request",
+      requestFingerprint: "request-fingerprint",
+      status: "running",
+      error: null,
+      responseMessageId: null,
+      startedAt: new Date(),
+      completedAt: null,
+    });
+    mocks.replyStreamResponse.mockReturnValue(null);
+
+    const response = await POST(request());
+
+    expect(response.status).toBe(409);
+    expect(mocks.agentStream).not.toHaveBeenCalled();
+  });
+
+  it.each(["running", "complete", "error", "aborted"] as const)(
+    "gives a repeated send its receipt again when the reply is %s",
+    async (status) => {
+      mocks.getChatGenerationByRequestId.mockResolvedValue({
+        id: "existing-stream",
+        chatId: "chat",
+        userId: "user",
+        clientRequestId: "client-request",
+        requestFingerprint: "request-fingerprint",
+        status,
+        error: null,
+        responseMessageId: null,
+        startedAt: new Date(),
+        completedAt: status === "running" ? null : new Date(),
+      });
+
+      const response = await POST(receiptRequest());
+
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toEqual({
+        streamId: "existing-stream",
+      });
+      expect(mocks.replyStreamResponse).not.toHaveBeenCalled();
+      expect(mocks.getModelConfig).not.toHaveBeenCalled();
+      expect(mocks.agentStream).not.toHaveBeenCalled();
+      expect(mocks.commitChatTurn).not.toHaveBeenCalled();
+    },
+  );
+
+  it("refuses a repeated request id that carries a different message", async () => {
+    mocks.getChatGenerationByRequestId.mockResolvedValue({
+      id: "existing-stream",
+      chatId: "chat",
+      userId: "user",
+      clientRequestId: "client-request",
+      requestFingerprint: "another-fingerprint",
+      status: "running",
+      error: null,
+      responseMessageId: null,
+      startedAt: new Date(),
+      completedAt: null,
+    });
+
+    const response = await POST(receiptRequest());
+
+    expect(response.status).toBe(409);
+    await expect(response.text()).resolves.toBe(
+      "Client request ID was already used",
+    );
   });
 
   it("continues an existing voice chat through ordinary text generation", async () => {
