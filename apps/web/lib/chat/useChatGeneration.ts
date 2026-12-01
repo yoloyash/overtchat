@@ -108,13 +108,11 @@ export function useChatGeneration({
           if (!response.ok) throw new Error("Could not cancel generation");
         },
         stopReader: () => latest.current.stopLocalStream(),
-        resumeReader: () => latest.current.resumeStream(),
         apply: (state) => {
           takeSavedMessage(latest.current.setMessages, state);
           latest.current.clearError();
           latest.current.onSettled();
         },
-        foreground: () => document.visibilityState !== "hidden",
       }),
     [generation, chatId],
   );
