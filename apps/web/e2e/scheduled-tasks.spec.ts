@@ -297,8 +297,6 @@ test("a task made on the Scheduled page runs by itself into a new chat", async (
 });
 
 test("a run in progress can be opened and stopped like any reply", async ({ page }) => {
-  // Without it, a page only joins a reply that it started itself.
-  test.skip(!process.env.REDIS_URL, "REDIS_URL is required to join a run in progress.");
   test.setTimeout(90_000);
   await page.goto("/scheduled");
   await createTask(page, "Long report", "Write the long report.");

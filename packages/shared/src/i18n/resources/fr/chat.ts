@@ -180,6 +180,7 @@ export const chat: Translation["chat"] = {
     scrollToBottom: "Faire défiler jusqu’en bas",
     assistantResponding: "L’assistant répond",
     reconnect: "Reconnecter",
+    reconnecting: "Reconnexion…",
     userMessage: "Message de l’utilisateur",
     assistantMessage: "Message de l’assistant",
     loadingMore: "Chargement des messages…",
