@@ -35,8 +35,10 @@ export type MatchText = FoldedText & {
 // a letter.
 const PLAIN = "\\t\\n\\r -\\]_a-~";
 const BEYOND_PLAIN = new RegExp(`[^${PLAIN}]`);
-// Runs of plain text, and between them one character at a time.
-const CHARACTERS = new RegExp(`([${PLAIN}]+)|[^${PLAIN}]`, "gu");
+// Runs of plain text, and between them one character at a time, with the
+// marks written over it. Marks are put in a set order when they are folded,
+// so a character and its marks fold together, as they do in a whole text.
+const CHARACTERS = new RegExp(`([${PLAIN}]+)|[^${PLAIN}]\\p{M}*`, "gu");
 const COMBINING = /\p{M}/u;
 const WORD_CHARACTER = /[\p{L}\p{N}]/u;
 const WORDS = /[\p{L}\p{N}]+/gu;
@@ -55,7 +57,7 @@ function foldWhole(text: string): string {
   );
 }
 
-// A text uses few distinct characters, so each is folded once.
+// A text uses few distinct characters, so each, with its marks, is folded once.
 const FOLDED_CHARACTERS_LIMIT = 20_000;
 const foldedCharacters = new Map<string, string>();
 
@@ -102,7 +104,7 @@ export function matchText(source: string): MatchText {
         starts.push(offset);
         ends.push(end);
       }
-      // A combining mark folds to nothing; it belongs to the letter before it.
+      // Marks that fold to nothing belong to the letter before them.
       if (!piece && ends.length && COMBINING.test(match[0])) {
         ends[ends.length - 1] = end;
       }
