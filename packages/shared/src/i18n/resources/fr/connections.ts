@@ -201,6 +201,12 @@ export const connections: Translation["connections"] = {
       pairComputer: "Appairer un ordinateur",
       pairComputerDetail:
         "Créez une commande à exécuter sur l’ordinateur que vous souhaitez connecter.",
+      installConnector: "Installer le connecteur sur {{name}}",
+      installConnectorDetail:
+        "Les agents s’exécutent ensuite sur la machine elle-même, avec les comptes auxquels vous y êtes connecté. Ses espaces de travail et ses chats sont conservés.",
+      installing: "Installation sur {{name}}…",
+      installingDetail:
+        "Cela peut prendre quelques minutes. Vous pouvez quitter cet écran.",
       manageOnWebTitle: "Gérer les agents et les espaces de travail",
       manageOnWebDetail:
         "Ajoutez ou supprimez des connexions et configurez SSH dans votre navigateur.",
@@ -209,6 +215,8 @@ export const connections: Translation["connections"] = {
       title: "Commande d’appairage",
       description:
         "Exécutez cette commande sur votre ordinateur. Expire {{time}}.",
+      machineDescription:
+        "Exécutez cette commande sur {{name}} (Linux ou macOS) pour y installer son connecteur. Expire {{time}}.",
       copy: "Copier la commande d’appairage",
       copied: "Commande copiée",
     },
