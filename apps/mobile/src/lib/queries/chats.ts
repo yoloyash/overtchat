@@ -1,6 +1,10 @@
 import { i18n } from "@overtchat/shared/i18n";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getChatQueueStore, type ChatKind } from "@overtchat/shared";
+import {
+  chatTitleRefetchInterval,
+  getChatQueueStore,
+  type ChatKind,
+} from "@overtchat/shared";
 import { authFetch, getApiBase } from "@/lib/api";
 import { queryKeys } from "@/lib/queries/keys";
 
@@ -25,6 +29,8 @@ export function useChats() {
       return json.chats;
     },
     staleTime: 30_000,
+    // A title can land after the reply that started it has ended.
+    refetchInterval: (query) => chatTitleRefetchInterval(query.state.data),
   });
 }
 

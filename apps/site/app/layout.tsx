@@ -36,7 +36,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(absoluteSiteUrl("/")),
   title: {
     default: DEFAULT_SITE_TITLE,
-    template: "%s — overtchat",
+    template: "%s — OvertChat",
   },
   description: DEFAULT_SITE_DESCRIPTION,
   applicationName: SITE_NAME,
