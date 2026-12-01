@@ -47,6 +47,7 @@ export const connections: Translation["connections"] = {
     summary_other: "{{count}} 台机器 · {{online}} 台在线",
     managed: "由 overtchat setup 配置",
     overSsh: "通过 {{name}} 的 SSH 连接",
+    windowsUnsupported: "主机连接器暂不支持 Windows",
     addMachine: "添加机器",
     installConnector: "安装连接器",
     addWorkspaceOn: "在 {{name}} 上添加工作区",

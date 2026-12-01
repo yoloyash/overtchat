@@ -9,3 +9,11 @@ export function isAbsoluteAgentPath(value: string): boolean {
   }
   return value.startsWith("/");
 }
+
+/**
+ * Whether an absolute host path is one only a Windows machine has. A network
+ * path written with forward slashes says nothing either way.
+ */
+export function isWindowsAgentPath(value: string): boolean {
+  return /^[A-Za-z]:[\\/]/u.test(value) || value.startsWith("\\\\");
+}

@@ -33,6 +33,7 @@ import type {
 import {
   AGENT_PROVIDERS,
   agentProviderMetadata,
+  isWindowsAgentPath,
 } from "@overtchat/agent-bridge";
 import {
   agentConnectionTarget,
@@ -71,7 +72,12 @@ type PendingDetach =
   | { type: "workspace-group"; group: AgentWorkspaceGroup };
 
 /** A machine a connector reaches over SSH, which has no connector of its own. */
-type SshMachine = { connectorId: string; sshAlias: string };
+type SshMachine = {
+  connectorId: string;
+  sshAlias: string;
+  /** Runs Windows, going by its workspaces: it cannot have a connector. */
+  windows: boolean;
+};
 
 /** A pairing command on screen, until the connector it is for connects. */
 type ActivePairing = {
@@ -91,7 +97,12 @@ function connectorPairing(connectorId: string): HostConnectorPairingRequest {
 
 /** Asks the connector that reaches the machine to install one there. */
 function machinePairing(machine: SshMachine): HostConnectorPairingRequest {
-  return { target: "machine", ...machine, install: true };
+  return {
+    target: "machine",
+    connectorId: machine.connectorId,
+    sshAlias: machine.sshAlias,
+    install: true,
+  };
 }
 
 function pairingKey(request: HostConnectorPairingRequest): string {
@@ -138,11 +149,15 @@ export function ConnectionsPanel({
   );
   const sshMachines = useMemo(() => {
     const machines = new Map<string, SshMachine>();
-    for (const { host } of connections) {
+    for (const { host, workspaces } of connections) {
       if (host.transport !== "ssh" || !host.sshAlias) continue;
-      machines.set(JSON.stringify([host.connectorId, host.sshAlias]), {
+      const key = JSON.stringify([host.connectorId, host.sshAlias]);
+      machines.set(key, {
         connectorId: host.connectorId,
         sshAlias: host.sshAlias,
+        windows:
+          machines.get(key)?.windows === true ||
+          workspaces.some(({ path }) => isWindowsAgentPath(path)),
       });
     }
     return [...machines.values()];
@@ -658,6 +673,9 @@ export function ConnectionsPanel({
                 candidate.sshAlias === machine.sshAlias,
             );
             const installing = install?.status === "running";
+            // Known from its workspaces, or from the install it refused.
+            const unsupported =
+              machine.windows || install?.unsupported === true;
             return (
               <div key={pairingKey(request)}>
                 <div className="flex flex-wrap items-center gap-3 px-4 py-4">
@@ -673,23 +691,28 @@ export function ConnectionsPanel({
                       {t("connections.machines.overSsh", {
                         name: via?.name ?? t("connections.hosts.thisServer"),
                       })}
+                      {unsupported && (
+                        <> · {t("connections.machines.windowsUnsupported")}</>
+                      )}
                     </p>
                   </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={pairingMutation.isPending || installing}
-                    onClick={() =>
-                      void createPairing(request, machine.sshAlias)
-                    }
-                  >
-                    {installing && (
-                      <Loader2 className="animate-spin motion-reduce:animate-none" />
-                    )}
-                    {installing
-                      ? t("connections.machines.installing")
-                      : t("connections.machines.installConnector")}
-                  </Button>
+                  {!unsupported && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={pairingMutation.isPending || installing}
+                      onClick={() =>
+                        void createPairing(request, machine.sshAlias)
+                      }
+                    >
+                      {installing && (
+                        <Loader2 className="animate-spin motion-reduce:animate-none" />
+                      )}
+                      {installing
+                        ? t("connections.machines.installing")
+                        : t("connections.machines.installConnector")}
+                    </Button>
+                  )}
                 </div>
                 {installing ? (
                   <div className="px-4 pb-4">
@@ -706,11 +729,11 @@ export function ConnectionsPanel({
                   </div>
                 ) : (
                   <>
-                    {install?.error && (
+                    {/* The row already says why such a machine has none. */}
+                    {install?.error && !unsupported && (
                       <div className="px-4 pb-3">
                         <SettingsNotice
-                          // Not a failure to fix: the machine stays on SSH.
-                          tone={install.unsupported ? "muted" : "error"}
+                          tone="error"
                           className="whitespace-pre-wrap break-words text-xs"
                         >
                           {install.error}
@@ -721,7 +744,7 @@ export function ConnectionsPanel({
                         machine, or the machine cannot have a connector. */}
                     {command &&
                       command.pairing.command &&
-                      !install?.unsupported && (
+                      !unsupported && (
                       <PairingCommand
                         active={command}
                         installFailed={Boolean(install?.error)}
@@ -845,7 +868,14 @@ export function ConnectionsPanel({
               {pendingDetach?.type === "connector" ? (
                 <Trans
                   i18nKey={
-                    pendingDetach.connector.via
+                    // Only the connector that links the machine can take its
+                    // connector off it, and only while it reaches it.
+                    pendingDetach.connector.via &&
+                    pendingDetach.connector.via.link?.state !== "down" &&
+                    connectors.find(
+                      ({ id }) =>
+                        id === pendingDetach.connector.via?.connectorId,
+                    )?.online
                       ? "connections.detachDialog.linkedConnectorDescription"
                       : "connections.detachDialog.connectorDescription"
                   }

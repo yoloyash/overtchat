@@ -5,6 +5,7 @@ import { router } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import {
   agentProviderMetadata,
+  isWindowsAgentPath,
   type HostConnectorInstallStatus,
   type HostConnectorListItem,
   type HostConnectorPairing,
@@ -40,7 +41,12 @@ export default function Connections() {
   );
 }
 /** A machine a connector reaches over SSH, which has no connector of its own. */
-type SshMachine = { connectorId: string; sshAlias: string };
+type SshMachine = {
+  connectorId: string;
+  sshAlias: string;
+  /** Runs Windows, going by its workspaces: it cannot have a connector. */
+  windows: boolean;
+};
 
 const NEW_MACHINE: HostConnectorPairingRequest = { target: "new" };
 
@@ -63,11 +69,15 @@ function ConnectionList() {
   useRefreshOnFocus(hosts.refetch);
   useRefreshOnFocus(connections.refetch);
   const sshMachines = new Map<string, SshMachine>();
-  for (const { host } of connections.data?.connections ?? []) {
+  for (const { host, workspaces } of connections.data?.connections ?? []) {
     if (host.transport !== "ssh" || !host.sshAlias) continue;
-    sshMachines.set(JSON.stringify([host.connectorId, host.sshAlias]), {
+    const key = JSON.stringify([host.connectorId, host.sshAlias]);
+    sshMachines.set(key, {
       connectorId: host.connectorId,
       sshAlias: host.sshAlias,
+      windows:
+        sshMachines.get(key)?.windows === true ||
+        workspaces.some(({ path }) => isWindowsAgentPath(path)),
     });
   }
   // Only a server that reports installs knows a pairing can be for one
@@ -88,8 +98,14 @@ function ConnectionList() {
       : [...sshMachines.values()].find(
           (machine) => machine.sshAlias === pairing.machine,
         );
+  // A machine that refused the install as one that cannot have a connector
+  // has no use for the command either.
   const shownPairing =
-    pairing && (pairing.machine === null || pairingMachine) ? pairing : null;
+    pairing &&
+    (pairing.machine === null ||
+      (pairingMachine && !installFor(pairingMachine)?.unsupported))
+      ? pairing
+      : null;
   // An install, the connector it produces, an update and a link on its way
   // up all arrive without a tap.
   const watching =
@@ -366,7 +382,10 @@ function ConnectionList() {
           disabled={action.busy}
           onPress={() => void createPairing(NEW_MACHINE, null)}
         />
-        {(canInstall ? [...sshMachines.values()] : []).map((machine) => {
+        {/* A Windows machine cannot have a connector, so it gets no row. */}
+        {(canInstall ? [...sshMachines.values()] : [])
+          .filter((machine) => !machine.windows)
+          .map((machine) => {
           const install = installFor(machine);
           const installing = install?.status === "running";
           return (
@@ -388,10 +407,17 @@ function ConnectionList() {
                   : (install?.error ??
                     t("connections.mobile.setup.installConnectorDetail"))
               }
-              disabled={action.busy || installing}
+              disabled={
+                action.busy || installing || install?.unsupported === true
+              }
               onPress={() =>
                 void createPairing(
-                  { target: "machine", ...machine, install: true },
+                  {
+                    target: "machine",
+                    connectorId: machine.connectorId,
+                    sshAlias: machine.sshAlias,
+                    install: true,
+                  },
                   machine.sshAlias,
                 )
               }

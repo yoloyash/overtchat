@@ -55,6 +55,8 @@ export const connections: Translation["connections"] = {
     summary_other: "{{count}} machines · {{online}} en ligne",
     managed: "Configurée par overtchat setup",
     overSsh: "Via SSH depuis {{name}}",
+    windowsUnsupported:
+      "Le connecteur hôte n’est pas encore disponible sous Windows",
     addMachine: "Ajouter une machine",
     installConnector: "Installer le connecteur",
     addWorkspaceOn: "Ajouter un espace de travail sur {{name}}",

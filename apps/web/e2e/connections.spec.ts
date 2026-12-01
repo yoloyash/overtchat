@@ -444,7 +444,7 @@ test("shows the no-re-pair upgrade command for an older connector", async ({
 });
 
 /** A workspace the server's connector reaches over SSH, with one chat. */
-function seedSshMachineWorkspace(sshAlias: string) {
+function seedSshMachineWorkspace(sshAlias: string, path = workspacePath) {
   const db = openE2eDatabase();
   try {
     const connector = db
@@ -475,7 +475,7 @@ function seedSshMachineWorkspace(sshAlias: string) {
         INSERT INTO agent_workspaces (
           id, connection_id, path, name, created_at, updated_at
         ) VALUES (?, ?, ?, ?, ?, ?)
-      `).run(ids.workspace, ids.connection, workspacePath, workspaceName, now, now);
+      `).run(ids.workspace, ids.connection, path, workspaceName, now, now);
       db.prepare(`
         INSERT INTO agent_sessions (
           id, workspace_id, provider_session_id, provider_session_path,
@@ -632,10 +632,14 @@ test("offers no command for a machine that cannot have a connector", async ({
   await page.reload();
 
   await page.getByRole("button", { name: "Install connector" }).click();
-  await expect(page.getByText(windows, { exact: true })).toBeVisible({
-    timeout: 30_000,
-  });
-  // Nothing to run by hand and nothing to wait for: it stays an SSH machine.
+  await expect(
+    page.getByText(/Host Connector is not available on Windows yet/u),
+  ).toBeVisible({ timeout: 30_000 });
+  // Nothing to run by hand, nothing to wait for and nothing to try again: it
+  // stays an SSH machine.
+  await expect(
+    page.getByRole("button", { name: "Install connector" }),
+  ).toHaveCount(0);
   await expect(page.getByLabel("Host Connector install command")).toHaveCount(0);
   await expect(page.getByText("Waiting for connection…")).toHaveCount(0);
   await expect(
@@ -643,7 +647,7 @@ test("offers no command for a machine that cannot have a connector", async ({
   ).toHaveCount(0);
   await expect(page.getByText(`ssh ${SSH_MACHINE}`, { exact: true })).toBeVisible();
 
-  // Adding a folder there does not offer to try the install again either.
+  // Adding a folder on such a machine carries on over SSH without asking.
   await page.getByRole("button", { name: "Add workspace" }).click();
   const dialog = page.getByRole("dialog", { name: "Add workspace" });
   await dialog
@@ -653,10 +657,39 @@ test("offers no command for a machine that cannot have a connector", async ({
   await dialog.getByRole("button", { name: "Add manually" }).click();
   await dialog.getByLabel("SSH alias").fill("desk.invalid");
   await dialog.getByRole("button", { name: "Use host" }).click();
+  await expect(dialog.getByText(windows, { exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(dialog.getByText("ssh desk.invalid", { exact: true })).toBeVisible();
   await expect(
     dialog.getByRole("button", { name: "Continue over SSH" }),
-  ).toBeVisible({ timeout: 30_000 });
+  ).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: "Try again" })).toHaveCount(0);
+});
+
+test("offers no install for a machine whose workspaces are on Windows", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(90_000);
+  await page.goto(await setupUrl());
+  await page.locator("#name").fill("Windows Workspace Admin");
+  await page
+    .locator("#email")
+    .fill("windows-workspace-admin@overtchat-test.local");
+  await page.locator("#password").fill("test-password-123");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await page.waitForURL("**/", { timeout: 15_000 });
+
+  await startHostConnector(page, testInfo);
+  seedSshMachineWorkspace(SSH_MACHINE, "C:\\Users\\me\\project");
+  await page.reload();
+
+  await expect(
+    page.getByText(/Host Connector is not available on Windows yet/u),
+  ).toBeVisible({ timeout: 30_000 });
+  await expect(
+    page.getByRole("button", { name: "Install connector" }),
+  ).toHaveCount(0);
 });
 
 test("offers SSH for a new machine whose connector cannot be installed", async ({

@@ -186,6 +186,10 @@ export function AddAgentWorkspaceDialog({
     !machineConnector && !settingUp && install?.status === "failed"
       ? (install.error ?? "")
       : null;
+  // A machine that cannot have a connector is used over SSH without asking:
+  // there is nothing else to choose.
+  const unsupported = setupFailure !== null && install?.unsupported === true;
+  if (unsupported && !overSsh) setOverSsh(true);
   const hubName =
     connectors.find((connector) => connector.id === connectorId)?.name ?? "";
 
@@ -584,14 +588,20 @@ export function AddAgentWorkspaceDialog({
                 </SettingsNotice>
               )}
 
+              {/* Not a failure to fix: the dialog carries on over SSH. */}
+              {transport === "ssh" && selectedSshAlias && unsupported && (
+                <SettingsNotice className="mt-3 whitespace-pre-wrap break-words text-xs">
+                  {setupFailure}
+                </SettingsNotice>
+              )}
+
               {transport === "ssh" &&
                 selectedSshAlias &&
                 setupFailure !== null &&
                 !target && (
                   <div className="mt-3 space-y-3">
                     <SettingsNotice
-                      // Not a failure to fix: the machine stays on SSH.
-                      tone={install?.unsupported ? "muted" : "error"}
+                      tone="error"
                       className="whitespace-pre-wrap break-words text-xs"
                     >
                       {setupFailure}
@@ -605,16 +615,14 @@ export function AddAgentWorkspaceDialog({
                       >
                         {t("connections.dialog.continueOverSsh")}
                       </Button>
-                      {!install?.unsupported && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => void setUpMachine(selectedSshAlias)}
-                        >
-                          {t("connections.dialog.retrySetup")}
-                        </Button>
-                      )}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => void setUpMachine(selectedSshAlias)}
+                      >
+                        {t("connections.dialog.retrySetup")}
+                      </Button>
                     </div>
                   </div>
                 )}

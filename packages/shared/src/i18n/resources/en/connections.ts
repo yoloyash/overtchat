@@ -51,6 +51,7 @@ export const connections = {
     summary_other: "{{count}} machines · {{online}} online",
     managed: "Set up by overtchat setup",
     overSsh: "Over SSH from {{name}}",
+    windowsUnsupported: "Host Connector is not available on Windows yet",
     addMachine: "Add a machine",
     installConnector: "Install connector",
     addWorkspaceOn: "Add workspace on {{name}}",
