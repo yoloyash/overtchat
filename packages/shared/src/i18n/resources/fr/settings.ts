@@ -183,7 +183,7 @@ export const settings: Translation["settings"] = {
       privacyTitle: "Confidentialité",
       showPreviewsTitle: "Afficher les aperçus",
       showPreviewsDetail:
-        "Inclure le texte des chats, le nom des sessions d’agents, les questions ou réponses des agents, ainsi que le navigateur ou l’application qui se connecte. Les aperçus passent par Expo et Apple ou Google et peuvent apparaître sur votre écran verrouillé.",
+        "Inclure le titre et le texte des chats, le nom des sessions d’agents, les questions ou réponses des agents, ainsi que le navigateur ou l’application qui se connecte. Les aperçus passent par Expo et Apple ou Google et peuvent apparaître sur votre écran verrouillé.",
       phoneSettingsTitle: "Paramètres de notification du téléphone",
       phoneSettingsDetail:
         "Autorisation, sons et visibilité sur l’écran verrouillé",

@@ -298,7 +298,7 @@ export const app: Translation["app"] = {
     scanWithApp: "Scannez avec OvertChat.",
   },
   onboarding: {
-    title: "Bienvenue dans overtchat",
+    title: "Bienvenue dans OvertChat",
     description:
       "Quelques étapes rapides pour préparer votre espace de travail.",
     firstModelTitle: "Ajoutez votre premier modèle",
@@ -308,7 +308,7 @@ export const app: Translation["app"] = {
     addAnother: "En ajouter un autre",
     inviteTitle: "Invitez un coéquipier",
     inviteDescription:
-      "Ignorez cette étape si vous êtes le seul utilisateur d’overtchat.",
+      "Ignorez cette étape si vous êtes le seul utilisateur d’OvertChat.",
     addUser: "Ajouter un utilisateur",
     optional: "(facultatif)",
     continueToChat: "Continuer vers les chats",
@@ -371,7 +371,7 @@ export const app: Translation["app"] = {
         emptyUrl: "Saisissez l’URL d’un serveur.",
         invalidUrl: "Saisissez une adresse de serveur HTTP ou HTTPS valide.",
         httpStatus: "Le serveur a renvoyé {{status}}.",
-        notOvertChat: "Cela ne ressemble pas à un serveur overtchat.",
+        notOvertChat: "Cela ne ressemble pas à un serveur OvertChat.",
         unreachable:
           "Impossible de joindre ce serveur. Vérifiez l’adresse et votre connexion, puis réessayez.",
       },
