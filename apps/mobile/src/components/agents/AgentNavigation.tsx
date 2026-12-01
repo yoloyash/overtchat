@@ -229,7 +229,7 @@ export function AgentSessionRow({
                 search,
                 meta,
                 !item.session.attention && context === "all"
-                  ? entry.group.name
+                  ? { text: entry.group.name, at: 0 }
                   : null,
               )}
             />

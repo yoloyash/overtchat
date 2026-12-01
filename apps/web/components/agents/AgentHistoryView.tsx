@@ -408,7 +408,8 @@ function HistoryRow({
   const { item, group, state } = entry;
   const { session, provider } = item;
   const title = agentSessionRowTitle(entry, t);
-  const setup = `${agentProviderMetadata(provider).label} · ${group.name} · ${agentHostLabel(group.host, t)}`;
+  const agent = agentProviderMetadata(provider).label;
+  const setup = `${agent} · ${group.name} · ${agentHostLabel(group.host, t)}`;
   // What it is asking, why it failed, or how it last replied; under a search,
   // whichever of them holds its words.
   const snippet = agentSessionSnippet(entry, query, t);
@@ -454,7 +455,11 @@ function HistoryRow({
             <span className="truncate">
               <HighlightedText
                 text={setup}
-                ranges={agentSessionLineMarks(query, setup, group.name)}
+                // The folder is the name in this line; it follows the agent.
+                ranges={agentSessionLineMarks(query, setup, {
+                  text: group.name,
+                  at: agent.length + 3,
+                })}
               />
             </span>
           </span>
