@@ -239,7 +239,10 @@ them. The sections below list the focused checks for areas where they are not
 obvious.
 
 `E2E_PORT` sets the browser-test server's port; pick one no other local server
-uses, since several worktrees may be running. The workspace terminal relay has
+uses, since several worktrees may be running. Always set it: the default is
+4717, the `npm run dev` port, and outside CI the specs reuse a server already
+listening there, so they would run against the dev stack and its database. The
+workspace terminal relay has
 its own port; see [Workspace terminal validation](#workspace-terminal-validation).
 
 ### CI failures
@@ -266,7 +269,7 @@ npx playwright show-report <artifact-directory>/playwright-report
 These tests are skipped unless their variable is set. They use real models,
 provider CLIs, SSH hosts or paid APIs. Each works in its own disposable
 workspace, session or database and leaves existing sessions, settings and
-saved models alone. A `_COMMAND` variable (`CLAUDE_COMMAND`,
+saved models alone. A `_COMMAND` variable (`CLAUDE_COMMAND`, `CODEX_COMMAND`,
 `OMP_COMMAND`, `PI_COMMAND`, `OPENCODE_COMMAND`, `HERMES_COMMAND`) overrides
 the provider executable.
 
@@ -293,8 +296,8 @@ the provider executable.
 | `RUN_OMP_BACKGROUND_INTEGRATION=1` | `packages/agent-runtime/src/omp/background.integration.test.ts` | An installed OMP; uses a loopback model, no credentials |
 | `RUN_OMP_MOVED_SESSION_INTEGRATION=1` | `packages/agent-runtime/src/omp/moved-session.integration.test.ts` | OMP 18.13 or later and credentials |
 | `RUN_PI_INTEGRATION=1` | `packages/agent-runtime/src/pi/probe.integration.test.ts` | An installed Pi; its requests go to a local recorder |
-| `RUN_OPENCODE_INTEGRATION=1` | `packages/agent-runtime/src/opencode/*.integration.test.ts`, `opencode/integration.test.ts` | An installed OpenCode; no model requests |
-| `RUN_OPENCODE_LIFECYCLE_INTEGRATION=1` | `apps/connector/src/opencode-lifecycle.integration.test.ts` | An installed OpenCode. `OPENCODE_SSH_ALIASES` adds SSH hosts |
+| `RUN_OPENCODE_INTEGRATION=1` | `packages/agent-runtime/src/opencode/*.integration.test.ts`, `opencode/integration.test.ts` | An installed OpenCode; no model requests. Run after changing the session list call or the pinned `@opencode-ai/sdk` |
+| `RUN_OPENCODE_LIFECYCLE_INTEGRATION=1` | `apps/connector/src/opencode-lifecycle.integration.test.ts` | An installed OpenCode. `OPENCODE_SSH_ALIASES` adds SSH hosts, each with `opencode` in its login environment |
 | `RUN_HERMES_INTEGRATION=1` | `apps/connector/src/hermes.integration.test.ts` | Hermes credentials. `HERMES_SSH_ALIAS` runs it over SSH |
 
 Run the e2e ones as `E2E_PORT=4791 npm run test:e2e -w apps/web -- <spec>`
@@ -706,10 +709,11 @@ E2E_PORT=4791 npm run test:e2e -w apps/web -- agent-attention.spec.ts agent-noti
 ```
 
 A headless browser reports notifications as blocked whatever it was granted,
-so these specs give the page their own `Notification`. They record no trace,
-because trace snapshots count as using the page, which lets it play sound; for
-the same reason the page reports what it showed and played itself, since
-`page.evaluate` counts as using it too.
+so these specs give the page their own `Notification`.
+`agent-notifications.spec.ts` also records no trace, because trace snapshots
+count as using the page, which lets it play sound; for the same reason the page
+reports what it showed and played itself, since `page.evaluate` counts as using
+it too. Do the same in any new spec that checks blocked sound.
 
 macOS refuses notifications outright ("Notifications are not allowed for this
 application") for an ad-hoc signed build such as `package:mac` makes, and for
@@ -718,13 +722,17 @@ packaged app with a real identity and a bundle identifier of its own (macOS
 asks once per identifier), put it in an Applications folder, and start it with
 `ELECTRON_DEBUG_NOTIFICATIONS=1 ELECTRON_ENABLE_LOGGING=1`: a refusal is logged
 at once, and a request put to the owner adds the app to System Settings →
-Notifications within seconds of launch.
+Notifications within seconds of launch. Electron does not report the owner's
+answer, so after a refusal the app's alert switch stays on while nothing is
+shown.
 
 ### Workspace terminal validation
 
 Terminals use xterm.js in the web/desktop UI, an authenticated WebSocket relay
 in the server, and connector-owned `node-pty` PTYs. Test the packaged runtime
-and its native module as well as source development.
+and its native module as well as source development. The browser test edits a
+file with `vi`, so install it where it is missing (the Playwright image lacks
+it).
 
 ```sh
 npm run test -w apps/connector
@@ -890,7 +898,8 @@ Linux tests cover transport/codecs; physical Mac tests cover inference.
 Run the mobile typecheck and tests; shared contracts also need the affected
 shared and web checks. Cover API validation and permissions with automated
 tests and keep native smoke tests short. Use disposable records for mutation
-checks and restore any changed preferences.
+checks and restore any changed preferences. File workflow changes need a small
+import/export fixture, including picker cancellation.
 
 ```sh
 npm run typecheck -w apps/mobile --

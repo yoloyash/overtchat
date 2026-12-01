@@ -26,7 +26,8 @@ The connector is outbound-only and does not run a listening server. It does
 provide shell access: workspace terminals run an interactive shell on the
 workspace host and stream it through the server's terminal relay over an
 outbound connection, so terminal input is remote shell access for whoever the
-server authorizes.
+server authorizes. Terminal input and output never enter the agent RPC queue or
+the durable journal: typed secrets must not reach disk.
 Changes to command handling or event delivery must preserve journal-before-ack
 ordering, command deduplication, and timeline recovery across restarts.
 
