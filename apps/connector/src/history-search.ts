@@ -58,8 +58,11 @@ function markdownBlocks(source: string): string[] {
 /** A reply's blocks, or the reply as written when it cannot be read as Markdown. */
 function replyBlocks(source: string): string[] {
   if (source.length > MARKDOWN_LIMIT) return [source];
+  // A line ends at a line feed or at a carriage return, as the parser reads it.
   let lines = 0;
-  for (let at = source.indexOf("\n"); at !== -1; at = source.indexOf("\n", at + 1)) {
+  for (let at = 0; at < source.length; at += 1) {
+    const code = source.charCodeAt(at);
+    if (code !== 10 && (code !== 13 || source.charCodeAt(at + 1) === 10)) continue;
     lines += 1;
     if (lines > MARKDOWN_LINE_LIMIT) return [source];
   }
