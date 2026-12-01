@@ -102,6 +102,41 @@ describe("Host Connector protocol compatibility", () => {
     expect(request({ ...diff, root: "" })).toBe(false);
   });
 
+  it("validates transcript search requests", () => {
+    const request = (value: Record<string, unknown>) =>
+      isHostConnectorCommand({
+        type: "request",
+        requestId: "request",
+        request: {
+          type: "session_search",
+          session: {
+            connectionId: "connection",
+            workspaceId: "workspace",
+            provider: "codex",
+            target: { transport: "local" },
+            executable: "codex",
+            cwd: "/workspace",
+            sessionId: "session",
+            providerSessionId: "provider-session",
+            providerSessionPath: "/sessions/provider-session.jsonl",
+            launchConfig: {},
+          },
+          before: "anchor",
+          query: "retry budget",
+          ...value,
+        },
+      });
+    expect(request({})).toBe(true);
+    expect(request({ query: "x".repeat(200) })).toBe(true);
+    expect(request({ query: "x".repeat(201) })).toBe(false);
+    expect(request({ query: "   " })).toBe(false);
+    expect(request({ query: undefined })).toBe(false);
+    expect(request({ before: "" })).toBe(false);
+    expect(request({ before: "x".repeat(2049) })).toBe(false);
+    expect(request({ session: undefined })).toBe(false);
+    expect(HOST_CONNECTOR_CAPABILITIES).toContain("session-search-v1");
+  });
+
   it("maps workspace paths to the image types the preview shows", () => {
     expect(agentWorkspaceImageMediaType("docs/Shot.PNG")).toBe("image/png");
     expect(agentWorkspaceImageMediaType("C:\\repo\\photo.jpeg")).toBe("image/jpeg");

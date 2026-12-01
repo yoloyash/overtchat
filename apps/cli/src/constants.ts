@@ -6,6 +6,10 @@ export const SANDBOX_IMAGES = {
   slim: "ghcr.io/yoloyash/overtchat-sandbox",
   full: "ghcr.io/yoloyash/overtchat-sandbox-full",
 } as const;
+export const STT_IMAGES = {
+  cpu: "ghcr.io/yoloyash/overtchat-stt-cpu",
+  gpu: "ghcr.io/yoloyash/overtchat-stt-gpu",
+} as const;
 export const CONNECTOR_REPOSITORY = "yoloyash/overtchat";
 export const RELEASE_MANIFEST_URL =
   "https://overtchat.com/install-manifest.json";

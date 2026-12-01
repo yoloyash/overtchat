@@ -1,7 +1,7 @@
 "use client";
 
 import type { RefObject } from "react";
-import { ChevronDown, ChevronUp, LoaderCircle, Search, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Info, LoaderCircle, Search, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { CHAT_FIND_MAX_QUERY_LENGTH } from "@/lib/chat/find";
@@ -10,19 +10,21 @@ import { cn } from "@/lib/utils";
 
 export function ChatFindBar({
   inputRef,
+  label,
   query,
   total,
   activeIndex,
   pending,
   counting,
-  historyIncomplete,
+  notice,
   onQueryChange,
   onNext,
   onPrevious,
-  onRetryHistory,
   onClose,
 }: {
   inputRef: RefObject<HTMLInputElement | null>;
+  /** What is searched, when it is not a chat. */
+  label?: string;
   query: string;
   total: number;
   activeIndex: number;
@@ -30,15 +32,15 @@ export function ChatFindBar({
   pending: boolean;
   /** Older history is still loading, so more matches may arrive. */
   counting: boolean;
-  /** Some older history failed to load and is not searched. */
-  historyIncomplete: boolean;
+  /** Why some history is not searched, and how to try again if that can help. */
+  notice?: { title: string; onRetry?: () => void };
   onQueryChange: (query: string) => void;
   onNext: () => void;
   onPrevious: () => void;
-  onRetryHistory: () => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const findLabel = label ?? t("chat.find.label");
   const hasQuery = query.trim().length > 0;
   // "?" marks matches with none selected yet, e.g. ones that arrived in a
   // reply that finished after the search.
@@ -54,7 +56,7 @@ export function ChatFindBar({
   return (
     <div
       role="search"
-      aria-label={t("chat.find.label")}
+      aria-label={findLabel}
       aria-busy={pending || counting}
       className="absolute top-2 right-3 z-20 flex w-[min(24rem,calc(100%-1.5rem))] items-center gap-1 rounded-lg border bg-popover/95 py-1 pr-1 pl-2.5 text-popover-foreground shadow-md backdrop-blur"
     >
@@ -77,8 +79,8 @@ export function ChatFindBar({
           if (event.shiftKey) onPrevious();
           else onNext();
         }}
-        placeholder={t("chat.find.label")}
-        aria-label={t("chat.find.label")}
+        placeholder={findLabel}
+        aria-label={findLabel}
         spellCheck={false}
         autoComplete="off"
         className="h-7 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
@@ -99,17 +101,28 @@ export function ChatFindBar({
           status
         )}
       </span>
-      {historyIncomplete && (
+      {notice?.onRetry ? (
         <Button
           type="button"
           variant="ghost"
           size="xs"
-          title={t("chat.find.incompleteHistoryTitle")}
-          onClick={onRetryHistory}
+          title={notice.title}
+          onClick={notice.onRetry}
         >
           {t("common.actions.retry")}
         </Button>
-      )}
+      ) : notice ? (
+        <span
+          title={notice.title}
+          className="flex size-6 shrink-0 items-center justify-center text-muted-foreground"
+        >
+          <Info className="size-3.5" aria-hidden />
+          {/* Read out when it appears; the icon alone says nothing. */}
+          <span role="status" className="sr-only">
+            {notice.title}
+          </span>
+        </span>
+      ) : null}
       <Button
         type="button"
         variant="ghost"

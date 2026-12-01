@@ -55,6 +55,7 @@ export function AgentWorkspaceLink({
         })
       }
       data-testid="agent-workspace-link"
+      data-chat-find-include=""
       data-workspace-path={workspacePath}
       data-line-start={lineStart}
       data-line-end={lineEnd}

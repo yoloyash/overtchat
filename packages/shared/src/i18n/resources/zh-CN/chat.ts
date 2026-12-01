@@ -165,6 +165,7 @@ export const chat: Translation["chat"] = {
     scrollToBottom: "滚动到底部",
     assistantResponding: "助手正在回复",
     reconnect: "重新连接",
+    reconnecting: "正在重新连接…",
     userMessage: "用户消息",
     assistantMessage: "助手消息",
     loadingMore: "正在加载消息…",

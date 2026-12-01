@@ -22,12 +22,7 @@ function setup(status = "ready") {
     stopReader: vi.fn(() => {
       generation.observeStatus("ready");
     }),
-    resumeReader: vi.fn(() => {
-      generation.observeStatus("streaming");
-      return new Promise<void>(() => {});
-    }),
     apply: vi.fn(),
-    foreground: () => true,
   };
   const generation = new ChatGenerationCoordinator(status);
   const detach = generation.attach(adapter);
@@ -36,19 +31,33 @@ function setup(status = "ready") {
 afterEach(() => vi.useRealTimers());
 
 describe("generation coordination", () => {
-  it("queue admission joins foreground recovery without cancelling inference or awaiting the resumed reader", async () => {
+  it("queue admission waits for the running reply, then takes its saved result without cancelling inference", async () => {
     vi.useFakeTimers();
     const { generation, adapter } = setup("streaming");
     adapter.read.mockResolvedValueOnce(state(true, "running"));
-    const recovery = generation.reconcile();
-    await vi.advanceTimersByTimeAsync(0);
     const prepared = generation.prepare(new AbortController().signal, false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(adapter.apply).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1500);
-    await recovery;
     await expect(prepared).resolves.toBe(true);
-    expect(adapter.resumeReader).toHaveBeenCalledOnce();
+    expect(adapter.read).toHaveBeenCalledTimes(2);
     expect(adapter.cancel).not.toHaveBeenCalled();
     expect(adapter.apply).toHaveBeenCalledWith(state());
+  });
+
+  it("queue admission waits for a stop in progress instead of cutting it off", async () => {
+    vi.useFakeTimers();
+    const { generation, adapter } = setup("streaming");
+    adapter.read.mockResolvedValueOnce(state(true, "running"));
+    const cancelled = generation.cancel();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(adapter.cancel).toHaveBeenCalledOnce();
+
+    const prepared = generation.prepare(new AbortController().signal, false);
+    await vi.advanceTimersByTimeAsync(250);
+    await cancelled;
+    await expect(prepared).resolves.toBe(true);
+    expect(adapter.cancel).toHaveBeenCalledOnce();
   });
 
   it("waits for submit admission before cancelling and for reader completion before sending", async () => {
@@ -83,7 +92,7 @@ describe("generation coordination", () => {
     await expect(generation.cancel()).resolves.toBeUndefined();
   });
 
-  it("detach abandons hung recovery without cancelling server inference or applying late results", async () => {
+  it("detach abandons a hung queue admission without cancelling server inference or applying late results", async () => {
     const { generation, adapter, detach } = setup();
     let resolve!: (value: ChatGenerationState) => void;
     adapter.read.mockReturnValue(
@@ -91,12 +100,13 @@ describe("generation coordination", () => {
         resolve = done;
       }),
     );
-    const recovery = expect(generation.reconcile()).rejects.toThrow(
-      "cancelled",
-    );
+    const prepared = expect(
+      generation.prepare(new AbortController().signal, false),
+    ).rejects.toThrow("cancelled");
+    await Promise.resolve();
     await Promise.resolve();
     detach();
-    await recovery;
+    await prepared;
     resolve(state());
     await Promise.resolve();
     expect(adapter.apply).not.toHaveBeenCalled();
