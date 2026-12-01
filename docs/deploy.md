@@ -707,6 +707,24 @@ Coding-agent executables and credentials belong on the Host Connector machine
 or selected SSH host. Configure connections on the web before using them on
 Android or iOS.
 
+### Custom image backends
+
+An image model with **Custom (OpenAI-compatible)** takes an optional API key
+and a base URL ending at the API root, such as `http://host:8731/v1`; OvertChat
+appends `/images/generations`. Turn on **Supports image editing** only for a
+backend and model that accept multipart `/images/edits` requests. A configured
+size such as `512x512` overrides the sizes chats suggest, and blank uses the
+backend's default. **Editing size** overrides it for edits: blank inherits it,
+and `auto` uses the backend's default. **Extra request parameters** is a JSON
+object for settings such as `seed`; it cannot replace the model, prompt, size,
+response format, image count, streaming mode or reference images.
+
+The backend must answer synchronously with one PNG, JPEG, WebP or GIF image in
+`data`, as `b64_json` or an inline base64 `url`; remote image URLs are not
+fetched. **Usage cost** rates apply to the token usage the backend reports with
+each image (`input_tokens` or `prompt_tokens`, and `output_tokens` or
+`completion_tokens`); a backend that reports none leaves images unpriced.
+
 ### Windows SSH workspaces
 
 Native Windows OpenSSH targets can use either the default Command Prompt shell

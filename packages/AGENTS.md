@@ -63,6 +63,13 @@ and theme contracts used by web, mobile, and the static site.
   normalized agent transcripts for both clients. Keep it independent of UI,
   transports, and agent provider implementations.
 
+- `src/errors.ts` maps each stable error `code` to the message web and mobile
+  show. Endpoints return a public `{ error, code }`, never a provider's response
+  body; clients act on `code`, never on message text, and fall back to the
+  operation's own message for an unknown code. Put recovery beside the failed
+  operation (`ErrorNotice`), and never replay an agent command whose outcome is
+  unknown.
+
 - `src/agent-creation.ts`, exported through `./agent-creation`, resolves initial
   model, reasoning, and permission selections for web and mobile from bridge
   catalogs. Keep browser storage and native persistence in the clients.
