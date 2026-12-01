@@ -1,4 +1,5 @@
 import { isAgentTurnDelta } from "./message-delta";
+import { AGENT_HISTORY_SEARCH_QUERY_LENGTH } from "./transcript";
 import type {
   AgentConnectionDraft,
   AgentDiscoveryTarget,
@@ -55,6 +56,8 @@ export const HOST_CONNECTOR_CAPABILITIES = [
   "workspace-git-worktree-v1",
   /** `session_metadata` may name the provider session a live session moved to. */
   "session-move-v1",
+  /** `session_search` finds a query in the transcript a client has not loaded. */
+  "session-search-v1",
 ] as const;
 export type HostConnectorCapability =
   (typeof HOST_CONNECTOR_CAPABILITIES)[number];
@@ -205,6 +208,13 @@ export type AgentDaemonRequest =
       after?: AgentRuntimeCursor;
     }
   | { type: "session_history"; session: AgentDaemonSessionDescriptor; before: string }
+  | {
+      type: "session_search";
+      session: AgentDaemonSessionDescriptor;
+      /** The history anchor of the client's loaded transcript; older messages are searched. */
+      before: string;
+      query: string;
+    }
   | {
       type: "session_command";
       commandId: string;
@@ -568,6 +578,16 @@ function isAgentDaemonRequest(value: unknown): value is AgentDaemonRequest {
       );
     case "session_history":
       return isAgentDaemonSessionDescriptor(value.session) && typeof value.before === "string" && value.before.length > 0 && value.before.length <= 2048;
+    case "session_search":
+      return (
+        isAgentDaemonSessionDescriptor(value.session) &&
+        typeof value.before === "string" &&
+        value.before.length > 0 &&
+        value.before.length <= 2048 &&
+        typeof value.query === "string" &&
+        value.query.trim().length > 0 &&
+        value.query.length <= AGENT_HISTORY_SEARCH_QUERY_LENGTH
+      );
     case "session_command":
       return (
         isNonEmptyString(value.commandId) &&

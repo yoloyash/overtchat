@@ -255,6 +255,61 @@ describe("connector session timeline", () => {
     );
   });
 
+  it("searches only the transcript older than the client's window, and survives a restart", async () => {
+    const { directory, store } = await createStore();
+    const canonical = {
+      ...snapshot(),
+      messages: Array.from({ length: 25 }, (_, i) => [
+        {
+          id: `user-${i}`,
+          role: "user",
+          content: i % 5 === 0 ? `Check the retry budget, pass ${i}` : `prompt-${i}`,
+          overtchatTurnId: `turn-${i}`,
+        },
+        {
+          id: `answer-${i}`,
+          role: "assistant",
+          content: [
+            { type: "text", text: i === 3 ? "The **retry** budget is `3`. Retry budget kept." : `answer-${i}` },
+          ],
+          overtchatTurnId: `turn-${i}`,
+        },
+      ]).flat(),
+    };
+    await store.openSession(SESSION_ID, PROVIDER_SESSION_ID, canonical);
+    const sync = await store.sync(SESSION_ID);
+    if (!sync.reset) throw new Error("Expected a snapshot");
+    // The window holds the last ten prompts: 15 to 24.
+    expect(sync.snapshot.messages).toHaveLength(20);
+    const before = sync.snapshot.history!.beforeCursor!;
+    const search = await store.searchHistory(SESSION_ID, before, "Retry Budget");
+    expect(search).toMatchObject({
+      sessionId: SESSION_ID,
+      anchor: before,
+      cursor: sync.cursor,
+      truncated: false,
+    });
+    // Prompts 0, 5 and 10, and reply 3 twice. Prompts 15 and 20 are loaded.
+    expect(search.matches).toEqual([
+      { index: 0, count: 1 },
+      { index: 7, count: 2 },
+      { index: 10, count: 1 },
+      { index: 20, count: 1 },
+    ]);
+    const older = (await store.history(SESSION_ID, before)).beforeCursor!;
+    expect(
+      (await store.searchHistory(SESSION_ID, older, "retry budget")).matches,
+    ).toEqual([{ index: 0, count: 1 }, { index: 7, count: 2 }]);
+    await expect(
+      store.searchHistory(SESSION_ID, "not an anchor", "retry"),
+    ).rejects.toThrow("history changed");
+    await store.close();
+    const restored = await reopen(directory);
+    expect(
+      (await restored.searchHistory(SESSION_ID, before, "retry budget")).matches,
+    ).toHaveLength(4);
+  });
+
   it("persists a rewind with a new epoch even when the native session ID stays the same", async () => {
     const { directory, store } = await createStore();
     const old = {

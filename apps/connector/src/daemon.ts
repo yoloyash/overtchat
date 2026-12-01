@@ -590,6 +590,14 @@ export class ConnectorDaemon {
         await this.open(request.session);
         return this.timelines.history(request.session.sessionId, request.before);
       }
+      case "session_search": {
+        await this.open(request.session);
+        return this.timelines.searchHistory(
+          request.session.sessionId,
+          request.before,
+          request.query,
+        );
+      }
       case "session_command":
         if (request.command.type === "show_usage") {
           const runtime =
