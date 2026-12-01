@@ -57,7 +57,13 @@ export function SearchChatsPalette({
   const debouncedQ = debouncedQuery.trim();
   const showingResults = q.length >= 2;
   const hits = debouncedQ.length >= 2 ? search.data ?? null : null;
-  const loading = showingResults && search.isFetching && !search.data;
+  // What is typed has not been searched yet: `hits` are an earlier query's.
+  const pending =
+    showingResults &&
+    (q !== debouncedQ ||
+      search.isPlaceholderData ||
+      (search.isFetching && !search.data));
+  const failed = showingResults && !pending && search.isError;
 
   const chats: Chat[] = useMemo(
     () =>
@@ -149,7 +155,7 @@ export function SearchChatsPalette({
   }, [chats, close, hits, navigate, q, t]);
 
   const emptyResults =
-    showingResults && !loading && hits !== null && hits.length === 0;
+    showingResults && !pending && !failed && hits !== null && hits.length === 0;
 
   return (
     <Palette
@@ -161,11 +167,16 @@ export function SearchChatsPalette({
       onQueryChange={setQuery}
       rows={rows}
       // Hits of the query before this one stay in view until its own arrive.
-      pending={showingResults && (q !== debouncedQ || search.isPlaceholderData)}
+      pending={pending}
     >
-      {showingResults && loading && (
+      {pending && !hits?.length && (
         <p className="px-2 py-4 text-center text-xs text-muted-foreground">
           {t("common.states.searching")}
+        </p>
+      )}
+      {failed && (
+        <p className="px-2 py-4 text-center text-xs text-muted-foreground">
+          {t("common.errors.requestFailed")}
         </p>
       )}
       {emptyResults && (

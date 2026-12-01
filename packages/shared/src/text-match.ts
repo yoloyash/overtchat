@@ -19,29 +19,34 @@ export type TextMatchOptions = {
   typos?: boolean;
 };
 
-/** Text prepared for matching, so several words can be looked up in it. */
-export type MatchText = {
+/** Text prepared for looking words up in it, with nothing kept to mark them by. */
+export type FoldedText = { readonly folded: string };
+
+/** Text prepared for matching and for marking what matched. */
+export type MatchText = FoldedText & {
   readonly source: string;
-  readonly folded: string;
   /** Where each folded character came from; null when the two line up. */
   readonly starts: readonly number[] | null;
   readonly ends: readonly number[] | null;
 };
 
-// Plain text needs no folding beyond lower case, and its offsets line up.
-const BEYOND_ASCII = /[^\t\n\r -~]/;
+// Plain text needs no folding beyond lower case, and its offsets line up. A
+// caret and a backtick are accents standing alone, and fold away like one on
+// a letter.
+const PLAIN = "\\t\\n\\r -\\]_a-~";
+const BEYOND_PLAIN = new RegExp(`[^${PLAIN}]`);
+// Runs of plain text, and between them one character at a time.
+const CHARACTERS = new RegExp(`([${PLAIN}]+)|[^${PLAIN}]`, "gu");
+const COMBINING = /\p{M}/u;
 const WORD_CHARACTER = /[\p{L}\p{N}]/u;
 const WORDS = /[\p{L}\p{N}]+/gu;
 // Written without spaces between words, so a run of it is a sentence, not a word.
 const UNSPACED_SCRIPT =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
 
-// Runs of plain text, and between them one character at a time.
-const RUNS = /[\t\n\r -~]+|[^\t\n\r -~]/gu;
-
-function foldCharacter(character: string): string {
+function foldWhole(text: string): string {
   return (
-    character
+    text
       .normalize("NFKD")
       .replace(/\p{Diacritic}/gu, "")
       .toLowerCase()
@@ -50,41 +55,57 @@ function foldCharacter(character: string): string {
   );
 }
 
-/** Lower case without accents, for both the query and the text it searches. */
-function fold(text: string): string {
-  if (!BEYOND_ASCII.test(text)) return text.toLowerCase();
-  let folded = "";
-  for (const [run] of text.matchAll(RUNS)) {
-    folded += run.charCodeAt(0) < 0x80 ? run.toLowerCase() : foldCharacter(run);
+// A text uses few distinct characters, so each is folded once.
+const FOLDED_CHARACTERS_LIMIT = 20_000;
+const foldedCharacters = new Map<string, string>();
+
+function foldCharacter(character: string): string {
+  let folded = foldedCharacters.get(character);
+  if (folded === undefined) {
+    folded = foldWhole(character);
+    if (foldedCharacters.size >= FOLDED_CHARACTERS_LIMIT) foldedCharacters.clear();
+    foldedCharacters.set(character, folded);
   }
   return folded;
 }
 
+/** Lower case without accents, for both the query and the text it searches. */
+function fold(text: string): string {
+  return BEYOND_PLAIN.test(text) ? foldWhole(text) : text.toLowerCase();
+}
+
+/** A text prepared for `textHasWord`, cheaper to make and to keep than `matchText`. */
+export function foldText(source: string): FoldedText {
+  return { folded: fold(source) };
+}
+
 export function matchText(source: string): MatchText {
-  if (!BEYOND_ASCII.test(source)) {
+  if (!BEYOND_PLAIN.test(source)) {
     return { source, folded: source.toLowerCase(), starts: null, ends: null };
   }
   let folded = "";
   const starts: number[] = [];
   const ends: number[] = [];
   let offset = 0;
-  for (const [run] of source.matchAll(RUNS)) {
-    const end = offset + run.length;
-    if (run.charCodeAt(0) < 0x80) {
+  for (const match of source.matchAll(CHARACTERS)) {
+    const end = offset + match[0].length;
+    if (match[1] !== undefined) {
       // Most text is plain even where some of it is not.
-      folded += run.toLowerCase();
+      folded += match[1].toLowerCase();
       for (let index = offset; index < end; index += 1) {
         starts.push(index);
         ends.push(index + 1);
       }
     } else {
-      const piece = foldCharacter(run);
+      const piece = foldCharacter(match[0]);
       for (let index = 0; index < piece.length; index += 1) {
         starts.push(offset);
         ends.push(end);
       }
       // A combining mark folds to nothing; it belongs to the letter before it.
-      if (!piece && ends.length) ends[ends.length - 1] = end;
+      if (!piece && ends.length && COMBINING.test(match[0])) {
+        ends[ends.length - 1] = end;
+      }
       folded += piece;
     }
     offset = end;
@@ -251,10 +272,11 @@ function findWord(
 /** Whether one word of a query (see `textMatchWords`) is found in the text. */
 export function textHasWord(
   word: string,
-  text: string | MatchText,
+  text: string | FoldedText,
   options: TextMatchOptions = {},
 ): boolean {
-  return findWord(word, prepared(text).folded, options) !== null;
+  const folded = typeof text === "string" ? fold(text) : text.folded;
+  return findWord(word, folded, options) !== null;
 }
 
 /**

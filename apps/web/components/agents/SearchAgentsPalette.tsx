@@ -154,7 +154,8 @@ function SessionRow({
   const { t } = useTranslation();
   const { item, group, state } = entry;
   const title = agentSessionRowTitle(entry, t);
-  const setup = `${agentProviderMetadata(item.provider).label} · ${group.name} · ${agentHostLabel(group.host, t)}`;
+  const agent = agentProviderMetadata(item.provider).label;
+  const setup = `${agent} · ${group.name} · ${agentHostLabel(group.host, t)}`;
   const snippet = said ? agentSessionSnippet(entry, query, t) : null;
   return (
     <>
@@ -190,7 +191,11 @@ function SessionRow({
           <span className="truncate">
             <HighlightedText
               text={setup}
-              ranges={agentSessionLineMarks(query, setup, group.name)}
+              // The folder is the name in this line; it follows the agent.
+              ranges={agentSessionLineMarks(query, setup, {
+                text: group.name,
+                at: agent.length + 3,
+              })}
             />
           </span>
         </span>

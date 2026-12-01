@@ -521,9 +521,15 @@ test("Ctrl+K switches agent sessions in Agents mode and stays chat search in Cha
     .getByRole("button", { name: /^Search sessions/ })
     .click();
   await expect(input).toHaveValue("");
-  // Each opening starts on the first row, not on the row opened last time.
   await expect(active).toHaveText("New agent");
   await expect(sessions).toHaveCount(4);
+  // Each opening starts on the first row, not on the row left selected.
+  await input.press("ArrowDown");
+  await expect(sessions.first()).toHaveAttribute("data-active", "");
+  await input.press("Escape");
+  await expect(palette).toBeHidden();
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(active).toHaveText("New agent");
   await expect(sessions.filter({ hasText: "Fix the flaky test" })).toHaveCount(0);
   await input.fill("the");
   await expect(sessions).toHaveCount(3);

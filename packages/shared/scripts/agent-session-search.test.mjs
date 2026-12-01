@@ -144,14 +144,17 @@ test("a row marks a word where the search found it", () => {
   assert.deepEqual(marked(title, agentSessionTitleMarks("flakey fix", title)), ["Fix", "flaky"]);
   const setup = "Claude Code · release-notes · home-server";
   // The folder is read loosely; the agent and the machine as written.
-  assert.deepEqual(marked(setup, agentSessionLineMarks("relnot", setup, "release-notes")), [
-    "rel",
-    "not",
-  ]);
-  assert.deepEqual(marked(setup, agentSessionLineMarks("codex", setup, "release-notes")), []);
-  assert.deepEqual(marked(setup, agentSessionLineMarks("code server", setup, "release-notes")), [
+  const folder = { text: "release-notes", at: 14 };
+  assert.deepEqual(marked(setup, agentSessionLineMarks("relnot", setup, folder)), ["rel", "not"]);
+  assert.deepEqual(marked(setup, agentSessionLineMarks("codex", setup, folder)), []);
+  assert.deepEqual(marked(setup, agentSessionLineMarks("code server", setup, folder)), [
     "Code",
     "server",
+  ]);
+  // A folder named like its agent is marked where the folder is.
+  const named = "Claude Code · Code · This server";
+  assert.deepEqual(agentSessionLineMarks("coed", named, { text: "Code", at: 14 }), [
+    { start: 14, end: 18 },
   ]);
   // A line that is not a name at all.
   assert.deepEqual(marked(title, agentSessionLineMarks("flakey", title, null)), []);

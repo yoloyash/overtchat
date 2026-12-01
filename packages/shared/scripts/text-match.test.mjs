@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  foldText,
   matchText,
   mergeTextMatchRanges,
   splitTextMatch,
@@ -132,10 +133,23 @@ test("marks follow the text's own characters, in order and without overlaps", ()
   assert.deepEqual(marked("語", "日本語のテスト"), ["語"]);
 });
 
+test("an accent standing alone is no part of a word", () => {
+  // As on a letter: a query pasted with its code marks still finds the word.
+  assert.equal(textHasWord(textMatchWords("`config`")[0], "Update the config file"), true);
+  assert.equal(textHasWord("config", "Update the `config` file"), true);
+  assert.deepEqual(marked("config", "Update the `config` file"), ["config"]);
+  assert.deepEqual(textMatchWords("conf^ig"), ["config"]);
+});
+
 test("a prepared text gives the same answers as the text itself", () => {
   const text = "Document the Réglages page";
   const prepared = matchText(text);
   assert.equal(textHasWord("reglages", prepared), true);
+  assert.equal(textHasWord("reglages", foldText(text)), true);
+  // Folded whole or a character at a time, a text reads the same.
+  for (const sample of [text, "ΟΔΟΣ ὁδός", "İstanbul ﬃ ½ Straße", "日本語のテスト", "e\u0301a\u0308\u0323"]) {
+    assert.equal(foldText(sample).folded, matchText(sample).folded, sample);
+  }
   assert.deepEqual(textMatchRanges("reglages page", prepared), textMatchRanges("reglages page", text));
 });
 

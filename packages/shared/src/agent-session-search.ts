@@ -13,13 +13,14 @@ import {
   type AgentAttentionGroup,
 } from "./agent-attention";
 import {
+  foldText,
   matchText,
   mergeTextMatchRanges,
   textHasWord,
   textMatchRanges,
   textMatchWords,
   textWordRanges,
-  type MatchText,
+  type FoldedText,
   type TextMatchOptions,
   type TextMatchRange,
 } from "./text-match";
@@ -118,9 +119,9 @@ function attentionText(
 
 type SessionTexts = {
   /** The opening of the title, read as a name. */
-  name: MatchText | null;
+  name: FoldedText | null;
   /** Everything the session says, read as written. */
-  written: MatchText[];
+  written: FoldedText[];
 };
 
 // A session keeps its identity between keystrokes, so its text is prepared
@@ -132,7 +133,7 @@ function textsOf(session: AgentSessionListItem): SessionTexts {
   if (!texts) {
     const title = agentSessionDisplayTitle(session);
     texts = {
-      name: title ? matchText(title.slice(0, NAME_LENGTH)) : null,
+      name: title ? foldText(title.slice(0, NAME_LENGTH)) : null,
       written: [
         session.name,
         session.firstMessage,
@@ -142,7 +143,7 @@ function textsOf(session: AgentSessionListItem): SessionTexts {
         session.attention?.detail,
       ]
         .filter((text): text is string => !!text)
-        .map(matchText),
+        .map(foldText),
     };
     sessionTexts.set(session, texts);
   }
@@ -150,13 +151,13 @@ function textsOf(session: AgentSessionListItem): SessionTexts {
 }
 
 /** A folder's own text, prepared once for all its sessions. */
-type GroupTexts = { name: MatchText; host: MatchText; path: MatchText };
+type GroupTexts = { name: FoldedText; host: FoldedText; path: FoldedText };
 
 function groupTexts(group: AgentSearchGroup, t: TFunction): GroupTexts {
   return {
-    name: matchText(group.name),
-    host: matchText(hostLabel(group, t)),
-    path: matchText(group.path),
+    name: foldText(group.name),
+    host: foldText(hostLabel(group, t)),
+    path: foldText(group.path),
   };
 }
 
@@ -186,9 +187,11 @@ function sessionMatch(
   folder: GroupTexts,
   words: readonly string[],
 ): SessionMatch | null {
+  const match: SessionMatch = { rank: TITLE, said: false };
+  // With nothing typed every session is listed, and none has its text read.
+  if (words.length === 0) return match;
   const session = textsOf(item.session);
   const provider = agentProviderMetadata(item.provider).label;
-  const match: SessionMatch = { rank: TITLE, said: false };
   for (const word of words) {
     let rank: number;
     if (session.name && textHasWord(word, session.name)) {
@@ -297,26 +300,25 @@ export function rankAgentSessions<G extends AgentSearchGroup>(
 
 /**
  * Where a search's words are in a line a row shows, for marking them. A word
- * is marked where the line holds it as written, else where `name` holds it
- * loosely: the part of the line that is the session's title or its folder,
- * which is what the search reads that way.
+ * is marked where the line holds it as written, else where the name in the
+ * line holds it loosely: the session's title or its folder, which is what the
+ * search reads that way. `name.at` is where the name starts in the line.
  */
 export function agentSessionLineMarks(
   query: string,
   line: string,
-  name: string | null,
+  name: { text: string; at: number } | null,
 ): TextMatchRange[] {
   const text = matchText(line);
-  const offset = name ? line.indexOf(name) : -1;
-  const loose = name && offset !== -1 ? matchText(name) : null;
+  const loose = name ? matchText(name.text) : null;
   const found: TextMatchRange[] = [];
   for (const word of textMatchWords(query)) {
     const written = textWordRanges(word, text);
     if (written) {
       found.push(...written);
-    } else if (loose) {
+    } else if (name && loose) {
       for (const range of textWordRanges(word, loose, NAME_MATCH) ?? []) {
-        found.push({ start: range.start + offset, end: range.end + offset });
+        found.push({ start: range.start + name.at, end: range.end + name.at });
       }
     }
   }
@@ -325,7 +327,10 @@ export function agentSessionLineMarks(
 
 /** Where a search's words are in a session's title. */
 export function agentSessionTitleMarks(query: string, title: string): TextMatchRange[] {
-  return agentSessionLineMarks(query, title, title.slice(0, NAME_LENGTH));
+  return agentSessionLineMarks(query, title, {
+    text: title.slice(0, NAME_LENGTH),
+    at: 0,
+  });
 }
 
 export type AgentSessionSnippet = {
@@ -399,7 +404,7 @@ export function agentSessionSnippet(
       : null;
   for (const candidate of [attention, error, reply, prompt, beyondTitle]) {
     if (!candidate?.marks.length) continue;
-    const text = matchText(candidate.text);
+    const text = foldText(candidate.text);
     const count = words.filter((word) => textHasWord(word, text)).length;
     if (count > bestCount) {
       best = candidate;
