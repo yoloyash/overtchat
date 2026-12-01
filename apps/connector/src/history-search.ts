@@ -1,5 +1,6 @@
 import { setImmediate } from "node:timers/promises";
 import MarkdownIt from "markdown-it";
+import cjkFriendly from "markdown-it-cjk-friendly";
 import {
   AGENT_HISTORY_SEARCH_LIMIT,
   type AgentHistorySearchMatch,
@@ -8,13 +9,15 @@ import {
 // How long a scan may hold the event loop before live sessions get a turn.
 const SLICE_MS = 8;
 
-// A reply longer than this is read as it is written. Reading Markdown is not
-// interruptible, and no reply of this size is prose.
+// A reply with more text or more lines than this is read as it is written.
+// Reading Markdown is not interruptible, and no reply of this size is prose.
 const MARKDOWN_LIMIT = 200_000;
+const MARKDOWN_LINE_LIMIT = 5_000;
 
 // Raw HTML is told apart from text so it can be left out, as a client leaves
-// it out. The parser bounds its own nesting and its work on any input.
-const markdown = new MarkdownIt({ html: true });
+// it out. The parser bounds its own nesting. Emphasis beside Chinese or
+// Japanese punctuation is read as a client reads it.
+const markdown = new MarkdownIt({ html: true }).use(cjkFriendly);
 
 // Fences a client draws as a diagram or a preview, not as text.
 const RENDERED_CODE_LANGUAGES = new Set(["mermaid", "svg", "html"]);
@@ -55,6 +58,11 @@ function markdownBlocks(source: string): string[] {
 /** A reply's blocks, or the reply as written when it cannot be read as Markdown. */
 function replyBlocks(source: string): string[] {
   if (source.length > MARKDOWN_LIMIT) return [source];
+  let lines = 0;
+  for (let at = source.indexOf("\n"); at !== -1; at = source.indexOf("\n", at + 1)) {
+    lines += 1;
+    if (lines > MARKDOWN_LINE_LIMIT) return [source];
+  }
   try {
     return markdownBlocks(source);
   } catch {
