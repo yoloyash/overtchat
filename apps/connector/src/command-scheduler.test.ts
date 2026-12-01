@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { HostConnectorCommand } from "@overtchat/agent-bridge";
 import {
   ConnectorCommandScheduler,
+  connectorCommandLane,
   isConnectorCommandBarrier,
 } from "./command-scheduler";
 
@@ -102,6 +103,30 @@ describe("ConnectorCommandScheduler", () => {
     await scheduler.drain();
 
     expect(order).toEqual(["snapshot-1", "catalog", "snapshot-2"]);
+  });
+
+  it("keeps a transcript search out of the slots that drive a session", () => {
+    const session = {
+      connectionId: "connection",
+      workspaceId: "workspace",
+      sessionId: "session",
+      provider: "codex" as const,
+      target: { transport: "local" as const, shellMode: "login" as const },
+      executable: "codex",
+      cwd: "/workspace",
+      providerSessionId: "provider-session",
+      providerSessionPath: "/sessions/provider-session.jsonl",
+      launchConfig: {},
+    };
+    const lane = (
+      request: Extract<HostConnectorCommand, { type: "request" }>["request"],
+    ) => connectorCommandLane({ type: "request", requestId: "id", request });
+    expect(
+      lane({ type: "session_search", session, before: "anchor", query: "retry" }),
+    ).toBe("workspace");
+    expect(lane({ type: "session_history", session, before: "anchor" })).toBe(
+      "session",
+    );
   });
 
   it("runs independent work concurrently up to the lane limit", async () => {

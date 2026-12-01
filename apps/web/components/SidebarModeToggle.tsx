@@ -62,6 +62,14 @@ function rememberSidebarMode(mode: SidebarMode, href: string | null) {
   }
 }
 
+/**
+ * The mode a page belongs to, for a caller outside the sidebar that reads it
+ * when asked rather than following it.
+ */
+export function sidebarModeAt(pathname: string): SidebarMode {
+  return sidebarModeForPath(pathname, sidebarModeMemory().mode);
+}
+
 /** The mode the current page belongs to; settings keep the previous one. */
 export function useSidebarMode(): SidebarMode {
   const pathname = useLocation({ select: (location) => location.pathname });
