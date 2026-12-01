@@ -42,7 +42,9 @@ If replacing the CLI or connector is interrupted, rerun the same command as the
 same user with the same directory overrides; it restores or finishes the
 replacement before continuing. Keep the `.previous` and `.update.json` files
 beside the executables until then. On Windows, if `overtchat` is missing after
-an interrupted update, rerun the PowerShell installer.
+an interrupted update, rerun the PowerShell installer. This recovery covers
+executables only: database migrations are forward-only and no update rolls them
+back, so [back up](#logs-and-backup) before updating.
 
 Voice requires both STT and TTS. Bundled Parakeet and Kokoro support native
 Apple acceleration on Apple Silicon with macOS 14 or later, and CPU or NVIDIA
@@ -241,6 +243,7 @@ db.backup("/app/data/backup.db").then(() => db.close()).catch(error => {
 });
 '
 docker compose cp app:/app/data/backup.db ./backup.db
+docker compose cp app:/app/data/uploads ./uploads   # attachments and generated images
 ```
 
 For automatic updates, use `ghcr.io/yoloyash/overtchat-app:latest`, which moves
@@ -489,8 +492,9 @@ administrator back in either way.
 **Apps.** The desktop and mobile apps open the provider in the system browser,
 so saved passwords and passkeys work, and return to the app when it is done.
 The desktop app listens on a port of its own computer for that return, only
-while a sign-in is in progress. Signing out of OvertChat does not sign out of
-the provider.
+while a sign-in is in progress. Older app versions show only the password form,
+so update them before turning passwords off. Signing out of OvertChat does not
+sign out of the provider.
 
 Refusals are shown on the login screen. "Doesn't have an OvertChat account on
 this server" means no account has that email address and
@@ -502,7 +506,8 @@ provider's client is missing the `email` scope or claim.
 First-time installation and `overtchat setup` use the same access question.
 Rerunning setup lets you change it without reinstalling or losing data, and
 restores the previous network settings if the new ones fail to start. Updates
-preserve the choice.
+preserve the choice. `overtchat setup --dry-run` writes a preview without saving
+settings or changing Tailscale routes.
 
 | Choice | Behavior |
 | --- | --- |
@@ -532,7 +537,8 @@ access option. For sign-in, a stopped connection, or pending device approval,
 setup explains the next step. It does not install Tailscale or sign in for you.
 
 Setup adds a persistent Serve route to the app's loopback port, on HTTPS port
-443 unless another app uses it. It only manages its own route and never resets
+443; if another app uses that port, you can choose another HTTPS port. It only
+manages its own route and never resets
 the device's other Serve or Funnel configuration.
 
 On Linux, the current user needs permission to manage Tailscale Serve. If needed,
@@ -718,7 +724,8 @@ available.
 
 Use `/reload` in an idle Agent Connections conversation to replace the displayed
 history with the agent's current native branch, including changes made outside
-OvertChat. Page refreshes and connector restarts keep the displayed history.
+OvertChat. This can drop older rows the agent has already compacted away. Page
+refreshes and connector restarts keep the displayed history.
 
 The connector journal is SQLite with WAL, at the `connector-<id>.state.json`
 path. A restart keeps unacknowledged events, so never delete connector state to
@@ -735,9 +742,15 @@ overtchat-connector journal-backup --destination /absolute/path/to/new-snapshot
 
 The destination must be new. SQLite backups include committed WAL data and are
 verified with `integrity_check`; copying only the main database file can miss
-committed events. The managed installer takes this backup before an upgrade and
-restores it if the upgrade fails. Back up the canonical timeline and
-process-ledger directories separately while stopped.
+committed events. The standalone upgrade command from **Settings →
+Connections** takes this backup first and restores it if the upgrade fails;
+`overtchat update` replaces only the executable and takes no backup. Back up
+the canonical timeline and process-ledger directories separately while stopped.
+
+To restore a snapshot by hand, stop the connector, delete the `-wal` and `-shm`
+files beside the state file, then put the snapshot in its place; otherwise
+SQLite replays the old WAL onto it. Do not recover by downgrading: connectors
+from before the SQLite journal cannot read it.
 
 The connector records its OpenCode and Hermes helper processes in
 `<state-file>.processes/` and cleans up leftovers after a restart, locally or
@@ -786,7 +799,9 @@ output in that case. The mobile apps have no terminal.
 
 Closing the panel, refreshing, or briefly losing the connection leaves the shell
 running, but shells do not survive connector restarts, host restarts, or a
-broken SSH session; use a host-side multiplexer when you need that. Terminal
+broken SSH session; use a host-side multiplexer when you need that. Stopping a
+workspace or connection also ends its shells, and a connector runs at most 32.
+Terminal
 output is not stored in agent history or the connector journal.
 
 Terminal traffic uses a WebSocket through the same server origin at
@@ -980,7 +995,8 @@ chats** on web and desktop.
 Links use the server's configured public address (`BETTER_AUTH_URL`, or the
 `overtchat.app` address with Cloud), so a LAN-only or VPN-only server's links
 work only on that network. Shared files stay in the upload store while a
-snapshot references them, and normal backups include them.
+snapshot references them, so a backup needs the upload directory as well as the
+database (see [Logs and backup](#logs-and-backup)).
 
 Public reads are rate limited per link and per server process, without trusting
 forwarding headers, and over-limit requests get HTTP 429 with `Retry-After`.
@@ -1187,6 +1203,9 @@ db.backup("/app/data/backup.db").then(() => db.close()).catch(error => {
 });
 '
 docker cp overtchat-app:/app/data/backup.db ./backup.db
+
+# Attachments, generated images and shared files live beside the database
+docker cp overtchat-app:/app/data/uploads ./uploads
 ```
 
 Configuration is in `~/.config/overtchat`; generated stack files and service
