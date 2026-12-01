@@ -319,8 +319,10 @@ test("find in an agent session steps from loaded messages into older history", a
       row: expect.stringContaining("Long prompt line 0"),
       visible: true,
     });
+    // The prompt opened for the match; the reader can still fold it again.
+    await page.getByRole("button", { name: "Show less", exact: true }).click();
     await expect(
-      page.getByRole("button", { name: "Show less", exact: true }),
+      page.getByRole("button", { name: "Show more", exact: true }),
     ).toBeVisible();
 
     // A match in the work a finished turn folded away opens the fold.
@@ -441,11 +443,9 @@ test("find in an agent session covers loaded messages when the connector cannot 
     const findBar = page.getByRole("search");
     await input.fill("needle");
     await expect(findBar.getByText("3/3")).toBeVisible();
-    await expect(
-      findBar.getByRole("img", {
-        name: "Only loaded messages are searched. Update the Host Connector on this machine to search the whole session.",
-      }),
-    ).toBeVisible();
+    await expect(findBar.getByRole("status")).toHaveText(
+      "Only loaded messages are searched. Update the Host Connector on this machine to search the whole session.",
+    );
 
     // Stepping back past the first loaded match wraps instead of loading.
     await input.press("Shift+Enter");

@@ -113,12 +113,14 @@ export function ChatFindBar({
         </Button>
       ) : notice ? (
         <span
-          role="img"
-          aria-label={notice.title}
           title={notice.title}
           className="flex size-6 shrink-0 items-center justify-center text-muted-foreground"
         >
           <Info className="size-3.5" aria-hidden />
+          {/* Read out when it appears; the icon alone says nothing. */}
+          <span role="status" className="sr-only">
+            {notice.title}
+          </span>
         </span>
       ) : null}
       <Button

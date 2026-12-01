@@ -62,13 +62,28 @@ type RenderedCount = { text: string; query: string; count: number };
  * `target` message, then the match is picked among what arrived. Going back,
  * that is the last match above `boundary`, the first row loaded before.
  */
-type Step = { direction: 1 | -1; target: number; boundary: string | null };
+type Step =
+  | { direction: 1 | -1; target: number; boundary: string | null }
+  /**
+   * A move from a match whose message is no longer loaded, which a finished
+   * turn does to the pages loaded above its window: history loads back to that
+   * message, and the move is made from there.
+   */
+  | { direction: 1 | -1; restore: Selection }
+  /**
+   * A move past either end of the loaded matches: to the nearest match in
+   * older messages, or around to the other end. It waits for the older
+   * messages to be searched, since which it is depends on what they hold.
+   */
+  | { direction: 1 | -1; outward: true };
 /** What the transcript holds as of the latest render, for a step in flight. */
 type Loaded = {
   offset: number;
   rows: readonly AgentFindRow[];
   matches: readonly AgentFindMatch[];
   unloaded: readonly AgentHistorySearchMatch[];
+  /** Whether every match in older messages is known. */
+  settled: boolean;
   history: { loading: boolean; error?: string; load: () => void } | undefined;
 };
 
@@ -192,11 +207,25 @@ export function useAgentFind({
 
   const offset = agentHistoryAnchor(anchor)?.before ?? 0;
   const onSelectRef = useRef(onSelect);
-  const loadedRef = useRef<Loaded>({ offset, rows, matches, unloaded, history });
+  const loadedRef = useRef<Loaded>({
+    offset,
+    rows,
+    matches,
+    unloaded,
+    settled: olderSettled,
+    history,
+  });
   const commitWaitersRef = useRef<Array<() => void>>([]);
   useLayoutEffect(() => {
     onSelectRef.current = onSelect;
-    loadedRef.current = { offset, rows, matches, unloaded, history };
+    loadedRef.current = {
+      offset,
+      rows,
+      matches,
+      unloaded,
+      settled: olderSettled,
+      history,
+    };
     const waiters = commitWaitersRef.current;
     commitWaitersRef.current = [];
     for (const resume of waiters) resume();
@@ -223,6 +252,8 @@ export function useAgentFind({
     stepRef.current = null;
     setStepping(null);
   }, []);
+  // A step belongs to the query it was made for.
+  useEffect(() => cancelStep, [cancelStep, searchQuery]);
 
   /**
    * Loads history back to a step's message, page by page, then selects the
@@ -238,8 +269,39 @@ export function useAgentFind({
         null;
       for (;;) {
         const { history: older, ...loaded } = loadedRef.current;
-        if (loaded.offset > run.step.target) {
-          if (!older) break;
+        const step = run.step;
+        if ("outward" in step) {
+          if (!loaded.settled) {
+            await new Promise<void>((resume) => {
+              commitWaitersRef.current.push(resume);
+            });
+            if (stepRef.current !== run) return;
+            continue;
+          }
+          const target =
+            step.direction === 1 ? loaded.unloaded[0] : loaded.unloaded.at(-1);
+          if (!target) {
+            select(
+              step.direction === 1 ? loaded.matches[0] : loaded.matches.at(-1),
+              step.direction,
+            );
+            break;
+          }
+          run.step =
+            step.direction === 1
+              ? { direction: 1, target: target.index, boundary: null }
+              : {
+                  direction: -1,
+                  target: target.index,
+                  boundary: loaded.rows[0]?.key ?? null,
+                };
+          continue;
+        }
+        const missing =
+          "restore" in step
+            ? !loaded.rows.some(({ key }) => key === step.restore.key)
+            : loaded.offset > step.target;
+        if (missing && older) {
           if (request && request.offset !== loaded.offset) request = null;
           if (older.loading) {
             if (request) request.started = true;
@@ -270,12 +332,34 @@ export function useAgentFind({
           if (stepRef.current !== run) return;
           continue;
         }
-        if (run.step.direction === 1) {
+        if ("restore" in step) {
+          // Back where the reader was, or as far back as there is.
+          const from = missing
+            ? -1
+            : resolveAgentFindIndex(loaded.matches, loaded.rows, step.restore);
+          const to = from + step.direction;
+          if (from !== -1 && to >= 0 && to < loaded.matches.length) {
+            select(loaded.matches[to], step.direction);
+            break;
+          }
+          if (missing) {
+            select(
+              step.direction === 1 ? loaded.matches[0] : loaded.matches.at(-1),
+              step.direction,
+            );
+            break;
+          }
+          run.step = { direction: step.direction, outward: true };
+          request = null;
+          continue;
+        }
+        if (missing) break;
+        if (step.direction === 1) {
           select(loaded.matches[0], 1);
           break;
         }
-        const boundary = run.step.boundary
-          ? loaded.rows.findIndex(({ key }) => key === run.step.boundary)
+        const boundary = step.boundary
+          ? loaded.rows.findIndex(({ key }) => key === step.boundary)
           : -1;
         const index = lastAgentFindIndexBefore(
           loaded.matches,
@@ -324,6 +408,8 @@ export function useAgentFind({
       return;
     }
     if (settledQueryRef.current === searchQuery) return;
+    // Still typing: what is being searched is about to be replaced.
+    if (query.trim() !== searchQuery) return;
     const scrollElement = scrollRef.current;
     if (matches.length && scrollElement) {
       settledQueryRef.current = searchQuery;
@@ -334,26 +420,49 @@ export function useAgentFind({
       settledQueryRef.current = searchQuery;
       if (!stepOlder()) setSelection(null);
     }
-  }, [matches, olderSettled, rows, scrollRef, searchQuery, select, stepOlder]);
+  }, [matches, olderSettled, query, rows, scrollRef, searchQuery, select, stepOlder]);
 
-  const next = useCallback(() => {
-    if (stepping) return;
-    if (localIndex < matches.length - 1) {
-      select(matches[localIndex + 1], 1);
-      return;
-    }
-    // Past the last match, find wraps to the first, which may not be loaded.
-    const oldest = unloaded[0];
-    if (oldest) void walk({ direction: 1, target: oldest.index, boundary: null });
-    else select(matches[0], 1);
-  }, [localIndex, matches, select, stepping, unloaded, walk]);
+  // The selected match, when a finished turn took its message out of what is
+  // loaded: the next step is made from it, not from the newest match.
+  const lost =
+    localIndex === -1 &&
+    selection?.query === searchQuery &&
+    history &&
+    !rows.some(({ key }) => key === selection.key)
+      ? selection
+      : null;
 
-  const previous = useCallback(() => {
-    if (stepping) return;
-    if (localIndex > 0) select(matches[localIndex - 1], -1);
-    else if (localIndex === -1 && matches.length) select(matches.at(-1), -1);
-    else if (!stepOlder()) select(matches.at(-1), -1);
-  }, [localIndex, matches, select, stepOlder, stepping]);
+  const step = useCallback(
+    (direction: 1 | -1) => {
+      if (lost) {
+        void walk({ direction, restore: lost });
+        return;
+      }
+      const to = localIndex + direction;
+      // With nothing selected, forward starts at the first loaded match and
+      // back at the last.
+      if (localIndex === -1 && matches.length) {
+        select(direction === 1 ? matches[0] : matches.at(-1), direction);
+      } else if (localIndex !== -1 && to >= 0 && to < matches.length) {
+        select(matches[to], direction);
+      } else {
+        void walk({ direction, outward: true });
+      }
+    },
+    [localIndex, lost, matches, select, walk],
+  );
+
+  const move = useCallback(
+    (direction: 1 | -1) => {
+      if (stepping === "loading") return;
+      // A step that stopped on a failed load gives way to the one asked for now.
+      if (stepping === "failed") cancelStep();
+      step(direction);
+    },
+    [cancelStep, step, stepping],
+  );
+  const next = useCallback(() => move(1), [move]);
+  const previous = useCallback(() => move(-1), [move]);
 
   /** Tries again the page a step stopped on. */
   const retryStep = useCallback(() => {

@@ -532,6 +532,9 @@ export function useAgentSessionSearch(
         apiUrl(`/api/agent-sessions/${id}/search?${params}`),
         { cache: "no-store", signal },
       );
+      // A server from before this search has no such route, and like a
+      // connector from before it, leaves find with the loaded messages.
+      if (response.status === 404) return null;
       if (!response.ok) throw await responseError(response);
       const result = (await response.json()) as { search?: unknown };
       if (result.search === null) return null;

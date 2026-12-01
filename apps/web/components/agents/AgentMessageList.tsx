@@ -1006,9 +1006,13 @@ function UserMessageText({
   const body = useRef<HTMLDivElement>(null);
   const [tall, setTall] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  // Find's match may sit below the fold, so the prompt opens for it and stays
-  // open, as if the reader had opened it.
-  if (findActive && !expanded) setExpanded(true);
+  // Find's match may sit below the fold, so the prompt opens when the match
+  // arrives in it, as if the reader had opened it, and closes at their word.
+  const [found, setFound] = useState(false);
+  if (found !== findActive) {
+    setFound(findActive);
+    if (findActive) setExpanded(true);
+  }
   // Measured before paint, so a long prompt never shows at full height first.
   useLayoutEffect(() => {
     const element = body.current;
