@@ -29,6 +29,8 @@ Reflect.set(daemon, "handleRequest", async (request) => {
       return { sync: await timelines.sync(SESSION_ID, request.after) };
     case "session_history":
       return timelines.history(SESSION_ID, request.before);
+    case "session_search":
+      return timelines.searchHistory(SESSION_ID, request.before, request.query);
     case "subscribe_session": {
       const subscribed = await timelines.subscribe(
         SESSION_ID,

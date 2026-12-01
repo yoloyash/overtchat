@@ -336,11 +336,17 @@ export function MessageList({
           activeIndex={find.activeIndex}
           pending={find.pending}
           counting={hasOlderMessages && !olderMessagesFailed}
-          historyIncomplete={hasOlderMessages && olderMessagesFailed}
+          notice={
+            hasOlderMessages && olderMessagesFailed
+              ? {
+                  title: t("chat.find.incompleteHistoryTitle"),
+                  onRetry: onLoadAllOlderMessages,
+                }
+              : undefined
+          }
           onQueryChange={find.setQuery}
           onNext={find.next}
           onPrevious={find.previous}
-          onRetryHistory={onLoadAllOlderMessages}
           onClose={find.close}
         />
       )}
