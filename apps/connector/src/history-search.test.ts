@@ -159,12 +159,25 @@ describe("agent transcript search", () => {
 
   it("reads a reply of too many lines to be prose as it is written", async () => {
     // Deep quotes followed by this many short lines take a parser seconds.
-    const reply = assistant(
-      text(`${"> ".repeat(99)}quoted\n${"<\n".repeat(99_000)}**needle**`),
+    // However its lines end.
+    const replies = ["\n", "\r", "\r\n"].map((end) =>
+      assistant(
+        text(`${"> ".repeat(99)}quoted${end}${`<${end}`.repeat(65_000)}**needle**`),
+      ),
     );
     const started = performance.now();
-    expect(await counts([reply], "**needle**")).toEqual([{ index: 0, count: 1 }]);
+    expect(await counts(replies, "**needle**")).toEqual([
+      { index: 0, count: 1 },
+      { index: 1, count: 1 },
+      { index: 2, count: 1 },
+    ]);
     expect(performance.now() - started).toBeLessThan(500);
+    // A reply of fewer lines is read as Markdown, whichever way they end.
+    const prose = Array.from({ length: 4_000 }, () => "a **needle**").join("\r");
+    expect(await counts([assistant(text(prose))], "**needle**")).toEqual([]);
+    expect(await counts([assistant(text(prose))], "a needle")).toEqual([
+      { index: 0, count: 4_000 },
+    ]);
   });
 
   it("reads a reply too long to be prose as it is written", async () => {
