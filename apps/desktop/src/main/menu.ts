@@ -127,7 +127,8 @@ export function installMenu(): void {
       submenu: [
         { label: t("app.desktopNative.menu.toggleSidebar"), accelerator: isMac ? "Ctrl+Cmd+S" : "Ctrl+Shift+S", click: () => sendCommand("toggle-sidebar") },
         {
-          label: t("app.desktopNative.menu.searchChats"),
+          // Chats in Chat mode, agent sessions in Agents mode.
+          label: t("app.desktopNative.menu.search"),
           accelerator: "CmdOrCtrl+K",
           // The web UI binds this key itself; the menu item only advertises it.
           registerAccelerator: false,

@@ -19,9 +19,10 @@ export type PaletteRow =
     };
 
 /**
- * A search box over a list that the arrow keys walk and Enter opens. The
- * selection follows a row by its id, and falls to the first row when that row
- * leaves the list, so whatever leads the list is what Enter opens.
+ * A search box over a list that the arrow keys walk and Enter opens. Opening
+ * it or changing the query selects the first row, so what leads the list is
+ * what Enter opens. A row the reader moved to stays selected by its id while
+ * the list changes under the same query.
  */
 export function Palette({
   open,
@@ -31,6 +32,7 @@ export function Palette({
   query,
   onQueryChange,
   rows,
+  pending = false,
   children,
 }: {
   open: boolean;
@@ -40,19 +42,27 @@ export function Palette({
   query: string;
   onQueryChange: (query: string) => void;
   rows: readonly PaletteRow[];
+  /**
+   * The rows are still those of an earlier query. They stay in view, but none
+   * is selected and Enter waits, so it never opens a row of the old query.
+   */
+  pending?: boolean;
   /** What follows the list: that it is still searching, or found nothing. */
   children?: ReactNode;
 }) {
   const { t } = useTranslation();
   const [selected, setSelected] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const items = rows.filter((row) => row.kind === "item");
-  const active = items.find((row) => row.id === selected) ?? items[0];
-
-  function handleOpenChange(next: boolean) {
-    if (!next) setSelected(null);
-    onOpenChange(next);
+  // The selection belongs to one opening and one query.
+  const [shown, setShown] = useState({ open, query });
+  if (shown.open !== open || shown.query !== query) {
+    setShown({ open, query });
+    setSelected(null);
   }
+  const items = rows.filter((row) => row.kind === "item");
+  const active = pending
+    ? undefined
+    : (items.find((row) => row.id === selected) ?? items[0]);
 
   function move(delta: number) {
     if (items.length === 0 || !active) return;
@@ -65,7 +75,7 @@ export function Palette({
   }
 
   return (
-    <Dialog.Root open={open} onOpenChange={handleOpenChange}>
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Backdrop
           className={cn("fixed inset-0 z-40 bg-black/40", motionClasses.overlay)}
@@ -82,7 +92,11 @@ export function Palette({
             <input
               autoFocus
               value={query}
-              onChange={(e) => onQueryChange(e.target.value)}
+              onChange={(e) => {
+                // A new query's first row is at the top of the list.
+                if (listRef.current) listRef.current.scrollTop = 0;
+                onQueryChange(e.target.value);
+              }}
               onKeyDown={(e) => {
                 if (e.key === "ArrowDown") {
                   e.preventDefault();
@@ -104,7 +118,7 @@ export function Palette({
             />
             <button
               type="button"
-              onClick={() => handleOpenChange(false)}
+              onClick={() => onOpenChange(false)}
               aria-label={t("common.actions.close")}
               className="rounded p-1 text-muted-foreground motion-colors hover:bg-muted hover:text-foreground"
             >
@@ -126,7 +140,11 @@ export function Palette({
                   type="button"
                   data-row-id={row.id}
                   data-active={row === active ? "" : undefined}
-                  onMouseEnter={() => setSelected(row.id)}
+                  // A pointer that moves selects; rows passing under one that
+                  // rests do not.
+                  onPointerMove={() => {
+                    if (!pending && selected !== row.id) setSelected(row.id);
+                  }}
                   onClick={row.onSelect}
                   className={cn(
                     "w-full rounded-md px-2 py-1.5 text-left text-sm",

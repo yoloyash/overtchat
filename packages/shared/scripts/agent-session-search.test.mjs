@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   agentSessionHosts,
+  agentSessionLineMarks,
   agentSessionProviders,
   agentSessionSnippet,
+  agentSessionTitleMarks,
   agentSessionWorkspaces,
   rankAgentSessions,
   searchAgentSessions,
@@ -88,19 +90,71 @@ test("every word is looked for in titles, messages, replies and setup", () => {
   assert.deepEqual(ids({ query: "claude docs" }), []);
 });
 
-test("a misspelled word is found in names and in messages", () => {
+test("a misspelled word is found in a title or a folder's name", () => {
   assert.deepEqual(ids({ query: "pagenation" }), ["pagination"]);
   assert.deepEqual(ids({ query: "flakey" }), ["flaky"]);
-  assert.deepEqual(ids({ query: "handsake" }), ["flaky"]);
-  assert.deepEqual(ids({ query: "websokcet" }), ["flaky"]);
-  assert.deepEqual(ids({ query: "cluade" }), ["flaky"]);
+  assert.deepEqual(ids({ query: "relaese" }), ["flaky"]);
 });
 
-test("letters in order are found in names, not in messages", () => {
+test("letters in order are found in a title or a folder's name", () => {
   assert.deepEqual(ids({ query: "relnot" }), ["flaky"]);
   assert.deepEqual(ids({ query: "pgntn" }), ["pagination"]);
-  // "handshake" holds h, d, k in order, but it is a reply, not a name.
+});
+
+test("messages, the agent, the machine and the path are found only as written", () => {
+  // A reply and a first message.
+  assert.deepEqual(ids({ query: "handshake" }), ["flaky"]);
+  assert.deepEqual(ids({ query: "handsake" }), []);
+  assert.deepEqual(ids({ query: "websokcet" }), []);
   assert.deepEqual(ids({ query: "hdk" }), []);
+  // "codex" is one letter from "Code", and every Claude Code session has that.
+  assert.deepEqual(ids({ query: "codex" }), ["docs", "pagination"]);
+  assert.deepEqual(ids({ query: "cluade" }), []);
+  assert.deepEqual(ids({ query: "home-sevrer" }), []);
+  assert.deepEqual(ids({ query: "/wrok/app" }), []);
+});
+
+test("only the opening of a long first message is read as a name", () => {
+  const long = [
+    group("app", local, "codex", [
+      session("long", {
+        firstMessage: `Tidy the parser. ${"Then look at the next file. ".repeat(8)}Last, check the flaky suite.`,
+      }),
+    ]),
+  ];
+  const found = (query) => searchAgentSessions(long, { ...all, query }, t).length;
+  assert.equal(found("parsre"), 1);
+  assert.equal(found("flaky"), 1);
+  assert.equal(found("flakey"), 0);
+});
+
+test("a session's text is read again when the session changes", () => {
+  const item = session("renamed", { name: "Before" });
+  const list = (name) => [group("app", local, "codex", [name ? { ...item, name } : item])];
+  const found = (groups, query) => searchAgentSessions(groups, { ...all, query }, t).length;
+  assert.equal(found(list(), "before"), 1);
+  assert.equal(found(list(), "before"), 1);
+  assert.equal(found(list("After"), "before"), 0);
+  assert.equal(found(list("After"), "after"), 1);
+});
+
+test("a row marks a word where the search found it", () => {
+  const marked = (text, marks) => marks.map(({ start, end }) => text.slice(start, end));
+  const title = "Fix the flaky test";
+  assert.deepEqual(marked(title, agentSessionTitleMarks("flakey fix", title)), ["Fix", "flaky"]);
+  const setup = "Claude Code · release-notes · home-server";
+  // The folder is read loosely; the agent and the machine as written.
+  assert.deepEqual(marked(setup, agentSessionLineMarks("relnot", setup, "release-notes")), [
+    "rel",
+    "not",
+  ]);
+  assert.deepEqual(marked(setup, agentSessionLineMarks("codex", setup, "release-notes")), []);
+  assert.deepEqual(marked(setup, agentSessionLineMarks("code server", setup, "release-notes")), [
+    "Code",
+    "server",
+  ]);
+  // A line that is not a name at all.
+  assert.deepEqual(marked(title, agentSessionLineMarks("flakey", title, null)), []);
 });
 
 test("filters narrow by machine, folder and agent", () => {
@@ -150,6 +204,31 @@ test("a search shows the text that holds its words when the usual line does not"
       { start: 14, end: 19 },
     ],
   });
+});
+
+test("a line is shown from where its words are", () => {
+  const filler = "Then look at the next file. ".repeat(6);
+  const deep = (fields) => ({
+    item: { provider: "codex", workspaceId: "codex-app", session: session("deep", fields) },
+    group: groups[0],
+    state: "idle",
+    since: 1,
+  });
+  const text = (snippet) =>
+    snippet.marks.map(({ start, end }) => snippet.text.slice(start, end));
+  const reply_ = agentSessionSnippet(
+    deep({ name: "Tidy", lastTurn: reply(`${filler}Last, check the flaky suite.`) }),
+    "flaky",
+    t,
+  );
+  assert.equal(reply_.text, "…next file. Last, check the flaky suite.");
+  assert.deepEqual(text(reply_), ["flaky"]);
+  // A session titled by its first message shows one line of it; words past that show here.
+  const untitled = deep({ firstMessage: `${filler}Last, check the flaky suite.` });
+  const prompt = agentSessionSnippet(untitled, "flaky", t);
+  assert.equal(prompt.kind, "prompt");
+  assert.deepEqual(text(prompt), ["flaky"]);
+  assert.equal(agentSessionSnippet(untitled, "look", t), null);
 });
 
 test("a request or a failure is the usual line, and a search can look past it", () => {
@@ -218,39 +297,59 @@ test("a switcher lists every session by activity, and narrows like the search", 
   assert.deepEqual(ranked("nothing here"), []);
 });
 
-test("a switcher ranks names as written, then names read loosely, then messages", () => {
+test("a switcher ranks a title, then the setup, then messages, then a loose reading", () => {
   // The older a session here, the closer it matches "socket".
   const sessions = [
+    group("socket-lab", local, "codex", [
+      session("titled", { name: "Tune the socket pool", modifiedAt: 10 }),
+      session("folder", { name: "Tune the pool", modifiedAt: 20 }),
+    ]),
     group("lab", local, "codex", [
-      session("named", { name: "Tune the socket pool", modifiedAt: 10 }),
-      session("loose", { name: "Tune the sokcet pool", modifiedAt: 30 }),
-      session("message", {
+      session("said", {
         name: "Retry budget",
         firstMessage: "The socket closes early",
-        modifiedAt: 50,
+        modifiedAt: 30,
       }),
+      session("loose", { name: "Tune the sokcet pool", modifiedAt: 40 }),
     ]),
   ];
   const ranked = (query) =>
     rankAgentSessions(sessions, query, t).map((entry) => [
       entry.item.session.id,
-      entry.byName,
+      entry.said,
     ]);
   assert.deepEqual(ranked("socket"), [
-    ["named", true],
-    ["loose", true],
-    ["message", false],
+    ["titled", false],
+    ["folder", false],
+    ["said", true],
+    ["loose", false],
   ]);
-  // Both titles hold "pool" as written, so activity orders them.
+  // All four titles or folders hold "lab" or "pool" as written; activity orders each class.
   assert.deepEqual(ranked("pool"), [
-    ["loose", true],
-    ["named", true],
+    ["loose", false],
+    ["folder", false],
+    ["titled", false],
   ]);
-  // The loosest word decides: "socket" is as written in one title and
-  // misspelled in the other.
+  // The loosest word decides.
   assert.deepEqual(ranked("pool socket"), [
-    ["named", true],
-    ["loose", true],
+    ["titled", false],
+    ["folder", false],
+    ["loose", false],
   ]);
-  assert.deepEqual(ranked("retry socket"), [["message", false]]);
+  assert.deepEqual(ranked("retry socket"), [["said", true]]);
+});
+
+test("a switcher puts a title ahead of an agent or folder every session shares", () => {
+  const sessions = [
+    group("overtchat", local, "claude", [
+      session("review", { name: "Code review for the parser", modifiedAt: 10 }),
+      session("newer", { name: "Fix the build", modifiedAt: 50 }),
+      session("newest", { name: "Update the docs", modifiedAt: 90 }),
+    ]),
+  ];
+  const ranked = (query) =>
+    rankAgentSessions(sessions, query, t).map((entry) => entry.item.session.id);
+  // Every session runs Claude Code; only one is about code.
+  assert.deepEqual(ranked("code"), ["review", "newest", "newer"]);
+  assert.deepEqual(ranked("overtchat"), ["newest", "newer", "review"]);
 });

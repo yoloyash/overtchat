@@ -410,9 +410,8 @@ test("the search palette lists chats and opens a message it found", async ({
   const hits = palette.locator("[data-row-id^='hit:']");
   await expect(hits).toHaveCount(1);
   await expect(hits.locator("mark")).toHaveText("needle");
-  // "New chat" leads the list, so the hit is one step down.
-  await expect(active).toHaveText("New chat");
-  await input.press("ArrowDown");
+  // A search lists only what it found, so Enter opens the first hit.
+  await expect(palette.locator("[data-row-id]")).toHaveCount(1);
   await expect(hits).toHaveAttribute("data-active", "");
   await input.press("Enter");
   await page.waitForURL("**/chat/find-chat#m-message-003");

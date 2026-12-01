@@ -70,8 +70,10 @@ export function SearchChatsPalette({
   );
 
   const rows: PaletteRow[] = useMemo(() => {
-    const out: PaletteRow[] = [
-      {
+    const out: PaletteRow[] = [];
+
+    if (q.length < 2) {
+      out.push({
         kind: "item",
         id: "new",
         className: "flex items-center gap-2",
@@ -85,10 +87,7 @@ export function SearchChatsPalette({
           close();
           void navigate({ to: "/" });
         },
-      },
-    ];
-
-    if (q.length < 2) {
+      });
       for (const group of groupByDate(chats, t)) {
         out.push({ kind: "label", id: `label:${group.key}`, label: group.label });
         for (const chat of group.items) {
@@ -111,6 +110,7 @@ export function SearchChatsPalette({
       return out;
     }
 
+    // A search lists what it found and nothing else, so Enter opens the first hit.
     if (hits && hits.length) {
       out.push({
         kind: "label",
@@ -160,6 +160,8 @@ export function SearchChatsPalette({
       query={query}
       onQueryChange={setQuery}
       rows={rows}
+      // Hits of the query before this one stay in view until its own arrive.
+      pending={showingResults && (q !== debouncedQ || search.isPlaceholderData)}
     >
       {showingResults && loading && (
         <p className="px-2 py-4 text-center text-xs text-muted-foreground">

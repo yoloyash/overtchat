@@ -420,9 +420,15 @@ test("history searches every session and filters by machine, folder and agent", 
   await expect(results).toHaveCount(1);
   await expect(results.locator("mark")).toHaveText(["flaky", "test"]);
   // So do a name's letters in order.
+  await page.getByRole("searchbox", { name: "Search sessions" }).fill("parsr");
+  await expect(results).toHaveCount(1);
+  await expect(results.locator("mark")).toHaveText(["pars", "r"]);
+  // A machine is one of a few fixed labels, found only as it is written.
   await page.getByRole("searchbox", { name: "Search sessions" }).fill("hmsrv");
+  await expect(results).toHaveCount(0);
+  await page.getByRole("searchbox", { name: "Search sessions" }).fill("home-server");
   await expect(results).toHaveCount(2);
-  await expect(results.first().locator("mark")).toHaveText(["h", "m", "s", "rv"]);
+  await expect(results.first().locator("mark")).toHaveText(["home-server"]);
   // Words found only in the first message bring it in place of the last reply.
   await page.getByRole("searchbox", { name: "Search sessions" }).fill("through");
   await expect(results).toHaveCount(1);
@@ -515,6 +521,8 @@ test("Ctrl+K switches agent sessions in Agents mode and stays chat search in Cha
     .getByRole("button", { name: /^Search sessions/ })
     .click();
   await expect(input).toHaveValue("");
+  // Each opening starts on the first row, not on the row opened last time.
+  await expect(active).toHaveText("New agent");
   await expect(sessions).toHaveCount(4);
   await expect(sessions.filter({ hasText: "Fix the flaky test" })).toHaveCount(0);
   await input.fill("the");
@@ -531,6 +539,10 @@ test("Ctrl+K switches agent sessions in Agents mode and stays chat search in Cha
   await input.press("ArrowUp");
   await input.press("ArrowUp");
   await expect(active).toHaveAttribute("data-row-id", order[2]);
+  // Typing on selects the first row again, so Enter opens the closest match.
+  await input.fill("the p");
+  await expect(sessions.first()).toHaveAttribute("data-active", "");
+  await expect(sessions.first()).toContainText("Upgrade the parser");
 
   // A session found through its messages shows the line that holds the words.
   await input.fill("through");

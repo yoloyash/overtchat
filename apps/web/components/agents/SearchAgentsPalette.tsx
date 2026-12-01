@@ -5,7 +5,6 @@ import { useLocation, useNavigate } from "@tanstack/react-router";
 import { SquarePen } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { agentProviderMetadata } from "@overtchat/agent-bridge";
-import { textMatchRanges } from "@overtchat/shared/text-match";
 import { Palette, type PaletteRow } from "@/components/Palette";
 import {
   AgentProviderLogo,
@@ -16,8 +15,9 @@ import { agentSessionRowTitle } from "@/components/agents/AgentSessionRow";
 import { HighlightedText } from "@/components/ui/highlighted-text";
 import type { AgentAttentionItem } from "@/lib/agents/attention";
 import {
-  AGENT_SESSION_NAME_MATCH,
+  agentSessionLineMarks,
   agentSessionSnippet,
+  agentSessionTitleMarks,
   rankAgentSessions,
 } from "@/lib/agents/search";
 import { agentSessionDisplayTitle } from "@/lib/agents/sidebar";
@@ -45,7 +45,7 @@ export function SearchAgentsPalette({
   const { t } = useTranslation();
   const navigate = useNavigate();
   const pathname = useLocation({ select: (location) => location.pathname });
-  const { data: connections = [] } = useAgentConnections();
+  const { data: connections = [], isPending } = useAgentConnections();
   const [query, setQuery] = useState("");
   const q = query.trim();
 
@@ -55,21 +55,17 @@ export function SearchAgentsPalette({
   }, [onOpenChange]);
 
   const groups = useMemo(() => groupAgentWorkspaces(connections), [connections]);
-  const ranked = useMemo(
-    // The list is built only while it shows.
-    () => (open ? rankAgentSessions(groups, q, t) : []),
-    [groups, open, q, t],
-  );
+  const ranked = useMemo(() => rankAgentSessions(groups, q, t), [groups, q, t]);
 
   const rows: PaletteRow[] = useMemo(() => {
     const session = (
       entry: AgentAttentionItem,
-      found: { byName: boolean } | null,
+      said: boolean,
     ): PaletteRow => ({
       kind: "item",
       id: `session:${entry.item.session.id}`,
       className: "flex items-start gap-2",
-      content: <SessionRow entry={entry} query={q} byName={found?.byName ?? true} />,
+      content: <SessionRow entry={entry} query={q} said={said} />,
       onSelect: () => {
         close();
         void navigate({
@@ -87,7 +83,7 @@ export function SearchAgentsPalette({
           id: "label:results",
           label: t("sidebar.searchPalette.results"),
         },
-        ...ranked.slice(0, ROW_LIMIT).map((entry) => session(entry, entry)),
+        ...ranked.slice(0, ROW_LIMIT).map((entry) => session(entry, entry.said)),
       ];
     }
 
@@ -116,7 +112,7 @@ export function SearchAgentsPalette({
       .map((entry) => ({ entry, updatedAt: entry.since }));
     for (const bucket of groupByDate(recent, t)) {
       out.push({ kind: "label", id: `label:${bucket.key}`, label: bucket.label });
-      for (const { entry } of bucket.items) out.push(session(entry, null));
+      for (const { entry } of bucket.items) out.push(session(entry, false));
     }
     return out;
   }, [close, navigate, pathname, q, ranked, t]);
@@ -131,7 +127,7 @@ export function SearchAgentsPalette({
       onQueryChange={setQuery}
       rows={rows}
     >
-      {q && ranked.length === 0 && (
+      {q && !isPending && ranked.length === 0 && (
         <p className="px-2 py-4 text-center text-xs text-muted-foreground">
           {t("sidebar.agentPalette.noMatches", { query: q })}
         </p>
@@ -142,23 +138,24 @@ export function SearchAgentsPalette({
 
 /**
  * A session as History shows it, without the time: its state and title, then
- * the agent, folder and machine. A session found through its messages also
+ * the agent, folder and machine. A session found through what it says also
  * shows the line that holds the words.
  */
 function SessionRow({
   entry,
   query,
-  byName,
+  said,
 }: {
   entry: AgentAttentionItem;
   query: string;
-  byName: boolean;
+  /** Whether a word of the search is only in the session's messages. */
+  said: boolean;
 }) {
   const { t } = useTranslation();
   const { item, group, state } = entry;
   const title = agentSessionRowTitle(entry, t);
   const setup = `${agentProviderMetadata(item.provider).label} · ${group.name} · ${agentHostLabel(group.host, t)}`;
-  const snippet = byName ? null : agentSessionSnippet(entry, query, t);
+  const snippet = said ? agentSessionSnippet(entry, query, t) : null;
   return (
     <>
       <span className="flex h-5 w-4 shrink-0 items-center justify-center">
@@ -183,7 +180,7 @@ function SessionRow({
             // A session with no title shows a placeholder the search never read.
             ranges={
               agentSessionDisplayTitle(item.session)
-                ? textMatchRanges(query, title, AGENT_SESSION_NAME_MATCH)
+                ? agentSessionTitleMarks(query, title)
                 : []
             }
           />
@@ -193,7 +190,7 @@ function SessionRow({
           <span className="truncate">
             <HighlightedText
               text={setup}
-              ranges={textMatchRanges(query, setup, AGENT_SESSION_NAME_MATCH)}
+              ranges={agentSessionLineMarks(query, setup, group.name)}
             />
           </span>
         </span>

@@ -371,7 +371,7 @@ function AgentsSidebar({
           className="group flex items-center gap-2 rounded-md px-2 py-1.5 text-sm motion-colors hover:bg-sidebar-accent"
         >
           <Search className="size-4 shrink-0 text-muted-foreground" />
-          <span className="flex-1 text-left">{t("sidebar.nav.searchAgents")}</span>
+          <span className="min-w-0 flex-1 truncate text-left">{t("sidebar.nav.searchAgents")}</span>
           <Shortcut keys={["Ctrl", "K"]} />
         </button>
         <Link
