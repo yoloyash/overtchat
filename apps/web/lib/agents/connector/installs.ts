@@ -1,5 +1,9 @@
 import "server-only";
-import type { HostConnectorInstallStatus } from "@overtchat/agent-bridge";
+import {
+  HostConnectorRequestError,
+  MACHINE_UNSUPPORTED,
+  type HostConnectorInstallStatus,
+} from "@overtchat/agent-bridge";
 
 /** How long a failure stays on screen for the administrator to read. */
 const FAILURE_RETENTION_MS = 15 * 60_000;
@@ -74,6 +78,10 @@ export class HostConnectorInstalls {
             cause instanceof Error && cause.message
               ? cause.message
               : "The Host Connector install failed.",
+          ...(cause instanceof HostConnectorRequestError &&
+          cause.code === MACHINE_UNSUPPORTED
+            ? { unsupported: true }
+            : {}),
           endedAt: this.now(),
         });
       },
@@ -97,6 +105,7 @@ export class HostConnectorInstalls {
       ...current,
       status: "installed",
       error: null,
+      unsupported: false,
       machineConnectorId,
       endedAt: this.now(),
     });
@@ -121,6 +130,7 @@ export class HostConnectorInstalls {
         sshAlias: install.sshAlias,
         status: install.status,
         error: install.error,
+        ...(install.unsupported ? { unsupported: true } : {}),
         ...(install.machineConnectorId
           ? { machineConnectorId: install.machineConnectorId }
           : {}),

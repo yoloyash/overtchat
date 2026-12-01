@@ -322,6 +322,32 @@ describe("Host Connector protocol compatibility", () => {
     expect(event({ ...link, error: 5 })).toBe(false);
   });
 
+  it("lets a failed request say what kind of failure it was", () => {
+    const failure = {
+      type: "response",
+      requestId: "link",
+      success: false,
+      error: "laptop runs Windows.",
+    };
+    expect(isHostConnectorEvent({ sequence: 1, payload: failure })).toBe(true);
+    expect(
+      isHostConnectorEvent({
+        sequence: 1,
+        payload: { ...failure, code: "machine_unsupported" },
+      }),
+    ).toBe(true);
+    // One a newer connector sends is let through and not acted on.
+    expect(
+      isHostConnectorEvent({
+        sequence: 1,
+        payload: { ...failure, code: "something_newer" },
+      }),
+    ).toBe(true);
+    expect(
+      isHostConnectorEvent({ sequence: 1, payload: { ...failure, code: 5 } }),
+    ).toBe(false);
+  });
+
   it("accepts a session-directory snapshot and provider-independent upserts", () => {
     expect(
       isHostConnectorEvent({

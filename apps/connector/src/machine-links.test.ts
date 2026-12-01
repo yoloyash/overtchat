@@ -499,9 +499,10 @@ describe("giving an SSH machine a connector", () => {
       code: 1,
       stderr: "'sh' is not recognized as an internal or external command",
     };
-    await expect(windows.machineLinks.link(request)).rejects.toThrow(
-      "laptop runs Windows",
-    );
+    await expect(windows.machineLinks.link(request)).rejects.toMatchObject({
+      message: expect.stringContaining("laptop runs Windows"),
+      code: "machine_unsupported",
+    });
   });
 
   it("refuses an alias that could be read as an ssh option", async () => {

@@ -308,6 +308,8 @@ export type HostConnectorEventPayload =
       requestId: string;
       success: false;
       error: string;
+      /** Set when the server acts on the kind of failure, beyond showing it. */
+      code?: HostConnectorRequestErrorCode;
     }
   | {
       type: "session_event";
@@ -436,6 +438,22 @@ export type HostConnectorServerUrlErrorCode =
   | "invalid_connector_url"
   | "unsupported_connector_url_protocol"
   | "insecure_connector_url";
+
+/** The machine is one a Host Connector cannot be installed on at all. */
+export const MACHINE_UNSUPPORTED = "machine_unsupported";
+
+export type HostConnectorRequestErrorCode = typeof MACHINE_UNSUPPORTED;
+
+/** A connector request that failed in a way the server can tell apart. */
+export class HostConnectorRequestError extends Error {
+  readonly code: HostConnectorRequestErrorCode | undefined;
+
+  constructor(message: string, code?: HostConnectorRequestErrorCode) {
+    super(message);
+    this.name = "HostConnectorRequestError";
+    this.code = code;
+  }
+}
 
 export class HostConnectorServerUrlError extends Error {
   readonly code: HostConnectorServerUrlErrorCode;
@@ -901,7 +919,11 @@ export function isHostConnectorEvent(
     return (
       isNonEmptyString(payload.requestId) &&
       ((payload.success === true && "data" in payload) ||
-        (payload.success === false && typeof payload.error === "string"))
+        (payload.success === false &&
+          typeof payload.error === "string" &&
+          // Any code is let through: one this version does not know is
+          // simply not acted on.
+          (!("code" in payload) || typeof payload.code === "string")))
     );
   }
   if (payload.type === "session_event") {

@@ -2,6 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
+import {
+  HostConnectorRequestError,
+  MACHINE_UNSUPPORTED,
+} from "@overtchat/agent-bridge";
 import { HostConnectorInstalls } from "./installs";
 
 const machine = { connectorId: "server", sshAlias: "laptop" };
@@ -47,6 +51,26 @@ describe("Host Connector installs over SSH", () => {
     ]);
     now += 16 * 60_000;
     expect(installs.list("alice")).toEqual([]);
+  });
+
+  it("marks a machine that cannot have a connector, so no command is offered", async () => {
+    const installs = new HostConnectorInstalls();
+    const install = deferred();
+    installs.track("alice", machine, install.promise);
+
+    install.reject(
+      new HostConnectorRequestError("laptop runs Windows.", MACHINE_UNSUPPORTED),
+    );
+    await install.promise.catch(() => {});
+
+    expect(installs.list("alice")).toEqual([
+      {
+        ...machine,
+        status: "failed",
+        error: "laptop runs Windows.",
+        unsupported: true,
+      },
+    ]);
   });
 
   it("says for a while which connector the machine ended up on", async () => {

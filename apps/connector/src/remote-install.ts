@@ -2,6 +2,8 @@ import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import {
   HOST_CONNECTOR_INSECURE_HTTP_FLAG,
+  HostConnectorRequestError,
+  MACHINE_UNSUPPORTED,
   type AgentDaemonRequest,
 } from "@overtchat/agent-bridge";
 import { shellQuote, sshCommandArgs } from "./ssh.js";
@@ -135,6 +137,22 @@ function pairingArguments(request: RemoteConnectorInstall): string[] {
  * Why the install failed, in the installer's own words. The command line is
  * left out: it carries the pairing code.
  */
+/** What cmd.exe and PowerShell say when asked for `sh`. */
+function runsWindows(failure: SshFailure): boolean {
+  return /'sh' is not recognized/u.test(failure.stderr ?? "");
+}
+
+/**
+ * Why an install could not be done. One that no command run by hand would
+ * get past either says so, for the server to offer none.
+ */
+export function installFailure(alias: string, failure: SshFailure): Error {
+  return new HostConnectorRequestError(
+    sshFailureMessage(alias, failure),
+    runsWindows(failure) ? MACHINE_UNSUPPORTED : undefined,
+  );
+}
+
 export function sshFailureMessage(
   alias: string,
   failure: SshFailure,
@@ -144,9 +162,8 @@ export function sshFailureMessage(
   if (failure.killed) {
     return `The Host Connector ${task} on ${alias} did not finish in time.`;
   }
-  // What cmd.exe and PowerShell say when asked for `sh`.
-  if (/'sh' is not recognized/u.test(failure.stderr ?? "")) {
-    return `${alias} runs Windows, where a Host Connector cannot be installed over SSH. It keeps working over SSH.`;
+  if (runsWindows(failure)) {
+    return `${alias} runs Windows, where a Host Connector cannot be installed yet. It keeps working over SSH.`;
   }
   const lines = (failure.stderr ?? "")
     .split(/\r?\n/u)
@@ -177,9 +194,7 @@ export async function installConnectorOverSsh(
   try {
     await run(args, { stdin });
   } catch (failure) {
-    throw new Error(
-      sshFailureMessage(request.sshAlias, (failure ?? {}) as SshFailure),
-    );
+    throw installFailure(request.sshAlias, (failure ?? {}) as SshFailure);
   }
   return { installed: true };
 }

@@ -86,16 +86,28 @@ describe("installing a Host Connector over SSH", () => {
       "'sh' is not recognized as an internal or external command,\r\noperable program or batch file.",
       "sh : The term 'sh' is not recognized as the name of a cmdlet, function, script file, or operable program.",
     ]) {
-      await expect(
-        installConnectorOverSsh(
-          request,
-          vi.fn().mockRejectedValue({ code: 1, stderr }),
-          {},
-        ),
-      ).rejects.toThrow(
-        "laptop runs Windows, where a Host Connector cannot be installed over SSH. It keeps working over SSH.",
-      );
+      const failure = await installConnectorOverSsh(
+        request,
+        vi.fn().mockRejectedValue({ code: 1, stderr }),
+        {},
+      ).catch((error: unknown) => error);
+      expect(failure).toMatchObject({
+        message:
+          "laptop runs Windows, where a Host Connector cannot be installed yet. It keeps working over SSH.",
+        // No command run by hand would get past it either.
+        code: "machine_unsupported",
+      });
     }
+  });
+
+  it("leaves other failures for a command run by hand", async () => {
+    const failure = await installConnectorOverSsh(
+      request,
+      vi.fn().mockRejectedValue({ code: 255, stderr: "" }),
+      {},
+    ).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(Error);
+    expect((failure as { code?: string }).code).toBeUndefined();
   });
 
   it("tells an unreachable machine and a timeout apart", async () => {

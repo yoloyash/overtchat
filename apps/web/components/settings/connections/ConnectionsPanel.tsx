@@ -709,15 +709,19 @@ export function ConnectionsPanel({
                     {install?.error && (
                       <div className="px-4 pb-3">
                         <SettingsNotice
-                          tone="error"
+                          // Not a failure to fix: the machine stays on SSH.
+                          tone={install.unsupported ? "muted" : "error"}
                           className="whitespace-pre-wrap break-words text-xs"
                         >
                           {install.error}
                         </SettingsNotice>
                       </div>
                     )}
-                    {/* No command when no address of the server suits the machine. */}
-                    {command && command.pairing.command && (
+                    {/* No command when no address of the server suits the
+                        machine, or the machine cannot have a connector. */}
+                    {command &&
+                      command.pairing.command &&
+                      !install?.unsupported && (
                       <PairingCommand
                         active={command}
                         installFailed={Boolean(install?.error)}

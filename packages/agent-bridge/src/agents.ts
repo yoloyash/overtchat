@@ -483,6 +483,8 @@ export type HostConnectorInstallStatus = {
   status: "running" | "failed" | "installed";
   /** What the installer reported when it failed. */
   error: string | null;
+  /** The machine cannot have a connector at all, so no command is offered. */
+  unsupported?: boolean;
   /** Once installed: the machine's own connector, new or already there. */
   machineConnectorId?: string | null;
 };

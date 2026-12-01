@@ -12,6 +12,7 @@ import type {
   HostConnectorEventPayload,
 } from "@overtchat/agent-bridge";
 import {
+  HostConnectorRequestError,
   isAgentProviderNotice,
   parseHostConnectorCapabilities,
   sameAgentSessionDirectoryEntry,
@@ -275,6 +276,9 @@ export class ConnectorDaemon {
         requestId: command.requestId,
         success: false,
         error: errorMessage(error),
+        ...(error instanceof HostConnectorRequestError && error.code
+          ? { code: error.code }
+          : {}),
       });
     } finally {
       const elapsedMs = Date.now() - startedAt;

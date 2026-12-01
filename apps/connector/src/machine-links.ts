@@ -8,6 +8,7 @@ import type {
 import {
   installerInvocation,
   runSsh,
+  installFailure,
   sshFailureMessage,
   type RunSsh,
   type SshFailure,
@@ -525,7 +526,7 @@ export class MachineLinks {
       }
     } catch (failure) {
       if (failure instanceof Error) throw failure;
-      throw new Error(sshFailureMessage(alias, (failure ?? {}) as SshFailure));
+      throw installFailure(alias, (failure ?? {}) as SshFailure);
     } finally {
       this.installing.delete(alias);
       // Also a link that was closed to look at the machine, and one the

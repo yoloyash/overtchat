@@ -11,7 +11,11 @@ import type {
   HostConnectorCommand,
   HostConnectorEventPayload,
 } from "@overtchat/agent-bridge";
-import { HOST_CONNECTOR_PROTOCOL_VERSION } from "@overtchat/agent-bridge";
+import {
+  HOST_CONNECTOR_PROTOCOL_VERSION,
+  HostConnectorRequestError,
+  MACHINE_UNSUPPORTED,
+} from "@overtchat/agent-bridge";
 import type { MachineLinks } from "./machine-links.js";
 
 const mocks = vi.hoisted(() => ({
@@ -1852,6 +1856,46 @@ describe("connector daemon command identity", () => {
     expect(machineLinks.stop).not.toHaveBeenCalled();
     await daemon.stop();
     expect(machineLinks.stop).toHaveBeenCalledOnce();
+    await timelines.close();
+    await journal.close();
+  });
+
+  it("says when a machine cannot have a connector at all", async () => {
+    const { journal, timelines } = await openJournal();
+    const events: HostConnectorEventPayload[] = [];
+    const machineLinks = {
+      link: vi.fn().mockRejectedValue(
+        new HostConnectorRequestError("laptop runs Windows.", MACHINE_UNSUPPORTED),
+      ),
+      stop: vi.fn().mockResolvedValue(undefined),
+    };
+    const daemon = new ConnectorDaemon(
+      (event) => events.push(event),
+      async () => [],
+      journal,
+      timelines,
+      undefined,
+      undefined,
+      undefined,
+      machineLinks as unknown as MachineLinks,
+    );
+
+    await daemon.handle({
+      type: "request",
+      requestId: "link",
+      request: { type: "link_machine", sshAlias: "laptop", pairCode: "ocp_pair.secret", name: "laptop" },
+    });
+
+    expect(events).toEqual([
+      {
+        type: "response",
+        requestId: "link",
+        success: false,
+        error: "laptop runs Windows.",
+        code: "machine_unsupported",
+      },
+    ]);
+    await daemon.stop();
     await timelines.close();
     await journal.close();
   });

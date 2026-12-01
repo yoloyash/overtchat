@@ -590,7 +590,8 @@ export function AddAgentWorkspaceDialog({
                 !target && (
                   <div className="mt-3 space-y-3">
                     <SettingsNotice
-                      tone="error"
+                      // Not a failure to fix: the machine stays on SSH.
+                      tone={install?.unsupported ? "muted" : "error"}
                       className="whitespace-pre-wrap break-words text-xs"
                     >
                       {setupFailure}
@@ -604,14 +605,16 @@ export function AddAgentWorkspaceDialog({
                       >
                         {t("connections.dialog.continueOverSsh")}
                       </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => void setUpMachine(selectedSshAlias)}
-                      >
-                        {t("connections.dialog.retrySetup")}
-                      </Button>
+                      {!install?.unsupported && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => void setUpMachine(selectedSshAlias)}
+                        >
+                          {t("connections.dialog.retrySetup")}
+                        </Button>
+                      )}
                     </div>
                   </div>
                 )}

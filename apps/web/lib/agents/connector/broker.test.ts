@@ -394,6 +394,39 @@ describe("host connector daemon broker", () => {
     await expect(pending).resolves.toEqual({ snapshot: "ready" });
   });
 
+  it("passes on what kind of failure a connector reports", async () => {
+    const commands: HostConnectorCommand[] = [];
+    const broker = new HostConnectorBroker();
+    broker.register("connector", [], (command) => commands.push(command));
+    const pending = broker.request("connector", {
+      type: "link_machine",
+      sshAlias: "laptop",
+      pairCode: "ocp_pair.secret",
+      name: "laptop",
+    });
+    const request = commands.at(-1);
+    if (request?.type !== "request") throw new Error("missing request");
+    const failed = pending.catch((error: unknown) => error);
+
+    await broker.acceptBatch("connector", "daemon-epoch", [
+      {
+        sequence: 1,
+        payload: {
+          type: "response",
+          requestId: request.requestId,
+          success: false,
+          error: "laptop runs Windows.",
+          code: "machine_unsupported",
+        },
+      },
+    ]);
+
+    await expect(failed).resolves.toMatchObject({
+      message: "laptop runs Windows.",
+      code: "machine_unsupported",
+    });
+  });
+
   it("replays ledger-backed session commands across connector replacement", async () => {
     const firstCommands: HostConnectorCommand[] = [];
     const secondCommands: HostConnectorCommand[] = [];

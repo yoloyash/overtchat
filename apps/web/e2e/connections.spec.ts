@@ -599,6 +599,66 @@ test("moves a machine reached over SSH onto the connector installed on it", asyn
   );
 });
 
+test("offers no command for a machine that cannot have a connector", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(90_000);
+  const windows =
+    "laptop.invalid runs Windows, where a Host Connector cannot be installed yet. It keeps working over SSH.";
+  // The machine in this test is not a Windows one, so the install's failure
+  // is reported the way the connector reports one that is.
+  await page.route("**/api/host-connectors", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const response = await route.fetch();
+    const body = (await response.json()) as {
+      installs: { status: string; error: string | null; unsupported?: boolean }[];
+    };
+    for (const install of body.installs) {
+      if (install.status !== "failed") continue;
+      install.error = windows;
+      install.unsupported = true;
+    }
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto(await setupUrl());
+  await page.locator("#name").fill("Windows Machine Admin");
+  await page.locator("#email").fill("windows-machine-admin@overtchat-test.local");
+  await page.locator("#password").fill("test-password-123");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await page.waitForURL("**/", { timeout: 15_000 });
+
+  await startHostConnector(page, testInfo);
+  seedSshMachineWorkspace(SSH_MACHINE);
+  await page.reload();
+
+  await page.getByRole("button", { name: "Install connector" }).click();
+  await expect(page.getByText(windows, { exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
+  // Nothing to run by hand and nothing to wait for: it stays an SSH machine.
+  await expect(page.getByLabel("Host Connector install command")).toHaveCount(0);
+  await expect(page.getByText("Waiting for connection…")).toHaveCount(0);
+  await expect(
+    page.getByText(/You can also run the install command/u),
+  ).toHaveCount(0);
+  await expect(page.getByText(`ssh ${SSH_MACHINE}`, { exact: true })).toBeVisible();
+
+  // Adding a folder there does not offer to try the install again either.
+  await page.getByRole("button", { name: "Add workspace" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add workspace" });
+  await dialog
+    .getByLabel("Workspace machine")
+    .getByText("SSH host", { exact: true })
+    .click();
+  await dialog.getByRole("button", { name: "Add manually" }).click();
+  await dialog.getByLabel("SSH alias").fill("desk.invalid");
+  await dialog.getByRole("button", { name: "Use host" }).click();
+  await expect(
+    dialog.getByRole("button", { name: "Continue over SSH" }),
+  ).toBeVisible({ timeout: 30_000 });
+  await expect(dialog.getByRole("button", { name: "Try again" })).toHaveCount(0);
+});
+
 test("offers SSH for a new machine whose connector cannot be installed", async ({
   page,
 }, testInfo) => {

@@ -21,6 +21,7 @@ import {
   type HostConnectorEvent,
   type HostConnectorEventAck,
   type HostConnectorEventPayload,
+  HostConnectorRequestError,
   type MachineLinkState,
 } from "@overtchat/agent-bridge";
 import {
@@ -672,7 +673,9 @@ export class HostConnectorBroker {
       clearTimeout(pending.timeout);
       this.pending.delete(event.requestId);
       if (event.success) pending.resolve(event.data);
-      else pending.reject(new Error(event.error));
+      else {
+        pending.reject(new HostConnectorRequestError(event.error, event.code));
+      }
       return;
     }
     if (event.type === "session_directory") {
