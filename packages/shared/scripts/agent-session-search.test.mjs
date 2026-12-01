@@ -5,6 +5,7 @@ import {
   agentSessionProviders,
   agentSessionSnippet,
   agentSessionWorkspaces,
+  rankAgentSessions,
   searchAgentSessions,
 } from "../src/agent-session-search.ts";
 import { i18n } from "../src/i18n/index.ts";
@@ -203,4 +204,53 @@ test("a request or a failure is the usual line, and a search can look past it", 
     agentSessionSnippet(failed({ outcome: "failed", endedAt: 9 }), "ship", t).kind,
     "prompt",
   );
+});
+
+test("a switcher lists every session by activity, and narrows like the search", () => {
+  const ranked = (query) =>
+    rankAgentSessions(groups, query, t).map((entry) => entry.item.session.id);
+  assert.deepEqual(ranked(""), ["docs", "flaky", "pagination"]);
+  // Two titles hold "the" as written, so the more recently active leads.
+  assert.deepEqual(ranked("the"), ["docs", "flaky"]);
+  assert.deepEqual(ranked("flakey"), ["flaky"]);
+  // A folder's name finds every session in it.
+  assert.deepEqual(ranked("app"), ["docs", "pagination"]);
+  assert.deepEqual(ranked("nothing here"), []);
+});
+
+test("a switcher ranks names as written, then names read loosely, then messages", () => {
+  // The older a session here, the closer it matches "socket".
+  const sessions = [
+    group("lab", local, "codex", [
+      session("named", { name: "Tune the socket pool", modifiedAt: 10 }),
+      session("loose", { name: "Tune the sokcet pool", modifiedAt: 30 }),
+      session("message", {
+        name: "Retry budget",
+        firstMessage: "The socket closes early",
+        modifiedAt: 50,
+      }),
+    ]),
+  ];
+  const ranked = (query) =>
+    rankAgentSessions(sessions, query, t).map((entry) => [
+      entry.item.session.id,
+      entry.byName,
+    ]);
+  assert.deepEqual(ranked("socket"), [
+    ["named", true],
+    ["loose", true],
+    ["message", false],
+  ]);
+  // Both titles hold "pool" as written, so activity orders them.
+  assert.deepEqual(ranked("pool"), [
+    ["loose", true],
+    ["named", true],
+  ]);
+  // The loosest word decides: "socket" is as written in one title and
+  // misspelled in the other.
+  assert.deepEqual(ranked("pool socket"), [
+    ["named", true],
+    ["loose", true],
+  ]);
+  assert.deepEqual(ranked("retry socket"), [["message", false]]);
 });

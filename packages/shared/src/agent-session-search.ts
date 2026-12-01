@@ -116,12 +116,23 @@ function attentionText(
   return [attention.title, attention.detail].filter(Boolean).join(" · ");
 }
 
-/** Whether every word is in a session's title, messages, or setup. */
-function sessionMatches<G extends AgentSearchGroup>(
+/**
+ * How a session matched, closest first: its names as written, its names read
+ * loosely (letters in order or a misspelling), or its messages.
+ */
+const NAMES_AS_WRITTEN = 0;
+const NAMES_LOOSELY = 1;
+const MESSAGES = 2;
+
+/**
+ * How closely a session matches the words, which is how its loosest word
+ * matched, or null when a word is nowhere in its title, messages, or setup.
+ */
+function sessionMatchRank<G extends AgentSearchGroup>(
   entry: AgentAttentionEntry<G>,
   words: readonly string[],
   t: TFunction,
-): boolean {
+): number | null {
   const { item, group } = entry;
   const { session } = item;
   const fields = (texts: (string | null | undefined)[]) =>
@@ -140,11 +151,18 @@ function sessionMatches<G extends AgentSearchGroup>(
     session.attention?.detail,
     group.path,
   ]);
-  return words.every(
-    (word) =>
-      names.some((name) => textHasWord(word, name, AGENT_SESSION_NAME_MATCH)) ||
-      texts.some((text) => textHasWord(word, text, AGENT_SESSION_TEXT_MATCH)),
-  );
+  let rank = NAMES_AS_WRITTEN;
+  for (const word of words) {
+    if (names.some((name) => textHasWord(word, name))) continue;
+    if (names.some((name) => textHasWord(word, name, AGENT_SESSION_NAME_MATCH))) {
+      rank = Math.max(rank, NAMES_LOOSELY);
+    } else if (texts.some((text) => textHasWord(word, text, AGENT_SESSION_TEXT_MATCH))) {
+      rank = MESSAGES;
+    } else {
+      return null;
+    }
+  }
+  return rank;
 }
 
 /** When a session started, falling back to its latest activity. */
@@ -173,7 +191,7 @@ export function searchAgentSessions<G extends AgentSearchGroup>(
         state: agentSessionState(item.session),
         since: agentSessionActivityAt(item.session),
       };
-      if (words.length > 0 && !sessionMatches(entry, words, t)) continue;
+      if (words.length > 0 && sessionMatchRank(entry, words, t) === null) continue;
       results.push(entry);
     }
   }
@@ -182,6 +200,44 @@ export function searchAgentSessions<G extends AgentSearchGroup>(
       ? agentSessionCreatedAt
       : (entry: AgentAttentionEntry<G>) => entry.since;
   return results.sort((left, right) => time(right) - time(left));
+}
+
+export type RankedAgentSession<G extends AgentSearchGroup> = AgentAttentionEntry<G> & {
+  /** Whether the words were found in the session's names alone. */
+  byName: boolean;
+};
+
+/**
+ * Sessions for a switcher, where the first row is the one Enter opens: the
+ * closest match first. A session whose names hold the words as written comes
+ * before one whose names hold them loosely, and that before one found through
+ * its messages; within each, the most recently active leads. How far into a
+ * name a word sits does not count, so rows do not trade places as a word is
+ * typed out. An empty query lists every session by activity.
+ */
+export function rankAgentSessions<G extends AgentSearchGroup>(
+  groups: readonly G[],
+  query: string,
+  t: TFunction,
+): RankedAgentSession<G>[] {
+  const words = textMatchWords(query);
+  const results: (RankedAgentSession<G> & { rank: number })[] = [];
+  for (const group of groups) {
+    for (const item of group.sessions) {
+      const entry: AgentAttentionEntry<G> = {
+        item,
+        group,
+        state: agentSessionState(item.session),
+        since: agentSessionActivityAt(item.session),
+      };
+      const rank = sessionMatchRank(entry, words, t);
+      if (rank === null) continue;
+      results.push({ ...entry, rank, byName: rank !== MESSAGES });
+    }
+  }
+  return results.sort(
+    (left, right) => left.rank - right.rank || right.since - left.since,
+  );
 }
 
 export type AgentSessionSnippet = {

@@ -348,7 +348,7 @@ function AgentsSidebar({
   isPending: boolean;
 }) {
   const { t } = useTranslation();
-  const { closeMobile } = useSidebar();
+  const { closeMobile, openPalette } = useSidebar();
   const pathname = useLocation({ select: (location) => location.pathname });
   return (
     <>
@@ -362,6 +362,18 @@ function AgentsSidebar({
           <span className="min-w-0 flex-1 truncate">{t("sidebar.nav.newAgent")}</span>
           <LinkPendingIndicator to="/agents" />
         </Link>
+        <button
+          type="button"
+          onClick={() => {
+            closeMobile();
+            openPalette();
+          }}
+          className="group flex items-center gap-2 rounded-md px-2 py-1.5 text-sm motion-colors hover:bg-sidebar-accent"
+        >
+          <Search className="size-4 shrink-0 text-muted-foreground" />
+          <span className="flex-1 text-left">{t("sidebar.nav.searchAgents")}</span>
+          <Shortcut keys={["Ctrl", "K"]} />
+        </button>
         <Link
           to="/agents/history"
           onClick={closeMobile}
