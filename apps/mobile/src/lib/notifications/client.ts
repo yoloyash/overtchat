@@ -76,11 +76,13 @@ export function notificationSettings(scope: NotificationScope): Settings {
     } catch {
       /* A missing/corrupt preference starts opted out. */
     }
+    // Settings are saved once notifications are turned on. A phone that saved
+    // them while previews started off keeps what it saved.
     settings ??= {
       id: Crypto.randomUUID(),
       chats: false,
       agents: false,
-      previews: false,
+      previews: true,
       signIns: false,
     };
     cache.set(id, settings);
@@ -165,6 +167,8 @@ async function register(
   scope: NotificationScope,
   preferences: NotificationPreferences,
   requestPermission: boolean,
+  /** The token the push service just reported, so it is not fetched again. */
+  devicePushToken?: Notifications.DevicePushToken,
 ) {
   if (paused.has(key(scope))) return;
   let next = { ...notificationSettings(scope), ...preferences };
@@ -182,7 +186,12 @@ async function register(
     try {
       next = {
         ...next,
-        token: (await Notifications.getExpoPushTokenAsync({ projectId })).data,
+        token: (
+          await Notifications.getExpoPushTokenAsync({
+            projectId,
+            devicePushToken,
+          })
+        ).data,
       };
     } catch {
       throw new Error(i18n.t("app.mobile.notifications.registerFailed"));
@@ -269,14 +278,17 @@ export function changeNotificationPreferences(
     }
   });
 }
-export function syncNotifications(scope: NotificationScope) {
+export function syncNotifications(
+  scope: NotificationScope,
+  devicePushToken?: Notifications.DevicePushToken,
+) {
   if (paused.has(key(scope))) return Promise.resolve();
   const settings = notificationSettings(scope);
   if (!settings.chats && !settings.agents && !settings.signIns)
     return Promise.resolve();
   return serialized(async () => {
     try {
-      await register(scope, notificationSettings(scope), false);
+      await register(scope, notificationSettings(scope), false, devicePushToken);
       errors.delete(key(scope));
     } catch (error) {
       errors.set(

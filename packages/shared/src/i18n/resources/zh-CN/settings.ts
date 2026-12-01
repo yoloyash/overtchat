@@ -163,7 +163,7 @@ export const settings: Translation["settings"] = {
       privacyTitle: "隐私",
       showPreviewsTitle: "显示预览",
       showPreviewsDetail:
-        "包含对话文本、智能体会话名称、智能体询问或回复内容以及正在登录的浏览器或应用。预览内容会经由 Expo 以及 Apple 或 Google 转发，并可能显示在锁屏界面上。",
+        "包含对话标题和文本、智能体会话名称、智能体询问或回复内容以及正在登录的浏览器或应用。预览内容会经由 Expo 以及 Apple 或 Google 转发，并可能显示在锁屏界面上。",
       phoneSettingsTitle: "手机通知设置",
       phoneSettingsDetail: "权限、提示音和锁屏显示方式",
       securityTitle: "安全",

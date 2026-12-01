@@ -19,6 +19,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@/lib/queries/keys";
 import { showSignInRequest } from "@/lib/queries/signInRequests";
 
+/**
+ * The device token the push service last reported. Fetching a token, which
+ * every sync does, reports it again, so only a different one is a change.
+ */
+let reportedToken: string | undefined;
+
 export function useNotifications(chat: ChatSession) {
   const queryClient = useQueryClient();
   const login = getAuthClient().useSession();
@@ -55,8 +61,16 @@ export function useNotifications(chat: ChatSession) {
       )
         void syncNotifications(scope);
     });
-    const token = Notifications.addPushTokenListener(() => {
-      void syncNotifications(scope);
+    // Fetching a token reports it here. A changed token is registered as
+    // reported, never fetched again, and our own fetches are not changes.
+    const token = Notifications.addPushTokenListener((reported) => {
+      const next =
+        typeof reported.data === "string"
+          ? reported.data
+          : JSON.stringify(reported.data);
+      if (next === reportedToken) return;
+      reportedToken = next;
+      void syncNotifications(scope, reported);
     });
     return () => {
       state.remove();

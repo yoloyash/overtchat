@@ -5,7 +5,7 @@ export const data: Translation["data"] = {
   description: "从其他平台导入对话，或导出你自己的对话。",
   import: {
     title: "导入",
-    description: "支持 ChatGPT、Claude.ai、OpenWebUI 和 overtchat 导出文件。",
+    description: "支持 ChatGPT、Claude.ai、OpenWebUI 和 OvertChat 导出文件。",
     fileTitle: "导入文件",
     fileDescription:
       "选择已下载的 JSON 或 ZIP 文件。导入会保留可见的对话文本和推理过程，但不包含附件、图片或分支。",
@@ -21,7 +21,7 @@ export const data: Translation["data"] = {
   },
   export: {
     title: "导出",
-    description: "将所有对话下载为单个 overtchat JSON 文件。",
+    description: "将所有对话下载为单个 OvertChat JSON 文件。",
     fileTitle: "导出文件",
     fileDescription: "此文件可用于备份或无损重新导入。",
     download: "下载导出文件",
