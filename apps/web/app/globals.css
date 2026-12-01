@@ -287,6 +287,24 @@
   }
 }
 
+/* Search words marked in a result (components/ui/highlighted-text.tsx). */
+mark.search-match {
+  border-radius: 2px;
+  background-color: oklch(0.9 0.17 100 / 0.55);
+  color: inherit;
+}
+
+.dark mark.search-match {
+  background-color: oklch(0.8 0.15 95 / 0.35);
+}
+
+@media (forced-colors: active) {
+  mark.search-match {
+    background-color: Mark;
+    color: MarkText;
+  }
+}
+
 @keyframes text-shimmer {
   0% { background-position: 200% 0; }
   100% { background-position: -200% 0; }

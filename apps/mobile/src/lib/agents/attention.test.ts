@@ -350,6 +350,8 @@ describe("agent session search", () => {
     expect(
       searchAgentSessions(groups, { ...all, query: "bash npm" }, i18n.t).map((entry) => entry.item.session.id),
     ).toEqual(["approval"]);
+    // A request is found as written; only a title or a folder forgives a misspelling.
+    expect(searchAgentSessions(groups, { ...all, query: "bsah npm" }, i18n.t)).toEqual([]);
     expect(
       searchAgentSessions(groups, { ...all, host: "home-server" }, i18n.t).map((entry) => entry.item.session.id),
     ).toEqual(["claude-done"]);

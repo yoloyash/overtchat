@@ -399,6 +399,17 @@ describe("agent session search", () => {
     expect(search({ query: "claude docs" })).toEqual([]);
   });
 
+  it("forgives misspelled words and scattered letters in titles and folders", () => {
+    expect(search({ query: "paginaton" })).toEqual(["pagination"]);
+    expect(search({ query: "flakey tset" })).toEqual(["flaky"]);
+    expect(search({ query: "flky" })).toEqual(["flaky"]);
+    // A reply and a machine are found as written.
+    expect(search({ query: "handshake home-server" })).toEqual(["flaky"]);
+    expect(search({ query: "handsake" })).toEqual([]);
+    expect(search({ query: "hdsk" })).toEqual([]);
+    expect(search({ query: "hmsrv" })).toEqual([]);
+  });
+
   it("filters by machine, folder and agent", () => {
     expect(search({ host: "home-server" })).toEqual(["flaky"]);
     expect(search({ workspace: "api" })).toEqual(["flaky"]);

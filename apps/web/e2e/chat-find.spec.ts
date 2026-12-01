@@ -379,3 +379,41 @@ test("selected text seeds find, and Escape closes it from the composer", async (
   await expect(input).toHaveValue("explain item");
   await expect(input).toBeFocused();
 });
+
+test("the search palette lists chats and opens a message it found", async ({
+  page,
+}) => {
+  await signUp(page);
+  seedChat(6, { 3: "The answer hides a needle here." });
+  // The server indexes a message as it saves it; a seeded one is indexed here.
+  const db = openE2eDatabase();
+  try {
+    db.prepare(
+      `INSERT INTO messages_fts (content, message_id, chat_id, user_id)
+       SELECT 'The answer hides a needle here.', 'message-003', 'find-chat', id
+       FROM user LIMIT 1`,
+    ).run();
+  } finally {
+    db.close();
+  }
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "Find chat" })).toBeVisible();
+
+  await page.keyboard.press("ControlOrMeta+k");
+  const palette = page.getByRole("dialog", { name: "Search chats" });
+  const active = palette.locator("[data-active]");
+  await expect(active).toHaveText("New chat");
+  await expect(palette.getByRole("button", { name: "Find chat" })).toBeVisible();
+
+  const input = palette.getByPlaceholder("Search chats…");
+  await input.fill("needle");
+  const hits = palette.locator("[data-row-id^='hit:']");
+  await expect(hits).toHaveCount(1);
+  await expect(hits.locator("mark")).toHaveText("needle");
+  // A search lists only what it found, so Enter opens the first hit.
+  await expect(palette.locator("[data-row-id]")).toHaveCount(1);
+  await expect(hits).toHaveAttribute("data-active", "");
+  await input.press("Enter");
+  await page.waitForURL("**/chat/find-chat#m-message-003");
+  await expect(palette).toBeHidden();
+});

@@ -24,6 +24,7 @@ export const sidebar: Translation["sidebar"] = {
     activity: "Activité",
     agentsNavLabel: "Agents",
     newAgent: "Nouvel agent",
+    searchAgents: "Rechercher des sessions",
     history: "Historique",
   },
   sections: {
@@ -46,6 +47,10 @@ export const sidebar: Translation["sidebar"] = {
     placeholder: "Rechercher des chats…",
     results: "Résultats",
     noMatches: "Aucun chat ne correspond à « {{query}} »",
+  },
+  agentPalette: {
+    placeholder: "Rechercher des sessions…",
+    noMatches: "Aucune session ne correspond à « {{query}} »",
   },
   chat: {
     newResult: "Nouveau résultat",
