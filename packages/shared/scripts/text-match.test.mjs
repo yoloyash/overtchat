@@ -146,9 +146,24 @@ test("a prepared text gives the same answers as the text itself", () => {
   const prepared = matchText(text);
   assert.equal(textHasWord("reglages", prepared), true);
   assert.equal(textHasWord("reglages", foldText(text)), true);
-  // Folded whole or a character at a time, a text reads the same.
-  for (const sample of [text, "ΟΔΟΣ ὁδός", "İstanbul ﬃ ½ Straße", "日本語のテスト", "e\u0301a\u0308\u0323"]) {
+  // Folded whole or a piece at a time, a text reads the same. The last three
+  // stack marks out of their set order, which folding the whole text puts right.
+  const stacked = ["\u0f67\u0f74\u0f71\u0f83 notes", "o\u0358\u0325 chart", "a\u0655\u0654 b"];
+  for (const sample of [
+    text,
+    "ΟΔΟΣ ὁδός",
+    "İstanbul ﬃ ½ Straße",
+    "日本語のテスト",
+    "e\u0301a\u0308\u0323",
+    ...stacked,
+  ]) {
     assert.equal(foldText(sample).folded, matchText(sample).folded, sample);
+  }
+  // So a word that finds such a text can be marked in it.
+  for (const sample of stacked) {
+    const [word] = sample.split(" ");
+    assert.equal(textHasWord(textMatchWords(word)[0], foldText(sample)), true, sample);
+    assert.deepEqual(textMatchRanges(word, sample), [{ start: 0, end: word.length }], sample);
   }
   assert.deepEqual(textMatchRanges("reglages page", prepared), textMatchRanges("reglages page", text));
 });
