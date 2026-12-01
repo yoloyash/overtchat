@@ -23,10 +23,24 @@ export async function GET(
     return new Response("Not found", { status: 404 });
   }
 
-  const active = chat.activeStreamId !== null;
-  const generation = chat.activeStreamId
-    ? await getChatGeneration(chat.activeStreamId, session.user.id)
-    : await getLatestChatGeneration(id, session.user.id);
+  // `?stream=<id>` asks about one reply, which a client does when the reply it
+  // was reading ended out of its sight. Without it, the answer is about the
+  // chat: its running reply, or else its latest.
+  const requested = new URL(req.url).searchParams.get("stream");
+  let generation;
+  let active: boolean;
+  if (requested) {
+    generation = await getChatGeneration(requested, session.user.id);
+    if (!generation || generation.chatId !== id) {
+      return new Response("Not found", { status: 404 });
+    }
+    active = chat.activeStreamId === requested;
+  } else {
+    active = chat.activeStreamId !== null;
+    generation = chat.activeStreamId
+      ? await getChatGeneration(chat.activeStreamId, session.user.id)
+      : await getLatestChatGeneration(id, session.user.id);
+  }
   const stored = generation?.responseMessageId
     ? await getChatMessage(id, generation.responseMessageId)
     : null;
@@ -37,11 +51,14 @@ export async function GET(
     : null;
   const body: ChatGenerationState = {
     active,
-    streamId: chat.activeStreamId ?? generation?.id ?? null,
+    streamId: requested ?? chat.activeStreamId ?? generation?.id ?? null,
     status: active ? "running" : (generation?.status ?? "idle"),
     startedAt: generation?.startedAt.getTime() ?? null,
     completedAt: generation?.completedAt?.getTime() ?? null,
     ...(responseMessage ? { responseMessage } : {}),
+    ...(!active && generation?.status === "error" && generation.error
+      ? { error: generation.error }
+      : {}),
   };
 
   const response = Response.json(body);
