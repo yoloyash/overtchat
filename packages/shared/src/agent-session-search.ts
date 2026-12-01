@@ -151,33 +151,74 @@ function textsOf(session: AgentSessionListItem): SessionTexts {
 }
 
 /** A folder's own text, prepared once for all its sessions. */
-type GroupTexts = { name: FoldedText; written: FoldedText[] };
+type GroupTexts = { name: FoldedText; host: FoldedText; path: FoldedText };
 
 function groupTexts(group: AgentSearchGroup, t: TFunction): GroupTexts {
   return {
     name: foldText(group.name),
-    written: [hostLabel(group, t), group.path].filter(Boolean).map(foldText),
+    host: foldText(hostLabel(group, t)),
+    path: foldText(group.path),
   };
 }
 
-/** Whether every word is in a session's title, messages, or setup. */
-function sessionMatches(
+/**
+ * Where a word was found, closest first: in the title as written; in the
+ * folder, agent or machine as written; in what the session says; or in the
+ * title or folder read loosely, which is a guess at what was meant.
+ */
+const TITLE = 0;
+const SETUP = 1;
+const SAID = 2;
+const LOOSELY = 3;
+
+type SessionMatch = {
+  /** How its loosest word was found. */
+  rank: number;
+  /** Whether a word was found only in what the session says. */
+  said: boolean;
+};
+
+/**
+ * How a session holds the words, or null when one of them is nowhere in its
+ * title, messages, or setup. A word found as written is never read loosely.
+ */
+function sessionMatch(
   item: AgentSearchGroup["sessions"][number],
   folder: GroupTexts,
   words: readonly string[],
-): boolean {
+): SessionMatch | null {
+  const match: SessionMatch = { rank: TITLE, said: false };
+  // With nothing typed every session is listed, and none has its text read.
+  if (words.length === 0) return match;
   const session = textsOf(item.session);
   const provider = agentProviderMetadata(item.provider).label;
-  return words.every(
-    (word) =>
-      // As written is the cheap lookup, and settles most words.
-      session.written.some((text) => textHasWord(word, text)) ||
+  for (const word of words) {
+    let rank: number;
+    if (session.name && textHasWord(word, session.name)) {
+      rank = TITLE;
+    } else if (
       textHasWord(word, folder.name) ||
-      folder.written.some((text) => textHasWord(word, text)) ||
-      textHasWord(word, provider) ||
-      (session.name !== null && textHasWord(word, session.name, NAME_MATCH)) ||
-      textHasWord(word, folder.name, NAME_MATCH),
-  );
+      textHasWord(word, folder.host) ||
+      textHasWord(word, provider)
+    ) {
+      rank = SETUP;
+    } else if (
+      session.written.some((text) => textHasWord(word, text)) ||
+      textHasWord(word, folder.path)
+    ) {
+      rank = SAID;
+      match.said = true;
+    } else if (
+      (session.name && textHasWord(word, session.name, NAME_MATCH)) ||
+      textHasWord(word, folder.name, NAME_MATCH)
+    ) {
+      rank = LOOSELY;
+    } else {
+      return null;
+    }
+    match.rank = Math.max(match.rank, rank);
+  }
+  return match;
 }
 
 /** When a session started, falling back to its latest activity. */
@@ -201,7 +242,7 @@ export function searchAgentSessions<G extends AgentSearchGroup>(
     const folder = words.length > 0 ? groupTexts(group, t) : null;
     for (const item of group.sessions) {
       if (search.provider && item.provider !== search.provider) continue;
-      if (folder && !sessionMatches(item, folder, words)) continue;
+      if (folder && !sessionMatch(item, folder, words)) continue;
       results.push({
         item,
         group,
@@ -215,6 +256,46 @@ export function searchAgentSessions<G extends AgentSearchGroup>(
       ? agentSessionCreatedAt
       : (entry: AgentAttentionEntry<G>) => entry.since;
   return results.sort((left, right) => time(right) - time(left));
+}
+
+export type RankedAgentSession<G extends AgentSearchGroup> = AgentAttentionEntry<G> & {
+  /** Whether a word was found only in what the session says, not in its names. */
+  said: boolean;
+};
+
+/**
+ * Sessions for a switcher, where the first row is the one Enter opens: the
+ * closest match first. A session whose title holds the words as written comes
+ * first, then one whose folder, agent or machine does, then one found through
+ * its messages, then one whose names only resemble the words; within each,
+ * the most recently active leads. How far into a name a word sits does not
+ * count, so rows do not trade places as a word is typed out. An empty query
+ * lists every session by activity.
+ */
+export function rankAgentSessions<G extends AgentSearchGroup>(
+  groups: readonly G[],
+  query: string,
+  t: TFunction,
+): RankedAgentSession<G>[] {
+  const words = textMatchWords(query);
+  const results: (RankedAgentSession<G> & { rank: number })[] = [];
+  for (const group of groups) {
+    const folder = groupTexts(group, t);
+    for (const item of group.sessions) {
+      const match = sessionMatch(item, folder, words);
+      if (!match) continue;
+      results.push({
+        item,
+        group,
+        state: agentSessionState(item.session),
+        since: agentSessionActivityAt(item.session),
+        ...match,
+      });
+    }
+  }
+  return results.sort(
+    (left, right) => left.rank - right.rank || right.since - left.since,
+  );
 }
 
 /**

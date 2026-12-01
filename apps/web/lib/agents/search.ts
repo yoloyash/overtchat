@@ -1,5 +1,6 @@
 import type { TFunction } from "i18next";
 import {
+  rankAgentSessions as sharedRankAgentSessions,
   searchAgentSessions as sharedSearchAgentSessions,
   type AgentSessionSearch,
 } from "@overtchat/shared/agent-session-search";
@@ -28,4 +29,13 @@ export function searchAgentSessions(
   t: TFunction,
 ): AgentAttentionItem[] {
   return sharedSearchAgentSessions(groups, search, t);
+}
+
+/** Sessions for a switcher: the closest match first, then the most recent. */
+export function rankAgentSessions(
+  groups: readonly AgentWorkspaceGroup[],
+  query: string,
+  t: TFunction,
+): (AgentAttentionItem & { said: boolean })[] {
+  return sharedRankAgentSessions(groups, query, t);
 }

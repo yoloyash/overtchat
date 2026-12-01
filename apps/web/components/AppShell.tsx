@@ -12,6 +12,8 @@ import { useTranslation } from "react-i18next";
 import { Dialog } from "@base-ui/react/dialog";
 import { SidebarContext, type ChatPinFocusRequest } from "@/components/sidebar-context";
 import { SearchChatsPalette } from "@/components/SearchChatsPalette";
+import { sidebarModeAt } from "@/components/SidebarModeToggle";
+import { SearchAgentsPalette } from "@/components/agents/SearchAgentsPalette";
 import { useLocalStorage } from "@/lib/useLocalStorage";
 import {
   SIDEBAR_COLLAPSED_ATTRIBUTE,
@@ -41,6 +43,7 @@ export function AppShell({
   const drawerRef = useRef<HTMLElement | null>(null);
   const pinFocusRef = useRef<ChatPinFocusRequest | null>(null);
   const routeKey = useLocation({ select: (location) => location.href });
+  const pathname = useLocation({ select: (location) => location.pathname });
   const openMobile = isMobile && openMobileRoute === routeKey;
 
   const openPalette = useCallback(() => setPaletteOpen(true), []);
@@ -173,7 +176,12 @@ export function AppShell({
           </main>
         </div>
       </Dialog.Root>
-      <SearchChatsPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
+      {/* The palette searches what the sidebar lists: chats, or agent sessions. */}
+      {sidebarModeAt(pathname) === "agents" ? (
+        <SearchAgentsPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
+      ) : (
+        <SearchChatsPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
+      )}
     </SidebarContext.Provider>
   );
 }

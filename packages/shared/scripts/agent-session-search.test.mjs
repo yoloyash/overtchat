@@ -7,6 +7,7 @@ import {
   agentSessionSnippet,
   agentSessionTitleMarks,
   agentSessionWorkspaces,
+  rankAgentSessions,
   searchAgentSessions,
 } from "../src/agent-session-search.ts";
 import { i18n } from "../src/i18n/index.ts";
@@ -285,4 +286,73 @@ test("a request or a failure is the usual line, and a search can look past it", 
     agentSessionSnippet(failed({ outcome: "failed", endedAt: 9 }), "ship", t).kind,
     "prompt",
   );
+});
+
+test("a switcher lists every session by activity, and narrows like the search", () => {
+  const ranked = (query) =>
+    rankAgentSessions(groups, query, t).map((entry) => entry.item.session.id);
+  assert.deepEqual(ranked(""), ["docs", "flaky", "pagination"]);
+  // Two titles hold "the" as written, so the more recently active leads.
+  assert.deepEqual(ranked("the"), ["docs", "flaky"]);
+  assert.deepEqual(ranked("flakey"), ["flaky"]);
+  // A folder's name finds every session in it.
+  assert.deepEqual(ranked("app"), ["docs", "pagination"]);
+  assert.deepEqual(ranked("nothing here"), []);
+});
+
+test("a switcher ranks a title, then the setup, then messages, then a loose reading", () => {
+  // The older a session here, the closer it matches "socket".
+  const sessions = [
+    group("socket-lab", local, "codex", [
+      session("titled", { name: "Tune the socket pool", modifiedAt: 10 }),
+      session("folder", { name: "Tune the pool", modifiedAt: 20 }),
+    ]),
+    group("lab", local, "codex", [
+      session("said", {
+        name: "Retry budget",
+        firstMessage: "The socket closes early",
+        modifiedAt: 30,
+      }),
+      session("loose", { name: "Tune the sokcet pool", modifiedAt: 40 }),
+    ]),
+  ];
+  const ranked = (query) =>
+    rankAgentSessions(sessions, query, t).map((entry) => [
+      entry.item.session.id,
+      entry.said,
+    ]);
+  assert.deepEqual(ranked("socket"), [
+    ["titled", false],
+    ["folder", false],
+    ["said", true],
+    ["loose", false],
+  ]);
+  // All four titles or folders hold "lab" or "pool" as written; activity orders each class.
+  assert.deepEqual(ranked("pool"), [
+    ["loose", false],
+    ["folder", false],
+    ["titled", false],
+  ]);
+  // The loosest word decides.
+  assert.deepEqual(ranked("pool socket"), [
+    ["titled", false],
+    ["folder", false],
+    ["loose", false],
+  ]);
+  assert.deepEqual(ranked("retry socket"), [["said", true]]);
+});
+
+test("a switcher puts a title ahead of an agent or folder every session shares", () => {
+  const sessions = [
+    group("overtchat", local, "claude", [
+      session("review", { name: "Code review for the parser", modifiedAt: 10 }),
+      session("newer", { name: "Fix the build", modifiedAt: 50 }),
+      session("newest", { name: "Update the docs", modifiedAt: 90 }),
+    ]),
+  ];
+  const ranked = (query) =>
+    rankAgentSessions(sessions, query, t).map((entry) => entry.item.session.id);
+  // Every session runs Claude Code; only one is about code.
+  assert.deepEqual(ranked("code"), ["review", "newest", "newer"]);
+  assert.deepEqual(ranked("overtchat"), ["newest", "newer", "review"]);
 });
