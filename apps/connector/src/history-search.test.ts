@@ -108,6 +108,52 @@ describe("agent transcript search", () => {
     ]);
   });
 
+  it("finds a word that formatting or a link splits in the source", async () => {
+    const found = async (source: string, query: string) =>
+      (await counts([assistant(text(source))], query))[0]?.count ?? 0;
+    expect(await found("请**检查**重试预算", "检查重试")).toBe(1);
+    expect(await found("`Token`s are counted", "Tokens")).toBe(1);
+    expect(await found("Two [PR](https://example.com/pr)s", "PRs")).toBe(1);
+    expect(await found("Then **re**start it", "restart")).toBe(1);
+  });
+
+  it("reads character references as the characters they show", async () => {
+    const found = async (source: string, query: string) =>
+      (await counts([assistant(text(source))], query))[0]?.count ?? 0;
+    expect(await found("AT&amp;T and R&D", "AT&T")).toBe(1);
+    expect(await found("Write &lt;div&gt; here", "<div>")).toBe(1);
+    expect(await found("3 &#215; 4", "3 × 4")).toBe(1);
+    expect(await found("AT&amp;T", "amp")).toBe(0);
+  });
+
+  it("leaves out fences a client draws, and keeps the rest of a code block", async () => {
+    const reply = assistant(
+      text("```mermaid\ngraph TD; needle-->b\n```\n\n```sh\ngrep needle\n```\n\n    needle indented"),
+    );
+    expect(await counts([reply], "needle")).toEqual([{ index: 0, count: 2 }]);
+  });
+
+  it("reads Markdown that is hostile to a parser without stalling or failing", async () => {
+    const hostile = [
+      "**a_ ".repeat(10_000),
+      "aB3_-".repeat(40_000),
+      ">".repeat(3_000),
+      Array.from({ length: 1_600 }, (_, depth) => `${" ".repeat(depth * 2)}- item`).join("\n"),
+      "[".repeat(20_000),
+      "*".repeat(30_000),
+    ];
+    const messages = hostile.map((source) => assistant(text(`${source}\n\nneedle`)));
+    const started = performance.now();
+    const result = await searchAgentHistory(messages, "needle");
+    expect(performance.now() - started).toBeLessThan(2_000);
+    expect(result.matches.map((match) => match.index)).toEqual([0, 1, 2, 3, 4, 5]);
+  });
+
+  it("reads a reply too long to be prose as it is written", async () => {
+    const reply = assistant(text(`${"**needle** ".repeat(20_000)}`));
+    expect(await counts([reply], "**needle**")).toEqual([{ index: 0, count: 20_000 }]);
+  });
+
   it("keeps the newest messages when more match than it reports", async () => {
     const messages = Array.from({ length: 6 }, (_, index) => user(`needle ${index}`));
     expect(await searchAgentHistory(messages, "needle", 4)).toEqual({
@@ -125,13 +171,19 @@ describe("agent transcript search", () => {
     const messages = Array.from({ length: 4_000 }, (_, index) =>
       index % 2 ? assistant(text(paragraph.repeat(20) + `marker-${index}`)) : user(`prompt ${index}`),
     );
-    let turns = 0;
-    const timer = setInterval(() => (turns += 1), 1);
+    // The longest the event loop was held, seen by a timer that is always due.
+    let longest = 0;
+    let last = performance.now();
+    const timer = setInterval(() => {
+      const now = performance.now();
+      longest = Math.max(longest, now - last);
+      last = now;
+    }, 0);
     const result = await searchAgentHistory(messages, "formatted prose");
     clearInterval(timer);
     expect(result.matches).toHaveLength(2_000);
     expect(result.matches[0]).toEqual({ index: 1, count: 20 });
-    // Other work ran while it scanned.
-    expect(turns).toBeGreaterThan(1);
+    // Other work ran throughout: no stretch near the whole scan's length.
+    expect(longest).toBeLessThan(250);
   });
 });
