@@ -54,6 +54,7 @@ export function MessageList({
   inferenceActivity,
   contextStatus,
   error,
+  reconnecting = false,
   configured,
   speech,
   showStats,
@@ -78,6 +79,8 @@ export function MessageList({
   inferenceActivity: InferenceActivity | null;
   contextStatus?: ContextStatus | null;
   error: Error | undefined;
+  /** The reply is still running, and its connection is being restored. */
+  reconnecting?: boolean;
   configured: boolean;
   speech: ReturnType<typeof useSpeech>;
   showStats: boolean;
@@ -281,11 +284,17 @@ export function MessageList({
                     />
                   )}
                   {message.role !== "assistant" && contextIndicator}
-                  {isLast && !error && streaming && inferenceActivity && (
-                    <InferenceActivityIndicator activity={inferenceActivity} />
-                  )}
+                  {isLast && !error && reconnecting && <ReconnectingIndicator />}
                   {isLast &&
                     !error &&
+                    !reconnecting &&
+                    streaming &&
+                    inferenceActivity && (
+                      <InferenceActivityIndicator activity={inferenceActivity} />
+                    )}
+                  {isLast &&
+                    !error &&
+                    !reconnecting &&
                     !inferenceActivity &&
                     !contextStatus &&
                     status === "submitted" &&
@@ -449,6 +458,19 @@ function InferenceActivityIndicator({
         <span className="tabular-nums">{details.join(" · ")}</span>
       )}
     </div>
+  );
+}
+
+function ReconnectingIndicator() {
+  const { t } = useTranslation();
+  return (
+    <p
+      className="my-2 flex items-center gap-2 text-xs text-muted-foreground"
+      role="status"
+    >
+      <LoaderCircle className="size-3.5 animate-spin" />
+      {t("chat.messages.reconnecting")}
+    </p>
   );
 }
 

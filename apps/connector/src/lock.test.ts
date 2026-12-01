@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ConnectorInstanceLock } from "./lock.js";
+import { ConnectorInstanceLock, writtenDuringBoot } from "./lock.js";
 
 const directories: string[] = [];
 
@@ -83,7 +83,7 @@ describe("connector instance lock", () => {
       reclaimFile,
       `${JSON.stringify({
         pid: process.pid,
-        startedAt: new Date(0).toISOString(),
+        startedAt: new Date().toISOString(),
         ownerId: "live-owner",
       })}\n`,
     );
@@ -132,5 +132,70 @@ describe("connector instance lock", () => {
     );
     expect(acquired).toHaveLength(1);
     await acquired[0]!.release();
+  });
+
+  it("reclaims a lock from before the machine restarted, even when its process ID is in use", async () => {
+    const file = await lockPath();
+    const beforeBoot = new Date(Date.now() - os.uptime() * 1000 - 60_000);
+    await writeFile(
+      file,
+      `${JSON.stringify({
+        pid: process.pid,
+        startedAt: beforeBoot.toISOString(),
+        ownerId: "previous-boot",
+      })}\n`,
+    );
+
+    const lock = await ConnectorInstanceLock.acquire(file);
+    await expect(readFile(file, "utf8")).resolves.not.toContain(
+      "previous-boot",
+    );
+    await lock.release();
+  });
+});
+
+describe("lock boot check", () => {
+  const boot = { id: "boot-b", startedAt: Date.parse("2026-01-02T00:00:00Z") };
+
+  it("goes by the boot's name when both sides have one", () => {
+    // The clock disagrees on purpose: it may have been set after the lock
+    // was written, and the name is what settles it.
+    expect(
+      writtenDuringBoot(
+        { startedAt: "2026-01-01T00:00:00Z", bootId: "boot-b" },
+        boot,
+      ),
+    ).toBe(true);
+    expect(
+      writtenDuringBoot(
+        { startedAt: "2026-01-03T00:00:00Z", bootId: "boot-a" },
+        boot,
+      ),
+    ).toBe(false);
+  });
+
+  it("goes by the clock when the lock or the machine has no boot name", () => {
+    expect(writtenDuringBoot({ startedAt: "2026-01-01T23:59:00Z" }, boot)).toBe(
+      false,
+    );
+    expect(writtenDuringBoot({ startedAt: "2026-01-02T00:00:01Z" }, boot)).toBe(
+      true,
+    );
+    expect(
+      writtenDuringBoot(
+        { startedAt: "2026-01-01T23:59:00Z", bootId: "boot-a" },
+        { ...boot, id: null },
+      ),
+    ).toBe(false);
+  });
+
+  it("allows for the rounding in the boot time", () => {
+    expect(writtenDuringBoot({ startedAt: "2026-01-01T23:59:57Z" }, boot)).toBe(
+      true,
+    );
+  });
+
+  it("keeps a lock whose time cannot be read", () => {
+    expect(writtenDuringBoot({ startedAt: "old" }, boot)).toBe(true);
   });
 });

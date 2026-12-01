@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useChat } from "@ai-sdk/react";
 import {
+  ChatReplyTransport,
   hasScheduledTaskChange,
   hasSuccessfulMemoryMutation,
   modelSupportsChatReasoningLevel,
@@ -17,9 +18,8 @@ import * as DocumentPicker from "expo-document-picker";
 import * as Crypto from "expo-crypto";
 import * as ImagePicker from "expo-image-picker";
 import { useHeaderHeight, useIsFocused } from "expo-router/react-navigation";
-import { DefaultChatTransport, type FileUIPart, type UIMessage } from "ai";
+import type { FileUIPart, UIMessage } from "ai";
 import { router, useNavigation } from "expo-router";
-import { fetch as expoFetch } from "expo/fetch";
 import {
   useCallback,
   useEffect,
@@ -76,7 +76,8 @@ import { imageOptionsFromMetadata, type ImageGenerationOptions } from "@overtcha
 import { useAttachments, type PickedFile } from "@/lib/chat/useAttachments";
 import { useChatSession } from "@/lib/chat/session";
 import { useChatQueue } from "@/lib/chat/useChatQueue";
-import { useChatGenerationRecovery } from "@/lib/chat/useChatGenerationRecovery";
+import { replyLifecycle } from "@/lib/chat/replyLifecycle";
+import { useChatGeneration } from "@/lib/chat/useChatGeneration";
 import { useChatMessages } from "@/lib/queries/chatMessages";
 import { useModelConfigs } from "@/lib/queries/modelConfigs";
 import { useOptionalProject } from "@/lib/queries/projects";
@@ -274,19 +275,15 @@ function ChatSurface({
 
   const transport = useMemo(
     () =>
-      new DefaultChatTransport<UIMessage>({
+      new ChatReplyTransport({
         api: `${baseURL}/api/chat`,
-        fetch: ((
-          input: Parameters<typeof expoFetch>[0],
-          init?: Parameters<typeof expoFetch>[1],
-        ) => authFetch(input, init)) as unknown as typeof globalThis.fetch,
-        prepareSendMessagesRequest: ({
+        fetch: (url, init) => authFetch(url, init),
+        lifecycle: replyLifecycle,
+        prepareBody: ({ messages, body, trigger, messageId }) => ({
+          ...body,
           messages,
-          body,
           trigger,
           messageId,
-        }) => ({
-          body: { ...body, messages, trigger, messageId },
         }),
       }),
     [baseURL],
@@ -374,13 +371,18 @@ function ChatSurface({
   useEffect(() => {
     voiceBusyRef.current = voice.busy;
   });
-  const generation = useChatGenerationRecovery({
+  const {
+    generation,
+    reconnecting,
+    reconnect: lookForReply,
+  } = useChatGeneration({
     baseURL,
     chatId,
+    transport,
     enabled: chatPersisted && !voice.busy,
     suspended: voice.busy,
     status,
-    recoverOnMount: !isNew,
+    resumeOnMount: !isNew,
     stopLocalStream: stop,
     resumeStream,
     clearError,
@@ -723,15 +725,13 @@ function ChatSurface({
 
   const lastErrorRef = useRef<Error | undefined>(undefined);
   useEffect(() => {
+    // A lost connection never gets here: the reader waits and reads on. What
+    // does is what the server said, or a message that could not be sent.
     if (error && error !== lastErrorRef.current) {
-      if (/abort|connection|fetch|network|socket/i.test(error.message)) {
-        void generation.reconcile().catch(() => undefined);
-      } else {
-        toastError(i18n.t("chat.mobile.chatError"), error);
-      }
+      toastError(i18n.t("chat.mobile.chatError"), error);
     }
     lastErrorRef.current = error;
-  }, [error, generation]);
+  }, [error]);
 
   async function onRefreshMessages() {
     if (isNew || voice.busy) return;
@@ -844,7 +844,10 @@ function ChatSurface({
   // an update to the reply being written does not redraw every other message
   // and the composer along with it.
   const reconnect = useStableEvent(() => {
-    if (!voice.busy && !streaming) void generation.reconcile().catch(() => undefined);
+    if (voice.busy || streaming) return;
+    // The reply may have gone on without this screen: join it, or take what
+    // it left.
+    lookForReply();
   });
   const playMessage = useStableEvent(async (id: string, text: string) => {
     if (voice.busy) {
@@ -986,6 +989,7 @@ function ChatSurface({
           streaming={streaming}
           status={status}
           error={error}
+          reconnecting={reconnecting}
           onReconnect={reconnect}
           editingId={editingId}
           speech={messageSpeech}

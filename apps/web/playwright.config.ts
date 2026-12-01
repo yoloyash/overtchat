@@ -10,7 +10,6 @@ dotenv.config({ path: path.resolve(__dirname, ".env.local") });
 const isCI = !!process.env.CI;
 const port = process.env.E2E_PORT ?? "4717";
 const baseURL = `http://localhost:${port}`;
-const redisUrl = process.env.REDIS_URL?.trim();
 
 export default defineConfig({
   testDir: "./e2e",
@@ -53,7 +52,6 @@ export default defineConfig({
       OVERTCHAT_E2E_GOOGLE_ORIGIN: e2eGoogleOrigin,
       // Look for due scheduled tasks often, so a spec does not wait half a minute.
       OVERTCHAT_SCHEDULED_TASKS_TICK_MS: "500",
-      ...(redisUrl ? { REDIS_URL: redisUrl } : {}),
     },
   },
 });
