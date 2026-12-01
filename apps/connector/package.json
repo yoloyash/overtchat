@@ -22,7 +22,7 @@
     "@xterm/addon-serialize": "0.14.0",
     "@xterm/headless": "6.0.0",
     "node-pty": "1.2.0-beta.15",
-    "ws": "^8.18.3"
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@eslint/js": "^9",
