@@ -151,8 +151,8 @@ test("the instance starts in English and switches synchronously", () => {
       i18n.t("agents.refresh.synced", { count: 3 }),
       "3 espaces de travail d’agents synchronisés.",
     );
-    assert.equal(formatUpdatedAt(now - 5 * 60_000, i18n.t, "fr-FR", now), "il y a 5 min");
-    assert.equal(formatUpdatedAt(now - 5 * 60_000, i18n.t, "fr-CA", now), "il y a 5 min");
+    assert.equal(formatUpdatedAt(now - 5 * 60_000, i18n.t, "fr-FR", now), "il y a 5\u00a0min");
+    assert.equal(formatUpdatedAt(now - 5 * 60_000, i18n.t, "fr-CA", now), "il y a 5\u00a0min");
   } finally {
     setLocale("en");
   }

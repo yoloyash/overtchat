@@ -112,7 +112,7 @@ async function startServer(
       String(port),
       "--print-logs",
       "--log-level",
-      "info",
+      "INFO",
     ],
     cwd,
     env: { OPENCODE_SERVER_PASSWORD: "" },
