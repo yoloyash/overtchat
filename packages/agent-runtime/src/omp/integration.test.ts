@@ -2,11 +2,13 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 
 import { startOmp } from "./client";
-import { probeOmpConnection } from "./probe";
+import { probeOmpConnection, probeOmpTarget } from "./probe";
 import { listOmpWorkspaceSessions } from "./sessions";
+import { ompProviderAdapter } from "../providers/omp";
 import { configureLocalTestProcessSpawner } from "../runtime/local-process.test-helper";
 import { applyAgentRuntimeMessageEvent } from "@overtchat/agent-bridge";
 
@@ -70,6 +72,41 @@ describe.runIf(process.env.RUN_OMP_COMPACTION_INTEGRATION === "1")("installed OM
 });
 
 describe.runIf(runIntegration)("installed Oh My Pi integration", () => {
+  it.each([
+    {
+      path: "connection probe",
+      discover: (cwd: string) => probeOmpTarget({ transport: "local" }, executable),
+    },
+    {
+      path: "workspace catalog",
+      discover: (cwd: string) =>
+        ompProviderAdapter.fetchCatalog({ transport: "local" }, { executable, cwd }),
+    },
+  ])("includes an extension model in the $path", async ({ discover }) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "overtchat-omp-models-"));
+    const agentDir = path.join(root, "agent");
+    const extensions = path.join(agentDir, "extensions");
+    try {
+      fs.mkdirSync(extensions, { recursive: true });
+      fs.copyFileSync(
+        fileURLToPath(new URL("../pi/fixtures/rpc-provider.js", import.meta.url)),
+        path.join(extensions, "rpc-provider.js"),
+      );
+      vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
+      vi.stubEnv("OPENAI_API_KEY", "overtchat-test-key");
+      const { models } = await discover(root);
+      expect(models.find(({ id }) => id === "overtchat-test/extension-model"))
+        .toMatchObject({
+          provider: "omp",
+          label: "Extension Model",
+          metadata: { provider: "overtchat-test", modelId: "extension-model" },
+        });
+    } finally {
+      vi.unstubAllEnvs();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }, 150_000);
+
   it(
     "probes OMP, controls a session, and discovers its native history",
     async () => {

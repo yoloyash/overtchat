@@ -47,10 +47,10 @@ test("signup, configure Gemini, stream a response", async ({ page }) => {
     await page.goto("/");
     const composer = page.getByPlaceholder("Message…");
     await composer.waitFor({ state: "visible", timeout: 10000 });
-    await composer.fill("Reply with exactly 'Overtchat-E2E-Success' and nothing else.");
+    await composer.fill("Reply with exactly 'OvertChat-E2E-Success' and nothing else.");
     await page.getByLabel("Send message").click();
     await page.getByLabel("Send message").waitFor({ state: "visible", timeout: 45000 });
-    await expect(page.locator("body")).toContainText("Overtchat-E2E-Success", { timeout: 15000 });
+    await expect(page.locator("body")).toContainText("OvertChat-E2E-Success", { timeout: 15000 });
   });
 
   await test.step("delete chat from mobile sidebar", async () => {

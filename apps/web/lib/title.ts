@@ -1,7 +1,8 @@
 import "server-only";
 import { generateText, type UIMessage } from "ai";
+import { CHAT_TITLE_TIMEOUT_MS } from "@overtchat/shared";
 import { stripCitationMarkers } from "@/lib/citations";
-import { getChatTitleContext, setTitleIfNull } from "@/lib/db/chats";
+import { getChat, getChatTitleContext, setTitleIfNull } from "@/lib/db/chats";
 import { tryRecordGenerationUsage } from "@/lib/db/generationUsage";
 import {
   getTaskModelConfig,
@@ -25,15 +26,59 @@ type TitleModelConfig = Pick<
 > &
   Partial<Pick<ModelConfigRow, "headers">>;
 
-export async function ensureChatTitle({
-  chatId,
-  userId,
-  fallbackModelConfig,
-}: {
+interface EnsureChatTitleInput {
   chatId: string;
   userId: string;
   fallbackModelConfig: TitleModelConfig | null;
-}): Promise<string | null> {
+}
+
+const pendingTitles = new Map<string, Promise<string | null>>();
+
+/**
+ * Titles a chat that has none. The reply does not wait for this, so a second
+ * message can arrive while the title is still being generated; it joins the
+ * request already under way.
+ */
+export function ensureChatTitle(
+  input: EnsureChatTitleInput,
+): Promise<string | null> {
+  const pending = pendingTitles.get(input.chatId);
+  if (pending) return pending;
+  const title = generateChatTitle(input).finally(() => {
+    pendingTitles.delete(input.chatId);
+  });
+  pendingTitles.set(input.chatId, title);
+  return title;
+}
+
+/**
+ * The chat's title, giving one still being generated up to `waitMs` to land:
+ * a first reply can finish before its title does.
+ */
+export async function awaitedChatTitle(
+  chatId: string,
+  userId: string,
+  waitMs: number,
+): Promise<string | null> {
+  const pending = pendingTitles.get(chatId);
+  if (pending) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      pending,
+      new Promise((resolve) => {
+        timer = setTimeout(resolve, waitMs);
+      }),
+    ]);
+    clearTimeout(timer);
+  }
+  return (await getChat(chatId, userId))?.title?.trim() || null;
+}
+
+async function generateChatTitle({
+  chatId,
+  userId,
+  fallbackModelConfig,
+}: EnsureChatTitleInput): Promise<string | null> {
   try {
     const context = await getChatTitleContext(chatId, userId);
     if (!context || context.title !== null || !context.firstUserParts) {
@@ -49,31 +94,27 @@ export async function ensureChatTitle({
     const prompt = buildTitlePromptText(userParts);
     if (!prompt) return null;
 
-    const { model, providerOptions, providerOptionsKey } =
-      createConfiguredLanguageModel({
-        providerId: modelConfig.providerId,
-        apiFormat: modelConfig.apiFormat,
-        baseUrl: modelConfig.baseUrl,
-        apiKey: modelConfig.apiKey,
-        headers: modelConfig.headers,
-        chatId,
-        model: modelConfig.model,
-        providerOptions: modelConfig.providerOptions,
-      });
+    // No thinking fields are added here: endpoints disagree on how "off" is
+    // spelled and reject values they do not know. The model's saved request
+    // parameters still apply.
+    const { model, providerOptions } = createConfiguredLanguageModel({
+      providerId: modelConfig.providerId,
+      apiFormat: modelConfig.apiFormat,
+      baseUrl: modelConfig.baseUrl,
+      apiKey: modelConfig.apiKey,
+      headers: modelConfig.headers,
+      chatId,
+      model: modelConfig.model,
+      providerOptions: modelConfig.providerOptions,
+    });
     const result = await generateText({
       model,
       prompt,
-      providerOptions: {
-        ...providerOptions,
-        [providerOptionsKey]: {
-          ...providerOptions?.[providerOptionsKey],
-          reasoningEffort: "none",
-        },
-      },
+      providerOptions,
       // Do not cap title-task output tokens here. Some reasoning models spend
       // the first output budget on thoughts before emitting final text.
       maxRetries: 0,
-      abortSignal: AbortSignal.timeout(15_000),
+      abortSignal: AbortSignal.timeout(CHAT_TITLE_TIMEOUT_MS),
     });
     const tokenUsage = [
       result.usage.inputTokens,

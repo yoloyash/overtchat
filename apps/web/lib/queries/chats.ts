@@ -8,7 +8,11 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import type { UIMessage } from "ai";
-import { getChatQueueStore, type ChatKind } from "@overtchat/shared";
+import {
+  chatTitleRefetchInterval,
+  getChatQueueStore,
+  type ChatKind,
+} from "@overtchat/shared";
 import { CHAT_MESSAGE_PAGE_SIZE } from "@/lib/chat/history";
 import { chatKeys, libraryKeys } from "@/lib/queries/keys";
 import type { ChatUsageResponse } from "@/lib/usage/types";
@@ -44,7 +48,10 @@ export const chatListQuery = queryOptions({
 });
 
 export function useChats() {
-  return useQuery(chatListQuery);
+  return useQuery({
+    ...chatListQuery,
+    refetchInterval: (query) => chatTitleRefetchInterval(query.state.data),
+  });
 }
 
 async function fetchActiveChatIds(): Promise<string[]> {

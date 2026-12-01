@@ -7,6 +7,9 @@ let server: Server;
 let endpoint: string;
 let replies = 0;
 let pending: (() => void)[] = [];
+/** Set to keep the chat untitled: the title model does not answer until released. */
+let holdTitle = false;
+let heldTitles: (() => void)[] = [];
 
 const SOUND_KEY = "overtchat:agent-alert-sound";
 const SYSTEM_KEY = "overtchat:agent-alert-system";
@@ -23,6 +26,8 @@ async function setup(page: Page, choices: { system: boolean } | null) {
   resetE2eDatabase();
   replies = 0;
   pending = [];
+  holdTitle = false;
+  heldTitles = [];
   const shown: Shown[] = [];
   const closed: string[] = [];
   await page.exposeFunction("__replyAlertShown", (item: Shown) => void shown.push(item));
@@ -129,6 +134,7 @@ test.beforeAll(async () => {
     for await (const chunk of req) chunks.push(Buffer.from(chunk));
     const body = JSON.parse(Buffer.concat(chunks).toString());
     if (body.stream !== true) {
+      if (holdTitle) await new Promise<void>((resolve) => heldTitles.push(resolve));
       res.setHeader("Content-Type", "application/json");
       res.end(
         JSON.stringify({
@@ -174,8 +180,10 @@ test("says a reply finished in the background, and nothing about one that was wa
   await page.waitForURL("**/chat/*");
   const chatId = page.url().split("/").at(-1)!;
   expect(shown).toEqual([]);
+  await expect(page).toHaveTitle("Reply test");
 
-  // Finished behind another window: a system notification with the reply.
+  // Finished behind another window: a system notification with the reply,
+  // under the chat's title.
   await ask(page, "Second");
   await focus(page, false);
   await finish(page);
@@ -183,7 +191,7 @@ test("says a reply finished in the background, and nothing about one that was wa
     .poll(() => shown)
     .toEqual([
       {
-        title: "Your response is ready",
+        title: "Reply test",
         body: "Reply 2 is ready.",
         tag: `chat:${chatId}`,
         silent: true,
@@ -233,14 +241,18 @@ test("offers alerts in a chat once a reply has finished unseen", async ({ page }
       [SOUND_KEY, SYSTEM_KEY],
     ),
   ).toEqual(["true", "true"]);
+  await expect(page).toHaveTitle("Reply test");
   await ask(page, "Third");
   await focus(page, false);
   await finish(page);
-  await expect.poll(() => shown).toMatchObject([{ title: "Your response is ready", body: "Reply 3 is ready." }]);
+  await expect.poll(() => shown).toMatchObject([{ title: "Reply test", body: "Reply 3 is ready." }]);
 });
 
-test("shows a Markdown reply as the text a reader sees", async ({ page }) => {
+test("shows a Markdown reply as the text a reader sees, before its chat has a title", async ({
+  page,
+}) => {
   const { shown } = await setup(page, { system: true });
+  holdTitle = true;
   await ask(page, "Markdown");
   await focus(page, false);
   await finish(page);
@@ -249,4 +261,6 @@ test("shows a Markdown reply as the text a reader sees", async ({ page }) => {
     .toMatchObject([
       { title: "Your response is ready", body: "Reply 1 Ready with code and a link: Name Value a 1" },
     ]);
+  heldTitles.forEach((release) => release());
+  await expect(page).toHaveTitle("Reply test");
 });

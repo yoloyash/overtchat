@@ -1,6 +1,6 @@
 ---
 name: overtchat-test-skill
-description: Overtchat RPC integration skill
+description: OvertChat RPC integration skill
 ---
 
-Use this skill only for Overtchat RPC integration coverage.
+Use this skill only for OvertChat RPC integration coverage.
