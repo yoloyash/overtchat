@@ -1128,6 +1128,11 @@ app, selected services, and managed connector while preserving data. Rerun it
 if interrupted. `overtchat update --check` only reports available versions and
 does not require Docker; add `--json` for structured output.
 
+Once the new stack is healthy, setup and update remove the images this
+installation no longer uses: older versions of OvertChat's own images, and the
+images of bundled services that were replaced or turned off. Docker keeps any
+image a container still uses, and no other image on the host is touched.
+
 Agent Connections are optional. If their prerequisites or connector
 installation fail, interactive setup/update offers **Retry** or **Finish without
 Agent Connections for now**; the rest of the installation finishes either way.
