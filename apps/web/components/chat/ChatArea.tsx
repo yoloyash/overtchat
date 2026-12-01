@@ -260,11 +260,11 @@ export function ChatArea({
   );
   useEffect(() => {
     if (temporary) {
-      document.title = "overtchat";
+      document.title = "OvertChat";
       return;
     }
     document.title =
-      chats?.find((chat) => chat.id === chatId)?.title?.trim() || "overtchat";
+      chats?.find((chat) => chat.id === chatId)?.title?.trim() || "OvertChat";
   }, [chatId, chats, temporary]);
 
   const [storedStats, setStoredStats] = useState<StoredMessageStats>(() =>
@@ -318,7 +318,7 @@ export function ChatArea({
   useEffect(() => {
     temporaryRef.current = temporary;
   }, [temporary]);
-  const replyAlert = useChatReplyAlert(chatId);
+  const replyAlert = useChatReplyAlert(chatId, persistedTitle);
   const replyFinishedRef = useRef(replyAlert.replyFinished);
   useEffect(() => {
     replyFinishedRef.current = replyAlert.replyFinished;

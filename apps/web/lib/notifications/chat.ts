@@ -1,12 +1,19 @@
 import "server-only";
 import { clipText, markdownToPlainText } from "@overtchat/shared";
+import { awaitedChatTitle } from "@/lib/title";
 import { chatReplyPreview } from "./preview";
 import { sendPushNotification } from "./sender";
 
 /** What a phone's expanded notification has room for. */
 const PREVIEW_LIMIT = 240;
+/** How long an alert holds for a title that is still being written. */
+const TITLE_WAIT_MS = 5_000;
 
-export function notifyChatComplete(
+/**
+ * Tells the owner's phones a reply is ready. A phone that shows previews gets
+ * the chat's title over the start of the reply, like a message from the chat.
+ */
+export async function notifyChatComplete(
   userId: string,
   chatId: string,
   streamId: string,
@@ -15,6 +22,10 @@ export function notifyChatComplete(
   taskName?: string,
 ) {
   const body = chatReplyPreview(parts, PREVIEW_LIMIT);
+  // An alert without the title beats no alert.
+  const title =
+    taskName ??
+    (await awaitedChatTitle(chatId, userId, TITLE_WAIT_MS).catch(() => null));
   return sendPushNotification({
     userId,
     kind: "chat",
@@ -22,7 +33,7 @@ export function notifyChatComplete(
     eventId: streamId,
     title: taskName ? "A scheduled task finished" : "Your response is ready",
     body: taskName ? "Tap to view the result." : "Tap to view your response.",
-    preview: { ...(taskName ? { title: taskName } : {}), body },
+    preview: { ...(title ? { title } : {}), body },
     channelId: "chat-responses",
   });
 }

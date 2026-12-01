@@ -18,11 +18,12 @@ const notificationKey = (chatId: string) => `chat:${chatId}`;
 
 /**
  * Says when a chat's reply finished with the window in the background: the
- * chime and a system notification, as the device chose. The reply itself is
- * on the page, so a window in front says nothing. `missed` turns true the
- * first time a reply finishes unseen, which is when alerts are worth offering.
+ * chime and a system notification under the chat's title, as the device
+ * chose. The reply itself is on the page, so a window in front says nothing.
+ * `missed` turns true the first time a reply finishes unseen, which is when
+ * alerts are worth offering.
  */
-export function useChatReplyAlert(chatId: string) {
+export function useChatReplyAlert(chatId: string, chatTitle?: string | null) {
   const navigate = useNavigate();
   const { sound, system } = useAgentAlertChoices();
   const [missed, setMissed] = useState(false);
@@ -30,10 +31,10 @@ export function useChatReplyAlert(chatId: string) {
   useAgentAlertSoundUnlock(sound);
 
   // The chat hook keeps its first callbacks; read the latest choices here.
-  const current = useRef({ chatId, sound, system });
+  const current = useRef({ chatId, chatTitle, sound, system });
   useEffect(() => {
-    current.current = { chatId, sound, system };
-  }, [chatId, sound, system]);
+    current.current = { chatId, chatTitle, sound, system };
+  }, [chatId, chatTitle, sound, system]);
 
   // Coming back to the window is seeing the reply.
   useEffect(() => {
@@ -49,7 +50,7 @@ export function useChatReplyAlert(chatId: string) {
     (parts: readonly { type: string; text?: unknown }[]) => {
       if (document.visibilityState === "visible" && document.hasFocus()) return;
       setMissed(true);
-      const { chatId, sound, system } = current.current;
+      const { chatId, chatTitle, sound, system } = current.current;
       if (!sound && !system) return;
       const chimed = sound ? playAgentAlertSound("done") : Promise.resolve(false);
       if (!system) return;
@@ -57,7 +58,8 @@ export function useChatReplyAlert(chatId: string) {
       void chimed.then((played) =>
         showSystemNotification({
           key: notificationKey(chatId),
-          title: i18n.t("chat.notifications.responseReady"),
+          // A first reply can finish before its chat has a title.
+          title: chatTitle || i18n.t("chat.notifications.responseReady"),
           body: chatReplyPreview(parts, BODY_LIMIT) || undefined,
           silent: !sound || played,
           onOpen: () => void navigate({ to: "/chat/$id", params: { id: chatId } }),

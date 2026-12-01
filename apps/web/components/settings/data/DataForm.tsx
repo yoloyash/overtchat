@@ -31,7 +31,7 @@ type ImportResult = {
 };
 
 const FORMAT_LABELS: Record<string, string> = {
-  ours: "overtchat",
+  ours: "OvertChat",
   chatgpt: "ChatGPT",
   claude: "Claude.ai",
   openwebui: "OpenWebUI",

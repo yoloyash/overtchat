@@ -2219,6 +2219,14 @@ finished" otherwise. Every agent alert keeps the Android channel `agent-idle`,
 now named "Agent activity", so phones that predate this still show it.
 Notifications never carry an approval action.
 
+A chat reply alert is titled with its chat and carries the start of the
+reply: on a phone when the device allows previews, which otherwise shows only
+"Your response is ready", and always in a browser or the desktop app, where
+the text never leaves the device. A first reply can finish before its chat has
+a title. The push holds up to five seconds for a title that is being
+generated (`awaitedChatTitle` in `apps/web/lib/title.ts`), and an alert for a
+chat that still has none is titled "Your response is ready".
+
 Settings → General → Alerts is per device and covers agents and chat replies:
 a chime (rising for a request, falling for a finished turn or reply) and
 system notifications, which need notification permission. Both start on in

@@ -235,11 +235,23 @@ describe("push registration and delivery through the production migration", () =
       token: "ExpoPushToken[disabled]",
       chats: false,
     });
-    await chat.notifyChatComplete("alice", "chat", "g", [
+    const reply = [
       { type: "reasoning", text: "secret reasoning" },
       { type: "text", text: "Hello\nworld" },
       { type: "tool-result", text: "secret tool output" },
-    ]);
+    ];
+    // Before the chat has a title, the alert says what it is.
+    await chat.notifyChatComplete("alice", "chat", "untitled", reply);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)[0]).toMatchObject({
+      title: "Your response is ready",
+      body: "Hello world",
+    });
+    fetchMock.mockClear();
+    db.update(schema.chats)
+      .set({ title: "Balcony solar" })
+      .where(eq(schema.chats.id, "chat"))
+      .run();
+    await chat.notifyChatComplete("alice", "chat", "g", reply);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][0]).toBe(
       "https://exp.host/--/api/v2/push/send",
@@ -248,7 +260,7 @@ describe("push registration and delivery through the production migration", () =
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({
       to: input.token,
-      title: "Your response is ready",
+      title: "Balcony solar",
       body: "Hello world",
       data: {
         kind: "chat",
@@ -270,6 +282,10 @@ describe("push registration and delivery through the production migration", () =
       ...input,
       previews: false,
     });
+    db.update(schema.chats)
+      .set({ title: "Balcony solar" })
+      .where(eq(schema.chats.id, "chat"))
+      .run();
     await send();
     await sender.notifyAgentAttention(finished);
     await sender.notifyAgentAttention(asked);

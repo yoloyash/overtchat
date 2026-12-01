@@ -189,53 +189,106 @@ describe("provider registry", () => {
     });
   });
 
-  it("serializes disabled reasoning for custom OpenAI-compatible models", async () => {
-    let requestBody: Record<string, unknown> | undefined;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-        requestBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
-        return new Response(
-          JSON.stringify({
-            error: {
-              message: "intentional test response",
-              type: "invalid_request_error",
-              param: null,
-              code: null,
-            },
-          }),
-          {
-            status: 400,
-            headers: { "content-type": "application/json" },
-          },
-        );
-      }),
-    );
-    const configured = createConfiguredLanguageModel({
-      ...baseConfig,
-      providerId: "custom",
-      apiFormat: "openai-chat",
-    });
-    const providerOptions = {
-      ...configured.providerOptions,
-      [configured.providerOptionsKey]: {
-        ...configured.providerOptions?.[configured.providerOptionsKey],
-        reasoningEffort: "none",
-      },
-    };
+  it.each([
+    {
+      name: "a field saved under the API's name",
+      providerId: "custom" as const,
+      apiFormat: "openai-chat" as const,
+      providerOptions: { reasoning_effort: "off", verbosity: "low" },
+      expectedBody: { reasoning_effort: "off", verbosity: "low" },
+    },
+    {
+      name: "the SDK option over the same field under the API's name",
+      providerId: "custom" as const,
+      apiFormat: "openai-chat" as const,
+      providerOptions: { reasoning_effort: "off", reasoningEffort: "low" },
+      expectedBody: { reasoning_effort: "low" },
+    },
+    {
+      name: "a field saved under the API's name for a local server",
+      providerId: "vllm" as const,
+      apiFormat: "auto" as const,
+      providerOptions: { reasoning_effort: "high" },
+      expectedBody: { reasoning_effort: "high" },
+    },
+    {
+      name: "the selected thinking level over a saved field",
+      providerId: "custom" as const,
+      apiFormat: "openai-chat" as const,
+      providerOptions: { reasoning_effort: "low" },
+      reasoningLevel: "high" as const,
+      expectedBody: { reasoning_effort: "high" },
+    },
+  ])(
+    "sends $name on Chat Completions",
+    async ({ name: _name, expectedBody, ...config }) => {
+      void _name;
+      let requestBody: Record<string, unknown> | undefined;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+          requestBody = JSON.parse(String(init?.body)) as Record<
+            string,
+            unknown
+          >;
+          return Response.json(
+            { error: { message: "intentional test response" } },
+            { status: 400 },
+          );
+        }),
+      );
+      const configured = createConfiguredLanguageModel({
+        ...baseConfig,
+        ...config,
+      });
 
-    await expect(
-      generateText({
-        model: configured.model,
-        prompt: "Generate a title",
-        providerOptions,
-      }),
-    ).rejects.toThrow("intentional test response");
+      await expect(
+        generateText({
+          model: configured.model,
+          prompt: "Hello",
+          providerOptions: configured.providerOptions,
+        }),
+      ).rejects.toThrow();
 
-    expect(requestBody).toMatchObject({
-      reasoning_effort: "none",
-    });
-  });
+      expect(requestBody).toMatchObject(expectedBody);
+    },
+  );
+
+  it.each([[75], [null], [true]])(
+    "still sends the request when reasoning_effort is saved as %j",
+    async (value) => {
+      let requestBody: Record<string, unknown> | undefined;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+          requestBody = JSON.parse(String(init?.body)) as Record<
+            string,
+            unknown
+          >;
+          return Response.json(
+            { error: { message: "intentional test response" } },
+            { status: 400 },
+          );
+        }),
+      );
+      const configured = createConfiguredLanguageModel({
+        ...baseConfig,
+        providerId: "custom",
+        apiFormat: "openai-chat",
+        providerOptions: { reasoning_effort: value },
+      });
+
+      await expect(
+        generateText({
+          model: configured.model,
+          prompt: "Hello",
+          providerOptions: configured.providerOptions,
+        }),
+      ).rejects.toThrow("intentional test response");
+
+      expect(requestBody).not.toHaveProperty("reasoning_effort");
+    },
+  );
 
   it("merges native provider defaults with saved options", () => {
     const configured = createConfiguredLanguageModel({

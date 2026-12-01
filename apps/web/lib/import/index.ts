@@ -141,7 +141,7 @@ function readNativePersonalization(data: unknown): NativePersonalization {
   if (envelope.personalization !== undefined) {
     const parsed = PersonalizationInputSchema.safeParse(envelope.personalization);
     if (!parsed.success) {
-      throw new ImportError("Invalid personalization data in overtchat export.");
+      throw new ImportError("Invalid personalization data in OvertChat export.");
     }
     personalization = parsed.data;
   }
@@ -149,12 +149,12 @@ function readNativePersonalization(data: unknown): NativePersonalization {
   const rawMemories = envelope.memories;
   if (rawMemories === undefined) return { personalization, memories: [] };
   if (!Array.isArray(rawMemories)) {
-    throw new ImportError("Invalid memories in overtchat export.");
+    throw new ImportError("Invalid memories in OvertChat export.");
   }
   const imported = rawMemories.map((memory) => {
     const parsed = MemoryInputSchema.safeParse(memory);
     if (!parsed.success) {
-      throw new ImportError("Invalid memory in overtchat export.");
+      throw new ImportError("Invalid memory in OvertChat export.");
     }
     return parsed.data;
   });
@@ -233,7 +233,7 @@ export async function importChats(
   const format = sniffFormat(data);
   if (!format) {
     throw new ImportError(
-      "Unrecognized format. Supported: overtchat, ChatGPT, Claude.ai, OpenWebUI.",
+      "Unrecognized format. Supported: OvertChat, ChatGPT, Claude.ai, OpenWebUI.",
     );
   }
   const normalized = runAdapter(format, data);

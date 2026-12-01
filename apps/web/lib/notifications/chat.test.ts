@@ -1,13 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ send: vi.fn() }));
+const mocks = vi.hoisted(() => ({ send: vi.fn(), title: vi.fn() }));
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/title", () => ({ awaitedChatTitle: mocks.title }));
 vi.mock("./sender", () => ({ sendPushNotification: mocks.send }));
 import { notifyChatComplete, notifyScheduledRunFailed } from "./chat";
 
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.send.mockResolvedValue(undefined);
+  mocks.title.mockResolvedValue("Balcony solar");
 });
 
 describe("chat notifications", () => {
@@ -16,8 +18,9 @@ describe("chat notifications", () => {
     { type: "text", text: "Three stories today." },
   ];
 
-  it("announces a reply with its visible text only", async () => {
+  it("announces a reply under its chat's title, with its visible text only", async () => {
     await notifyChatComplete("user", "chat", "stream", parts);
+    expect(mocks.title).toHaveBeenCalledWith("chat", "user", 5_000);
     expect(mocks.send).toHaveBeenCalledWith({
       userId: "user",
       kind: "chat",
@@ -25,9 +28,27 @@ describe("chat notifications", () => {
       eventId: "stream",
       title: "Your response is ready",
       body: "Tap to view your response.",
-      preview: { body: "Three stories today." },
+      preview: { title: "Balcony solar", body: "Three stories today." },
       channelId: "chat-responses",
     });
+    // Lock screens that hide previews show neither the title nor the reply.
+    const sent = mocks.send.mock.calls[0][0];
+    expect(`${sent.title} ${sent.body}`).not.toMatch(/Balcony|stories/);
+  });
+
+  it("still announces a reply whose chat has no title, or whose title cannot be read", async () => {
+    mocks.title.mockResolvedValueOnce(null);
+    await notifyChatComplete("user", "chat", "stream", parts);
+    mocks.title.mockRejectedValueOnce(new Error("database is locked"));
+    await notifyChatComplete("user", "chat", "stream", parts);
+    for (const [sent] of mocks.send.mock.calls) {
+      expect(sent).toMatchObject({
+        title: "Your response is ready",
+        preview: { body: "Three stories today." },
+      });
+      expect(sent.preview).not.toHaveProperty("title");
+    }
+    expect(mocks.send).toHaveBeenCalledTimes(2);
   });
 
   it("shows a Markdown reply as plain text", async () => {
@@ -35,7 +56,9 @@ describe("chat notifications", () => {
       { type: "text", text: "**Three** stories:\n\n- one\n- `two`" },
     ]);
     expect(mocks.send).toHaveBeenCalledWith(
-      expect.objectContaining({ preview: { body: "Three stories: one two" } }),
+      expect.objectContaining({
+        preview: { title: "Balcony solar", body: "Three stories: one two" },
+      }),
     );
   });
 
@@ -50,6 +73,7 @@ describe("chat notifications", () => {
         preview: { title: "Morning news", body: "Three stories today." },
       }),
     );
+    expect(mocks.title).not.toHaveBeenCalled();
   });
 
   it("says why a scheduled run failed, once per run, when there is a chat to open", async () => {
