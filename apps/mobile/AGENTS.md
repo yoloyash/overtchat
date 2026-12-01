@@ -52,6 +52,11 @@ Advanced MCP and agent workspace setup can open the matching web settings page.
   keep `MarkdownBody` out of any `Pressable`: on Android a `Pressable` that
   takes the touch keeps every later move from them. A reply's long press is a
   gesture-handler gesture for that reason (`ReplyText` in `MessageBubble`).
+- `MessageList` stays at its end through `src/lib/chat/endFollower.ts`, which
+  holds whether the list follows and moves it each time the content is laid
+  out at a new height. Leave FlashList's `autoscrollToBottomThreshold` off: it
+  follows only growth smaller than the threshold, so a reply that caught up in
+  one step after the app returned left the list behind.
 - The drawer has two halves, Chat and Agents, switched by a toggle that
   administrators see; `src/lib/agents/sidebarMode.ts` derives the half from
   the open route and remembers where each was left. The Agents half
