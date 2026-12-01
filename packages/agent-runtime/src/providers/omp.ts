@@ -160,7 +160,7 @@ async function fetchCatalog(
     cwd: launch.cwd,
     noSession: true,
     modeId: "full",
-    extraArgs: ["--no-extensions", "--no-skills", "--no-rules"],
+    extraArgs: ["--no-skills", "--no-rules"],
   });
   try {
     const state = await client.getState();

@@ -70,10 +70,10 @@ const sidebarScript = `(function(){try{
 }catch(e){}})();`;
 
 export const metadata: Metadata = {
-  title: "overtchat",
+  title: "OvertChat",
   description: "Simple self-hosted chat UI for OpenAI-compatible endpoints",
   appleWebApp: {
-    title: "overtchat",
+    title: "OvertChat",
     capable: true,
     statusBarStyle: "black-translucent",
   },

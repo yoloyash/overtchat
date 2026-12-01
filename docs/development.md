@@ -1961,49 +1961,6 @@ release, open an image, a changed file and a deleted file on a real SSH host
 and a Windows target, and open a changed file against a connector without
 `workspace-files-v2`: the pane must offer the file's contents instead.
 
-### Session search validation
-
-A client holds a window of a session, so it cannot search the messages it has
-not loaded. Connectors with `session-search-v1` answer `session_search` for the
-messages older than the client's history cursor: the transcript position of
-each message that holds the phrase, oldest first, with how often it does. Only
-prompts and reply prose are read, without Markdown syntax, never across two
-blocks. Counts are estimates that a client corrects once it renders a message.
-Past 2,000 messages the oldest are left out and the result says so. A stale
-cursor is refused like a stale history page. The scan yields to live sessions
-every few milliseconds.
-
-```sh
-npm run test -w packages/agent-bridge -- src/transcript.test.ts src/protocol.test.ts
-npm run test -w apps/connector -- src/history-search.test.ts src/timeline.test.ts
-```
-
-### Find in session validation
-
-⌘F/Ctrl+F in an agent session searches prompts and reply prose, as find in a
-chat does, on web and desktop. Loaded messages are matched in the browser:
-counted from their text, corrected by what each row renders, and painted with
-CSS highlights. Matches in older messages come from the connector's
-[session search](#session-search-validation) and are loaded only when the
-reader steps to one, a history page at a time, so opening find never loads a
-whole session. Stepping forward past the newest match wraps to the oldest and
-loads the pages between. A match behind a finished turn's fold or under a long
-prompt's fold opens it. The reply still streaming is searched once it
-completes. The terminal and files panes keep the browser's own find. Against a
-connector without `session-search-v1`, find covers the loaded messages and says
-so.
-
-```sh
-npm run test -w apps/web -- lib/agents/find.test.ts lib/chat/find.test.ts 'app/api/agent-sessions/[id]/search'
-E2E_PORT=4819 npm run test:e2e -w apps/web -- agent-find.spec.ts chat-find.spec.ts
-```
-
-The browser tests run a real connector over a 35-turn transcript of which ten
-turns load first, and step through matches in a reply, under a prompt fold,
-behind a turn fold and in unloaded history, in both directions. Before release,
-step back through a long real session on a local and an SSH host and note how
-long each page takes, and check find in the desktop app.
-
 ## Agent display transcript lifecycle
 
 The connector owns the display transcript. Model, effort, permissions, usage,
@@ -2261,6 +2218,14 @@ allows previews, and says only "An agent needs approval" or "An agent
 finished" otherwise. Every agent alert keeps the Android channel `agent-idle`,
 now named "Agent activity", so phones that predate this still show it.
 Notifications never carry an approval action.
+
+A chat reply alert is titled with its chat and carries the start of the
+reply: on a phone when the device allows previews, which otherwise shows only
+"Your response is ready", and always in a browser or the desktop app, where
+the text never leaves the device. A first reply can finish before its chat has
+a title. The push holds up to five seconds for a title that is being
+generated (`awaitedChatTitle` in `apps/web/lib/title.ts`), and an alert for a
+chat that still has none is titled "Your response is ready".
 
 Settings → General → Alerts is per device and covers agents and chat replies:
 a chime (rising for a request, falling for a finished turn or reply) and

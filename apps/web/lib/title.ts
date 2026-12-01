@@ -2,7 +2,7 @@ import "server-only";
 import { generateText, type UIMessage } from "ai";
 import { CHAT_TITLE_TIMEOUT_MS } from "@overtchat/shared";
 import { stripCitationMarkers } from "@/lib/citations";
-import { getChatTitleContext, setTitleIfNull } from "@/lib/db/chats";
+import { getChat, getChatTitleContext, setTitleIfNull } from "@/lib/db/chats";
 import { tryRecordGenerationUsage } from "@/lib/db/generationUsage";
 import {
   getTaskModelConfig,
@@ -49,6 +49,29 @@ export function ensureChatTitle(
   });
   pendingTitles.set(input.chatId, title);
   return title;
+}
+
+/**
+ * The chat's title, giving one still being generated up to `waitMs` to land:
+ * a first reply can finish before its title does.
+ */
+export async function awaitedChatTitle(
+  chatId: string,
+  userId: string,
+  waitMs: number,
+): Promise<string | null> {
+  const pending = pendingTitles.get(chatId);
+  if (pending) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      pending,
+      new Promise((resolve) => {
+        timer = setTimeout(resolve, waitMs);
+      }),
+    ]);
+    clearTimeout(timer);
+  }
+  return (await getChat(chatId, userId))?.title?.trim() || null;
 }
 
 async function generateChatTitle({

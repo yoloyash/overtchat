@@ -38,7 +38,7 @@ export async function probeOmpTarget(
     executable,
     noSession: true,
     modeId: "full",
-    extraArgs: ["--no-extensions", "--no-skills", "--no-rules"],
+    extraArgs: ["--no-skills", "--no-rules"],
   });
   try {
     await client.getState();
