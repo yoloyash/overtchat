@@ -5,8 +5,8 @@ export const dynamic = "force-static";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "overtchat",
-    short_name: "overtchat",
+    name: "OvertChat",
+    short_name: "OvertChat",
     description:
       "A polished, privacy-first chat app for local and hosted models.",
     start_url: sitePath("/"),

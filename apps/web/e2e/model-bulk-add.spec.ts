@@ -208,3 +208,68 @@ test("adds a typed or pasted list of model IDs", async ({ page }) => {
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Add model", exact: true })).toBeEnabled();
 });
+
+test("duplicates a model into a pre-filled add page", async ({ page }) => {
+  await openGateway(page);
+  const trigger = page.locator("#p-model");
+  await trigger.click();
+  await page.getByRole("option", { name: "vendor/alpha" }).click();
+  await page.keyboard.press("Escape");
+  // The gateway reports tool calling for this model; the administrator
+  // turns it off.
+  await page.getByRole("switch", { name: "Disable tool calling" }).click();
+  await page.locator("#p-system-prompt").fill("Answer briefly.");
+  await page.getByRole("button", { name: "Add model", exact: true }).click();
+  await page.waitForURL("**/settings/models");
+
+  await page.getByRole("button", { name: "Duplicate alpha" }).click();
+  await page.waitForURL("**/settings/models/new?from=*");
+  await expect(page.getByText("4 models fetched")).toBeVisible();
+
+  // The copy starts with the connection and settings of the original, named
+  // after its model until the administrator names it.
+  await expect(page.locator("#p-base-url")).toHaveValue(baseUrl);
+  await expect(page.locator("#p-api-key")).toHaveValue("router-key");
+  await expect(trigger).toContainText("vendor/alpha");
+  await expect(page.locator("#p-label")).toHaveValue("");
+  await expect(page.locator("#p-label")).toHaveAttribute("placeholder", "alpha");
+  await expect(page.locator("#p-system-prompt")).toHaveValue("Answer briefly.");
+  await expect(
+    page.getByRole("switch", { name: "Enable tool calling" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Already added: vendor/alpha. Adding again makes a second copy."),
+  ).toBeVisible();
+
+  // Pointing the copy at another model keeps the connection and the shared
+  // settings, and takes that model's own tool calling.
+  await trigger.click();
+  await page.getByRole("option", { name: "vendor/alpha" }).click();
+  await page.getByRole("option", { name: "vendor/gamma" }).click();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toContainText("vendor/gamma");
+  await page.getByRole("button", { name: "Add model", exact: true }).click();
+  await page.waitForURL("**/settings/models");
+  await expect(page.getByText("2 configured")).toBeVisible();
+
+  expect(savedModels()).toEqual([
+    {
+      label: "alpha",
+      model: "vendor/alpha",
+      baseUrl,
+      apiKey: "router-key",
+      contextWindow: 128_000,
+      toolCalling: 0,
+      systemPrompt: "Answer briefly.",
+    },
+    {
+      label: "gamma",
+      model: "vendor/gamma",
+      baseUrl,
+      apiKey: "router-key",
+      contextWindow: 200_000,
+      toolCalling: 1,
+      systemPrompt: "Answer briefly.",
+    },
+  ]);
+});

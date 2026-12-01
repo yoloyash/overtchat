@@ -18,12 +18,14 @@ import * as Haptics from "expo-haptics";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useFormatLocale } from "@/components/I18nProvider";
 import { useMeasuredPopoverAnchor } from "@/components/ui/useMeasuredPopoverAnchor";
 import { buildSourceLookup } from "@/lib/chat/citations";
 import { textOf } from "@/lib/chat/text";
 import { useTheme } from "@/lib/theme";
 import type { useSpeech } from "@/lib/useSpeech";
+import { useStableEvent } from "@/lib/useStableEvent";
 import { AttachmentChip } from "./AttachmentChip";
 import { type ActivityPart, ChainOfThought } from "./ChainOfThought";
 import { DocumentCard } from "./DocumentCard";
@@ -231,22 +233,19 @@ function MessageBubbleView({
 
   return (
     <View ref={anchorRef} collapsable={false} style={styles.assistantRow}>
-      <Pressable
-        onLongPress={openAssistantMenu}
-        delayLongPress={300}
-        style={styles.assistantInner}
-      >
+      <View style={styles.assistantInner}>
         {groupMessageParts(message.parts).map((seg, i, segs) => {
           const isLast = i === segs.length - 1;
           if (seg.kind === "text") {
             return (
-              <MarkdownBody
-                key={`t-${seg.index}`}
-                text={(seg.part as { text: string }).text}
-                sourceLookup={sourceLookup}
-                codeFiles={codeFiles ?? ownFiles}
-                streaming={streaming && isLast}
-              />
+              <ReplyText key={`t-${seg.index}`} onLongPress={openAssistantMenu}>
+                <MarkdownBody
+                  text={(seg.part as { text: string }).text}
+                  sourceLookup={sourceLookup}
+                  codeFiles={codeFiles ?? ownFiles}
+                  streaming={streaming && isLast}
+                />
+              </ReplyText>
             );
           }
           if (seg.kind === "image") {
@@ -360,7 +359,7 @@ function MessageBubbleView({
             }
           />
         ) : null}
-      </Pressable>
+      </View>
       <MessageMenu
         from={anchorRect}
         visible={menuVisible}
@@ -370,6 +369,31 @@ function MessageBubbleView({
         onClose={closeMenu}
       />
     </View>
+  );
+}
+
+/**
+ * A reply's text, which opens the message menu on a long press. The press is
+ * a gesture and not a `Pressable`: on Android a `Pressable` takes the touch,
+ * and its view then keeps every later move from the tables and code blocks
+ * inside it, so they could not be panned sideways.
+ */
+function ReplyText({
+  onLongPress,
+  children,
+}: {
+  onLongPress: () => void;
+  children: React.ReactNode;
+}) {
+  const open = useStableEvent(onLongPress);
+  const longPress = useMemo(
+    () => Gesture.LongPress().minDuration(300).runOnJS(true).onStart(open),
+    [open],
+  );
+  return (
+    <GestureDetector gesture={longPress}>
+      <View collapsable={false}>{children}</View>
+    </GestureDetector>
   );
 }
 

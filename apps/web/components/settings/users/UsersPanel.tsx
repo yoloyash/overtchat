@@ -123,7 +123,7 @@ export function UsersPanel({ currentUserId }: { currentUserId: string }) {
         description={t("users.list.configured", { count: users.length })}
         contentClassName="overflow-x-auto divide-y-0"
       >
-        <table className="w-full min-w-[48rem] text-sm">
+        <table className="w-full min-w-[40rem] text-sm">
           <thead className="border-b bg-muted/30 text-xs text-muted-foreground uppercase tracking-wide">
             <tr>
               <th className="px-3 py-2.5 text-left font-medium">
@@ -209,36 +209,39 @@ export function UsersPanel({ currentUserId }: { currentUserId: string }) {
                         <Button
                           type="button"
                           variant="ghost"
-                          size="sm"
+                          size="icon-sm"
+                          aria-label={t("users.list.resetPassword")}
+                          title={t("users.list.resetPassword")}
                           onClick={() => setResetTarget(u)}
                         >
-                          <KeyRound data-icon="inline-start" />{" "}
-                          {t("users.list.resetPassword")}
+                          <KeyRound />
                         </Button>
                       )}
                       {u.twoFactorEnabled && (
                         <Button
                           type="button"
                           variant="ghost"
-                          size="sm"
+                          size="icon-sm"
+                          aria-label={t("users.list.resetTwoFactor")}
+                          title={t("users.list.resetTwoFactor")}
                           onClick={() => setTwoFactorTarget(u)}
                         >
-                          <ShieldOff data-icon="inline-start" />{" "}
-                          {t("users.list.resetTwoFactor")}
+                          <ShieldOff />
                         </Button>
                       )}
                       <Button
                         type="button"
                         variant="ghost"
-                        size="sm"
+                        size="icon-sm"
+                        aria-label={t("common.actions.delete")}
+                        title={t("common.actions.delete")}
                         onClick={() => {
                           setDeleteError("");
                           setPendingDelete(u);
                         }}
                         className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                       >
-                        <Trash2 data-icon="inline-start" />
-                        {t("common.actions.delete")}
+                        <Trash2 />
                       </Button>
                     </div>
                   )}

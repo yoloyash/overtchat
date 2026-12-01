@@ -34,6 +34,7 @@ export const models: Translation["models"] = {
     disableLabel: "禁用 {{label}}",
     enableLabel: "启用 {{label}}",
     editLabel: "编辑 {{label}}",
+    duplicateLabel: "创建 {{label}} 的副本",
     deleteLabel: "删除 {{label}}",
   },
   deleteDialog: {
@@ -157,7 +158,7 @@ export const models: Translation["models"] = {
     },
     endpointTitle: "端点",
     endpointLocalDescription:
-      "模型 API 的基础 URL。如果 overtchat 运行在 Docker 中，请使用 host.docker.internal 代替 localhost。",
+      "模型 API 的基础 URL。如果 OvertChat 运行在 Docker 中，请使用 host.docker.internal 代替 localhost。",
     endpointDescription: "模型 API 的基础 URL。",
     apiKeyTitle: "API 密钥",
     apiKeyOptionalDescription: "供“成员”下未设置个人密钥的所有人使用。如果要求每人自带密钥，请留空。",

@@ -167,7 +167,7 @@ export const settings = {
       privacyTitle: "Privacy",
       showPreviewsTitle: "Show previews",
       showPreviewsDetail:
-        "Include chat text, agent session names, what agents ask or reply, and the browser or app signing in. Previews pass through Expo and Apple or Google and may appear on your lock screen.",
+        "Include chat titles and text, agent session names, what agents ask or reply, and the browser or app signing in. Previews pass through Expo and Apple or Google and may appear on your lock screen.",
       phoneSettingsTitle: "Phone notification settings",
       phoneSettingsDetail: "Permission, sounds, and lock-screen visibility",
       securityTitle: "Security",

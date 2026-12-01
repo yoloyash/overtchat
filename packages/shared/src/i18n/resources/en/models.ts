@@ -34,6 +34,7 @@ export const models = {
     disableLabel: "Disable {{label}}",
     enableLabel: "Enable {{label}}",
     editLabel: "Edit {{label}}",
+    duplicateLabel: "Duplicate {{label}}",
     deleteLabel: "Delete {{label}}",
   },
   deleteDialog: {
@@ -173,7 +174,7 @@ export const models = {
     },
     endpointTitle: "Endpoint",
     endpointLocalDescription:
-      "Base URL for the model API. If overtchat runs in Docker, use host.docker.internal instead of localhost.",
+      "Base URL for the model API. If OvertChat runs in Docker, use host.docker.internal instead of localhost.",
     endpointDescription: "Base URL for the model API.",
     apiKeyTitle: "API key",
     apiKeyOptionalDescription:

@@ -121,7 +121,7 @@ export function buildWebCitationIndex(
       const exact = byTurn[turn]?.[index];
       if (exact) return exact;
 
-      // Older Overtchat prompts used the conversation turn plus an index
+      // Older OvertChat prompts used the conversation turn plus an index
       // flattened across all search calls. Fall back when that coordinate
       // does not also look valid under the current per-search-call format.
       // Ambiguous collisions cannot be distinguished because persisted
