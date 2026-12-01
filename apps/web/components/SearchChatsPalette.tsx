@@ -56,14 +56,23 @@ export function SearchChatsPalette({
   const q = query.trim();
   const debouncedQ = debouncedQuery.trim();
   const showingResults = q.length >= 2;
-  const hits = debouncedQ.length >= 2 ? search.data ?? null : null;
-  // What is typed has not been searched yet: `hits` are an earlier query's.
-  const pending =
+  // The search for what is typed has its answer, fresh or kept from before.
+  const answered =
     showingResults &&
-    (q !== debouncedQ ||
-      search.isPlaceholderData ||
-      (search.isFetching && !search.data));
-  const failed = showingResults && !pending && search.isError;
+    q === debouncedQ &&
+    search.data !== undefined &&
+    !search.isPlaceholderData;
+  // It has none and none is coming: the request failed, or waits for a
+  // connection.
+  const failed =
+    showingResults &&
+    q === debouncedQ &&
+    !answered &&
+    (search.isError || search.isPaused);
+  // What is typed has not been searched yet: `hits` are an earlier query's.
+  const pending = showingResults && !answered && !failed;
+  const hits =
+    debouncedQ.length >= 2 && !failed ? (search.data ?? null) : null;
 
   const chats: Chat[] = useMemo(
     () =>
@@ -154,8 +163,7 @@ export function SearchChatsPalette({
     return out;
   }, [chats, close, hits, navigate, q, t]);
 
-  const emptyResults =
-    showingResults && !pending && !failed && hits !== null && hits.length === 0;
+  const emptyResults = answered && hits?.length === 0;
 
   return (
     <Palette
