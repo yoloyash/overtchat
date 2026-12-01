@@ -381,6 +381,24 @@ test("find in an agent session steps from loaded messages into older history", a
     });
     expect(await highlightCount(page)).toBe(6);
 
+    // A prompt the reader folded again opens for the next match inside it.
+    await input.fill("prompt line 2");
+    await expect(findBar.getByText("1/11")).toBeVisible();
+    await page.getByRole("button", { name: "Show less", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Show more", exact: true }),
+    ).toBeVisible();
+    await input.press("Enter");
+    await expect(findBar.getByText("2/11")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Show less", exact: true }),
+    ).toBeVisible();
+    await expect.poll(() => activeMatch(page)).toMatchObject({
+      text: "prompt line 2",
+      row: expect.stringContaining("Long prompt line 0"),
+      visible: true,
+    });
+
     await input.fill("no such phrase");
     await expect(findBar.getByText("No results")).toBeVisible();
     await expect.poll(() => activeMatch(page)).toBeNull();

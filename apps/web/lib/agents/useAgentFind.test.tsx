@@ -60,7 +60,12 @@ function found(
   });
 }
 
-type Transcript = { items: AgentTranscriptItem[]; before: number };
+/** `before` is where the loaded messages begin; null when nothing is older. */
+type Transcript = {
+  items: AgentTranscriptItem[];
+  before: number | null;
+  liveKey?: string;
+};
 let transcript: Transcript;
 let loading: boolean;
 const load = vi.fn();
@@ -73,8 +78,8 @@ function Harness() {
   const current = useAgentFind({
     sessionId: "s",
     items: transcript.items,
-    liveKey: undefined,
-    anchor: anchorOf(transcript.before),
+    liveKey: transcript.liveKey,
+    anchor: transcript.before === null ? null : anchorOf(transcript.before),
     history: { loading, load },
     scrollRef,
     onSelect: () => {},
@@ -94,7 +99,7 @@ async function wait(ms = 0) {
     await vi.advanceTimersByTimeAsync(ms);
   });
 }
-async function open(items: AgentTranscriptItem[], before: number) {
+async function open(items: AgentTranscriptItem[], before: number | null) {
   transcript = { items, before };
   await render();
   await act(async () => {
@@ -232,4 +237,80 @@ it("continues from a match whose page a finished turn unloaded", async () => {
   expect(load).toHaveBeenCalledTimes(1);
   await page(older, 20);
   expect(position()).toEqual([1, 4]);
+});
+
+it("ends a step made while a new query was still being typed", async () => {
+  await open(newest, 50);
+  await type("foo");
+  // The reader types on, and steps before the new query is searched.
+  await type("two", false);
+  await act(async () => find.previous());
+  await act(async () => find.previous());
+  expect(load).not.toHaveBeenCalled();
+  await wait(120);
+  found(50, "foo", [{ index: 40, count: 1 }]);
+  found(50, "two", []);
+  await render();
+  await wait();
+  expect(load).not.toHaveBeenCalled();
+  expect(position()).toEqual([1, 1]);
+  expect(find.pending).toBe(false);
+});
+
+it("lets another step replace one still waiting on the older search", async () => {
+  await open(newest, 50);
+  await type("foo");
+  await act(async () => find.previous());
+  // Which match is before the first one is not known yet.
+  await act(async () => find.previous());
+  expect(find.pending).toBe(true);
+  // Forward is known, so the reader need not wait.
+  await act(async () => find.next());
+  expect(find.pending).toBe(false);
+  expect(position()).toEqual([2, 2]);
+  found(50, "foo", [{ index: 40, count: 1 }]);
+  await render();
+  await wait();
+  expect(load).not.toHaveBeenCalled();
+  expect(position()).toEqual([3, 3]);
+});
+
+it("starts over from an end when the selected message is gone and nothing is older", async () => {
+  await open([reply("gone", "foo gone"), ...newest], null);
+  await type("foo");
+  expect(position()).toEqual([1, 3]);
+  // The message is taken out of the session, as rewinding to before it does.
+  await render({ items: newest });
+  await wait();
+  expect(position()).toEqual([0, 2]);
+  await act(async () => find.next());
+  expect(load).not.toHaveBeenCalled();
+  expect(find.pending).toBe(false);
+  expect(position()).toEqual([1, 2]);
+});
+
+it("does not load history for a selected reply that is being written again", async () => {
+  found(50, "foo", []);
+  await open(newest, 50);
+  await type("foo");
+  await act(async () => find.next());
+  expect(position()).toEqual([2, 2]);
+  // The reply streams on, so it is not searched until it completes.
+  await render({ liveKey: "b" });
+  await wait();
+  expect(position()).toEqual([0, 1]);
+  await act(async () => find.previous());
+  expect(load).not.toHaveBeenCalled();
+  expect(find.pending).toBe(false);
+  expect(position()).toEqual([1, 1]);
+});
+
+it("says when the connector cannot search older messages", async () => {
+  // An older connector answers the search with nothing.
+  searches.set(`${anchorOf(50)}|foo`, null);
+  await open(newest, 50);
+  await type("foo");
+  expect(find.notice).toEqual({ title: "agents.find.olderNotSearched" });
+  expect(find.counting).toBe(false);
+  expect(position()).toEqual([1, 2]);
 });

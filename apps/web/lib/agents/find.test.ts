@@ -11,6 +11,7 @@ import {
   lastAgentFindIndexBefore,
   predictAgentFindCount,
   resolveAgentFindIndex,
+  stepAgentFindIndex,
   unloadedAgentFindMatches,
 } from "./find";
 import { foldAgentTranscript, projectAgentTranscript } from "./presentation";
@@ -102,6 +103,21 @@ describe("agent find matches", () => {
     expect(select(2, 0, -1)).toBe(3);
     expect(resolveAgentFindIndex(matches, rows, { key: "gone", occurrence: 0, direction: 1 })).toBe(-1);
     expect(resolveAgentFindIndex([], rows, { key: rows[2].key, occurrence: 0, direction: -1 })).toBe(-1);
+  });
+
+  it("steps from a selected occurrence, whatever its row holds now", () => {
+    const matches = collectAgentFindMatches(rows, "needle");
+    const step = (row: number, occurrence: number, direction: 1 | -1) =>
+      stepAgentFindIndex(matches, rows, { key: rows[row].key, occurrence }, direction);
+    expect(step(1, 0, 1)).toBe(3);
+    expect(step(1, 0, -1)).toBe(1);
+    // The row holds none: the step is to the match on that side of it.
+    expect(step(2, 0, 1)).toBe(4);
+    expect(step(2, 0, -1)).toBe(3);
+    // Nothing lies that way.
+    expect(step(0, 0, -1)).toBe(-1);
+    expect(step(3, 0, 1)).toBe(-1);
+    expect(stepAgentFindIndex(matches, rows, { key: "gone", occurrence: 0 }, 1)).toBeNull();
   });
 
   it("starts at the viewport, else at the closest match above it", () => {

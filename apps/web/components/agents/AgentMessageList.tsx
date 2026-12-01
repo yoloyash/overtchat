@@ -389,7 +389,9 @@ export function AgentMessageList({
                           onForkMessage={onForkMessage}
                           onImplementPlan={onImplementPlan}
                           activitySequencePosition={sequencePosition}
-                          findActive={find.activeKey === item.key}
+                          findMove={
+                            find.activeKey === item.key ? find.activeMove : null
+                          }
                         />
                       </div>
                     );
@@ -470,7 +472,7 @@ function AgentTranscriptRow({
   onForkMessage,
   onImplementPlan,
   activitySequencePosition,
-  findActive,
+  findMove,
 }: {
   speech: ReturnType<typeof useSpeech>;
   item: AgentTranscriptItem;
@@ -485,8 +487,8 @@ function AgentTranscriptRow({
   onForkMessage: (messageId: string, chooseWorkspace?: boolean) => void;
   onImplementPlan: (plan: string) => void;
   activitySequencePosition: AgentActivitySequencePosition | null;
-  /** Find's selected match is in this row. */
-  findActive: boolean;
+  /** The find move that selected a match in this row, if it holds one. */
+  findMove: number | null;
 }) {
   const { t } = useTranslation();
   const actionBar = responseActions && (
@@ -545,7 +547,7 @@ function AgentTranscriptRow({
         rewindOptions={rewindOptions}
         actionsDisabled={actionsDisabled}
         onRewindMessage={onRewindMessage}
-        findActive={findActive}
+        findMove={findMove}
       />
     );
   }
@@ -869,13 +871,13 @@ function AgentMessage({
   rewindOptions,
   actionsDisabled,
   onRewindMessage,
-  findActive,
+  findMove,
 }: {
   message: unknown;
   rewindOptions: Array<{ mode: AgentRewindMode; label: string }>;
   actionsDisabled: boolean;
   onRewindMessage: (messageId: string, mode: AgentRewindMode) => Promise<void>;
-  findActive: boolean;
+  findMove: number | null;
 }) {
   const record = recordOf(message);
   if (!record) return null;
@@ -892,7 +894,7 @@ function AgentMessage({
         rewindOptions={rewindOptions}
         actionsDisabled={actionsDisabled}
         onRewindMessage={onRewindMessage}
-        findActive={findActive}
+        findMove={findMove}
       />
     );
   }
@@ -920,14 +922,14 @@ function UserMessage({
   rewindOptions,
   actionsDisabled,
   onRewindMessage,
-  findActive,
+  findMove,
 }: {
   content: unknown;
   messageId: string | null;
   rewindOptions: Array<{ mode: AgentRewindMode; label: string }>;
   actionsDisabled: boolean;
   onRewindMessage: (messageId: string, mode: AgentRewindMode) => Promise<void>;
-  findActive: boolean;
+  findMove: number | null;
 }) {
   const { t } = useTranslation();
   const text = textOfContent(content);
@@ -969,7 +971,7 @@ function UserMessage({
       ))}
       {(text || images.length > 0) && (
         <div className="relative min-w-0 max-w-[80%]">
-          {text && <UserMessageText text={text} findActive={findActive} />}
+          {text && <UserMessageText text={text} findMove={findMove} />}
           {(text || rewindable) && (
             <div className="absolute right-full bottom-0 mr-1 flex items-center gap-0.5 opacity-0 motion-opacity group-hover/user:opacity-100 group-focus-within/user:opacity-100 has-[[data-popup-open]]:opacity-100 [@media(hover:none)]:opacity-100">
               {rewindable && messageId && (
@@ -997,21 +999,23 @@ const USER_MESSAGE_FOLDED_HEIGHT = 240;
 /** A prompt's text. A long one is folded so the reply stays in reach. */
 function UserMessageText({
   text,
-  findActive,
+  findMove,
 }: {
   text: string;
-  findActive: boolean;
+  /** The find move that selected a match in this row, if it holds one. */
+  findMove: number | null;
 }) {
   const { t } = useTranslation();
   const body = useRef<HTMLDivElement>(null);
   const [tall, setTall] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  // Find's match may sit below the fold, so the prompt opens when the match
-  // arrives in it, as if the reader had opened it, and closes at their word.
-  const [found, setFound] = useState(false);
-  if (found !== findActive) {
-    setFound(findActive);
-    if (findActive) setExpanded(true);
+  // Find's match may sit below the fold, so the prompt opens each time a
+  // match in it is stepped to, as if the reader had opened it, and closes at
+  // their word.
+  const [found, setFound] = useState<number | null>(null);
+  if (found !== findMove) {
+    setFound(findMove);
+    if (findMove !== null) setExpanded(true);
   }
   // Measured before paint, so a long prompt never shows at full height first.
   useLayoutEffect(() => {

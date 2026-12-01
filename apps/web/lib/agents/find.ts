@@ -145,6 +145,39 @@ export function resolveAgentFindIndex(
   return lastAgentFindIndexBefore(matches, row);
 }
 
+/**
+ * The index of the match a step from a selected occurrence lands on: the next
+ * one after it, or the last one before it, wherever the occurrence itself has
+ * gone. -1 when no loaded match lies that way, and null when the selection's
+ * row is not among the rows searched.
+ */
+export function stepAgentFindIndex(
+  matches: readonly AgentFindMatch[],
+  rows: readonly AgentFindRow[],
+  selection: { key: string; occurrence: number },
+  direction: 1 | -1,
+): number | null {
+  const row = rows.findIndex(({ key }) => key === selection.key);
+  if (row === -1) return null;
+  if (direction === 1) {
+    return matches.findIndex(
+      (match) =>
+        match.row > row ||
+        (match.row === row && match.occurrence > selection.occurrence),
+    );
+  }
+  for (let index = matches.length - 1; index >= 0; index -= 1) {
+    const match = matches[index];
+    if (
+      match.row < row ||
+      (match.row === row && match.occurrence < selection.occurrence)
+    ) {
+      return index;
+    }
+  }
+  return -1;
+}
+
 /** The last match above a row, or -1. */
 export function lastAgentFindIndexBefore(
   matches: readonly AgentFindMatch[],

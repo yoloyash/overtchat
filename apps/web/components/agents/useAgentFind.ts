@@ -22,6 +22,7 @@ import {
   initialAgentFindIndex,
   lastAgentFindIndexBefore,
   resolveAgentFindIndex,
+  stepAgentFindIndex,
   unloadedAgentFindMatches,
   type AgentFindMatch,
   type AgentFindRow,
@@ -79,12 +80,14 @@ type Step =
 /** What the transcript holds as of the latest render, for a step in flight. */
 type Loaded = {
   offset: number;
+  items: readonly AgentTranscriptItem[];
   rows: readonly AgentFindRow[];
   matches: readonly AgentFindMatch[];
   unloaded: readonly AgentHistorySearchMatch[];
   /** Whether every match in older messages is known. */
   settled: boolean;
-  history: { loading: boolean; error?: string; load: () => void } | undefined;
+  /** How older messages load, while there are any. */
+  older: { loading: boolean; error?: string; load: () => void } | undefined;
 };
 
 function findRow(scrollElement: HTMLElement, key: string) {
@@ -206,25 +209,29 @@ export function useAgentFind({
   const activeMatch: AgentFindMatch | undefined = matches[localIndex];
 
   const offset = agentHistoryAnchor(anchor)?.before ?? 0;
+  // With nothing older, a step has no page to wait for.
+  const older = anchor ? history : undefined;
   const onSelectRef = useRef(onSelect);
   const loadedRef = useRef<Loaded>({
     offset,
+    items,
     rows,
     matches,
     unloaded,
     settled: olderSettled,
-    history,
+    older,
   });
   const commitWaitersRef = useRef<Array<() => void>>([]);
   useLayoutEffect(() => {
     onSelectRef.current = onSelect;
     loadedRef.current = {
       offset,
+      items,
       rows,
       matches,
       unloaded,
       settled: olderSettled,
-      history,
+      older,
     };
     const waiters = commitWaitersRef.current;
     commitWaitersRef.current = [];
@@ -268,7 +275,7 @@ export function useAgentFind({
       let request: { offset: number; started: boolean; deadline: number } | null =
         null;
       for (;;) {
-        const { history: older, ...loaded } = loadedRef.current;
+        const { older, ...loaded } = loadedRef.current;
         const step = run.step;
         if ("outward" in step) {
           if (!loaded.settled) {
@@ -299,7 +306,7 @@ export function useAgentFind({
         }
         const missing =
           "restore" in step
-            ? !loaded.rows.some(({ key }) => key === step.restore.key)
+            ? !loaded.items.some(({ key }) => key === step.restore.key)
             : loaded.offset > step.target;
         if (missing && older) {
           if (request && request.offset !== loaded.offset) request = null;
@@ -333,20 +340,25 @@ export function useAgentFind({
           continue;
         }
         if ("restore" in step) {
-          // Back where the reader was, or as far back as there is.
-          const from = missing
-            ? -1
-            : resolveAgentFindIndex(loaded.matches, loaded.rows, step.restore);
-          const to = from + step.direction;
-          if (from !== -1 && to >= 0 && to < loaded.matches.length) {
-            select(loaded.matches[to], step.direction);
-            break;
-          }
-          if (missing) {
+          // Back where the reader was: the step is made from that place.
+          const to = missing
+            ? null
+            : stepAgentFindIndex(
+                loaded.matches,
+                loaded.rows,
+                step.restore,
+                step.direction,
+              );
+          if (to === null) {
+            // That message is gone, so the step starts over from an end.
             select(
               step.direction === 1 ? loaded.matches[0] : loaded.matches.at(-1),
               step.direction,
             );
+            break;
+          }
+          if (to !== -1) {
+            select(loaded.matches[to], step.direction);
             break;
           }
           run.step = { direction: step.direction, outward: true };
@@ -427,8 +439,8 @@ export function useAgentFind({
   const lost =
     localIndex === -1 &&
     selection?.query === searchQuery &&
-    history &&
-    !rows.some(({ key }) => key === selection.key)
+    older &&
+    !items.some(({ key }) => key === selection.key)
       ? selection
       : null;
 
@@ -454,9 +466,11 @@ export function useAgentFind({
 
   const move = useCallback(
     (direction: 1 | -1) => {
-      if (stepping === "loading") return;
-      // A step that stopped on a failed load gives way to the one asked for now.
-      if (stepping === "failed") cancelStep();
+      // A step loading its page is finished first. One still waiting to learn
+      // where to go, or stopped on a failed load, gives way to this one.
+      const run = stepRef.current;
+      if (stepping === "loading" && !(run && "outward" in run.step)) return;
+      if (stepping) cancelStep();
       step(direction);
     },
     [cancelStep, step, stepping],
@@ -736,6 +750,8 @@ export function useAgentFind({
     activeIndex: localIndex === -1 ? -1 : unloadedTotal + localIndex,
     /** The row holding the selected match, which must stay unfolded. */
     activeKey: open ? activeMatch?.key : undefined,
+    /** Which move selected that match, so its row can show it again. */
+    activeMove: navigation,
     pending: open && (query.trim() !== searchQuery || stepping === "loading"),
     counting: Boolean(searchQuery) && !olderSettled,
     notice,
