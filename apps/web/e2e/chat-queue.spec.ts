@@ -334,16 +334,23 @@ test("local model completes queued follow-ups and accepts Send now", async ({
   ).toBeVisible();
 });
 
-test("foreground recovery leaves the queue running and sends the follow-up once", async ({
+test("a restored connection leaves the queue running and sends the follow-up once", async ({
   page,
 }) => {
   await setup(page);
   await submit(page, "First");
   await expect(page.getByText("Partial 1.", { exact: false })).toBeVisible();
   await submit(page, "After recovery");
-  const statusRead = page.waitForResponse("**/stream/status");
+  // The reader takes the reply up again after the events it already has.
+  const readAgain = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return (
+      url.pathname.endsWith("/stream") &&
+      Number(url.searchParams.get("after")) > 0
+    );
+  });
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
-  await statusRead;
+  expect((await readAgain).status()).toBe(200);
   await expect(
     page.getByText("Queue paused", { exact: false }),
   ).not.toBeVisible();

@@ -204,7 +204,7 @@ export const app: Translation["app"] = {
       stopSpeaking: "停止朗读",
       view: "显示",
       toggleSidebar: "切换侧边栏",
-      searchChats: "搜索对话",
+      search: "搜索",
       reload: "重新加载",
       forceReload: "强制重新加载",
       toggleDevTools: "切换开发者工具",

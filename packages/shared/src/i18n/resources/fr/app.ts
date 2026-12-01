@@ -227,7 +227,7 @@ export const app: Translation["app"] = {
       stopSpeaking: "Arrêter la lecture",
       view: "Présentation",
       toggleSidebar: "Afficher/masquer la barre latérale",
-      searchChats: "Rechercher des chats",
+      search: "Rechercher",
       reload: "Recharger",
       forceReload: "Forcer le rechargement",
       toggleDevTools: "Afficher/masquer les outils de développement",

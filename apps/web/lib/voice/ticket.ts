@@ -1,6 +1,8 @@
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 
+// The voice image checks this number itself (`voice/overtchat_runtime.py`) and
+// is released separately: change both and ship them together.
 const TICKET_VERSION = 2;
 const TICKET_CONNECT_WINDOW_SECONDS = 120;
 const TICKET_LIFETIME_SECONDS = 8 * 60 * 60;

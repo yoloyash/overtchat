@@ -141,6 +141,8 @@ export function AgentWorkspacePane({
     <aside
       className="flex h-full w-full flex-col border-l bg-background"
       data-testid="agent-workspace-pane"
+      // Find here stays the browser's, which reads the open file.
+      data-agent-find-elsewhere=""
       aria-label={t("agents.workspace.paneLabel", { workspace: workspaceName })}
     >
       <WorkspaceTabs

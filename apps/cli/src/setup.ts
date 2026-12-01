@@ -35,6 +35,7 @@ import {
   runDocker,
   type SidecarReconciliation,
 } from "./docker.js";
+import { installationImages, removeUnusedImages } from "./image-cleanup.js";
 import { primaryLanAddress } from "./network.js";
 import { runtimePaths } from "./paths.js";
 import { requireSuccessful } from "./process.js";
@@ -284,12 +285,20 @@ export async function syncCapabilities(
   }
 }
 
+export function showImageCleanup(removed: string[]): void {
+  if (removed.length === 0) return;
+  note(
+    `Removed images this installation no longer uses:\n${removed.join("\n")}`,
+    "Image cleanup",
+  );
+}
+
 export function showSidecarReconciliation(
   reconciliation: SidecarReconciliation,
 ): void {
   if (reconciliation.removed.length > 0) {
     note(
-      `Removed unused containers: ${reconciliation.removed.join(", ")}\nImages and service data were preserved.`,
+      `Removed unused containers: ${reconciliation.removed.join(", ")}\nService data was preserved.`,
       "Bundled service cleanup",
     );
   }
@@ -383,6 +392,7 @@ export async function setup(
     );
   }
   config = normalizeInstallationConfig(config);
+  const previousImages = saved ? installationImages(saved) : [];
   const previousConfig = saved ? structuredClone(config) : null;
   if (options.development) {
     if (!(await exists(path.join(sourceDirectory, "Dockerfile")))) {
@@ -682,9 +692,11 @@ export async function setup(
     await speechChange.commit();
     speechChange = undefined;
     const reconciliation = await reconcileManagedSidecars(docker, config);
+    const removedImages = await removeUnusedImages(docker, config, previousImages);
     progress.stop(config.agents.pending ? "OvertChat is ready; Agent Connections pending" : "OvertChat is ready");
 
     showSidecarReconciliation(reconciliation);
+    showImageCleanup(removedImages);
     const instructions = connectionInstructions(config);
     if (instructions) note(instructions, "Access OvertChat");
     await finishAccess(config, !options.defaults);

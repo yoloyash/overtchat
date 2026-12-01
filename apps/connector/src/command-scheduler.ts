@@ -39,6 +39,10 @@ export function connectorCommandLane(
     case "git_status":
     case "watch_git_status":
       return "git";
+    // A search of a long transcript is slow reading, sent as the user types.
+    // It waits with other reading so it never holds a slot a prompt or an
+    // interrupt needs.
+    case "session_search":
     default:
       return "workspace";
   }

@@ -1,5 +1,5 @@
 import { usesAppleSpeech, bundledSpeechUrl, appleSpeechToken, appleSpeechCapabilities } from "./apple-speech.js";
-import { SANDBOX_IMAGES } from "./constants.js";
+import { SANDBOX_IMAGES, STT_IMAGES } from "./constants.js";
 import type { InstallationConfig, RuntimePaths } from "./types.js";
 import type { InstallationSecrets } from "./config.js";
 
@@ -381,7 +381,7 @@ ${appDataMount}
         condition: service_started
 
   stt-cpu:
-    image: ghcr.io/yoloyash/overtchat-stt-cpu:\${STT_VERSION}
+    image: ${STT_IMAGES.cpu}:\${STT_VERSION}
     container_name: \${OVERTCHAT_CONTAINER_PREFIX:-overtchat}-stt-cpu
     restart: unless-stopped
     profiles: [stt-cpu]
@@ -392,7 +392,7 @@ ${appDataMount}
       - overtchat-stt-models:/models
 
   stt-gpu:
-    image: ghcr.io/yoloyash/overtchat-stt-gpu:\${STT_VERSION}
+    image: ${STT_IMAGES.gpu}:\${STT_VERSION}
     container_name: \${OVERTCHAT_CONTAINER_PREFIX:-overtchat}-stt-gpu
     restart: unless-stopped
     profiles: [stt-gpu]

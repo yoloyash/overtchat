@@ -21,6 +21,7 @@ import {
   reconcileManagedSidecars,
   requireDocker,
 } from "./docker.js";
+import { installationImages, removeUnusedImages } from "./image-cleanup.js";
 import { runtimePaths } from "./paths.js";
 import { runUpdatedCli } from "./installation-lock.js";
 import {
@@ -30,6 +31,7 @@ import {
 } from "./release.js";
 import {
   prepareFiles,
+  showImageCleanup,
   showSidecarReconciliation,
   waitForApp,
 } from "./setup.js";
@@ -126,9 +128,11 @@ export async function update(options: { check?: boolean; json?: boolean } = {}):
     await speechChange.commit();
     speechChange = undefined;
     const reconciliation = await reconcileManagedSidecars(docker, nextConfig);
+    const removedImages = await removeUnusedImages(docker, nextConfig, installationImages(config));
     progress.stop(nextConfig.agents.pending ? "OvertChat updated; Agent Connections pending" : "OvertChat is up to date");
     progressActive = false;
     showSidecarReconciliation(reconciliation);
+    showImageCleanup(removedImages);
     reportPendingAgentConnections(nextConfig);
     outro(nextConfig.access ? accessSummary(nextConfig) : `Open: ${nextConfig.publicUrl}`);
     assertAgentConnectionsComplete(nextConfig, interactive);

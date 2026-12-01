@@ -5,13 +5,11 @@ interface GenerationAdapter {
   read(signal: AbortSignal): Promise<ChatGenerationState | null>;
   cancel(signal: AbortSignal): Promise<void>;
   stopReader(): void | Promise<void>;
-  resumeReader(): Promise<void>;
   apply(state: ChatGenerationState): void;
-  foreground(): boolean;
 }
 
 type Job = {
-  kind: "recover" | "prepare" | "cancel";
+  kind: "prepare" | "cancel";
   controller: AbortController;
   promise: Promise<boolean>;
 };
@@ -46,7 +44,11 @@ function delay(signal: AbortSignal, ms: number) {
   });
 }
 
-/** One owner for recovery, queue admission, and cancellation. No platform I/O. */
+/**
+ * One owner for queue admission and cancellation. No platform I/O. Reading a
+ * reply, and reading it again after a lost connection, belongs to
+ * `ChatReplyTransport`.
+ */
 export class ChatGenerationCoordinator {
   private job: Job | null = null;
   private attached = false;
@@ -113,14 +115,13 @@ export class ChatGenerationCoordinator {
   ) {
     if (!this.attached)
       return Promise.reject(new Error("Generation view detached"));
-    if (kind === "recover" && this.job) return this.job.promise;
     this.job?.controller.abort();
     const controller = new AbortController();
     const cancel = () => controller.abort();
     external?.addEventListener("abort", cancel, { once: true });
     if (external?.aborted) cancel();
-    // Bound cancellation even if a request or reader never settles. Recovery
-    // and ordinary queue waits may last as long as the server generation.
+    // Bound cancellation even if a request or reader never settles. An
+    // ordinary queue wait may last as long as the server generation.
     const timeout = kind === "cancel" ? setTimeout(cancel, 30_000) : undefined;
     const job: Job = { kind, controller, promise: Promise.resolve(false) };
     this.job = job;
@@ -137,41 +138,12 @@ export class ChatGenerationCoordinator {
     return job.promise;
   }
 
-  reconcile = async () => {
-    await this.run("recover", undefined, async (signal) => {
-      if (this.adapter.temporary()) return true;
-      let resumed = false;
-      while (true) {
-        const state = await this.adapter.read(signal);
-        check(signal);
-        if (!state) return true;
-        if (!state.active) {
-          await this.stopReader(signal);
-          check(signal);
-          this.adapter.apply(state);
-          return true;
-        }
-        if (!resumed) {
-          await this.stopReader(signal);
-          check(signal);
-          // Server state remains authoritative if this reader hangs. Never
-          // serialize another operation behind the lifetime of an SSE fetch.
-          void this.adapter.resumeReader().catch(() => undefined);
-          resumed = true;
-        }
-        if (!this.adapter.foreground()) return true;
-        await delay(signal, 1_500);
-      }
-    });
-  };
-
   prepare = async (
     signal: AbortSignal,
     explicit: boolean,
   ): Promise<boolean> => {
-    // Automatic admission joins recovery/cancellation. Only an explicit cancel
-    // may preempt them; this prevents ready-status renders from cutting off a
-    // reconnect before it has restored the live reader.
+    // Automatic admission waits for a cancellation in progress. Only an
+    // explicit cancel may preempt another operation.
     while (this.job) {
       const preceding = this.job;
       try {

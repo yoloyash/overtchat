@@ -740,7 +740,8 @@ export function AgentSessionView({
           )}
 
           <AgentMessageList
-            history={{ hasOlder: Boolean(snapshot.history?.beforeCursor), loading: session.history.isPending, error: session.history.error?.message, load: () => session.history.mutate() }}
+            sessionId={sessionId}
+            history={{ hasOlder: Boolean(snapshot.history?.beforeCursor), anchor: snapshot.history?.beforeCursor, loading: session.history.isPending, error: session.history.error?.message, load: () => session.history.mutate() }}
             speech={speech}
             question={snapshot.pendingInteraction?.approvalKind === "tool" ? (
               <AgentApprovalCard

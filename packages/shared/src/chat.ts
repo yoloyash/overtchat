@@ -97,4 +97,6 @@ export interface ChatGenerationState {
   startedAt: number | null;
   completedAt: number | null;
   responseMessage?: UIMessage;
+  /** What went wrong, when `status` is "error". */
+  error?: string;
 }

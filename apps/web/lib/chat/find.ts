@@ -53,8 +53,9 @@ const IGNORED_ELEMENTS = [
   "[data-streamdown=mermaid-block]",
   "[data-code-preview]",
   "[hidden]",
-  // Streamdown renders links as buttons that confirm before opening.
-  "button:not([data-streamdown=link])",
+  // Streamdown renders links as buttons that confirm before opening, and a
+  // transcript may mark its own text buttons to be searched.
+  "button:not([data-streamdown=link]):not([data-chat-find-include])",
   "svg",
   ".katex",
 ].join(", ");
@@ -132,6 +133,31 @@ function markdownFindSegments(markdown: string): string[] {
   visit(markdownParser.parse(markdown) as MarkdownNode);
   flush();
   return segments;
+}
+
+// Settled text is searched again for every query typed; its blocks are kept.
+const MARKDOWN_SEGMENT_CACHE_SIZE = 4_000;
+const markdownSegmentCache = new Map<string, string[]>();
+
+/**
+ * How many times `query` occurs in the text a Markdown source renders as,
+ * for a transcript that knows its replies as strings rather than messages.
+ */
+export function markdownFindOccurrenceCount(
+  markdown: string,
+  query: string,
+): number {
+  let segments = markdownSegmentCache.get(markdown);
+  if (!segments) {
+    if (markdownSegmentCache.size >= MARKDOWN_SEGMENT_CACHE_SIZE) {
+      markdownSegmentCache.clear();
+    }
+    segments = markdownFindSegments(markdown);
+    markdownSegmentCache.set(markdown, segments);
+  }
+  let count = 0;
+  for (const segment of segments) count += findOccurrences(segment, query).length;
+  return count;
 }
 
 const segmentCache = new WeakMap<UIMessage, string[]>();

@@ -20,6 +20,7 @@ export const sidebar = {
     activity: "Activity",
     agentsNavLabel: "Agents",
     newAgent: "New agent",
+    searchAgents: "Search sessions",
     history: "History",
   },
   sections: {
@@ -42,6 +43,10 @@ export const sidebar = {
     placeholder: "Search chats…",
     results: "Results",
     noMatches: "No chats match “{{query}}”",
+  },
+  agentPalette: {
+    placeholder: "Search sessions…",
+    noMatches: "No sessions match “{{query}}”",
   },
   chat: {
     newResult: "New result",

@@ -122,6 +122,7 @@ export function agentAttentionFixture(): AgentConnectionListItem[] {
           path: "/srv/api",
           sessions: [
             session("ready", "Add pagination", {
+              firstMessage: "Page through /items with a cursor",
               lastTurn: {
                 outcome: "completed",
                 startedAt: now - 300_000,
