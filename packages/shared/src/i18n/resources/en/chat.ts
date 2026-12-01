@@ -164,6 +164,7 @@ export const chat = {
     scrollToBottom: "Scroll to bottom",
     assistantResponding: "Assistant is responding",
     reconnect: "Reconnect",
+    reconnecting: "Reconnecting…",
     userMessage: "User message",
     assistantMessage: "Assistant message",
     loadingMore: "Loading messages…",

@@ -111,6 +111,18 @@ working, since the mobile app has no API-level gate. The events live in one
 process, as the cancel registry does, so this delivery is correct for a
 single-replica deployment and does not replace SQLite persistence.
 
+The browser reads replies through `ChatReplyTransport` from `@overtchat/shared`,
+the one reader both clients use: it keeps the stream it gives the chat open
+while it reconnects, so a lost connection is never a failed reply. Only the
+server says how a reply ended. `lib/chat/useChatGeneration.ts` joins a reply
+that is already running, takes the saved message of one that ended out of
+sight, and shows "Reconnecting…" when a break lasts. It asks the transport
+what the reply is doing (`find`) before it calls the chat's `resumeStream`,
+and names the reply when it does: `resumeStream` with nothing to read sets the
+chat idle, even in the middle of a send. `e2e/reply-reconnect.spec.ts`
+cuts real connections through `e2e/helpers/cuttable-proxy.ts`; the browser's
+offline switch leaves an open stream alone.
+
 Messages persist AI SDK `UIMessage` identity, role, parts, and metadata.
 Rendering, attachments, export, and search extraction consume that
 representation; do not introduce a parallel plain-text message model.

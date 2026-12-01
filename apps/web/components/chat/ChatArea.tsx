@@ -14,7 +14,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "@tanstack/react-router";
 import { useChat } from "@ai-sdk/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { DefaultChatTransport, generateId, type FileUIPart, type UIMessage } from "ai";
+import { generateId, type FileUIPart, type UIMessage } from "ai";
 import {
   conversationFiles,
   documentIdOf,
@@ -26,6 +26,7 @@ import {
   modelSupportsChatReasoningLevel,
   modelSupportsToolCalling,
   imageOptionsFromMetadata,
+  ChatReplyTransport,
   type ImageGenerationOptions,
   type ChatReasoningLevel,
   type ChatRequestAction,
@@ -74,7 +75,8 @@ import {
 } from "@/lib/chat/history";
 import { useMessageTimes } from "@/lib/chat/message-times";
 import { useChatQueue } from "@/lib/chat/useChatQueue";
-import { useChatGenerationRecovery } from "@/lib/chat/useChatGenerationRecovery";
+import { replyLifecycle } from "@/lib/chat/replyLifecycle";
+import { useChatGeneration } from "@/lib/chat/useChatGeneration";
 import {
   CONTEXT_METER_STORAGE_KEY,
   DEFAULT_CONTEXT_METER_ENABLED,
@@ -290,26 +292,17 @@ export function ChatArea({
 
   const [transport] = useState(
     () =>
-      new DefaultChatTransport<UIMessage>({
+      new ChatReplyTransport({
         api: apiUrl("/api/chat"),
-        prepareSendMessagesRequest: ({
-          messages,
-          body,
-          trigger,
-          messageId,
-        }) => ({
+        lifecycle: replyLifecycle,
+        prepareBody: ({ messages, body, trigger, messageId }) => ({
           // Saved chats send only the user intent. The server reconstructs
           // canonical context from persistence, avoiding an O(history) upload
           // and preventing the browser from becoming the history authority.
-          body: {
-            ...body,
-            messages: messagesForChatRequest(
-              messages,
-              body?.temporary === true,
-            ),
-            trigger,
-            messageId,
-          },
+          ...body,
+          messages: messagesForChatRequest(messages, body?.temporary === true),
+          trigger,
+          messageId,
         }),
       }),
   );
@@ -424,12 +417,13 @@ export function ChatArea({
       qc.invalidateQueries({ queryKey: scheduledTaskKeys.all() }),
     ]);
   }, [chatId, qc]);
-  const generation = useChatGenerationRecovery({
+  const { generation, reconnecting, reconnect } = useChatGeneration({
     chatId,
+    transport,
     temporary,
     enabled: !temporary && chatPersisted && !voiceActive,
     status,
-    recoverOnMount: !isNew,
+    resumeOnMount: !isNew,
     stopLocalStream: stop,
     resumeStream,
     clearError,
@@ -801,7 +795,9 @@ export function ChatArea({
     if (streaming || !configured) return;
     setInferenceActivity(null);
     setContextStatus(null);
-    void generation.reconcile().catch(() => undefined);
+    // The reply may have gone on without this view: join it, or take what
+    // it left.
+    reconnect();
   }
 
   function handleEdit(messageId: string, text: string, files: FileUIPart[]) {
@@ -1102,6 +1098,7 @@ export function ChatArea({
             inferenceActivity={inferenceActivity}
             contextStatus={contextStatus}
             error={error}
+            reconnecting={reconnecting}
             configured={configured && !voiceActive}
             speech={speech}
             showStats={messageStatsEnabled}
