@@ -67,6 +67,7 @@ export function MessageList({
   status,
   contextStatus,
   error,
+  reconnecting = false,
   editingId,
   speech,
   refreshing,
@@ -87,6 +88,8 @@ export function MessageList({
   status: ChatStatus;
   contextStatus?: ContextStatus | null;
   error: Error | undefined;
+  /** The reply is still running, and its connection is being restored. */
+  reconnecting?: boolean;
   editingId: string | null;
   speech: MessageSpeech;
   refreshing?: boolean;
@@ -167,7 +170,21 @@ export function MessageList({
 
   const footer = (
     <>
-      {!error && !contextStatus && status === "submitted" && lastIsUser && (
+      {!error && reconnecting && (
+        <View style={styles.contextStatus}>
+          <ActivityIndicator size="small" color={colors.mutedForeground} />
+          <Text
+            accessibilityLiveRegion="polite"
+            style={[
+              styles.reconnecting,
+              { color: colors.mutedForeground, fontFamily: fonts.sansRegular },
+            ]}
+          >
+            {t("chat.messages.reconnecting")}
+          </Text>
+        </View>
+      )}
+      {!error && !reconnecting && !contextStatus && status === "submitted" && lastIsUser && (
         <Text
           accessibilityLabel={t("chat.messages.assistantResponding")}
           accessibilityLiveRegion="polite"
@@ -310,6 +327,7 @@ const styles = StyleSheet.create({
     marginVertical: 8,
   },
   pending: { fontSize: 18, paddingVertical: 4 },
+  reconnecting: { fontSize: 12 },
   scrollToBottomContainer: {
     position: "absolute",
     left: 0,
