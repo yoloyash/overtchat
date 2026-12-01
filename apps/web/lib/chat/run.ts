@@ -5,6 +5,7 @@ import {
   convertToModelMessages,
   createUIMessageStream,
   createUIMessageStreamResponse,
+  JsonToSseTransformStream,
   generateText,
   isStepCount,
   ToolLoopAgent,
@@ -169,8 +170,8 @@ import { createConfiguredLanguageModel } from "@/lib/providers/server/registry";
 import { readReasoningOverride } from "@/lib/model-config/reasoning-override";
 import { readLlamaCppInferenceActivity } from "@/lib/providers/server/llamacpp-activity";
 import * as cancelRegistry from "@/lib/streams/cancel-registry";
-import { getStreamContext } from "@/lib/streams/context";
-import { resumeChatStreamResponse } from "@/lib/streams/http";
+import { replyStreamResponse, wantsReplyReceipt } from "@/lib/streams/http";
+import { keepReplyAlive, publishReply } from "@/lib/streams/reply-events";
 
 export interface ChatPrincipal {
   id: string;
@@ -231,6 +232,7 @@ export async function runChat(
         generation: existingGeneration,
         chatId,
         requestFingerprint,
+        receipt: wantsReplyReceipt(req),
       });
     }
   }
@@ -717,6 +719,7 @@ export async function runChat(
           generation,
           chatId,
           requestFingerprint,
+          receipt: wantsReplyReceipt(req),
         });
       } else if (commitResult === "idempotency-conflict") {
         cancelRegistry.unregister(streamId);
@@ -983,7 +986,6 @@ export async function runChat(
       });
     }
 
-    const streamContext = temporary ? null : getStreamContext();
     const streamHeaders = new Headers();
     streamHeaders.set("Content-Encoding", "none");
     let emitInferenceActivity:
@@ -1272,34 +1274,38 @@ export async function runChat(
       },
     });
     if (options.respond) return await options.respond(uiStream);
-    let resumableSetup: Promise<void> | undefined;
-    const response = createUIMessageStreamResponse({
-      stream: uiStream,
-      headers: streamHeaders,
-      consumeSseStream: streamContext
-        ? ({ stream }) => {
-            resumableSetup = streamContext
-              .createNewResumableStream(
-                streamId,
-                () => stream,
-              )
-              .then(() => undefined)
-              .catch((error: unknown) => {
-                console.warn(
-                  "[resumable-stream] failed to buffer stream",
-                  error,
-                );
-              });
-            return resumableSetup;
-          }
-        : consumeStream,
-    });
+    if (temporary) {
+      // Nothing of a temporary chat is kept, so its reply is the response
+      // body and nothing else. Reading it here to the end lets the cleanup
+      // above run when the client goes away.
+      return createUIMessageStreamResponse({
+        stream: uiStream,
+        headers: streamHeaders,
+        consumeSseStream: consumeStream,
+      });
+    }
 
-    // createUIMessageStreamResponse invokes consumeSseStream synchronously.
-    // Wait until Redis has registered the stream before exposing the response;
-    // otherwise an immediate reload can observe active_stream_id first and get
-    // a false 204 from the resume endpoint.
-    if (resumableSetup) await resumableSetup;
+    // A saved chat's reply belongs to no request: it is published in this
+    // process and runs to its end whoever is reading. Publishing registers
+    // the reply before this returns, so a reader that arrives straight after
+    // finds it.
+    keepReplyAlive(
+      publishReply(
+        streamId,
+        uiStream.pipeThrough(new JsonToSseTransformStream()),
+      ),
+    );
+    if (wantsReplyReceipt(req)) {
+      // The client reads the reply from the stream route, and reads it again
+      // from where it left off whenever its connection breaks.
+      return Response.json(
+        { streamId },
+        { headers: { "Cache-Control": "no-store" } },
+      );
+    }
+    // A client from before receipts reads the reply as this response's body.
+    const response = replyStreamResponse(streamId);
+    if (!response) throw new Error("The reply ended before it could be read.");
     return response;
   } catch (error) {
     await mcpBinding?.release();
@@ -1348,10 +1354,12 @@ async function duplicateGenerationResponse({
   generation,
   chatId,
   requestFingerprint,
+  receipt,
 }: {
   generation: ChatGenerationRow;
   chatId: string;
   requestFingerprint: string;
+  receipt: boolean;
 }): Promise<Response> {
   if (
     generation.chatId !== chatId ||
@@ -1359,18 +1367,23 @@ async function duplicateGenerationResponse({
   ) {
     return new Response("Client request ID was already used", { status: 409 });
   }
+  if (receipt) {
+    // Sending the same request again is how a client that never saw the
+    // answer asks whether it arrived. It gets the receipt it missed, running
+    // or finished: the stream route and the generation's status say the rest.
+    return Response.json(
+      { streamId: generation.id },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+  }
   if (generation.status !== "running") {
     return new Response("Generation request was already completed", { status: 409 });
   }
 
-  try {
-    const response = await resumeChatStreamResponse(generation.id);
-    if (response) {
-      response.headers.set("X-OvertChat-Generation", "resumed");
-      return response;
-    }
-  } catch (error) {
-    console.warn("[generation-idempotency] failed to attach duplicate", error);
+  const response = replyStreamResponse(generation.id);
+  if (response) {
+    response.headers.set("X-OvertChat-Generation", "resumed");
+    return response;
   }
   return new Response("Generation is already in progress", { status: 409 });
 }

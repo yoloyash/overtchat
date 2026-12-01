@@ -15,12 +15,14 @@ const mocks = vi.hoisted(() => ({
   readInstallationConfig: vi.fn(),
   readInstallationSecrets: vi.fn(),
   reconcileManagedSidecars: vi.fn(),
+  removeUnusedImages: vi.fn(),
   renderStackEnvironment: vi.fn(),
   requireDocker: vi.fn(),
   requireSuccessful: vi.fn(),
   spinnerMessage: vi.fn(),
   spinnerStart: vi.fn(),
   spinnerStop: vi.fn(),
+  showImageCleanup: vi.fn(),
   showSidecarReconciliation: vi.fn(),
   updateCliIfNeeded: vi.fn(),
   waitForApp: vi.fn(),
@@ -76,6 +78,11 @@ vi.mock("./docker.js", () => ({
   requireDocker: mocks.requireDocker,
 }));
 
+vi.mock("./image-cleanup.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./image-cleanup.js")>()),
+  removeUnusedImages: mocks.removeUnusedImages,
+}));
+
 const paths: RuntimePaths = {
   configDirectory: "/home/test/.config/overtchat",
   stateFile: "/home/test/.config/overtchat/config.json",
@@ -105,6 +112,7 @@ vi.mock("./release.js", async (importOriginal) => {
 
 vi.mock("./setup.js", () => ({
   prepareFiles: mocks.prepareFiles,
+  showImageCleanup: mocks.showImageCleanup,
   showSidecarReconciliation: mocks.showSidecarReconciliation,
   waitForApp: mocks.waitForApp,
 }));
@@ -194,6 +202,7 @@ beforeEach(() => {
     removed: [],
     warnings: [],
   });
+  mocks.removeUnusedImages.mockResolvedValue([]);
   mocks.requireDocker.mockResolvedValue({
     stdout: "",
     stderr: "",
@@ -429,6 +438,41 @@ describe("managed updates", () => {
     ).toBeLessThan(mocks.reconcileManagedSidecars.mock.invocationCallOrder[0]!);
   });
 
+  it("removes the images the update replaced once the new stack is healthy", async () => {
+    mocks.readInstallationConfig.mockResolvedValue(
+      config({
+        appVersion: "0.13.9",
+        appImage: "ghcr.io/yoloyash/overtchat-app:0.13.9",
+        redisImage: `docker.io/library/redis@sha256:${"9".repeat(64)}`,
+      }),
+    );
+    mocks.removeUnusedImages.mockResolvedValue([
+      "ghcr.io/yoloyash/overtchat-app:0.13.9",
+    ]);
+
+    await update();
+
+    expect(mocks.removeUnusedImages).toHaveBeenCalledWith(
+      "docker",
+      expect.objectContaining({
+        appImage: "ghcr.io/yoloyash/overtchat-app:0.14.0",
+        redisImage: releaseImages.redisImage,
+      }),
+      [
+        "ghcr.io/yoloyash/overtchat-app:0.13.9",
+        `docker.io/library/redis@sha256:${"9".repeat(64)}`,
+        releaseImages.searxngImage,
+        releaseImages.kokoroImage,
+      ],
+    );
+    expect(
+      mocks.reconcileManagedSidecars.mock.invocationCallOrder[0],
+    ).toBeLessThan(mocks.removeUnusedImages.mock.invocationCallOrder[0]!);
+    expect(mocks.showImageCleanup).toHaveBeenCalledWith([
+      "ghcr.io/yoloyash/overtchat-app:0.13.9",
+    ]);
+  });
+
   it("hands control to an updated CLI before touching the stack", async () => {
     mocks.updateCliIfNeeded.mockResolvedValue("/home/test/.local/bin/overtchat");
 
@@ -470,6 +514,7 @@ describe("managed updates", () => {
     expect(mocks.waitForApp).not.toHaveBeenCalled();
     expect(mocks.installManagedConnector).not.toHaveBeenCalled();
     expect(mocks.reconcileManagedSidecars).not.toHaveBeenCalled();
+    expect(mocks.removeUnusedImages).not.toHaveBeenCalled();
     expect(mocks.writeInstallationConfig).not.toHaveBeenCalled();
     expect(mocks.spinnerStop).toHaveBeenCalledWith(
       "OvertChat update failed",
@@ -477,13 +522,14 @@ describe("managed updates", () => {
     );
   });
 
-  it("does not remove old sidecars when the replacement app is unhealthy", async () => {
+  it("does not remove old sidecars or images when the replacement app is unhealthy", async () => {
     mocks.waitForApp.mockRejectedValueOnce(new Error("app unhealthy"));
 
     await expect(update()).rejects.toThrow("app unhealthy");
 
     expect(mocks.writeInstallationConfig).not.toHaveBeenCalled();
     expect(mocks.reconcileManagedSidecars).not.toHaveBeenCalled();
+    expect(mocks.removeUnusedImages).not.toHaveBeenCalled();
     expect(mocks.spinnerStop).toHaveBeenCalledWith(
       "OvertChat update failed",
       1,
