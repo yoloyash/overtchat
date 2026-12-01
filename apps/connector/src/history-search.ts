@@ -1,5 +1,5 @@
 import { setImmediate } from "node:timers/promises";
-import { Lexer, type Token } from "marked";
+import MarkdownIt from "markdown-it";
 import {
   AGENT_HISTORY_SEARCH_LIMIT,
   type AgentHistorySearchMatch,
@@ -8,74 +8,59 @@ import {
 // How long a scan may hold the event loop before live sessions get a turn.
 const SLICE_MS = 8;
 
-// A phrase is found inside one of these, never across two of them, which is
-// how a rendered paragraph, list item, or table cell bounds a match on screen.
-const BLOCK_TOKENS = new Set([
-  "blockquote",
-  "heading",
-  "list",
-  "list_item",
-  "paragraph",
-]);
+// A reply longer than this is read as it is written. Reading Markdown is not
+// interruptible, and no reply of this size is prose.
+const MARKDOWN_LIMIT = 200_000;
 
-// Never shown as text.
-const SKIPPED_TOKENS = new Set(["checkbox", "def", "html", "image"]);
+// Raw HTML is told apart from text so it can be left out, as a client leaves
+// it out. The parser bounds its own nesting and its work on any input.
+const markdown = new MarkdownIt({ html: true });
 
-type TableCell = { tokens: Token[] };
+// Fences a client draws as a diagram or a preview, not as text.
+const RENDERED_CODE_LANGUAGES = new Set(["mermaid", "svg", "html"]);
 
-/** The text blocks of a Markdown reply as they read, without its syntax. */
-function markdownBlocks(markdown: string): string[] {
+/**
+ * The text blocks of a Markdown reply as they read, without its syntax. A
+ * phrase is found inside one of them, never across two, which is how a
+ * rendered paragraph, list item, or table cell bounds a match on screen.
+ */
+function markdownBlocks(source: string): string[] {
   const blocks: string[] = [];
-  let text = "";
-  const flush = () => {
-    if (text) blocks.push(text);
-    text = "";
-  };
-  const visit = (token: Token) => {
-    if (SKIPPED_TOKENS.has(token.type)) return;
-    if (token.type === "code") {
-      flush();
-      if (token.text) blocks.push(token.text as string);
-      return;
-    }
-    if (token.type === "br" || token.type === "hr" || token.type === "space") {
-      flush();
-      return;
-    }
-    if (token.type === "table") {
-      flush();
-      const cells = [...token.header, ...token.rows.flat()] as TableCell[];
-      for (const cell of cells) {
-        cell.tokens.forEach(visit);
-        flush();
+  for (const token of markdown.parse(source, {})) {
+    if (token.type === "fence" || token.type === "code_block") {
+      const language = token.info.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
+      if (token.content && !RENDERED_CODE_LANGUAGES.has(language)) {
+        blocks.push(token.content);
       }
-      return;
+      continue;
     }
-    const block = BLOCK_TOKENS.has(token.type);
-    if (block) flush();
-    const children =
-      token.type === "list"
-        ? (token.items as Token[])
-        : "tokens" in token
-          ? token.tokens
-          : undefined;
-    if (children) children.forEach(visit);
-    else if ("text" in token && typeof token.text === "string") {
-      // A soft line break reads as a space.
-      text += token.text.replace(/\r?\n/g, " ");
+    if (token.type !== "inline") continue;
+    let text = "";
+    for (const child of token.children ?? []) {
+      if (child.type === "text" || child.type === "code_inline") {
+        text += child.content;
+      } else if (child.type === "softbreak") {
+        // A soft line break reads as a space.
+        text += " ";
+      } else if (child.type === "hardbreak") {
+        if (text) blocks.push(text);
+        text = "";
+      }
     }
-    if (block) flush();
-  };
-  new Lexer().lex(markdown).forEach(visit);
-  flush();
+    if (text) blocks.push(text);
+  }
   return blocks;
 }
 
-type Searchable = {
-  /** The message's source text in lower case, to rule a message out cheaply. */
-  source: string;
-  blocks: () => string[];
-};
+/** A reply's blocks, or the reply as written when it cannot be read as Markdown. */
+function replyBlocks(source: string): string[] {
+  if (source.length > MARKDOWN_LIMIT) return [source];
+  try {
+    return markdownBlocks(source);
+  } catch {
+    return [source];
+  }
+}
 
 function record(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -83,16 +68,11 @@ function record(value: unknown): Record<string, unknown> | null {
     : null;
 }
 
-function memoize<T>(read: () => T): () => T {
-  let value: { read: T } | undefined;
-  return () => (value ??= { read: read() }).read;
-}
-
 /**
  * What a transcript search reads in a message: a prompt's text and a reply's
  * prose. Reasoning and tool activity are collapsed on screen and stay out.
  */
-function searchable(message: unknown): Searchable | null {
+function searchableBlocks(message: unknown): string[] | null {
   const row = record(message);
   if (!row) return null;
   if (row.role === "user") {
@@ -110,10 +90,8 @@ function searchable(message: unknown): Searchable | null {
               })
               .join("\n")
           : "";
-    if (!text) return null;
     // A prompt is shown as written, as one block.
-    const block = text.replace(/\r?\n/g, " ");
-    return { source: block.toLowerCase(), blocks: () => [block] };
+    return text ? [text.replace(/\r?\n/g, " ")] : null;
   }
   if (row.role === "assistant" && Array.isArray(row.content)) {
     const texts = row.content.flatMap((part) => {
@@ -124,24 +102,20 @@ function searchable(message: unknown): Searchable | null {
         ? [item.text]
         : [];
     });
-    if (texts.length === 0) return null;
-    return {
-      source: texts.join("\n").toLowerCase(),
-      blocks: memoize(() => texts.flatMap(markdownBlocks)),
-    };
+    return texts.length > 0 ? texts.flatMap(replyBlocks) : null;
   }
   return null;
 }
 
 // Settled messages keep their identity between searches, so each is read once
-// however many queries are typed.
-const searchables = new WeakMap<object, Searchable | null>();
+// however many queries are typed. The blocks go when their message does.
+const searchables = new WeakMap<object, string[] | null>();
 
-function searchableOf(message: unknown): Searchable | null {
+function blocksOf(message: unknown): string[] | null {
   if (!message || typeof message !== "object") return null;
   let known = searchables.get(message);
   if (known === undefined) {
-    known = searchable(message);
+    known = searchableBlocks(message);
     searchables.set(message, known);
   }
   return known;
@@ -183,10 +157,6 @@ export async function searchAgentHistory(
   const text = query.trim();
   const matches: AgentHistorySearchMatch[] = [];
   if (!text) return { matches, truncated: false };
-  // Letters and digits reach the screen as they are written, so a message
-  // whose source lacks one of the query's words cannot hold the query, and is
-  // ruled out without reading its Markdown.
-  const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
   let truncated = false;
   let sliceStart = performance.now();
   for (let index = messages.length - 1; index >= 0; index -= 1) {
@@ -194,12 +164,10 @@ export async function searchAgentHistory(
       await setImmediate();
       sliceStart = performance.now();
     }
-    const candidate = searchableOf(messages[index]);
-    if (!candidate || !words.every((word) => candidate.source.includes(word))) {
-      continue;
-    }
+    const blocks = blocksOf(messages[index]);
+    if (!blocks) continue;
     let count = 0;
-    for (const block of candidate.blocks()) count += countOccurrences(block, text);
+    for (const block of blocks) count += countOccurrences(block, text);
     if (count === 0) continue;
     if (matches.length === limit) {
       truncated = true;

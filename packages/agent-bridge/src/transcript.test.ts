@@ -153,6 +153,12 @@ describe("agent transcript search", () => {
         anchor,
       ),
     ).toThrow("history changed");
+    // An anchor this connector never wrote is refused the same way.
+    for (const unreadable of ["not json", "null", "7", "{}"]) {
+      expect(() => agentHistoryBefore(original, cursor, unreadable)).toThrow(
+        "history changed",
+      );
+    }
   });
 
   it("reads an unreadable anchor as nothing unloaded", () => {

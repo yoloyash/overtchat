@@ -302,7 +302,7 @@ describe("connector session timeline", () => {
     ).toEqual([{ index: 0, count: 1 }, { index: 7, count: 2 }]);
     await expect(
       store.searchHistory(SESSION_ID, "not an anchor", "retry"),
-    ).rejects.toThrow();
+    ).rejects.toThrow("history changed");
     await store.close();
     const restored = await reopen(directory);
     expect(

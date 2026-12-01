@@ -70,12 +70,15 @@ function anchoredHistoryEnd(
   cursor: AgentRuntimeCursor,
   anchor: string,
 ): number {
-  const value = JSON.parse(anchor) as {
-    epoch?: unknown;
-    before?: unknown;
-    id?: unknown;
-  };
+  let value: { epoch?: unknown; before?: unknown; id?: unknown } | null = null;
+  try {
+    const parsed: unknown = JSON.parse(anchor);
+    if (parsed && typeof parsed === "object") value = parsed;
+  } catch {
+    // Not an anchor this connector wrote.
+  }
   if (
+    !value ||
     value.epoch !== cursor.epoch ||
     !Number.isSafeInteger(value.before) ||
     Number(value.before) < 1 ||
