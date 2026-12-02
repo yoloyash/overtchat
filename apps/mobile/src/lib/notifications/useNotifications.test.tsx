@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   userId: "alice" as string | undefined,
   server: "http://server",
   pathname: "/chat",
+  segments: ["(authed)", "(drawer)", "chat"],
   cookie: "cookie" as string | undefined,
   last: null as NotificationResponse | null,
   listener: undefined as ((response: NotificationResponse) => void) | undefined,
@@ -15,7 +16,8 @@ const mocks = vi.hoisted(() => ({
     | undefined,
   invalidate: vi.fn(),
   showSignIn: vi.fn(),
-  push: vi.fn(),
+  navigate: vi.fn(),
+  dismissTo: vi.fn(),
   sync: vi.fn(),
   intro: vi.fn(),
   active: vi.fn(),
@@ -60,8 +62,9 @@ vi.mock("react-native", () => ({
   },
 }));
 vi.mock("expo-router", () => ({
-  router: { push: mocks.push },
+  router: { navigate: mocks.navigate, dismissTo: mocks.dismissTo },
   usePathname: () => mocks.pathname,
+  useSegments: () => mocks.segments,
 }));
 vi.mock("@/lib/auth/client", () => ({
   getAuthClient: () => ({
@@ -135,6 +138,7 @@ beforeEach(() => {
   mocks.cookie = "cookie";
   mocks.server = "http://server";
   mocks.pathname = "/chat";
+  mocks.segments = ["(authed)", "(drawer)", "chat"];
   mocks.last = null;
   mocks.listener = undefined;
   mocks.sync.mockResolvedValue(undefined);
@@ -165,43 +169,58 @@ it("waits for the asynchronous cookie before syncing or consuming a cold-start n
   mocks.last = notification();
   await render();
   expect(mocks.sync).not.toHaveBeenCalled();
-  expect(mocks.push).not.toHaveBeenCalled();
+  expect(mocks.navigate).not.toHaveBeenCalled();
   mocks.cookie = "cookie";
   await render();
   expect(mocks.sync).toHaveBeenCalled();
-  expect(mocks.push).toHaveBeenCalledTimes(1);
+  expect(mocks.navigate).toHaveBeenCalledTimes(1);
 });
 it("opens the persisted chat on a cold notification launch and consumes it once", async () => {
   mocks.last = notification();
   await render();
   expect(chat.openChat).toHaveBeenCalledExactlyOnceWith("target");
-  expect(mocks.push).toHaveBeenCalledExactlyOnceWith("/(authed)/(drawer)/chat");
+  expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith("/chat");
   expect(mocks.last).toBeNull();
   await act(async () => mocks.listener?.(notification()));
-  expect(mocks.push).toHaveBeenCalledTimes(1);
+  expect(mocks.navigate).toHaveBeenCalledTimes(1);
 });
 it("opens an agent on a warm notification tap", async () => {
   await render();
   await act(async () => mocks.listener?.(notification("agent")));
-  expect(mocks.push).toHaveBeenCalledExactlyOnceWith({
+  expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith({
     pathname: "/agent/[id]",
     params: { id: "target" },
   });
   expect(chat.openChat).not.toHaveBeenCalled();
 });
+it("returns to the drawer under a stacked screen instead of opening a second one", async () => {
+  mocks.segments = ["(authed)", "settings", "index"];
+  await render();
+  await act(async () => mocks.listener?.(notification()));
+  expect(chat.openChat).toHaveBeenCalledExactlyOnceWith("target");
+  expect(mocks.dismissTo).toHaveBeenCalledExactlyOnceWith("/chat");
+  mocks.segments = ["(authed)", "search"];
+  await render();
+  await act(async () => mocks.listener?.(notification("agent")));
+  expect(mocks.dismissTo).toHaveBeenLastCalledWith({
+    pathname: "/agent/[id]",
+    params: { id: "target" },
+  });
+  expect(mocks.navigate).not.toHaveBeenCalled();
+});
 it("waits for authentication before handling a cold-start notification", async () => {
   mocks.userId = undefined;
   mocks.last = notification();
   await render();
-  expect(mocks.push).not.toHaveBeenCalled();
+  expect(mocks.navigate).not.toHaveBeenCalled();
   mocks.userId = "alice";
   await render();
-  expect(mocks.push).toHaveBeenCalledTimes(1);
+  expect(mocks.navigate).toHaveBeenCalledTimes(1);
 });
 it("does not navigate for a different server/account and cleans up on sign-out", async () => {
   mocks.last = notification("chat", "other-server:alice");
   await render();
-  expect(mocks.push).not.toHaveBeenCalled();
+  expect(mocks.navigate).not.toHaveBeenCalled();
   mocks.userId = undefined;
   await render();
   expect(mocks.remove).toHaveBeenCalled();
@@ -227,7 +246,7 @@ it("opens a sign-in request from its notification, even one seen before", async 
   expect(mocks.showSignIn).toHaveBeenCalledExactlyOnceWith("target", {
     again: true,
   });
-  expect(mocks.push).not.toHaveBeenCalled();
+  expect(mocks.navigate).not.toHaveBeenCalled();
 });
 
 it("checks for a sign-in request as soon as one arrives in the foreground", async () => {
