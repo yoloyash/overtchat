@@ -201,12 +201,24 @@ export async function getActiveStreamId(
 }
 
 export async function getMessages(chatId: string): Promise<UIMessage[]> {
+  return (await getMessagesWithTimes(chatId)).messages;
+}
+
+/** The whole transcript with when each message was saved, as a page carries it. */
+export async function getMessagesWithTimes(
+  chatId: string,
+): Promise<Pick<ChatMessagePage, "messages" | "messageTimes">> {
   const rows = await db
     .select()
     .from(messages)
     .where(eq(messages.chatId, chatId))
     .orderBy(sql`${messages}.rowid`);
-  return rows.map(toUIMessage);
+  return {
+    messages: rows.map(toUIMessage),
+    messageTimes: Object.fromEntries(
+      rows.map((row) => [row.id, row.createdAt.getTime()]),
+    ),
+  };
 }
 
 export async function getLatestMessageRowId(

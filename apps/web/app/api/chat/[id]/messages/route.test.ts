@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   getSession: vi.fn(),
   getChat: vi.fn(),
-  getMessages: vi.fn(),
+  getMessagesWithTimes: vi.fn(),
   getMessagesPage: vi.fn(),
 }));
 
@@ -13,7 +13,7 @@ vi.mock("@/lib/auth/server", () => ({
 }));
 vi.mock("@/lib/db/chats", () => ({
   getChat: mocks.getChat,
-  getMessages: mocks.getMessages,
+  getMessagesWithTimes: mocks.getMessagesWithTimes,
   getMessagesPage: mocks.getMessagesPage,
 }));
 
@@ -30,7 +30,10 @@ describe("chat message history route", () => {
       projectId: "project",
       kind: "voice",
     });
-    mocks.getMessages.mockResolvedValue([]);
+    mocks.getMessagesWithTimes.mockResolvedValue({
+      messages: [],
+      messageTimes: {},
+    });
     mocks.getMessagesPage.mockResolvedValue({
       messages: [{ id: "message", role: "user", parts: [] }],
       messageTimes: { message: 1_700_000_000_000 },
@@ -68,10 +71,14 @@ describe("chat message history route", () => {
 
     expect(response.status).toBe(400);
     expect(mocks.getMessagesPage).not.toHaveBeenCalled();
-    expect(mocks.getMessages).not.toHaveBeenCalled();
+    expect(mocks.getMessagesWithTimes).not.toHaveBeenCalled();
   });
 
-  it("retains the unpaginated response for existing mobile clients", async () => {
+  it("retains the unpaginated response for existing mobile clients, with message times", async () => {
+    mocks.getMessagesWithTimes.mockResolvedValue({
+      messages: [{ id: "message", role: "user", parts: [] }],
+      messageTimes: { message: 1_700_000_000_000 },
+    });
     const request = new Request(
       "http://server.test/api/chat/chat/messages",
     );
@@ -79,10 +86,11 @@ describe("chat message history route", () => {
     const response = await GET(request, context);
 
     expect(response.status).toBe(200);
-    expect(mocks.getMessages).toHaveBeenCalledWith("chat");
+    expect(mocks.getMessagesWithTimes).toHaveBeenCalledWith("chat");
     expect(mocks.getMessagesPage).not.toHaveBeenCalled();
     await expect(response.json()).resolves.toEqual({
-      messages: [],
+      messages: [{ id: "message", role: "user", parts: [] }],
+      messageTimes: { message: 1_700_000_000_000 },
       projectId: "project",
       kind: "voice",
     });
@@ -96,7 +104,6 @@ describe("chat message history route", () => {
       modelConfigId: null,
       scheduledTaskName: "Morning news",
     });
-    mocks.getMessages.mockResolvedValue([]);
     const response = await GET(
       new Request("http://server.test/api/chat/chat/messages"),
       context,

@@ -63,6 +63,7 @@ function sameSerialized(a: ReadonlyMap<string, unknown>, b: ReadonlyMap<string, 
 
 export function MessageList({
   messages,
+  messageTimes,
   streaming,
   status,
   contextStatus,
@@ -83,6 +84,7 @@ export function MessageList({
   readOnly = false,
 }: {
   messages: UIMessage[];
+  messageTimes?: Readonly<Record<string, number>>;
   streaming: boolean;
   status: ChatStatus;
   contextStatus?: ContextStatus | null;
@@ -129,6 +131,7 @@ export function MessageList({
       contextStatus,
       editingId,
       language: i18n.language,
+      messageTimes,
       readOnly,
       replacedEmails,
       speechActiveId: speech.activeId,
@@ -139,6 +142,7 @@ export function MessageList({
       contextStatus,
       editingId,
       i18n.language,
+      messageTimes,
       readOnly,
       replacedEmails,
       speech.activeId,
@@ -246,6 +250,7 @@ export function MessageList({
               {!isManualCompactionMessage(message) && (
                 <MessageBubble
                   message={message}
+                  sentAt={messageTimes?.[message.id] ?? null}
                   streaming={streaming && message.id === latestMessageId}
                   editing={editingId === message.id}
                   speech={speech}
