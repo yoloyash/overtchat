@@ -16,6 +16,7 @@ import { useMarkdownLabels } from "@/lib/chat/useMarkdownLabels";
 import {
   Check,
   Copy,
+  GitBranch,
   Loader2,
   Pencil,
   RotateCcw,
@@ -100,6 +101,7 @@ export function MessageBubble({
   sentAt = null,
   onRegenerate,
   onContinue,
+  onFork,
   onImageReference,
   onOpenUIAction,
   openuiStates,
@@ -120,6 +122,8 @@ export function MessageBubble({
   sentAt?: number | null;
   onRegenerate?: (id: string) => void;
   onContinue?: (id: string) => void;
+  /** Starts a chat from the conversation up to this reply. */
+  onFork?: (id: string) => void;
   onImageReference?: (file: FileUIPart) => void;
   onOpenUIAction?: (action: OpenUIAction) => void;
   openuiStates?: Map<string, OpenUIFormState>;
@@ -205,6 +209,7 @@ export function MessageBubble({
       sentAt={sentAt}
       onRegenerate={onRegenerate}
       onContinue={onContinue}
+      onFork={onFork}
       onImageReference={onImageReference}
       onOpenUIAction={onOpenUIAction}
       openuiStates={openuiStates}
@@ -254,6 +259,7 @@ function AssistantBubble({
   sentAt,
   onRegenerate,
   onContinue,
+  onFork,
   onImageReference,
   onOpenUIAction,
   openuiStates,
@@ -271,6 +277,7 @@ function AssistantBubble({
   sentAt: number | null;
   onRegenerate?: (id: string) => void;
   onContinue?: (id: string) => void;
+  onFork?: (id: string) => void;
   onImageReference?: (file: FileUIPart) => void;
   onOpenUIAction?: (action: OpenUIAction) => void;
   openuiStates?: Map<string, OpenUIFormState>;
@@ -423,6 +430,13 @@ function AssistantBubble({
               label={t("chat.messages.continueResponse")}
               onClick={() => onContinue(message.id)}
               icon={<Play className="size-3.5" />}
+            />
+          )}
+          {!readOnly && onFork && (
+            <ActionButton
+              label={t("chat.messages.forkFromResponse")}
+              onClick={() => onFork(message.id)}
+              icon={<GitBranch className="size-3.5" />}
             />
           )}
           {showStats && stats && <StatsPopover stats={stats} />}

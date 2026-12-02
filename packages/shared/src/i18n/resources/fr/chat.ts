@@ -188,6 +188,8 @@ export const chat: Translation["chat"] = {
     reply: "Répondre",
     regenerate: "Régénérer",
     continueResponse: "Continuer la réponse",
+    forkFromResponse: "Dupliquer à partir de cette réponse",
+    forkFailed: "Impossible de dupliquer le chat",
     editMessage: "Modifier le message",
     copyFailedTitle: "Échec de la copie",
     copyFailedDescription:

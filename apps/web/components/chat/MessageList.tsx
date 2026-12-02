@@ -67,6 +67,7 @@ export function MessageList({
   onLoadAllOlderMessages,
   onRegenerate,
   onContinue,
+  onFork,
   onImageReference,
   onOpenUIAction,
   onQuote,
@@ -93,6 +94,8 @@ export function MessageList({
   onLoadAllOlderMessages: () => void;
   onRegenerate: (id: string) => void;
   onContinue?: (id: string) => void;
+  /** Starts a chat from the conversation up to a reply. */
+  onFork?: (id: string) => void;
   onImageReference?: (file: FileUIPart) => void;
   onOpenUIAction?: (action: OpenUIAction) => void;
   /** Stages selected transcript text as a quote for the next message. */
@@ -268,6 +271,7 @@ export function MessageList({
                       sentAt={messageTimes[message.id] ?? null}
                       onRegenerate={onRegenerate}
                       onContinue={isLast && canContinueMessage(message) ? onContinue : undefined}
+                      onFork={onFork}
                       onImageReference={onImageReference}
                       onOpenUIAction={onOpenUIAction}
                       openuiStates={openuiStates}

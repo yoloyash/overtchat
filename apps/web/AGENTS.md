@@ -95,6 +95,11 @@ recording, and partial-response behavior.
 Temporary chats do not claim streams or persist chats, messages, titles, search
 records, or usage.
 
+A fork (`lib/db/chatFork.ts`) starts a chat from another one's messages up to
+one reply. Message IDs are unique across chats, so the copies take new ones:
+anything a message stores about another message by ID must be carried over in
+`lib/chat/fork.ts`, as the interface action and the context checkpoint are.
+
 A saved chat's reply is published to `lib/streams/reply-events.ts` as it is
 generated, and runs to its end whoever is reading. A send that accepts JSON is
 answered with a receipt naming the reply (`{ streamId }`); the client then reads
