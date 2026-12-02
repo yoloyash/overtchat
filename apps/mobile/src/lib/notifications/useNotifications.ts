@@ -81,8 +81,10 @@ export function useNotifications(chat: ChatSession) {
 
   // Settings, search and the other screens stacked over the drawer are closed
   // by a tap, so its target opens in the drawer already under them. Pushing
-  // from there would put a second drawer on top instead.
-  const overDrawer = useSegments().at(1) !== "(drawer)";
+  // from there would put a second drawer on top instead. At launch the route
+  // under this layout is not known yet, and nothing is stacked.
+  const stacked = useSegments().at(1);
+  const overDrawer = stacked !== undefined && stacked !== "(drawer)";
   const show = useEffectEvent((href: Href) => {
     if (overDrawer) router.dismissTo(href);
     else router.navigate(href);

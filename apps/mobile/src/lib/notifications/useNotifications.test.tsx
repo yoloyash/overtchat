@@ -184,6 +184,16 @@ it("opens the persisted chat on a cold notification launch and consumes it once"
   await act(async () => mocks.listener?.(notification()));
   expect(mocks.navigate).toHaveBeenCalledTimes(1);
 });
+it("opens an agent on a cold launch, before the route under the layout is known", async () => {
+  mocks.segments = ["(authed)"];
+  mocks.last = notification("agent");
+  await render();
+  expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith({
+    pathname: "/agent/[id]",
+    params: { id: "target" },
+  });
+  expect(mocks.dismissTo).not.toHaveBeenCalled();
+});
 it("opens an agent on a warm notification tap", async () => {
   await render();
   await act(async () => mocks.listener?.(notification("agent")));
