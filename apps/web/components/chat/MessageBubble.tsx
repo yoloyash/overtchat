@@ -33,6 +33,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 import { humanMediaLabel } from "@/lib/chat/attachments";
+import { LINK_SAFETY } from "./LinkSafetyDialog";
 import {
   STREAMDOWN_DEFAULT_REMARK_PLUGINS,
   MESSAGE_MARKDOWN_PLUGINS,
@@ -333,6 +334,7 @@ function AssistantBubble({
                     components={citationComponents}
                     isAnimating={streaming}
                     caret={showCaret ? "block" : undefined}
+                    linkSafety={LINK_SAFETY}
                   >
                     {(seg.part as { text: string }).text}
                   </Streamdown>

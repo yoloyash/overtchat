@@ -8,6 +8,7 @@ import { useTheme } from "next-themes";
 import { writeText } from "clipboard-polyfill";
 import { CodeBlock, Streamdown } from "streamdown";
 import { useMarkdownLabels } from "@/lib/chat/useMarkdownLabels";
+import { LINK_SAFETY } from "./LinkSafetyDialog";
 import {
   ChevronLeft,
   ChevronRight,
@@ -347,6 +348,7 @@ function DocumentBody({
             className="font-sans space-y-3 text-[15px] leading-relaxed"
             plugins={MESSAGE_MARKDOWN_PLUGINS}
             mode={writing ? "streaming" : "static"}
+            linkSafety={LINK_SAFETY}
           >
             {document.content}
           </Streamdown>

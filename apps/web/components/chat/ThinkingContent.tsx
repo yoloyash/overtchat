@@ -7,6 +7,7 @@ import {
   STREAMDOWN_DEFAULT_REMARK_PLUGINS,
   STREAMDOWN_PLUGINS,
 } from "@/lib/chat/markdown";
+import { LINK_SAFETY } from "./LinkSafetyDialog";
 
 const THINKING_REMARK_PLUGINS = [
   ...STREAMDOWN_DEFAULT_REMARK_PLUGINS,
@@ -24,6 +25,7 @@ export function ThinkingContent({ content }: { content: string }) {
       className="space-y-3 text-xs leading-relaxed text-muted-foreground [&_pre]:text-xs [&_code]:text-xs"
       plugins={STREAMDOWN_PLUGINS}
       remarkPlugins={THINKING_REMARK_PLUGINS}
+      linkSafety={LINK_SAFETY}
     >
       {trimmed}
     </Streamdown>

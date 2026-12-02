@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { Streamdown } from "streamdown";
 import { useMarkdownLabels } from "@/lib/chat/useMarkdownLabels";
+import { LINK_SAFETY } from "@/components/chat/LinkSafetyDialog";
 import { useTranslation } from "react-i18next";
 import type { AgentWorkspaceFilePreview } from "@overtchat/agent-bridge";
 import {
@@ -191,6 +192,7 @@ function MarkdownFile({
           allowedTags={MARKDOWN_ALLOWED_TAGS}
           components={components}
           mode="static"
+          linkSafety={LINK_SAFETY}
         >
           {content}
         </Streamdown>

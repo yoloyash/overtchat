@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CodeBlock, Streamdown } from "streamdown";
 import { useMarkdownLabels } from "@/lib/chat/useMarkdownLabels";
+import { LINK_SAFETY } from "./LinkSafetyDialog";
 import { Code, Download, Eye, Loader2, X } from "lucide-react";
 import type { PanelFile } from "@overtchat/shared";
 import { Button } from "@/components/ui/button";
@@ -213,6 +214,7 @@ function TextFile({
             className="font-sans space-y-3 text-[15px] leading-relaxed"
             plugins={MESSAGE_MARKDOWN_PLUGINS}
             mode="static"
+            linkSafety={LINK_SAFETY}
           >
             {text}
           </Streamdown>
