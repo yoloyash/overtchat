@@ -173,6 +173,8 @@ export const chat: Translation["chat"] = {
     reply: "回复",
     regenerate: "重新生成",
     continueResponse: "继续生成",
+    forkFromResponse: "从此回复创建分支对话",
+    forkFailed: "无法创建分支对话",
     editMessage: "编辑消息",
     copyFailedTitle: "复制失败",
     copyFailedDescription: "浏览器拒绝了剪贴板访问权限。",

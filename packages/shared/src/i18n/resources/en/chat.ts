@@ -172,6 +172,8 @@ export const chat = {
     reply: "Reply",
     regenerate: "Regenerate",
     continueResponse: "Continue response",
+    forkFromResponse: "Fork from this response",
+    forkFailed: "Couldn't fork chat",
     editMessage: "Edit message",
     copyFailedTitle: "Failed to copy",
     copyFailedDescription: "Clipboard access was denied by the browser.",

@@ -199,6 +199,28 @@ export function useDeleteChat() {
   });
 }
 
+/** Starts a chat from another one, up to and including one of its replies. */
+export function useForkChat() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, messageId }: { id: string; messageId: string }) => {
+      const response = await fetch(
+        apiUrl(`/api/chat/${encodeURIComponent(id)}/fork`),
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ messageId }),
+        },
+      );
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return (await response.json()) as { id: string };
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: chatKeys.list() });
+    },
+  });
+}
+
 export function useMoveChat() {
   const qc = useQueryClient();
   return useMutation({

@@ -84,6 +84,12 @@ describe("public capabilities", () => {
     });
   });
 
+  it("advertises chat forking to bundled clients", async () => {
+    await expect((await GET(request)).json()).resolves.toMatchObject({
+      capabilities: { chatForking: true },
+    });
+  });
+
   it("advertises scheduled tasks to bundled clients", async () => {
     await expect((await GET(request)).json()).resolves.toMatchObject({
       capabilities: { scheduledTasks: true },

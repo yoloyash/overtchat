@@ -50,6 +50,7 @@ import {
   useChats,
   setActiveChatInCache,
   useChatUsage,
+  useForkChat,
   useLoadOlderChatMessages,
   type ChatListItem,
 } from "@/lib/queries/chats";
@@ -176,6 +177,7 @@ export function ChatArea({
   const navigate = useNavigate();
   const { openPalette } = useSidebar();
   const { data: chats } = useChats();
+  const forkChat = useForkChat();
   const { data: project } = useOptionalProject(projectId);
   const { data: projectFiles } = useProjectFiles(project?.id);
 
@@ -223,6 +225,7 @@ export function ChatArea({
   const [openuiRequested, setOpenuiRequested] = useState(false);
   const { data: capabilitiesData } = usePublicCapabilities();
   const imageCapability = capabilitiesData?.capabilities.images;
+  const forkingSupported = capabilitiesData?.capabilities.chatForking === true;
   const imageAvailable = Boolean(imageCapability?.available && modelSupportsSearch);
   const [imageOptions, setImageOptions] = useState<ImageGenerationOptions>();
   const voiceCapability = capabilitiesData?.capabilities.voice;
@@ -773,6 +776,22 @@ export function ChatArea({
     });
   }
 
+  function handleFork(messageId: string) {
+    if (forkChat.isPending) return;
+    forkChat.mutate(
+      { id: chatId, messageId },
+      {
+        onSuccess: ({ id }) =>
+          void navigate({ to: "/chat/$id", params: { id } }),
+        onError: () =>
+          toast.error({
+            title: t("chat.messages.forkFailed"),
+            description: t("chat.errors.tryAgain"),
+          }),
+      },
+    );
+  }
+
   function handleCompact() {
     if (streaming || !configured || messages.length === 0) return;
     setInferenceActivity(null);
@@ -1111,6 +1130,11 @@ export function ChatArea({
             onLoadAllOlderMessages={handleLoadAllOlderMessages}
             onRegenerate={handleRegenerate}
             onContinue={voiceActive ? undefined : handleContinue}
+            onFork={
+              forkingSupported && chatPersisted && !temporary
+                ? handleFork
+                : undefined
+            }
                 onImageReference={imageAvailable && imageCapability?.supportsEditing !== false ? (file) => {
                   composerRef.current?.addReference(file);
                   setImageOptions({ size: "auto", quality: "auto" });
