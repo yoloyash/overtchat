@@ -386,7 +386,7 @@ test("a new session adds a folder from the workspace list and opens it", async (
   await page.waitForURL("**/agents/new?workspaceId=codex-app&provider=codex");
   await workspace.click();
   await page.getByRole("option", { name: "Add workspace…" }).click();
-  await expect(dialog.getByRole("radio", { name: "This server" })).toBeChecked();
+  await expect(dialog.getByRole("radio", { name: "This machine" })).toBeChecked();
   // Closing it leaves the keyboard on the folder list it came from.
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();

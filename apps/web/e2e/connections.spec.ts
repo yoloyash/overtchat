@@ -40,6 +40,82 @@ test.afterEach(async () => {
   connectorProcesses.clear();
 });
 
+/** Pairs a connector with the code from a pairing command and keeps it running. */
+async function launchHostConnector(
+  page: import("@playwright/test").Page,
+  testInfo: import("@playwright/test").TestInfo,
+  options: { pairCode: string; name: string; directory: string },
+): Promise<void> {
+  const server = new URL(page.url()).origin;
+  // Each connector keeps its pairing and state beside its own config file.
+  const configPath = testInfo.outputPath(
+    options.directory,
+    "host-connector.json",
+  );
+  const environment = {
+    ...process.env,
+    OVERTCHAT_CONNECTOR_CONFIG: configPath,
+  };
+  await execFileAsync(
+    "npm",
+    [
+      "run",
+      "dev",
+      "-w",
+      "apps/connector",
+      "--",
+      "pair",
+      "--server",
+      server,
+      "--pair-code",
+      options.pairCode,
+      "--name",
+      options.name,
+    ],
+    { cwd: workspacePath, env: environment },
+  );
+  const child = spawn(
+    "npm",
+    ["run", "dev", "-w", "apps/connector", "--", "run"],
+    {
+      cwd: workspacePath,
+      env: environment,
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
+  connectorProcesses.add(child);
+
+  let connectorOutput = "";
+  child.stdout?.on("data", (chunk) => {
+    connectorOutput += chunk.toString();
+  });
+  child.stderr?.on("data", (chunk) => {
+    connectorOutput += chunk.toString();
+  });
+  await expect
+    .poll(
+      async () => {
+        if (child.exitCode !== null) {
+          throw new Error(
+            `Host Connector exited with ${child.exitCode}: ${connectorOutput}`,
+          );
+        }
+        return page.evaluate(async (name) => {
+          const response = await fetch("/api/host-connectors");
+          if (!response.ok) return false;
+          const data = (await response.json()) as {
+            connectors: Array<{ name: string; online: boolean }>;
+          };
+          return data.connectors.some(
+            (connector) => connector.name === name && connector.online,
+          );
+        }, options.name);
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(true);
+}
+
 async function startHostConnector(
   page: import("@playwright/test").Page,
   testInfo: import("@playwright/test").TestInfo,
@@ -47,7 +123,7 @@ async function startHostConnector(
   await page.goto("/settings/connections");
   await expect(
     page.getByText(
-      "Run coding agents in project folders on this server or over SSH.",
+      "Run coding agents in project folders on this server, on your other machines, or over SSH.",
       { exact: true },
     ),
   ).toBeVisible();
@@ -87,68 +163,11 @@ async function startHostConnector(
   expect(command).not.toContain("--allow-insecure-http");
   await expect(page.getByText("Waiting for connection…")).toBeVisible();
 
-  const server = new URL(page.url()).origin;
-  const configPath = testInfo.outputPath("host-connector.json");
-  const environment = {
-    ...process.env,
-    OVERTCHAT_CONNECTOR_CONFIG: configPath,
-  };
-  await execFileAsync(
-    "npm",
-    [
-      "run",
-      "dev",
-      "-w",
-      "apps/connector",
-      "--",
-      "pair",
-      "--server",
-      server,
-      "--pair-code",
-      pairCode,
-      "--name",
-      "Playwright host",
-    ],
-    { cwd: workspacePath, env: environment },
-  );
-  const child = spawn(
-    "npm",
-    ["run", "dev", "-w", "apps/connector", "--", "run"],
-    {
-      cwd: workspacePath,
-      env: environment,
-      stdio: ["ignore", "pipe", "pipe"],
-    },
-  );
-  connectorProcesses.add(child);
-
-  let connectorOutput = "";
-  child.stdout?.on("data", (chunk) => {
-    connectorOutput += chunk.toString();
+  await launchHostConnector(page, testInfo, {
+    pairCode,
+    name: "Playwright host",
+    directory: "server",
   });
-  child.stderr?.on("data", (chunk) => {
-    connectorOutput += chunk.toString();
-  });
-  await expect
-    .poll(
-      async () => {
-        if (child.exitCode !== null) {
-          throw new Error(
-            `Host Connector exited with ${child.exitCode}: ${connectorOutput}`,
-          );
-        }
-        return page.evaluate(async () => {
-          const response = await fetch("/api/host-connectors");
-          if (!response.ok) return false;
-          const data = (await response.json()) as {
-            connectors: Array<{ online: boolean }>;
-          };
-          return data.connectors[0]?.online ?? false;
-        });
-      },
-      { timeout: 15_000 },
-    )
-    .toBe(true);
   await page.reload();
   await expect(page.getByText("Playwright host · Online")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Agent workspaces" })).toBeVisible();
@@ -325,7 +344,7 @@ test("explains agent access before setup", async ({ page }, testInfo) => {
   await page.waitForURL("**/settings/connections?add=1");
   await expect(
     page.getByText(
-      "Run coding agents in project folders on this server or over SSH.",
+      "Run coding agents in project folders on this server, on your other machines, or over SSH.",
       { exact: true },
     ),
   ).toBeVisible();
@@ -424,6 +443,150 @@ test("shows the no-re-pair upgrade command for an older connector", async ({
   ).toBeVisible();
 });
 
+/** A workspace the server's connector reaches over SSH, with one chat. */
+function seedSshMachineWorkspace(sshAlias: string) {
+  const db = openE2eDatabase();
+  try {
+    const connector = db
+      .prepare("SELECT id, user_id AS userId FROM host_connectors LIMIT 1")
+      .get() as { id: string; userId: string } | undefined;
+    if (!connector) throw new Error("Expected a paired Host Connector.");
+    const ids = {
+      connector: connector.id,
+      host: randomUUID(),
+      connection: randomUUID(),
+      workspace: randomUUID(),
+      session: randomUUID(),
+    };
+    const now = Date.now();
+    db.transaction(() => {
+      db.prepare(`
+        INSERT INTO agent_hosts (
+          id, user_id, connector_id, name, transport, ssh_alias
+        ) VALUES (?, ?, ?, ?, 'ssh', ?)
+      `).run(ids.host, connector.userId, connector.id, sshAlias, sshAlias);
+      db.prepare(`
+        INSERT INTO agent_connections (
+          id, host_id, provider, executable, shell_mode,
+          detected_version, last_validated_at, created_at, updated_at
+        ) VALUES (?, ?, 'pi', 'pi', 'login', 'test', ?, ?, ?)
+      `).run(ids.connection, ids.host, now, now, now);
+      db.prepare(`
+        INSERT INTO agent_workspaces (
+          id, connection_id, path, name, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?)
+      `).run(ids.workspace, ids.connection, workspacePath, workspaceName, now, now);
+      db.prepare(`
+        INSERT INTO agent_sessions (
+          id, workspace_id, provider_session_id, provider_session_path,
+          name, first_message, message_count, provider_created_at,
+          provider_modified_at, last_synced_at, created_at, updated_at
+        ) VALUES (?, ?, 'laptop-native', '/tmp/laptop-native.jsonl', 'Laptop chat', NULL, 1, ?, ?, ?, ?, ?)
+      `).run(ids.session, ids.workspace, now, now, now, now, now);
+    })();
+    return ids;
+  } finally {
+    db.close();
+  }
+}
+
+test("moves a machine reached over SSH onto the connector installed on it", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(90_000);
+  await page.goto(await setupUrl());
+  await page.locator("#name").fill("Machines Admin");
+  await page.locator("#email").fill("machines-admin@overtchat-test.local");
+  await page.locator("#password").fill("test-password-123");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await page.waitForURL("**/", { timeout: 15_000 });
+
+  await startHostConnector(page, testInfo);
+  const seeded = seedSshMachineWorkspace("laptop");
+  await page.reload();
+
+  // One connector that reaches another machine over SSH: both are listed.
+  await expect(page.getByRole("heading", { name: "Machines" })).toBeVisible();
+  await expect(
+    page.getByText("Over SSH from Playwright host", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("ssh laptop", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Install connector" }).click();
+  await expect(
+    page.getByText("Install Host Connector on laptop", { exact: true }),
+  ).toBeVisible();
+  const command = await page
+    .getByLabel("Host Connector install command")
+    .textContent();
+  // Another computer dials an address it can open, and the machine keeps the
+  // name it is known by.
+  expect(command).toContain("--server 'https://overtchat.e2e.test'");
+  expect(command).toContain("--name 'laptop'");
+  const pairCode = /--pair-code '([^']+)'/u.exec(command ?? "")?.[1];
+  if (!pairCode) {
+    throw new Error(`Install command has no pair code: ${command}`);
+  }
+
+  await launchHostConnector(page, testInfo, {
+    pairCode,
+    name: "laptop",
+    directory: "laptop",
+  });
+
+  await expect(page.getByText("laptop connected", { exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(
+    page.getByText("2 machines · 2 online", { exact: true }),
+  ).toBeVisible();
+  // The command and the SSH entry are gone; the workspace is on the machine.
+  await expect(page.getByLabel("Host Connector install command")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Install connector" })).toHaveCount(0);
+  await expect(page.getByText("ssh laptop", { exact: true })).toHaveCount(0);
+  await expect(page.getByTitle(workspacePath, { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Add workspace on laptop" }),
+  ).toBeVisible();
+
+  const db = openE2eDatabase();
+  try {
+    const host = db
+      .prepare(
+        "SELECT connector_id AS connectorId, name, transport, ssh_alias AS sshAlias FROM agent_hosts WHERE id = ?",
+      )
+      .get(seeded.host) as {
+      connectorId: string;
+      name: string;
+      transport: string;
+      sshAlias: string | null;
+    };
+    expect(host).toMatchObject({
+      name: "laptop",
+      transport: "local",
+      sshAlias: null,
+    });
+    expect(host.connectorId).not.toBe(seeded.connector);
+    // Its workspace and chat are the rows they were.
+    expect(
+      db
+        .prepare("SELECT workspace_id AS workspaceId FROM agent_sessions WHERE id = ?")
+        .get(seeded.session),
+    ).toEqual({ workspaceId: seeded.workspace });
+  } finally {
+    db.close();
+  }
+
+  // Another machine can be added beside the two.
+  await page.getByRole("button", { name: "Add a machine" }).click();
+  await expect(
+    page.getByText("Install Host Connector", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Host Connector install command")).not.toContainText(
+    "--name",
+  );
+});
+
 test("shows the consolidated Add workspace flow after setup", async ({ page }, testInfo) => {
   test.setTimeout(90_000);
   await page.goto(await setupUrl());
@@ -442,7 +605,8 @@ test("shows the consolidated Add workspace flow after setup", async ({ page }, t
   const dialog = page.getByRole("dialog", { name: "Add workspace" });
   await expect(dialog).toBeVisible();
   const location = dialog.getByLabel("Workspace machine");
-  await expect(location).toContainText("This server");
+  // A paired connector's own machine goes by the connector's name.
+  await expect(location).toContainText("Playwright host");
   await expect(location).toContainText("SSH host");
   await expect(dialog.getByText("2. Project folder", { exact: true })).toBeVisible();
   await expect(dialog.getByText("3. Agent", { exact: true })).toHaveCount(0);
@@ -859,9 +1023,9 @@ test("connect local Pi, attach a workspace, and open a native session", async ({
     await expect(
       dialog.getByRole("button", { name: "SSH config" }),
     ).toBeVisible();
-    await location.getByText("This server", { exact: true }).click();
+    await location.getByText("Playwright host", { exact: true }).click();
     await expect(dialog.getByLabel("Workspace machine")).toContainText(
-      "This server",
+      "Playwright host",
     );
     await enterWorkspacePath(dialog, workspacePath);
     await expect(dialog.getByText("Pi", { exact: true })).toBeVisible({

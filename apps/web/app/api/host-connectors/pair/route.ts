@@ -1,3 +1,4 @@
+import { hostConnectorBroker } from "@/lib/agents/connector/broker";
 import { consumeHostConnectorPairing } from "@/lib/db/hostConnectors";
 
 const MAX_NAME_LENGTH = 120;
@@ -27,6 +28,15 @@ export async function POST(request: Request) {
     return Response.json(
       { error: "That pairing code is invalid or expired." },
       { status: 401 },
+    );
+  }
+  if (paired.adopted) {
+    // The machine's sessions are the new connector's from here on. Whatever
+    // the old one still runs for them over SSH is stopped; the transcripts
+    // stay on the machine.
+    await hostConnectorBroker.releaseWorkspaces(
+      paired.adopted.fromConnectorId,
+      paired.adopted,
     );
   }
   return Response.json({

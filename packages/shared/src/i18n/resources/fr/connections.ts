@@ -40,6 +40,23 @@ export const connections: Translation["connections"] = {
       "Permet à OvertChat d’utiliser les binaires d’agents, les projets et les hôtes SSH de l’ordinateur où il s’exécute : ce serveur ou votre propre ordinateur. Il n’établit que des connexions sortantes vers OvertChat.",
     viewInstallerSource: "Voir la source de l’installateur",
   },
+  machines: {
+    title: "Machines",
+    summary_one: "{{count}} machine · {{online}} en ligne",
+    summary_many: "{{count}} machines · {{online}} en ligne",
+    summary_other: "{{count}} machines · {{online}} en ligne",
+    managed: "Configurée par overtchat setup",
+    overSsh: "Via SSH depuis {{name}}",
+    addMachine: "Ajouter une machine",
+    installConnector: "Installer le connecteur",
+    addWorkspaceOn: "Ajouter un espace de travail sur {{name}}",
+    pairAgainDescription:
+      "Exécutez cette commande dans un terminal sur {{name}} pour la reconnecter. Ses espaces de travail et ses chats sont conservés.",
+    installOnMachineTitle: "Installer le connecteur hôte sur {{name}}",
+    installOnMachineDescription:
+      "Exécutez cette commande dans un terminal sur {{name}} (Linux ou macOS). Les agents s’y exécutent ensuite sur la machine elle-même plutôt que via SSH, avec les comptes et les outils de votre propre session. Ses espaces de travail et ses chats sont conservés ; tout ce qui s’y exécute encore via SSH est arrêté.",
+    connected: "{{name}} connectée",
+  },
   workspaces: {
     title: "Espaces de travail d’agents",
     available_one: "{{count}} espace de travail disponible",

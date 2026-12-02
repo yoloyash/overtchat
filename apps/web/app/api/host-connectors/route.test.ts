@@ -8,7 +8,10 @@ const mocks = vi.hoisted(() => ({
   deleteConnector: vi.fn(),
   getManagedConnector: vi.fn(),
   getOwnedConnector: vi.fn(),
+  getAvailableConnector: vi.fn(),
+  hasSshMachine: vi.fn(),
   listConnectors: vi.fn(),
+  listOwnedConnectors: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
@@ -26,16 +29,25 @@ vi.mock("@/lib/db/hostConnectors", () => ({
   deleteHostConnector: mocks.deleteConnector,
   getManagedHostConnector: mocks.getManagedConnector,
   getOwnedHostConnector: mocks.getOwnedConnector,
+  getAvailableHostConnector: mocks.getAvailableConnector,
+  hasSshAgentMachine: mocks.hasSshMachine,
   listAvailableHostConnectors: mocks.listConnectors,
+  listHostConnectors: mocks.listOwnedConnectors,
 }));
 
 import { HOST_CONNECTOR_RELEASE_VERSION } from "@overtchat/agent-bridge";
 
 import { DELETE, GET, POST } from "./route";
 
-function request(method = "GET", query = ""): Request {
+function request(method = "GET", query = "", body?: unknown): Request {
   return new Request(`http://server.test/api/host-connectors${query}`, {
     method,
+    ...(body === undefined
+      ? {}
+      : {
+          body: JSON.stringify(body),
+          headers: { "content-type": "application/json" },
+        }),
   });
 }
 
@@ -51,6 +63,9 @@ describe("Host Connectors route", () => {
       user: { id: "admin", role: "admin" },
     });
     mocks.listConnectors.mockReturnValue([]);
+    mocks.listOwnedConnectors.mockReturnValue([]);
+    mocks.getAvailableConnector.mockReturnValue(null);
+    mocks.hasSshMachine.mockReturnValue(false);
     mocks.getManagedConnector.mockReturnValue(null);
     mocks.isOnline.mockReturnValue(false);
     mocks.createPairing.mockReturnValue({
@@ -86,7 +101,152 @@ describe("Host Connectors route", () => {
       expiresAt: 10_000,
       command: `curl --proto '=https' --tlsv1.2 -fsSL https://overtchat.com/install/connector/${HOST_CONNECTOR_RELEASE_VERSION} | sh -s -- --server 'http://127.0.0.1:9000' --pair-code 'ocp_pair.secret'`,
     });
-    expect(mocks.createPairing).toHaveBeenCalledWith("admin");
+    expect(mocks.createPairing).toHaveBeenCalledWith("admin", { type: "new" });
+  });
+
+  it("pairs the one connector again for a client that sends no target", async () => {
+    mocks.listOwnedConnectors.mockReturnValue([{ id: "only", managed: false }]);
+
+    const response = await POST(request("POST"));
+
+    expect(response.status).toBe(200);
+    expect(mocks.createPairing).toHaveBeenCalledWith("admin", {
+      type: "connector",
+      connectorId: "only",
+    });
+  });
+
+  it("pairs another machine beside the connector setup manages", async () => {
+    const managed = { id: "managed", managed: true };
+    mocks.listConnectors.mockReturnValue([managed]);
+    mocks.getManagedConnector.mockReturnValue(managed);
+    vi.stubEnv("BETTER_AUTH_URL", "https://chat.example.com");
+
+    const response = await POST(request("POST", "", { target: "new" }));
+
+    expect(response.status).toBe(200);
+    // The server's own connector dials loopback; another computer cannot.
+    await expect(response.json()).resolves.toMatchObject({
+      command: expect.stringContaining("--server 'https://chat.example.com' "),
+    });
+    expect(mocks.createPairing).toHaveBeenCalledWith("admin", { type: "new" });
+  });
+
+  it("falls back to another address the server is opened at", async () => {
+    mocks.listConnectors.mockReturnValue([{ id: "managed", managed: true }]);
+    vi.stubEnv("BETTER_AUTH_URL", "http://localhost:4718");
+    vi.stubEnv(
+      "EXTRA_TRUSTED_ORIGINS",
+      "http://192.168.0.5:4718, https://chat.tailnet.example",
+    );
+
+    const response = await POST(request("POST", "", { target: "new" }));
+
+    await expect(response.json()).resolves.toMatchObject({
+      command: expect.stringContaining("--server 'https://chat.tailnet.example' "),
+    });
+  });
+
+  it("says so when no address reaches another computer", async () => {
+    mocks.listConnectors.mockReturnValue([{ id: "managed", managed: true }]);
+    vi.stubEnv("BETTER_AUTH_URL", "http://localhost:4718");
+    vi.stubEnv("EXTRA_TRUSTED_ORIGINS", "http://192.168.0.5:4718");
+
+    const response = await POST(request("POST", "", { target: "new" }));
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      code: "connector_url_local_only",
+    });
+    expect(mocks.createPairing).not.toHaveBeenCalled();
+  });
+
+  it("pairs a chosen connector again and refuses the managed one", async () => {
+    mocks.listConnectors.mockReturnValue([{ id: "laptop", managed: false }]);
+    mocks.getOwnedConnector.mockReturnValue({ id: "laptop", managed: false });
+
+    const response = await POST(
+      request("POST", "", { target: "connector", connectorId: "laptop" }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(mocks.getOwnedConnector).toHaveBeenCalledWith("laptop", "admin");
+    expect(mocks.createPairing).toHaveBeenCalledWith("admin", {
+      type: "connector",
+      connectorId: "laptop",
+    });
+
+    mocks.createPairing.mockClear();
+    mocks.getOwnedConnector.mockReturnValue({ id: "managed", managed: true });
+    const managed = await POST(
+      request("POST", "", { target: "connector", connectorId: "managed" }),
+    );
+    expect(managed.status).toBe(409);
+    mocks.getOwnedConnector.mockReturnValue(null);
+    const missing = await POST(
+      request("POST", "", { target: "connector", connectorId: "gone" }),
+    );
+    expect(missing.status).toBe(404);
+    expect(mocks.createPairing).not.toHaveBeenCalled();
+  });
+
+  it("pairs a connector for a machine reached over SSH, under its name", async () => {
+    mocks.listConnectors.mockReturnValue([{ id: "managed", managed: true }]);
+    mocks.getAvailableConnector.mockReturnValue({ id: "managed", managed: true });
+    mocks.hasSshMachine.mockReturnValue(true);
+    vi.stubEnv("HOST_CONNECTOR_URL", "https://chat.example.com");
+
+    const response = await POST(
+      request("POST", "", {
+        target: "machine",
+        connectorId: "managed",
+        sshAlias: "yash's mac",
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(mocks.hasSshMachine).toHaveBeenCalledWith(
+      "admin",
+      "managed",
+      "yash's mac",
+    );
+    await expect(response.json()).resolves.toMatchObject({
+      command: expect.stringContaining(
+        "--pair-code 'ocp_pair.secret' --name 'yash'\\''s mac'",
+      ),
+    });
+    expect(mocks.createPairing).toHaveBeenCalledWith("admin", {
+      type: "machine",
+      connectorId: "managed",
+      sshAlias: "yash's mac",
+    });
+  });
+
+  it("does not pair for a machine the administrator does not have", async () => {
+    mocks.getAvailableConnector.mockReturnValue({ id: "managed", managed: true });
+
+    const unknownMachine = await POST(
+      request("POST", "", {
+        target: "machine",
+        connectorId: "managed",
+        sshAlias: "nas",
+      }),
+    );
+    mocks.getAvailableConnector.mockReturnValue(null);
+    mocks.hasSshMachine.mockReturnValue(true);
+    const unknownConnector = await POST(
+      request("POST", "", {
+        target: "machine",
+        connectorId: "other",
+        sshAlias: "nas",
+      }),
+    );
+    const malformed = await POST(request("POST", "", { target: "everything" }));
+
+    expect(unknownMachine.status).toBe(404);
+    expect(unknownConnector.status).toBe(404);
+    expect(malformed.status).toBe(400);
+    expect(mocks.createPairing).not.toHaveBeenCalled();
   });
 
   it("refuses to pair over cleartext HTTP to another machine with a 400, not a crash", async () => {

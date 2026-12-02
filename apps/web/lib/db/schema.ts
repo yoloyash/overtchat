@@ -294,9 +294,8 @@ export const hostConnectors = sqliteTable(
       .$onUpdate(() => /* @__PURE__ */ new Date())
       .notNull(),
   },
-  (table) => [
-    uniqueIndex("host_connectors_userId_idx").on(table.userId),
-  ],
+  // One per machine: an administrator may own several.
+  (table) => [index("host_connectors_userId_idx").on(table.userId)],
 );
 
 export const hostConnectorPairings = sqliteTable(
@@ -307,14 +306,25 @@ export const hostConnectorPairings = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     secretHash: text("secret_hash").notNull(),
+    /** Pairs this connector again in place of adding one. */
+    connectorId: text("connector_id").references(() => hostConnectors.id, {
+      onDelete: "cascade",
+    }),
+    /**
+     * With `adoptSshAlias`, the SSH machine of that connector which the
+     * connector that pairs takes over as its own.
+     */
+    adoptConnectorId: text("adopt_connector_id").references(
+      () => hostConnectors.id,
+      { onDelete: "cascade" },
+    ),
+    adoptSshAlias: text("adopt_ssh_alias"),
     expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
       .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
       .notNull(),
   },
-  (table) => [
-    uniqueIndex("host_connector_pairings_userId_idx").on(table.userId),
-  ],
+  (table) => [index("host_connector_pairings_userId_idx").on(table.userId)],
 );
 
 export const agentHosts = sqliteTable(

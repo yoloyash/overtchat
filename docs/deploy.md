@@ -670,6 +670,40 @@ fetched. **Usage cost** rates apply to the token usage the backend reports with
 each image (`input_tokens` or `prompt_tokens`, and `output_tokens` or
 `completion_tokens`); a backend that reports none leaves images unpriced.
 
+### Agents on several machines
+
+Each computer can run its own Host Connector, and an administrator can pair as
+many as they need under **Settings → Connections**. Agents on a machine with a
+connector start in your own session there, so they use the sign-ins, credential
+store, and tools you use in a terminal on that machine. A machine reached over
+SSH runs its agents in an SSH session instead; on macOS and Windows that session
+cannot read the operating system's credential store, so a tool signed in from
+the desktop can report that it is signed out.
+
+- **Add a machine**: choose **Add a machine** and run the displayed command on
+  that computer. Standalone connectors support Linux and macOS. For a machine
+  already listed over SSH, use **Install connector** instead so its workspaces
+  move with it.
+- **Give an SSH machine its own connector**: choose **Install connector** beside
+  it and run the displayed command on that machine. When the connector connects,
+  the machine's workspaces and chats move to it, and anything still running
+  there over SSH is stopped. Agent session files stay on the machine. On macOS,
+  run the command while signed in to the desktop.
+
+A connector on another computer dials this server, so the server needs an
+address that computer can open. The pairing command uses `HOST_CONNECTOR_URL`.
+When that is a loopback address, as it is on managed installations, the command
+for another computer uses the first of `BETTER_AUTH_URL` and
+`EXTRA_TRUSTED_ORIGINS` that it can use under the rules in
+[Connector address and transport](#connector-address-and-transport). A server
+that is only opened on its own computer cannot pair a connector elsewhere: keep
+reaching those machines over SSH, or
+[choose another way to access OvertChat](#choose-how-to-access-overtchat).
+
+Each connector is upgraded on its own machine with the command shown beside it.
+Removing a connector removes its workspaces and chats from OvertChat; the files
+and native agent sessions stay on the machine.
+
 ### Windows SSH workspaces
 
 Native Windows OpenSSH targets can use either the default Command Prompt shell

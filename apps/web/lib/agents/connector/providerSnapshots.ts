@@ -11,6 +11,7 @@ import {
   type DetectedAgentInstallation,
 } from "@overtchat/agent-bridge";
 import { hostConnectorBroker } from "./broker";
+import { hostConnectorMachineName } from "@/lib/db/hostConnectors";
 import {
   daemonTarget,
   parseProviderSessionMetadata,
@@ -229,7 +230,7 @@ export async function createAgentWorkspaceProviderSession(input: {
           host:
             resolved.target.transport === "local"
               ? {
-                  name: "This server",
+                  name: hostConnectorMachineName(resolved.target.connectorId),
                   transport: "local",
                   connectorId: resolved.target.connectorId,
                 }
@@ -340,7 +341,7 @@ async function syncWorkspaceProvider(input: {
     host:
       input.target.transport === "local"
         ? {
-            name: "This server",
+            name: hostConnectorMachineName(input.target.connectorId),
             transport: "local",
             connectorId: input.target.connectorId,
           }

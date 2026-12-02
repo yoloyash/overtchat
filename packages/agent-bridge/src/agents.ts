@@ -451,6 +451,18 @@ export type HostConnectorPairing = {
   command: string;
 };
 
+/** What the connector that runs a pairing command becomes. */
+export type HostConnectorPairingRequest =
+  /** Another machine, beside the connectors already paired. */
+  | { target: "new" }
+  /** A connector paired before, which keeps its workspaces and chats. */
+  | { target: "connector"; connectorId: string }
+  /**
+   * A machine `connectorId` reaches over SSH. Its workspaces and chats move to
+   * the connector installed on it.
+   */
+  | { target: "machine"; connectorId: string; sshAlias: string };
+
 export type AgentModel = {
   provider: AgentProviderId;
   id: string;

@@ -16,6 +16,10 @@ vi.mock("server-only", () => ({}));
 vi.mock("./broker", () => ({
   hostConnectorBroker: { request: mocks.request },
 }));
+vi.mock("@/lib/db/hostConnectors", () => ({
+  hostConnectorMachineName: (connectorId: string) =>
+    connectorId === "laptop-connector" ? "laptop" : "This server",
+}));
 vi.mock("@/lib/db/agentConnections", () => ({
   findOwnedAgentConnectionForTargetProvider: mocks.findConnection,
   findOwnedAgentWorkspaceForTargetProvider: mocks.findWorkspace,

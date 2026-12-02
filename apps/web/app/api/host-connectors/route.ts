@@ -5,15 +5,33 @@ import {
   isInsecureHostConnectorServerUrl,
   normalizeHostConnectorServerUrl,
 } from "@overtchat/agent-bridge";
+import { z } from "zod";
 import { auth } from "@/lib/auth/server";
 import { hostConnectorBroker } from "@/lib/agents/connector/broker";
 import {
   createHostConnectorPairing,
   deleteHostConnector,
+  getAvailableHostConnector,
   getManagedHostConnector,
   getOwnedHostConnector,
+  hasSshAgentMachine,
   listAvailableHostConnectors,
+  listHostConnectors,
+  type HostConnectorPairingTarget,
 } from "@/lib/db/hostConnectors";
+
+const pairingRequestSchema = z.discriminatedUnion("target", [
+  z.object({ target: z.literal("new") }),
+  z.object({
+    target: z.literal("connector"),
+    connectorId: z.string().min(1).max(64),
+  }),
+  z.object({
+    target: z.literal("machine"),
+    connectorId: z.string().min(1).max(64),
+    sshAlias: z.string().min(1).max(255),
+  }),
+]);
 
 function shellQuote(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`;
@@ -27,14 +45,12 @@ function allowInsecureHttp(): boolean {
 
 type ConnectorServerTarget = { url: string; insecure: boolean };
 
+/** Why no address of this server suits a connector on another computer. */
+class ConnectorServerUnreachableError extends Error {}
+
 let warnedInsecure = false;
 
-/** Throws HostConnectorServerUrlError when HOST_CONNECTOR_URL is unusable. */
-function connectorServerTarget(): ConnectorServerTarget {
-  const configured = process.env.HOST_CONNECTOR_URL ?? "http://127.0.0.1:4718";
-  const url = normalizeHostConnectorServerUrl(configured, {
-    allowInsecureHttp: allowInsecureHttp(),
-  });
+function serverTarget(url: string): ConnectorServerTarget {
   const insecure = isInsecureHostConnectorServerUrl(url);
   if (insecure && !warnedInsecure) {
     warnedInsecure = true;
@@ -43,6 +59,48 @@ function connectorServerTarget(): ConnectorServerTarget {
     );
   }
   return { url, insecure };
+}
+
+/** An `http://` address of the server's own computer: no other one can open it. */
+function onlyThisComputer(url: string): boolean {
+  return (
+    new URL(url).protocol === "http:" && !isInsecureHostConnectorServerUrl(url)
+  );
+}
+
+/**
+ * The address a connector dials. HOST_CONNECTOR_URL serves a connector on the
+ * server itself; when that is a loopback address, a connector on another
+ * computer gets the first address this server is opened at that it can use.
+ *
+ * Throws HostConnectorServerUrlError when HOST_CONNECTOR_URL is unusable, and
+ * ConnectorServerUnreachableError when no address reaches another computer.
+ */
+function connectorServerTarget(anotherComputer: boolean): ConnectorServerTarget {
+  const configured = process.env.HOST_CONNECTOR_URL ?? "http://127.0.0.1:4718";
+  const url = normalizeHostConnectorServerUrl(configured, {
+    allowInsecureHttp: allowInsecureHttp(),
+  });
+  if (!anotherComputer || !onlyThisComputer(url)) return serverTarget(url);
+  // The addresses this server is configured to be opened at.
+  const opened = [
+    process.env.BETTER_AUTH_URL ?? "",
+    ...(process.env.EXTRA_TRUSTED_ORIGINS ?? "").split(","),
+  ].map((value) => value.trim());
+  for (const candidate of opened) {
+    if (!/^https?:\/\//iu.test(candidate)) continue;
+    try {
+      const reachable = normalizeHostConnectorServerUrl(candidate, {
+        allowInsecureHttp: allowInsecureHttp(),
+      });
+      if (!onlyThisComputer(reachable)) return serverTarget(reachable);
+    } catch (error) {
+      if (!(error instanceof HostConnectorServerUrlError)) throw error;
+    }
+  }
+  throw new ConnectorServerUnreachableError(
+    "This server has no address another computer can pair with. Open it at an HTTPS address, or set HOST_CONNECTOR_ALLOW_INSECURE_HTTP=true on the server if you open it over plain HTTP on a trusted private network.",
+  );
 }
 
 function connectorUrlProblem(error: HostConnectorServerUrlError): string {
@@ -64,6 +122,7 @@ function connectorInstallerUrl(): string {
 function installCommand(
   target: ConnectorServerTarget,
   pairCode: string,
+  name: string | null,
 ): string {
   return [
     "curl --proto '=https' --tlsv1.2 -fsSL ",
@@ -72,6 +131,7 @@ function installCommand(
     shellQuote(target.url),
     " --pair-code ",
     shellQuote(pairCode),
+    name ? ` --name ${shellQuote(name)}` : "",
     target.insecure ? ` ${HOST_CONNECTOR_INSECURE_HTTP_FLAG}` : "",
   ].join("");
 }
@@ -138,33 +198,134 @@ export async function GET(request: Request) {
   return Response.json({ connectors });
 }
 
+const MANAGED_CONNECTOR = {
+  error: "Agent Connections are managed by overtchat setup.",
+  code: "managed_connector",
+};
+
+type PairingPlan =
+  | {
+      ok: true;
+      target: HostConnectorPairingTarget;
+      /** Whether the connector may run on a computer other than the server. */
+      anotherComputer: boolean;
+    }
+  | { ok: false; response: Response };
+
+/**
+ * A request without a body comes from a client that knows one connector per
+ * administrator: it pairs that connector again, or the first one.
+ */
+function legacyPairingPlan(userId: string): PairingPlan {
+  if (getManagedHostConnector()) {
+    return {
+      ok: false,
+      response: Response.json(MANAGED_CONNECTOR, { status: 409 }),
+    };
+  }
+  const owned = listHostConnectors(userId);
+  return {
+    ok: true,
+    target:
+      owned.length === 1
+        ? { type: "connector", connectorId: owned[0]!.id }
+        : { type: "new" },
+    anotherComputer: false,
+  };
+}
+
+function pairingPlan(
+  userId: string,
+  input: z.infer<typeof pairingRequestSchema>,
+): PairingPlan {
+  const others = listAvailableHostConnectors(userId).length;
+  if (input.target === "new") {
+    // The first connector may be the one on the server itself.
+    return { ok: true, target: { type: "new" }, anotherComputer: others > 0 };
+  }
+  if (input.target === "connector") {
+    const connector = getOwnedHostConnector(input.connectorId, userId);
+    if (!connector) {
+      return { ok: false, response: new Response("Not found", { status: 404 }) };
+    }
+    if (connector.managed) {
+      return {
+        ok: false,
+        response: Response.json(MANAGED_CONNECTOR, { status: 409 }),
+      };
+    }
+    return {
+      ok: true,
+      target: { type: "connector", connectorId: connector.id },
+      anotherComputer: others > 1,
+    };
+  }
+  if (
+    !getAvailableHostConnector(input.connectorId, userId) ||
+    !hasSshAgentMachine(userId, input.connectorId, input.sshAlias)
+  ) {
+    return { ok: false, response: new Response("Not found", { status: 404 }) };
+  }
+  return {
+    ok: true,
+    target: {
+      type: "machine",
+      connectorId: input.connectorId,
+      sshAlias: input.sshAlias,
+    },
+    anotherComputer: true,
+  };
+}
+
 export async function POST(request: Request) {
   const result = await adminUser(request);
   if (!result.ok) return result.error;
-  if (getManagedHostConnector()) {
-    return Response.json(
-      {
-        error: "Agent Connections are managed by overtchat setup.",
-        code: "managed_connector",
-      },
-      { status: 409 },
-    );
+  const text = await request.text();
+  let plan: PairingPlan;
+  if (!text.trim()) {
+    plan = legacyPairingPlan(result.user.id);
+  } else {
+    let json: unknown = null;
+    try {
+      json = JSON.parse(text);
+    } catch {}
+    const parsed = pairingRequestSchema.safeParse(json);
+    if (!parsed.success) {
+      return Response.json(
+        { error: "Invalid pairing request." },
+        { status: 400 },
+      );
+    }
+    plan = pairingPlan(result.user.id, parsed.data);
   }
+  if (!plan.ok) return plan.response;
+
   let target: ConnectorServerTarget;
   try {
-    target = connectorServerTarget();
+    target = connectorServerTarget(plan.anotherComputer);
   } catch (error) {
+    if (error instanceof ConnectorServerUnreachableError) {
+      return Response.json(
+        { error: error.message, code: "connector_url_local_only" },
+        { status: 400 },
+      );
+    }
     if (!(error instanceof HostConnectorServerUrlError)) throw error;
     return Response.json(
       { error: connectorUrlProblem(error), code: error.code },
       { status: 400 },
     );
   }
-  const pairing = createHostConnectorPairing(result.user.id);
+  const pairing = createHostConnectorPairing(result.user.id, plan.target);
   return Response.json({
     pairCode: pairing.pairCode,
     expiresAt: pairing.expiresAt.getTime(),
-    command: installCommand(target, pairing.pairCode),
+    command: installCommand(
+      target,
+      pairing.pairCode,
+      // The machine keeps the name it is known by.
+      plan.target.type === "machine" ? plan.target.sshAlias : null,
+    ),
   });
 }
 
@@ -178,13 +339,7 @@ export async function DELETE(request: Request) {
     return new Response("Not found", { status: 404 });
   }
   if (connector.managed) {
-    return Response.json(
-      {
-        error: "Agent Connections are managed by overtchat setup.",
-        code: "managed_connector",
-      },
-      { status: 409 },
-    );
+    return Response.json(MANAGED_CONNECTOR, { status: 409 });
   }
   await hostConnectorBroker.request(id, { type: "stop_all" }).catch(() => {});
   return deleteHostConnector(id, result.user.id)
