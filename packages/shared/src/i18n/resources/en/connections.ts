@@ -175,12 +175,19 @@ export const connections = {
       creatingCommand: "Creating command…",
       pairComputer: "Pair a computer",
       pairComputerDetail: "Create a command to run on the computer you want to connect.",
+      installConnector: "Install connector on {{name}}",
+      installConnectorDetail:
+        "Agents then run on the machine itself, with your sign-ins there. Its workspaces and chats stay.",
+      installing: "Installing on {{name}}…",
+      installingDetail: "This can take a few minutes. You can leave this screen.",
       manageOnWebTitle: "Manage agents & workspaces",
       manageOnWebDetail: "Add or remove connections and configure SSH in your browser.",
     },
     pairing: {
       title: "Pairing command",
       description: "Run this on your computer. Expires {{time}}.",
+      machineDescription:
+        "Run this on {{name}} (Linux or macOS) to install its connector. Expires {{time}}.",
       copy: "Copy pairing command",
       copied: "Command copied",
     },

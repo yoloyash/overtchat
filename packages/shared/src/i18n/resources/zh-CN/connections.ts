@@ -159,12 +159,19 @@ export const connections: Translation["connections"] = {
       creatingCommand: "正在生成命令…",
       pairComputer: "配对电脑",
       pairComputerDetail: "生成要在待连接电脑上运行的命令。",
+      installConnector: "在 {{name}} 上安装连接器",
+      installConnectorDetail:
+        "之后智能体会直接在该机器上运行，并使用你在那里的登录状态。其工作区和对话会保留。",
+      installing: "正在 {{name}} 上安装…",
+      installingDetail: "这可能需要几分钟。你可以离开此页面。",
       manageOnWebTitle: "管理智能体与工作区",
       manageOnWebDetail: "在浏览器中添加或移除连接并配置 SSH。",
     },
     pairing: {
       title: "配对命令",
       description: "在你的电脑上运行此命令。将于 {{time}} 过期。",
+      machineDescription:
+        "在 {{name}}（Linux 或 macOS）上运行此命令以安装其连接器。将于 {{time}} 过期。",
       copy: "复制配对命令",
       copied: "命令已复制",
     },
