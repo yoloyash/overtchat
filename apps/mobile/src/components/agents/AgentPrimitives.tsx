@@ -12,7 +12,6 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next";
 import {
   ActivityIndicator,
-  BackHandler,
   Pressable,
   StyleSheet,
   Text,
@@ -360,14 +359,6 @@ export function AgentSheet({
       presented.current = false;
       ref.current?.dismiss();
     }
-  }, [visible]);
-  useEffect(() => {
-    if (!visible) return;
-    const listener = BackHandler.addEventListener("hardwareBackPress", () => {
-      ref.current?.dismiss();
-      return true;
-    });
-    return () => listener.remove();
   }, [visible]);
   const backdrop = useCallback(
     (props: React.ComponentProps<typeof BottomSheetBackdrop>) => (
