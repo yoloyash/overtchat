@@ -28,6 +28,14 @@ export const connections: Translation["connections"] = {
       "Exécutez cette commande sur l’hôte du connecteur. Elle met à jour le binaire et redémarre le service sans modifier l’appairage ni les paramètres existants.",
     upgradeCommandLabel: "Commande de mise à jour du connecteur hôte",
     copyUpgradeCommand: "Copier la commande de mise à jour du connecteur",
+    update: "Mettre à jour",
+    updating: "Mise à jour…",
+    updateFailedManual:
+      "Vous pouvez aussi lancer la mise à jour dans un terminal sur {{name}} :",
+    updateDialogTitle: "Mettre à jour {{name}} ?",
+    updateDialogDescription:
+      "Le connecteur hôte de <name>{{name}}</name> est mis à jour vers la version {{version}}, puis redémarré. Les agents qui s’y exécutent sont interrompus.",
+    updateErrorFallback: "Impossible de lancer la mise à jour.",
     installTitle: "Installer le connecteur hôte",
     installDescription:
       "Exécutez cette commande dans un terminal sur l’ordinateur qui héberge vos agents de programmation et vos projets. Il peut s’agir d’un autre ordinateur que le serveur.",
@@ -47,6 +55,8 @@ export const connections: Translation["connections"] = {
     summary_other: "{{count}} machines · {{online}} en ligne",
     managed: "Configurée par overtchat setup",
     overSsh: "Via SSH depuis {{name}}",
+    windowsUnsupported:
+      "Le connecteur hôte n’est pas encore disponible sous Windows",
     addMachine: "Ajouter une machine",
     installConnector: "Installer le connecteur",
     addWorkspaceOn: "Ajouter un espace de travail sur {{name}}",
@@ -62,6 +72,9 @@ export const connections: Translation["connections"] = {
     installing: "Installation…",
     installFailedManual:
       "Vous pouvez aussi exécuter la commande d’installation dans un terminal sur {{name}} (Linux ou macOS) :",
+    linkedThrough: "Via {{name}}, par SSH",
+    linkConnecting: "Connexion via {{name}}…",
+    linkDown: "{{via}} ne parvient pas à joindre {{name}} par SSH et réessaie.",
   },
   workspaces: {
     title: "Espaces de travail d’agents",
@@ -114,6 +127,8 @@ export const connections: Translation["connections"] = {
     removeConnectorTitle: "Supprimer le connecteur hôte ?",
     connectorDescription:
       "<name>{{name}}</name> et tous les agents qui l’utilisent seront supprimés d’OvertChat. Les fichiers et les sessions d’agents natives restent sur leurs machines.",
+    linkedConnectorDescription:
+      "<name>{{name}}</name> et tous les agents qui l’utilisent seront supprimés d’OvertChat, et le connecteur hôte sera désinstallé de la machine. Les fichiers et les sessions d’agents natives y restent.",
     workspaceDescription:
       "<name>{{name}}</name> et ses chats d’agents seront supprimés d’OvertChat. Les fichiers et les sessions d’agents natives restent sur l’hôte.",
   },
@@ -123,6 +138,11 @@ export const connections: Translation["connections"] = {
     machineTitle: "Machine",
     machineDescription: "Emplacement du projet",
     machineGroupLabel: "Machine de l’espace de travail",
+    settingUpTitle: "Configuration de {{name}}",
+    settingUpDescription:
+      "Installation du connecteur hôte sur {{name}} via SSH, pour que les agents s’exécutent sur la machine elle-même avec les comptes et les outils de votre propre session. Cela peut prendre quelques minutes.",
+    continueOverSsh: "Continuer via SSH",
+    retrySetup: "Réessayer",
     sshConfigBack: "Configuration SSH",
     sshAliasLabel: "Alias SSH",
     useHost: "Utiliser l’hôte",
@@ -210,6 +230,15 @@ export const connections: Translation["connections"] = {
       manageOnWebTitle: "Gérer les agents et les espaces de travail",
       manageOnWebDetail:
         "Ajoutez ou supprimez des connexions et configurez SSH dans votre navigateur.",
+    },
+    update: {
+      title: "Mettre à jour le connecteur hôte vers la version {{version}}",
+      detail:
+        "Les agents en cours d’exécution sur la machine sont interrompus.",
+      updatingDetail:
+        "Le connecteur redémarre une fois la mise à jour terminée.",
+      confirmMessage:
+        "Le connecteur hôte de {{name}} est mis à jour vers la version {{version}}, puis redémarré. Les agents qui s’y exécutent sont interrompus.",
     },
     pairing: {
       title: "Commande d’appairage",

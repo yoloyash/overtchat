@@ -7,11 +7,15 @@ server=""
 pair_code=""
 connector_name=""
 allow_insecure_http="false"
+link_port=""
 upgrade="false"
+# A directory that already holds the release files, for a machine that cannot
+# download them.
+release_directory="${OVERTCHAT_CONNECTOR_RELEASE_DIRECTORY:-}"
 
 usage() {
   echo "Usage:" >&2
-  echo "  install-connector.sh --server URL --pair-code CODE [--name NAME] [--allow-insecure-http]" >&2
+  echo "  install-connector.sh --server URL --pair-code CODE [--name NAME] [--allow-insecure-http] [--link-port PORT]" >&2
   echo "  install-connector.sh --upgrade" >&2
 }
 
@@ -36,6 +40,13 @@ while [ "$#" -gt 0 ]; do
       allow_insecure_http="true"
       shift
       ;;
+    --link-port)
+      # Passed by the Host Connector that installs this one over SSH: the
+      # loopback port it forwards to the server.
+      [ "$#" -ge 2 ] || { usage; exit 2; }
+      link_port=$2
+      shift 2
+      ;;
     --upgrade)
       upgrade="true"
       shift
@@ -48,13 +59,16 @@ while [ "$#" -gt 0 ]; do
 done
 
 if [ "$upgrade" = "true" ]; then
-  [ -z "$server" ] && [ -z "$pair_code" ] && [ -z "$connector_name" ] && [ "$allow_insecure_http" = "false" ] || {
+  [ -z "$server" ] && [ -z "$pair_code" ] && [ -z "$connector_name" ] && [ "$allow_insecure_http" = "false" ] && [ -z "$link_port" ] || {
     usage
     exit 2
   }
 else
   [ -n "$server" ] && [ -n "$pair_code" ] || { usage; exit 2; }
 fi
+case "$link_port" in
+  *[!0-9]*) usage; exit 2 ;;
+esac
 case "$(uname -s)" in
   Linux) platform="linux"; checksum_command="sha256sum"; service_command="systemctl" ;;
   Darwin) platform="darwin"; checksum_command="shasum"; service_command="launchctl" ;;
@@ -355,8 +369,15 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
-curl --proto '=https' --tlsv1.2 -fsSLo "$temporary_directory/checksums.txt" \
-  "$release_url/connector-checksums.txt"
+fetch_release_file() {
+  if [ -n "$release_directory" ]; then
+    cp "$release_directory/$1" "$2"
+  else
+    curl --proto '=https' --tlsv1.2 -fsSLo "$2" "$release_url/$1"
+  fi
+}
+
+fetch_release_file connector-checksums.txt "$temporary_directory/checksums.txt"
 
 # Older releases contain a standalone executable; new releases contain their
 # Node runtime and native modules in a checksummed archive.
@@ -365,8 +386,7 @@ if ! awk -v asset="$asset" '$2 == asset || $2 == "*" asset { found=1 } END { exi
     "$temporary_directory/checksums.txt"; then
   asset="$asset_base"
 fi
-curl --proto '=https' --tlsv1.2 -fsSLo "$temporary_directory/$asset" \
-  "$release_url/$asset"
+fetch_release_file "$asset" "$temporary_directory/$asset"
 
 expected=$(
   awk -v asset="$asset" '$2 == asset || $2 == "*" asset { print $1; exit }' \
@@ -535,6 +555,13 @@ if [ "$upgrade" = "true" ]; then
     upgrade_transaction_active="false"
     rm -f "$previous_path"
     [ "$had_state" = "false" ] || rm -f "$state_backup_path"
+    # Runtimes of earlier releases, which no launcher points to any more.
+    if [ -n "$payload_directory" ]; then
+      for runtime in "${payload_directory%/*}"/[0-9]*.[0-9]*.[0-9]*.??????; do
+        [ -d "$runtime" ] && [ "$runtime" != "$payload_directory" ] || continue
+        rm -rf "$runtime"
+      done
+    fi
     echo "OvertChat Host Connector upgraded to $connector_version. The existing pairing was preserved."
   else
     echo "The upgraded Host Connector did not start." >&2
@@ -551,6 +578,7 @@ else
   set -- --server "$server" --pair-code "$pair_code"
   [ -z "$connector_name" ] || set -- "$@" --name "$connector_name"
   [ "$allow_insecure_http" = "false" ] || set -- "$@" --allow-insecure-http
+  [ -z "$link_port" ] || set -- "$@" --link-port "$link_port"
   "$install_path" install "$@"
 fi
 

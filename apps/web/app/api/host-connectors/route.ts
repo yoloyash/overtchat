@@ -1,4 +1,5 @@
 import {
+  type LinkMachineResult,
   HOST_CONNECTOR_INSECURE_HTTP_FLAG,
   HOST_CONNECTOR_RELEASE_VERSION,
   HostConnectorServerUrlError,
@@ -9,15 +10,21 @@ import { z } from "zod";
 import { auth } from "@/lib/auth/server";
 import { hostConnectorBroker } from "@/lib/agents/connector/broker";
 import { hostConnectorInstalls } from "@/lib/agents/connector/installs";
+import { syncMachineLinks } from "@/lib/agents/connector/links";
+import { hostConnectorUpdates } from "@/lib/agents/connector/updates";
 import {
   createHostConnectorPairing,
   deleteHostConnector,
   getAvailableHostConnector,
+  getLinkedHostConnectorId,
   getManagedHostConnector,
   getOwnedHostConnector,
   hasSshAgentMachine,
+  hostConnectorExists,
   listAvailableHostConnectors,
   listHostConnectors,
+  listLinkedSshAliases,
+  moveSshMachineToConnector,
   type HostConnectorPairingTarget,
 } from "@/lib/db/hostConnectors";
 
@@ -34,6 +41,9 @@ const pairingRequestSchema = z.discriminatedUnion("target", [
     install: z.boolean().optional(),
   }),
 ]);
+
+const UNLINK_REQUEST_TIMEOUT_MS = 90_000;
+const SSH_ALIAS = /^(?!-)[a-zA-Z0-9._-]{1,253}$/u;
 
 /** Past the connector's own limit, so its report of a timeout arrives. */
 const INSTALL_REQUEST_TIMEOUT_MS = 11 * 60_000;
@@ -185,18 +195,42 @@ export async function GET(request: Request) {
   if (!result.ok) return result.error;
   const connectors = listAvailableHostConnectors(result.user.id).map((connector) => {
     const needsUpgrade = connectorNeedsUpgrade(connector.version);
+    const online = hostConnectorBroker.isOnline(connector.id);
+    const via =
+      connector.viaConnectorId && connector.viaSshAlias
+        ? {
+            connectorId: connector.viaConnectorId,
+            sshAlias: connector.viaSshAlias,
+            link: hostConnectorBroker.machineLink(
+              connector.viaConnectorId,
+              connector.viaSshAlias,
+            ),
+          }
+        : null;
+    if (!needsUpgrade) hostConnectorUpdates.finish(connector.id);
+    // A linked connector is upgraded by the one that keeps its link, and the
+    // one setup installed by `overtchat update`.
+    const ownsItsUpgrade = needsUpgrade && !connector.managed && !via;
     return {
       id: connector.id,
       name: connector.name,
       managed: connector.managed,
       version: connector.version,
       lastSeenAt: connector.lastSeenAt?.getTime() ?? null,
-      online: hostConnectorBroker.isOnline(connector.id),
-      upgrade: needsUpgrade && !connector.managed
+      online,
+      upgrade: ownsItsUpgrade
         ? {
             version: HOST_CONNECTOR_RELEASE_VERSION,
             command: upgradeCommand(),
           }
+        : null,
+      via,
+      update: ownsItsUpgrade
+        ? (hostConnectorUpdates.get(connector.id) ??
+          (online &&
+          hostConnectorBroker.supports(connector.id, "connector-update-v1")
+            ? { status: "available" as const, error: null }
+            : null))
         : null,
     };
   });
@@ -272,7 +306,13 @@ function pairingPlan(
   }
   if (
     !getAvailableHostConnector(input.connectorId, userId) ||
-    !hasSshAgentMachine(userId, input.connectorId, input.sshAlias)
+    // A machine nothing runs on yet can only be one the connector installs on.
+    (!hasSshAgentMachine(userId, input.connectorId, input.sshAlias) &&
+      !(
+        input.install === true &&
+        SSH_ALIAS.test(input.sshAlias) &&
+        hostConnectorBroker.supports(input.connectorId, "machine-links-v1")
+      ))
   ) {
     return { ok: false, response: new Response("Not found", { status: 404 }) };
   }
@@ -311,33 +351,128 @@ export async function POST(request: Request) {
   }
   if (!plan.ok) return plan.response;
 
-  let target: ConnectorServerTarget;
+  // A connector that can keep a link gives the machine a connector that
+  // reaches this server through it, so no address has to suit that machine.
+  const linking =
+    plan.install === true &&
+    plan.target.type === "machine" &&
+    hostConnectorBroker.supports(plan.target.connectorId, "machine-links-v1");
+  let target: ConnectorServerTarget | null = null;
   try {
     target = connectorServerTarget(plan.anotherComputer);
   } catch (error) {
     if (error instanceof ConnectorServerUnreachableError) {
+      if (plan.target.type === "connector") {
+        // A server without an outside address may still link other machines,
+        // so their number says nothing about where this connector runs. With
+        // no other address to give, it is the one on this computer.
+        target = connectorServerTarget(false);
+      } else if (!linking) {
+        return Response.json(
+          { error: error.message, code: "connector_url_local_only" },
+          { status: 400 },
+        );
+      }
+    } else if (!(error instanceof HostConnectorServerUrlError)) {
+      throw error;
+    } else {
       return Response.json(
-        { error: error.message, code: "connector_url_local_only" },
+        { error: connectorUrlProblem(error), code: error.code },
         { status: 400 },
       );
     }
-    if (!(error instanceof HostConnectorServerUrlError)) throw error;
-    return Response.json(
-      { error: connectorUrlProblem(error), code: error.code },
-      { status: 400 },
-    );
   }
-  const pairing = createHostConnectorPairing(result.user.id, plan.target);
+  const pairing = createHostConnectorPairing(
+    result.user.id,
+    linking && plan.target.type === "machine"
+      ? { ...plan.target, linked: true }
+      : plan.target,
+  );
   // The connector that reaches the machine runs the command there when it
   // can; the command is still returned for the administrator to run instead.
   const installing =
-    plan.install === true &&
-    plan.target.type === "machine" &&
-    hostConnectorBroker.supports(
-      plan.target.connectorId,
-      "connector-install-v1",
+    linking ||
+    (plan.install === true &&
+      plan.target.type === "machine" &&
+      hostConnectorBroker.supports(
+        plan.target.connectorId,
+        "connector-install-v1",
+      ));
+  if (linking && plan.target.type === "machine") {
+    const machine = plan.target;
+    const userId = result.user.id;
+    const link = (replace?: string) =>
+      hostConnectorBroker.request<LinkMachineResult>(
+        machine.connectorId,
+        {
+          type: "link_machine",
+          sshAlias: machine.sshAlias,
+          pairCode: pairing.pairCode,
+          name: machine.sshAlias,
+          ...(replace ? { replace } : {}),
+        },
+        INSTALL_REQUEST_TIMEOUT_MS,
+      );
+    hostConnectorInstalls.track(
+      userId,
+      machine,
+      link()
+        .then((linked) =>
+          // A linked connector no account has: its machine was removed while
+          // it could not be reached to take the connector off. It is replaced.
+          "existing" in linked &&
+          linked.existing.linked &&
+          !hostConnectorExists(linked.existing.connectorId)
+            ? link(linked.existing.connectorId)
+            : linked,
+        )
+        .then(async (linked) => {
+          if ("existing" in linked) {
+            if (linked.existing.connectorId === machine.connectorId) {
+              throw new Error(
+                `${machine.sshAlias} is the machine this Host Connector runs on. It keeps working over SSH.`,
+              );
+            }
+            const existing = getOwnedHostConnector(
+              linked.existing.connectorId,
+              userId,
+            );
+            // One this connector links comes back when its link does. Any
+            // other that is away would take the machine's folders with it.
+            if (
+              existing &&
+              existing.viaConnectorId !== machine.connectorId &&
+              !hostConnectorBroker.isOnline(existing.id)
+            ) {
+              throw new Error(
+                `The Host Connector already on ${machine.sshAlias} is not running. Start it on that machine, or remove it there. ${machine.sshAlias} keeps working over SSH.`,
+              );
+            }
+            // The machine has a connector already: its records join that one.
+            const adopted = moveSshMachineToConnector({
+              userId,
+              fromConnectorId: machine.connectorId,
+              sshAlias: machine.sshAlias,
+              toConnectorId: linked.existing.connectorId,
+            });
+            if (!adopted) {
+              throw new Error(
+                `${machine.sshAlias} already has a Host Connector that is paired with another OvertChat server or account. It keeps working over SSH.`,
+              );
+            }
+            await hostConnectorBroker.releaseWorkspaces(
+              machine.connectorId,
+              adopted,
+            );
+            // Looking at the machine closed its link, if it is one of ours.
+            await syncMachineLinks(machine.connectorId);
+            return linked.existing.connectorId;
+          }
+          await syncMachineLinks(machine.connectorId);
+          return getLinkedHostConnectorId(machine.connectorId, machine.sshAlias);
+        }),
     );
-  if (installing && plan.target.type === "machine") {
+  } else if (installing && plan.target.type === "machine" && target) {
     hostConnectorInstalls.track(
       result.user.id,
       plan.target,
@@ -359,12 +494,16 @@ export async function POST(request: Request) {
   return Response.json({
     pairCode: pairing.pairCode,
     expiresAt: pairing.expiresAt.getTime(),
-    command: installCommand(
-      target,
-      pairing.pairCode,
-      // The machine keeps the name it is known by.
-      plan.target.type === "machine" ? plan.target.sshAlias : null,
-    ),
+    // Empty when no address of this server suits the machine: a linked
+    // install needs none, and there is then nothing to run by hand.
+    command: target
+      ? installCommand(
+          target,
+          pairing.pairCode,
+          // The machine keeps the name it is known by.
+          plan.target.type === "machine" ? plan.target.sshAlias : null,
+        )
+      : "",
     ...(installing ? { installing: true } : {}),
   });
 }
@@ -381,8 +520,36 @@ export async function DELETE(request: Request) {
   if (connector.managed) {
     return Response.json(MANAGED_CONNECTOR, { status: 409 });
   }
+  const linked = listLinkedSshAliases(id);
+  if (linked.length > 0) {
+    return Response.json(
+      {
+        error: `Remove the machines this connector links first: ${linked.join(", ")}.`,
+        code: "connector_links_machines",
+      },
+      { status: 409 },
+    );
+  }
   await hostConnectorBroker.request(id, { type: "stop_all" }).catch(() => {});
-  return deleteHostConnector(id, result.user.id)
+  if (connector.viaConnectorId && connector.viaSshAlias) {
+    // The connector that installed it takes it off the machine again. When
+    // that one is away, the machine is left with a connector that is refused.
+    await hostConnectorBroker
+      .request(
+        connector.viaConnectorId,
+        {
+          type: "unlink_machine",
+          sshAlias: connector.viaSshAlias,
+          uninstall: true,
+          connectorId: connector.id,
+        },
+        UNLINK_REQUEST_TIMEOUT_MS,
+      )
+      .catch(() => {});
+  }
+  const deleted = deleteHostConnector(id, result.user.id);
+  if (connector.viaConnectorId) void syncMachineLinks(connector.viaConnectorId);
+  return deleted
     ? new Response(null, { status: 204 })
     : new Response("Not found", { status: 404 });
 }

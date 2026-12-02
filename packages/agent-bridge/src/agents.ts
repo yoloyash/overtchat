@@ -443,7 +443,29 @@ export type HostConnectorListItem = {
     version: string;
     command: string;
   } | null;
+  /**
+   * The connector that installed this one over SSH and carries its traffic to
+   * the server. Null for a connector that dials on its own; absent from a
+   * server that predates links.
+   */
+  via?: {
+    connectorId: string;
+    sshAlias: string;
+    /** Null until the connector that keeps the link has reported on it. */
+    link: { state: MachineLinkState; error: string | null } | null;
+  } | null;
+  /**
+   * Set while the connector is behind the server and can upgrade itself when
+   * asked. Null otherwise; absent from a server that predates it.
+   */
+  update?: {
+    status: "available" | "running" | "failed";
+    error: string | null;
+  } | null;
 };
+
+/** A link one connector keeps open so another can reach the server. */
+export type MachineLinkState = "connecting" | "up" | "down";
 
 export type HostConnectorPairing = {
   pairCode: string;
@@ -457,9 +479,14 @@ export type HostConnectorPairing = {
 export type HostConnectorInstallStatus = {
   connectorId: string;
   sshAlias: string;
-  status: "running" | "failed";
+  /** `installed` is reported for a short while, then the entry is dropped. */
+  status: "running" | "failed" | "installed";
   /** What the installer reported when it failed. */
   error: string | null;
+  /** The machine cannot have a connector at all, so no command is offered. */
+  unsupported?: boolean;
+  /** Once installed: the machine's own connector, new or already there. */
+  machineConnectorId?: string | null;
 };
 
 /** What the connector that runs a pairing command becomes. */

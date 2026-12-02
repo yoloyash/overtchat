@@ -1,9 +1,11 @@
 import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
+import { Alert } from "react-native";
 import { router } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import {
   agentProviderMetadata,
+  isWindowsAgentPath,
   type HostConnectorInstallStatus,
   type HostConnectorListItem,
   type HostConnectorPairing,
@@ -39,7 +41,12 @@ export default function Connections() {
   );
 }
 /** A machine a connector reaches over SSH, which has no connector of its own. */
-type SshMachine = { connectorId: string; sshAlias: string };
+type SshMachine = {
+  connectorId: string;
+  sshAlias: string;
+  /** Runs Windows, going by its workspaces: it cannot have a connector. */
+  windows: boolean;
+};
 
 const NEW_MACHINE: HostConnectorPairingRequest = { target: "new" };
 
@@ -62,11 +69,15 @@ function ConnectionList() {
   useRefreshOnFocus(hosts.refetch);
   useRefreshOnFocus(connections.refetch);
   const sshMachines = new Map<string, SshMachine>();
-  for (const { host } of connections.data?.connections ?? []) {
+  for (const { host, workspaces } of connections.data?.connections ?? []) {
     if (host.transport !== "ssh" || !host.sshAlias) continue;
-    sshMachines.set(JSON.stringify([host.connectorId, host.sshAlias]), {
+    const key = JSON.stringify([host.connectorId, host.sshAlias]);
+    sshMachines.set(key, {
       connectorId: host.connectorId,
       sshAlias: host.sshAlias,
+      windows:
+        sshMachines.get(key)?.windows === true ||
+        workspaces.some(({ path }) => isWindowsAgentPath(path)),
     });
   }
   // Only a server that reports installs knows a pairing can be for one
@@ -87,11 +98,25 @@ function ConnectionList() {
       : [...sshMachines.values()].find(
           (machine) => machine.sshAlias === pairing.machine,
         );
+  // A machine that refused the install as one that cannot have a connector
+  // has no use for the command either.
   const shownPairing =
-    pairing && (pairing.machine === null || pairingMachine) ? pairing : null;
-  // An install, and the connector it produces, arrive without a tap.
+    pairing &&
+    (pairing.machine === null ||
+      (pairingMachine && !installFor(pairingMachine)?.unsupported))
+      ? pairing
+      : null;
+  // An install, the connector it produces, an update and a link on its way
+  // up all arrive without a tap.
   const watching =
     installs.some((install) => install.status === "running") ||
+    (hosts.data?.connectors ?? []).some(
+      (connector) =>
+        connector.update?.status === "running" ||
+        (connector.via != null &&
+          !connector.online &&
+          connector.via.link?.state !== "down"),
+    ) ||
     shownPairing !== null;
   const refetchHosts = hosts.refetch;
   const refetchConnections = connections.refetch;
@@ -113,9 +138,90 @@ function ConnectionList() {
         "POST",
         request,
       );
-      setPairing({ command, machine });
+      // A machine set up through its connector has no command to run by hand.
+      setPairing(command.command ? { command, machine } : null);
       await refetchHosts();
     });
+  const updateConnector = (connector: HostConnectorListItem) =>
+    Alert.alert(
+      t("connections.host.updateDialogTitle", { name: connector.name }),
+      t("connections.mobile.update.confirmMessage", {
+        name: connector.name,
+        version: connector.upgrade?.version ?? "",
+      }),
+      [
+        { text: t("common.actions.cancel"), style: "cancel" },
+        {
+          text: t("connections.host.update"),
+          onPress: () =>
+            void action.run(async () => {
+              await settingsRequest(
+                `/host-connectors/update?id=${encodeURIComponent(connector.id)}`,
+                "POST",
+              );
+              await refetchHosts();
+            }),
+        },
+      ],
+    );
+  /** What a machine's own connector adds below its row: its link and update. */
+  const connectorRows = (connector: HostConnectorListItem) => {
+    const through = connector.via
+      ? (hosts.data?.connectors.find(
+          (item) => item.id === connector.via?.connectorId,
+        )?.name ?? connector.via.sshAlias)
+      : null;
+    const link = connector.via?.link ?? null;
+    const updating = connector.update?.status === "running";
+    return (
+      <>
+        {through !== null && (
+          <Row
+            title={
+              !connector.online && link?.state === "connecting"
+                ? t("connections.machines.linkConnecting", { name: through })
+                : t("connections.machines.linkedThrough", { name: through })
+            }
+            icon="git-network-outline"
+            detail={
+              !connector.online && link?.state === "down"
+                ? [
+                    t("connections.machines.linkDown", {
+                      via: through,
+                      name: connector.name,
+                    }),
+                    link.error,
+                  ]
+                    .filter(Boolean)
+                    .join("\n")
+                : undefined
+            }
+          />
+        )}
+        {connector.update && (
+          <Row
+            title={
+              updating
+                ? t("connections.host.updating")
+                : t("connections.mobile.update.title", {
+                    version: connector.upgrade?.version ?? "",
+                  })
+            }
+            icon="arrow-up-circle-outline"
+            detail={
+              updating
+                ? t("connections.mobile.update.updatingDetail")
+                : connector.update.status === "failed"
+                  ? (connector.update.error ?? undefined)
+                  : t("connections.mobile.update.detail")
+            }
+            disabled={action.busy || updating}
+            onPress={() => updateConnector(connector)}
+          />
+        )}
+      </>
+    );
+  };
   const groups = new Map<
     string,
     {
@@ -185,6 +291,7 @@ function ConnectionList() {
                 />
               }
             />
+            {host.transport === "local" && connector && connectorRows(connector)}
             {items.map((connection) => (
               <Row
                 key={connection.id}
@@ -244,6 +351,7 @@ function ConnectionList() {
                 />
               }
             />
+            {connectorRows(connector)}
             {connections.data && (
               <Row
                 title={t("connections.mobile.list.noAgentsTitle")}
@@ -274,7 +382,10 @@ function ConnectionList() {
           disabled={action.busy}
           onPress={() => void createPairing(NEW_MACHINE, null)}
         />
-        {(canInstall ? [...sshMachines.values()] : []).map((machine) => {
+        {/* A Windows machine cannot have a connector, so it gets no row. */}
+        {(canInstall ? [...sshMachines.values()] : [])
+          .filter((machine) => !machine.windows)
+          .map((machine) => {
           const install = installFor(machine);
           const installing = install?.status === "running";
           return (
@@ -296,10 +407,17 @@ function ConnectionList() {
                   : (install?.error ??
                     t("connections.mobile.setup.installConnectorDetail"))
               }
-              disabled={action.busy || installing}
+              disabled={
+                action.busy || installing || install?.unsupported === true
+              }
               onPress={() =>
                 void createPairing(
-                  { target: "machine", ...machine, install: true },
+                  {
+                    target: "machine",
+                    connectorId: machine.connectorId,
+                    sshAlias: machine.sshAlias,
+                    install: true,
+                  },
                   machine.sshAlias,
                 )
               }

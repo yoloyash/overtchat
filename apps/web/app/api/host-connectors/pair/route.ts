@@ -1,4 +1,6 @@
 import { hostConnectorBroker } from "@/lib/agents/connector/broker";
+import { hostConnectorInstalls } from "@/lib/agents/connector/installs";
+import { syncMachineLinks } from "@/lib/agents/connector/links";
 import { consumeHostConnectorPairing } from "@/lib/db/hostConnectors";
 
 const MAX_NAME_LENGTH = 120;
@@ -8,6 +10,7 @@ export async function POST(request: Request) {
     pairCode?: unknown;
     name?: unknown;
     version?: unknown;
+    linked?: unknown;
   } | null;
   if (
     !body ||
@@ -15,7 +18,8 @@ export async function POST(request: Request) {
     typeof body.name !== "string" ||
     !body.name.trim() ||
     body.name.length > MAX_NAME_LENGTH ||
-    (body.version !== undefined && typeof body.version !== "string")
+    (body.version !== undefined && typeof body.version !== "string") ||
+    (body.linked !== undefined && typeof body.linked !== "boolean")
   ) {
     return Response.json({ error: "Invalid pairing request." }, { status: 400 });
   }
@@ -23,6 +27,7 @@ export async function POST(request: Request) {
     pairCode: body.pairCode,
     name: body.name.trim(),
     version: typeof body.version === "string" ? body.version : null,
+    linked: body.linked === true,
   });
   if (!paired) {
     return Response.json(
@@ -38,6 +43,19 @@ export async function POST(request: Request) {
       paired.adopted.fromConnectorId,
       paired.adopted,
     );
+  }
+  const { viaConnectorId, viaSshAlias } = paired.connector;
+  if (viaConnectorId && viaSshAlias) {
+    // From here the link has to be kept, whether or not the request that
+    // started the install is still there to say so.
+    if (paired.connector.userId) {
+      hostConnectorInstalls.settle(
+        paired.connector.userId,
+        { connectorId: viaConnectorId, sshAlias: viaSshAlias },
+        paired.connector.id,
+      );
+    }
+    void syncMachineLinks(viaConnectorId);
   }
   return Response.json({
     connectorId: paired.connector.id,

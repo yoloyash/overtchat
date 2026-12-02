@@ -677,6 +677,38 @@ drains production-sized replies plus one event larger than 10 MiB through a
 real connector journal, relay, SSE stream and UI. Operator backup and upgrade
 recovery are documented in [Deploy](deploy.md).
 
+### Connector install, link and update validation
+
+A connector sets another machine up over SSH, keeps it linked, and upgrades it
+by running the release installer there. Two variables, read by the connector
+that does the work, point those runs at files you built instead of a published
+release, so the whole path can be tried before anything is released:
+
+| Variable | Effect |
+| --- | --- |
+| `OVERTCHAT_CONNECTOR_INSTALLER_FILE` | Path to `scripts/install-connector.sh` on the connector's own machine. It is sent over SSH to the machine being set up instead of being downloaded there. A connector updating itself runs the file directly. |
+| `OVERTCHAT_CONNECTOR_RELEASE_DIRECTORY` | Directory on the machine being installed on that holds `connector-checksums.txt` and the connector archive for its platform. The installer copies from it instead of downloading. |
+
+Build the archive with `npm run build:package -w apps/connector -- --target
+linux-x64` (or `darwin-arm64`), copy the archive and its `.sha256` file, renamed
+`connector-checksums.txt`, to a directory on the target machine, and start the
+first connector from source with both variables set. For a connector installed by the installer
+to update itself from local files, set both variables in its service
+environment (`systemctl --user set-environment` on Linux).
+
+Run the unit suites for `apps/connector` and `packages/agent-bridge`, the web
+route and repository tests, and `connections.spec.ts`. Those cover the protocol,
+record moves, and the screens, but not SSH itself: before release, set a real
+Linux and a real macOS machine up over SSH, drop the SSH connection, upgrade
+the linking connector, update a hand-installed connector from the machine list,
+and remove the machine again.
+
+To try a Windows machine as the connector that does the work, start the test
+connector there from a scheduled task with a console host, as `service-install`
+does (`conhost.exe --headless`). Started from a remote SSH session it has no
+console, and every `ssh.exe` it launches runs the remote command but never
+exits, so each step times out.
+
 ### Agent transcripts and turns
 
 ```sh

@@ -21,6 +21,7 @@ import type {
   AgentWorkspaceGitWorktree,
   AgentWorkspaceGitWorktreeInspection,
   ConnectorShellMode,
+  MachineLinkState,
 } from "./agents";
 import {
   CONNECTOR_SHELL_MODES,
@@ -38,6 +39,11 @@ import {
 export const HOST_CONNECTOR_PROTOCOL_VERSION = 6;
 /** Published connector artifact version; independent of wire compatibility. */
 export const HOST_CONNECTOR_RELEASE_VERSION = "0.23.0";
+/**
+ * The name stored for the computer of the connector setup installs. Clients
+ * show their own words for it in its place.
+ */
+export const MANAGED_HOST_CONNECTOR_NAME = "This server";
 export const HOST_CONNECTOR_EVENT_BATCH_LIMIT = 256;
 /** Headroom below Next.js's default 10 MiB proxy buffer. */
 export const HOST_CONNECTOR_EVENT_BATCH_BYTES = 8 * 1024 * 1024;
@@ -60,6 +66,14 @@ export const HOST_CONNECTOR_CAPABILITIES = [
   "session-search-v1",
   /** `install_connector` installs a Host Connector on a machine over SSH. */
   "connector-install-v1",
+  /**
+   * `link_machine`, `set_machine_links` and `unlink_machine`: this connector
+   * installs the Host Connector on an SSH machine and carries its traffic to
+   * the server over SSH.
+   */
+  "machine-links-v1",
+  /** `update_connector` upgrades this connector in place. */
+  "connector-update-v1",
 ] as const;
 export type HostConnectorCapability =
   (typeof HOST_CONNECTOR_CAPABILITIES)[number];
@@ -141,6 +155,34 @@ export type AgentDaemonRequest =
       name: string;
       allowInsecureHttp: boolean;
     }
+  /**
+   * Gives an SSH machine its own Host Connector that reaches the server
+   * through this one: installs it and pairs it with `pairCode`, or reports the
+   * connector that machine already has. `replace` names a linked connector the
+   * server no longer knows, left behind when its machine was removed while it
+   * could not be reached: that one is taken off the machine first.
+   */
+  | {
+      type: "link_machine";
+      sshAlias: string;
+      pairCode: string;
+      name: string;
+      replace?: string;
+    }
+  /** The SSH machines whose links stay open. Replaces the previous set. */
+  | { type: "set_machine_links"; sshAliases: string[] }
+  /**
+   * Closes a link; `uninstall` also removes that machine's connector, when it
+   * still is the linked connector `connectorId`.
+   */
+  | {
+      type: "unlink_machine";
+      sshAlias: string;
+      uninstall: boolean;
+      connectorId?: string;
+    }
+  /** Upgrades this connector to `version` and restarts it. */
+  | { type: "update_connector"; version: string }
   | {
       type: "provider_snapshot";
       target: AgentDiscoveryTarget;
@@ -276,6 +318,8 @@ export type HostConnectorEventPayload =
       requestId: string;
       success: false;
       error: string;
+      /** Set when the server acts on the kind of failure, beyond showing it. */
+      code?: HostConnectorRequestErrorCode;
     }
   | {
       type: "session_event";
@@ -311,7 +355,33 @@ export type HostConnectorEventPayload =
       watchId: string;
       revision: number;
       status: AgentWorkspaceGitStatus;
+    }
+  /** Live: the latest state of one link this connector keeps open. */
+  | {
+      type: "machine_link";
+      sshAlias: string;
+      state: MachineLinkState;
+      /** Why the link is down, in words for the operator. */
+      error: string | null;
     };
+
+/**
+ * How `update_connector` ended without a restart. A successful upgrade ends
+ * the connector before it can answer, so success has no reply: the version it
+ * reports when it returns is the proof.
+ */
+export type ConnectorUpdateResult =
+  | { status: "current" }
+  | { status: "failed"; error: string };
+
+/** What `link_machine` found or did on the SSH machine. */
+export type LinkMachineResult =
+  | { installed: true }
+  /**
+   * The machine already had a Host Connector; nothing was installed. `linked`
+   * marks one that reaches this connector's server through a link.
+   */
+  | { existing: { connectorId: string; linked?: boolean } };
 
 export type HostConnectorEvent = {
   sequence: number;
@@ -378,6 +448,22 @@ export type HostConnectorServerUrlErrorCode =
   | "invalid_connector_url"
   | "unsupported_connector_url_protocol"
   | "insecure_connector_url";
+
+/** The machine is one a Host Connector cannot be installed on at all. */
+export const MACHINE_UNSUPPORTED = "machine_unsupported";
+
+export type HostConnectorRequestErrorCode = typeof MACHINE_UNSUPPORTED;
+
+/** A connector request that failed in a way the server can tell apart. */
+export class HostConnectorRequestError extends Error {
+  readonly code: HostConnectorRequestErrorCode | undefined;
+
+  constructor(message: string, code?: HostConnectorRequestErrorCode) {
+    super(message);
+    this.name = "HostConnectorRequestError";
+    this.code = code;
+  }
+}
 
 export class HostConnectorServerUrlError extends Error {
   readonly code: HostConnectorServerUrlErrorCode;
@@ -524,6 +610,31 @@ function isAgentDaemonRequest(value: unknown): value is AgentDaemonRequest {
         isNonEmptyString(value.pairCode) &&
         isNonEmptyString(value.name) &&
         typeof value.allowInsecureHttp === "boolean"
+      );
+    case "link_machine":
+      return (
+        isNonEmptyString(value.sshAlias) &&
+        isNonEmptyString(value.pairCode) &&
+        isNonEmptyString(value.name) &&
+        (value.replace === undefined || isNonEmptyString(value.replace))
+      );
+    case "set_machine_links":
+      return (
+        Array.isArray(value.sshAliases) &&
+        value.sshAliases.length <= 128 &&
+        value.sshAliases.every(isNonEmptyString)
+      );
+    case "unlink_machine":
+      return (
+        isNonEmptyString(value.sshAlias) &&
+        typeof value.uninstall === "boolean" &&
+        (value.connectorId === undefined ||
+          isNonEmptyString(value.connectorId))
+      );
+    case "update_connector":
+      return (
+        typeof value.version === "string" &&
+        /^\d+\.\d+\.\d+$/u.test(value.version)
       );
     case "provider_snapshot":
       return (
@@ -828,7 +939,11 @@ export function isHostConnectorEvent(
     return (
       isNonEmptyString(payload.requestId) &&
       ((payload.success === true && "data" in payload) ||
-        (payload.success === false && typeof payload.error === "string"))
+        (payload.success === false &&
+          typeof payload.error === "string" &&
+          // Any code is let through: one this version does not know is
+          // simply not acted on.
+          (!("code" in payload) || typeof payload.code === "string")))
     );
   }
   if (payload.type === "session_event") {
@@ -892,6 +1007,13 @@ export function isHostConnectorEvent(
       Number.isSafeInteger(payload.revision) &&
       Number(payload.revision) >= 0 &&
       isAgentWorkspaceGitStatus(payload.status)
+    );
+  }
+  if (payload.type === "machine_link") {
+    return (
+      isNonEmptyString(payload.sshAlias) &&
+      ["connecting", "up", "down"].includes(payload.state as string) &&
+      (payload.error === null || typeof payload.error === "string")
     );
   }
   return false;

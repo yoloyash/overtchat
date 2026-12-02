@@ -25,6 +25,13 @@ export const connections: Translation["connections"] = {
     upgradeDescription: "在连接器主机上运行此命令。它会更新二进制文件并重启服务，不会更改现有配对或设置。",
     upgradeCommandLabel: "主机连接器升级命令",
     copyUpgradeCommand: "复制主机连接器升级命令",
+    update: "更新",
+    updating: "正在更新…",
+    updateFailedManual: "你也可以在 {{name}} 的终端中自行运行更新：",
+    updateDialogTitle: "更新 {{name}}？",
+    updateDialogDescription:
+      "这会将 <name>{{name}}</name> 上的主机连接器更新到 {{version}} 并重启。正在那里运行的智能体会被中断。",
+    updateErrorFallback: "无法开始更新。",
     installTitle: "安装主机连接器",
     installDescription: "在装有编程智能体和项目的电脑终端中运行此命令。它可以与服务器不是同一台电脑。",
     installCommandLabel: "主机连接器安装命令",
@@ -40,6 +47,7 @@ export const connections: Translation["connections"] = {
     summary_other: "{{count}} 台机器 · {{online}} 台在线",
     managed: "由 overtchat setup 配置",
     overSsh: "通过 {{name}} 的 SSH 连接",
+    windowsUnsupported: "主机连接器暂不支持 Windows",
     addMachine: "添加机器",
     installConnector: "安装连接器",
     addWorkspaceOn: "在 {{name}} 上添加工作区",
@@ -55,6 +63,9 @@ export const connections: Translation["connections"] = {
     installing: "正在安装…",
     installFailedManual:
       "你也可以在 {{name}}（Linux 或 macOS）的终端中自行运行安装命令：",
+    linkedThrough: "通过 {{name}} 的 SSH 连接",
+    linkConnecting: "正在通过 {{name}} 连接…",
+    linkDown: "{{via}} 无法通过 SSH 连接到 {{name}}，正在持续重试。",
   },
   workspaces: {
     title: "智能体工作区",
@@ -87,6 +98,8 @@ export const connections: Translation["connections"] = {
     removeWorkspaceTitle: "移除工作区？",
     removeConnectorTitle: "移除主机连接器？",
     connectorDescription: "<name>{{name}}</name> 及其使用的所有智能体都将从 OvertChat 中移除。文件和原生智能体会话会保留在各自机器上。",
+    linkedConnectorDescription:
+      "<name>{{name}}</name> 及其使用的所有智能体都将从 OvertChat 中移除，并且会从该机器上卸载主机连接器。文件和原生智能体会话会保留在那里。",
     workspaceDescription: "<name>{{name}}</name> 及其智能体对话将从 OvertChat 中移除。文件和原生智能体会话会保留在主机上。",
   },
   dialog: {
@@ -94,6 +107,11 @@ export const connections: Translation["connections"] = {
     machineTitle: "机器",
     machineDescription: "项目所在的位置",
     machineGroupLabel: "工作区机器",
+    settingUpTitle: "正在设置 {{name}}",
+    settingUpDescription:
+      "正通过 SSH 在 {{name}} 上安装主机连接器，这样智能体会直接在该机器上运行，并使用你自己会话中的登录状态和工具。这可能需要几分钟。",
+    continueOverSsh: "继续通过 SSH 使用",
+    retrySetup: "重试",
     sshConfigBack: "SSH 配置",
     sshAliasLabel: "SSH 别名",
     useHost: "使用主机",
@@ -166,6 +184,13 @@ export const connections: Translation["connections"] = {
       installingDetail: "这可能需要几分钟。你可以离开此页面。",
       manageOnWebTitle: "管理智能体与工作区",
       manageOnWebDetail: "在浏览器中添加或移除连接并配置 SSH。",
+    },
+    update: {
+      title: "将主机连接器更新到 {{version}}",
+      detail: "正在该机器上运行的智能体会被中断。",
+      updatingDetail: "完成后连接器会重启。",
+      confirmMessage:
+        "这会将 {{name}} 上的主机连接器更新到 {{version}} 并重启。正在那里运行的智能体会被中断。",
     },
     pairing: {
       title: "配对命令",
