@@ -42,7 +42,7 @@ export default function SearchScreen() {
 
   function pickHit(hit: SearchHit) {
     openChat(hit.chatId);
-    router.replace("/chat");
+    router.dismissTo("/chat");
   }
 
   return (

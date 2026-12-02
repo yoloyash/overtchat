@@ -1,7 +1,7 @@
 import * as Notifications from "expo-notifications";
 import * as Network from "expo-network";
-import { router, usePathname } from "expo-router";
-import { useEffect, useMemo } from "react";
+import { type Href, router, usePathname, useSegments } from "expo-router";
+import { useEffect, useEffectEvent, useMemo } from "react";
 import { AppState } from "react-native";
 import { getAuthClient } from "@/lib/auth/client";
 import { getApiBase } from "@/lib/api";
@@ -79,6 +79,17 @@ export function useNotifications(chat: ChatSession) {
     };
   }, [scope]);
 
+  // Settings, search and the other screens stacked over the drawer are closed
+  // by a tap, so its target opens in the drawer already under them. Pushing
+  // from there would put a second drawer on top instead. At launch the route
+  // under this layout is not known yet, and nothing is stacked.
+  const stacked = useSegments().at(1);
+  const overDrawer = stacked !== undefined && stacked !== "(drawer)";
+  const show = useEffectEvent((href: Href) => {
+    if (overDrawer) router.dismissTo(href);
+    else router.navigate(href);
+  });
+
   useEffect(() => {
     if (!scope) return;
     let handled: string | undefined;
@@ -97,12 +108,9 @@ export function useNotifications(chat: ChatSession) {
         showSignInRequest(target.targetId, { again: true });
       } else if (target.kind === "chat") {
         chat.openChat(target.targetId);
-        router.push("/(authed)/(drawer)/chat");
+        show("/chat");
       } else {
-        router.push({
-          pathname: "/agent/[id]",
-          params: { id: target.targetId },
-        });
+        show({ pathname: "/agent/[id]", params: { id: target.targetId } });
       }
     }
     const listener =
