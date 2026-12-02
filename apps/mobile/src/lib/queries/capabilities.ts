@@ -12,6 +12,8 @@ export function useCapabilities() {
         images?: ImageCapability;
         voice?: VoiceCapability;
         chatPinning?: boolean;
+        /** Absent on a server from before chats could fork. */
+        chatForking?: boolean;
         scheduledTasks?: boolean;
       };
     }> => {

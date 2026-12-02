@@ -53,6 +53,7 @@ function MessageBubbleView({
   onSaveEdit,
   onRegenerate,
   onContinue,
+  onFork,
   onImageReference,
   onOpenUIAction,
   openuiStates,
@@ -70,6 +71,8 @@ function MessageBubbleView({
   onSaveEdit: (id: string, text: string, files: FileUIPart[]) => void;
   onRegenerate: (id: string) => void;
   onContinue?: (id: string) => void;
+  /** Starts a chat from the conversation up to this reply. */
+  onFork?: (id: string) => void;
   onImageReference?: (file: FileUIPart) => void;
   onOpenUIAction?: (action: OpenUIAction) => void;
   openuiStates?: Map<string, OpenUIFormState>;
@@ -217,12 +220,18 @@ function MessageBubbleView({
     !streaming && hasAnyText
       ? readOnly
         ? ["copy"]
-        : ["copy", "regenerate", ...(onContinue ? ["continue" as const] : [])]
+        : [
+            "copy",
+            "regenerate",
+            ...(onContinue ? ["continue" as const] : []),
+            ...(onFork ? ["fork" as const] : []),
+          ]
       : [];
   function onAssistantMenuSelect(action: MessageAction) {
     if (action === "copy") copyText(text);
     else if (action === "regenerate") onRegenerate(message.id);
     else if (action === "continue") onContinue?.(message.id);
+    else if (action === "fork") onFork?.(message.id);
   }
 
   function openAssistantMenu() {
@@ -351,6 +360,7 @@ function MessageBubbleView({
             onContinue={
               readOnly || !onContinue ? undefined : () => onContinue(message.id)
             }
+            onFork={readOnly || !onFork ? undefined : () => onFork(message.id)}
             onSpeak={
               text ? () => void speech.play(message.id, text) : undefined
             }

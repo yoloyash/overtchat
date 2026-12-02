@@ -80,6 +80,28 @@ export function useDeleteChat() {
   });
 }
 
+/** Starts a chat from another one, up to and including one of its replies. */
+export function useForkChat() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, messageId }: { id: string; messageId: string }) => {
+      const res = await authFetch(
+        `${getApiBase()}/api/chat/${encodeURIComponent(id)}/fork`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ messageId }),
+        },
+      );
+      if (!res.ok) throw new Error(i18n.t("common.mobile.errors.forkFailed", { status: res.status }));
+      return (await res.json()) as { id: string };
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.chats() });
+    },
+  });
+}
+
 export function useMoveChat() {
   const qc = useQueryClient();
   return useMutation({

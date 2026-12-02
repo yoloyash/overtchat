@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { CHAT_TITLE_POLL_MS } from "@overtchat/shared";
 import { parseHTML } from "linkedom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { useChats, type ChatListItem } from "./chats";
+import { useChats, useForkChat, type ChatListItem } from "./chats";
 
 // The query library decides at import whether it runs on a server, where it
 // never polls. A phone has a window; this test environment has none yet.
@@ -83,4 +83,69 @@ it("asks for the chat list again until a new chat has its title", async () => {
 
   await advance(CHAT_TITLE_POLL_MS * 5);
   expect(request).toHaveBeenCalledTimes(2);
+});
+
+it("forks a chat from one of its replies and lists the new chat", async () => {
+  let fork: ReturnType<typeof useForkChat> | undefined;
+  function ForkProbe() {
+    fork = useForkChat();
+    return <Probe />;
+  }
+  let listed = [chat("Trip plan")];
+  request.mockImplementation(async (input, init) => {
+    if (init?.method === "POST") {
+      listed = [...listed, { ...chat("Trip plan (fork)"), id: "fork" }];
+      return Response.json({ id: "fork" }, { status: 201 });
+    }
+    return Response.json({ chats: listed });
+  });
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <ForkProbe />
+      </QueryClientProvider>,
+    ),
+  );
+  await advance(10);
+  expect(chats).toHaveLength(1);
+
+  let created: { id: string } | undefined;
+  await act(async () => {
+    created = await fork!.mutateAsync({ id: "chat/1", messageId: "reply" });
+  });
+  await advance(10);
+
+  expect(created).toEqual({ id: "fork" });
+  expect(request).toHaveBeenCalledWith(
+    "https://chat.example/api/chat/chat%2F1/fork",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messageId: "reply" }),
+    },
+  );
+  expect(chats?.map(({ title }) => title)).toEqual([
+    "Trip plan",
+    "Trip plan (fork)",
+  ]);
+});
+
+it("fails a fork the server refuses", async () => {
+  let fork: ReturnType<typeof useForkChat> | undefined;
+  function ForkProbe() {
+    fork = useForkChat();
+    return null;
+  }
+  request.mockImplementation(async () => new Response("Not found", { status: 404 }));
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <ForkProbe />
+      </QueryClientProvider>,
+    ),
+  );
+
+  await expect(
+    fork!.mutateAsync({ id: "chat", messageId: "reply" }),
+  ).rejects.toThrow("Failed to fork (404)");
 });
