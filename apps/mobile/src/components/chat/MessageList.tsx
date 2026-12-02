@@ -24,7 +24,9 @@ import {
 } from "react-native";
 import { sameMap, sameSet, useStable } from "@/lib/equal";
 import { useTheme } from "@/lib/theme";
+import { ResponsePending } from "./ChainOfThought";
 import { MessageBubble, type MessageSpeech } from "./MessageBubble";
+import { ResponseStartContext } from "./ResponseTimer";
 import {
   contextStatusLabel,
   isManualCompactionMessage,
@@ -165,19 +167,23 @@ export function MessageList({
     listRef.current?.scrollToEnd({ animated: false });
   }, [localAnchorRequestKey]);
 
+  // One clock for the whole wait, so its count carries on from the pending
+  // line into the reply's steps instead of restarting at each.
+  const [responseStartedAt, setResponseStartedAt] = useState<number | null>(null);
+  useEffect(() => {
+    setResponseStartedAt(streaming ? Date.now() : null);
+  }, [streaming]);
+
   const footer = (
     <>
       {!error && !contextStatus && status === "submitted" && lastIsUser && (
-        <Text
+        <View
+          accessible
           accessibilityLabel={t("chat.messages.assistantResponding")}
           accessibilityLiveRegion="polite"
-          style={[
-            styles.pending,
-            { color: colors.mutedForeground, fontFamily: fonts.sansRegular },
-          ]}
         >
-          …
-        </Text>
+          <ResponsePending />
+        </View>
       )}
       {error && <ErrorNotice message={error} fallback={t("chat.errors.responseFailed")} action={onReconnect ? { label: t("chat.messages.reconnect"), onPress: onReconnect } : undefined} />}
 
@@ -185,6 +191,7 @@ export function MessageList({
   );
 
   return (
+    <ResponseStartContext.Provider value={responseStartedAt}>
     <View style={styles.root}>
       <FlashList
         ref={listRef}
@@ -295,6 +302,7 @@ export function MessageList({
         </View>
       )}
     </View>
+    </ResponseStartContext.Provider>
   );
 }
 
@@ -309,7 +317,6 @@ const styles = StyleSheet.create({
     gap: 8,
     marginVertical: 8,
   },
-  pending: { fontSize: 18, paddingVertical: 4 },
   scrollToBottomContainer: {
     position: "absolute",
     left: 0,

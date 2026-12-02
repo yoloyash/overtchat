@@ -69,6 +69,7 @@ import { CalendarStep } from "./CalendarStep";
 import { GmailStep } from "./GmailStep";
 import { ScheduledTaskStep } from "./ScheduledTaskStep";
 import { ThinkingContent } from "./ThinkingContent";
+import { ElapsedChip } from "./ResponseTimer";
 import { serverUrl } from "@/lib/api-url";
 import { useLocalStorage } from "@/lib/useLocalStorage";
 import {
@@ -206,6 +207,8 @@ export function ChainOfThought({
                     : Globe
         : Brain;
   const label = active ? activeLabel(last, t) : settledLabel(parts, duration, t);
+  // With no steps yet (waiting for the first output) there is nothing to open.
+  const expandable = steps.length > 0;
 
   return (
     <div className="text-xs">
@@ -213,8 +216,9 @@ export function ChainOfThought({
       <button
         type="button"
         onClick={() => setToggled(!open)}
-        aria-expanded={open}
-        className="group/cot flex w-full items-center gap-2 py-1 text-left text-muted-foreground motion-colors hover:text-foreground"
+        disabled={!expandable}
+        aria-expanded={expandable ? open : undefined}
+        className="group/cot flex w-full items-center gap-2 py-1 text-left text-muted-foreground motion-colors hover:text-foreground disabled:cursor-default disabled:hover:text-muted-foreground"
       >
         <StatusIcon
           className={cn("size-4 shrink-0", active && motionClasses.spinner)}
@@ -227,12 +231,15 @@ export function ChainOfThought({
         >
           {label}
         </span>
-        <ChevronDown
-          className={cn(
-            "size-3.5 shrink-0 text-muted-foreground/60 motion-transform",
-            open && "rotate-180",
-          )}
-        />
+        {active && <ElapsedChip />}
+        {expandable && (
+          <ChevronDown
+            className={cn(
+              "size-3.5 shrink-0 text-muted-foreground/60 motion-transform",
+              open && "rotate-180",
+            )}
+          />
+        )}
       </button>
 
       {/* Timeline — typed step nodes on a left rail, in original order. */}
@@ -259,6 +266,16 @@ export function ChainOfThought({
       </div>
     </div>
   );
+}
+
+const NO_STEPS: ActivityPart[] = [];
+
+/**
+ * From sending until the first output: the same status line the reply's
+ * steps take over, so waiting reads as one continuous state.
+ */
+export function ResponsePending() {
+  return <ChainOfThought parts={NO_STEPS} active />;
 }
 
 /** A line icon, or a connector's own mark. */

@@ -53,7 +53,7 @@ import {
 } from "./Citation";
 import { Sources } from "./Sources";
 import { MediaIcon } from "./attachment-icons";
-import { ChainOfThought } from "./ChainOfThought";
+import { ChainOfThought, ResponsePending } from "./ChainOfThought";
 import { CodeFileLink, CodeFilesProvider } from "./CodeExecutionFiles";
 import { DocumentCard } from "./DocumentCard";
 import { GeneratedImageCard } from "./GeneratedImageCard";
@@ -316,6 +316,12 @@ function AssistantBubble({
     <CodeFilesProvider value={codeFiles ?? ownFiles!}>
     <div className="group flex flex-col items-start gap-2">
       <div className="w-full max-w-full space-y-3 text-sm leading-relaxed">
+        {/* The reply has started but shows nothing yet: keep the pending status line. */}
+        {streaming &&
+          !text.trim() &&
+          groupMessageParts(message.parts).every((seg) => seg.kind === "text") && (
+            <ResponsePending />
+          )}
         {(() => {
           const segments = groupMessageParts(message.parts);
           return segments.map((seg, i) => {

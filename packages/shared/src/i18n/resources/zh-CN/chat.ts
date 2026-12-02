@@ -201,6 +201,13 @@ export const chat: Translation["chat"] = {
     thought: "已思考",
     thoughts: "思考过程",
     thoughtForSeconds: "已思考 {{duration}} 秒",
+    elapsed: {
+      seconds: "{{seconds}} 秒",
+      minutes: "{{minutes}} 分",
+      minutesSeconds: "{{minutes}} 分 {{seconds}} 秒",
+      hours: "{{hours}} 小时",
+      hoursMinutes: "{{hours}} 小时 {{minutes}} 分",
+    },
     running: "运行中",
     failed: "失败",
     done: "完成",

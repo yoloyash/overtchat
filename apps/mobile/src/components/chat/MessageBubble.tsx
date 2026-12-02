@@ -25,7 +25,7 @@ import { textOf } from "@/lib/chat/text";
 import { useTheme } from "@/lib/theme";
 import type { useSpeech } from "@/lib/useSpeech";
 import { AttachmentChip } from "./AttachmentChip";
-import { type ActivityPart, ChainOfThought } from "./ChainOfThought";
+import { type ActivityPart, ChainOfThought, ResponsePending } from "./ChainOfThought";
 import { DocumentCard } from "./DocumentCard";
 import { EditBubble } from "./EditBubble";
 import { MarkdownBody } from "./MarkdownBody";
@@ -210,6 +210,10 @@ function MessageBubbleView({
   }
 
   const hasAnyText = text.trim().length > 0;
+  const segments = groupMessageParts(message.parts);
+  // The reply has started but shows nothing yet: keep the pending status line.
+  const awaitingOutput =
+    streaming && !hasAnyText && segments.every((seg) => seg.kind === "text");
   const showActions = !streaming && hasAnyText;
   const assistantActions: MessageAction[] =
     !streaming && hasAnyText
@@ -236,7 +240,8 @@ function MessageBubbleView({
         delayLongPress={300}
         style={styles.assistantInner}
       >
-        {groupMessageParts(message.parts).map((seg, i, segs) => {
+        {awaitingOutput ? <ResponsePending /> : null}
+        {segments.map((seg, i, segs) => {
           const isLast = i === segs.length - 1;
           if (seg.kind === "text") {
             return (
@@ -340,10 +345,6 @@ function MessageBubbleView({
               .join(" · ")}
           </Text>
         )}
-        {streaming && !hasAnyText ? (
-          // eslint-disable-next-line i18next/no-literal-string -- Streaming cursor glyph
-          <Text style={{ color: colors.mutedForeground }}>▍</Text>
-        ) : null}
         {showActions ? (
           <MessageActions
             copied={copied}
