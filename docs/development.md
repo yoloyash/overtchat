@@ -703,6 +703,12 @@ Linux and a real macOS machine up over SSH, drop the SSH connection, upgrade
 the linking connector, update a hand-installed connector from the machine list,
 and remove the machine again.
 
+To try a Windows machine as the connector that does the work, start the test
+connector there from a scheduled task with a console host, as `service-install`
+does (`conhost.exe --headless`). Started from a remote SSH session it has no
+console, and every `ssh.exe` it launches runs the remote command but never
+exits, so each step times out.
+
 ### Agent transcripts and turns
 
 ```sh
