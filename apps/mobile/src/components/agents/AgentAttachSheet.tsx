@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { BackHandler, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import {
   BottomSheetBackdrop,
@@ -40,14 +40,6 @@ export function AgentAttachSheet({
       presented.current = false;
       ref.current?.dismiss();
     }
-  }, [visible]);
-  useEffect(() => {
-    if (!visible) return;
-    const listener = BackHandler.addEventListener("hardwareBackPress", () => {
-      ref.current?.dismiss();
-      return true;
-    });
-    return () => listener.remove();
   }, [visible]);
   const backdrop = useCallback(
     (props: React.ComponentProps<typeof BottomSheetBackdrop>) => (
