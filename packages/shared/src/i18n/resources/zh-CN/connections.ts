@@ -49,6 +49,12 @@ export const connections: Translation["connections"] = {
     installOnMachineDescription:
       "在 {{name}}（Linux 或 macOS）的终端中运行此命令。之后那里的智能体会直接在该机器上运行，而不是通过 SSH，并使用你自己会话中的登录状态和工具。其工作区和对话会保留；仍通过 SSH 在那里运行的任务会被停止。",
     connected: "{{name}} 已连接",
+    installingTitle: "正在 {{name}} 上安装主机连接器",
+    installingDescription:
+      "安装程序正通过 SSH 在 {{name}} 上运行。这可能需要几分钟，你可以离开此页面。之后那里的智能体会直接在该机器上运行，并使用你自己会话中的登录状态和工具。其工作区和对话会保留；仍通过 SSH 在那里运行的任务会被停止。",
+    installing: "正在安装…",
+    installFailedManual:
+      "你也可以在 {{name}}（Linux 或 macOS）的终端中自行运行安装命令：",
   },
   workspaces: {
     title: "智能体工作区",

@@ -301,6 +301,30 @@ describe("host connector daemon broker", () => {
     ).resolves.toBeUndefined();
   });
 
+  it("does not keep a pairing connector waiting on one that does not answer", async () => {
+    vi.useFakeTimers();
+    try {
+      const broker = new HostConnectorBroker(0);
+      broker.register("server", ["moved"], () => {});
+      let released = false;
+      void broker
+        .releaseWorkspaces("server", {
+          workspaceIds: ["workspace"],
+          sessionIds: ["moved"],
+        })
+        .then(() => {
+          released = true;
+        });
+
+      await vi.advanceTimersByTimeAsync(29_000);
+      expect(released).toBe(false);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(released).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("starts an exact connection epoch and resolves agent-level requests", async () => {
     const commands: HostConnectorCommand[] = [];
     const broker = new HostConnectorBroker();
@@ -564,6 +588,40 @@ describe("host connector daemon broker", () => {
       );
 
       await vi.advanceTimersByTimeAsync(180_000);
+      await rejected;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("waits longer for a request that asks for it", async () => {
+    vi.useFakeTimers();
+    try {
+      const broker = new HostConnectorBroker();
+      broker.register("connector", [], () => {}, ["connector-install-v1"]);
+      let settled = false;
+      const pending = broker.request(
+        "connector",
+        {
+          type: "install_connector",
+          sshAlias: "laptop",
+          version: "0.22.0",
+          serverUrl: "https://chat.example.com",
+          pairCode: "ocp_pair.secret",
+          name: "laptop",
+          allowInsecureHttp: false,
+        },
+        600_000,
+      );
+      const rejected = expect(
+        pending.finally(() => {
+          settled = true;
+        }),
+      ).rejects.toThrow("Timed out waiting for the Host Connector.");
+
+      await vi.advanceTimersByTimeAsync(180_000);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(420_000);
       await rejected;
     } finally {
       vi.useRealTimers();

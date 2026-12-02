@@ -180,6 +180,44 @@ describe("ConnectorCommandScheduler", () => {
     );
   });
 
+  it("runs an install on another machine beside the lanes, so a barrier does not wait for it", async () => {
+    const install = deferred();
+    const started: string[] = [];
+    const scheduler = new ConnectorCommandScheduler(
+      async (command) => {
+        if (command.type !== "request") return;
+        started.push(command.requestId);
+        if (command.request.type === "install_connector") await install.promise;
+      },
+      { workspace: 1 },
+    );
+
+    scheduler.enqueue({
+      type: "request",
+      requestId: "install",
+      request: {
+        type: "install_connector",
+        sshAlias: "laptop",
+        version: "0.22.0",
+        serverUrl: "https://chat.example.com",
+        pairCode: "ocp_pair.secret",
+        name: "laptop",
+        allowInsecureHttp: false,
+      },
+    });
+    scheduler.enqueue({
+      type: "request",
+      requestId: "hosts",
+      request: { type: "list_ssh_hosts" },
+    });
+
+    // The install holds no lane slot, and a barrier's drain is not held by it:
+    // the machine's own connector pairs, and stops work here, before it returns.
+    await scheduler.drain();
+    expect(started).toEqual(["install", "hosts"]);
+    install.resolve();
+  });
+
   it("drops pending work when closed and drains running work", async () => {
     const running = deferred();
     const order: string[] = [];

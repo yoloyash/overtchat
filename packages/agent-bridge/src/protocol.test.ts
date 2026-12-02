@@ -253,6 +253,27 @@ describe("Host Connector protocol compatibility", () => {
     ).toBe(false);
   });
 
+  it("validates a request to install a connector on a machine over SSH", () => {
+    const request = (value: unknown) =>
+      isHostConnectorCommand({ type: "request", requestId: "request", request: value });
+    const install = {
+      type: "install_connector",
+      sshAlias: "laptop",
+      version: "0.22.0",
+      serverUrl: "https://chat.example.com",
+      pairCode: "ocp_pair.secret",
+      name: "laptop",
+      allowInsecureHttp: false,
+    };
+
+    expect(request(install)).toBe(true);
+    // The version becomes part of the installer's address.
+    expect(request({ ...install, version: "0.22.0/../x" })).toBe(false);
+    expect(request({ ...install, version: "latest" })).toBe(false);
+    expect(request({ ...install, pairCode: "" })).toBe(false);
+    expect(request({ ...install, allowInsecureHttp: undefined })).toBe(false);
+  });
+
   it("accepts a session-directory snapshot and provider-independent upserts", () => {
     expect(
       isHostConnectorEvent({

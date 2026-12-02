@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   getSession: vi.fn(),
   isOnline: vi.fn(),
+  supports: vi.fn(),
   daemonRequest: vi.fn(),
   createPairing: vi.fn(),
   deleteConnector: vi.fn(),
@@ -12,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   hasSshMachine: vi.fn(),
   listConnectors: vi.fn(),
   listOwnedConnectors: vi.fn(),
+  installs: { current: null as unknown },
 }));
 
 vi.mock("server-only", () => ({}));
@@ -21,7 +23,15 @@ vi.mock("@/lib/auth/server", () => ({
 vi.mock("@/lib/agents/connector/broker", () => ({
   hostConnectorBroker: {
     isOnline: mocks.isOnline,
+    supports: mocks.supports,
     request: mocks.daemonRequest,
+  },
+}));
+vi.mock("@/lib/agents/connector/installs", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/agents/connector/installs")>()),
+  // Each test starts with no installs.
+  get hostConnectorInstalls() {
+    return mocks.installs.current;
   },
 }));
 vi.mock("@/lib/db/hostConnectors", () => ({
@@ -37,6 +47,7 @@ vi.mock("@/lib/db/hostConnectors", () => ({
 
 import { HOST_CONNECTOR_RELEASE_VERSION } from "@overtchat/agent-bridge";
 
+import { HostConnectorInstalls } from "@/lib/agents/connector/installs";
 import { DELETE, GET, POST } from "./route";
 
 function request(method = "GET", query = "", body?: unknown): Request {
@@ -58,6 +69,7 @@ describe("Host Connectors route", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.installs.current = new HostConnectorInstalls();
     vi.stubEnv("HOST_CONNECTOR_URL", "http://127.0.0.1:9000");
     mocks.getSession.mockResolvedValue({
       user: { id: "admin", role: "admin" },
@@ -68,6 +80,7 @@ describe("Host Connectors route", () => {
     mocks.hasSshMachine.mockReturnValue(false);
     mocks.getManagedConnector.mockReturnValue(null);
     mocks.isOnline.mockReturnValue(false);
+    mocks.supports.mockReturnValue(false);
     mocks.createPairing.mockReturnValue({
       pairCode: "ocp_pair.secret",
       expiresAt: new Date(10_000),
@@ -220,6 +233,95 @@ describe("Host Connectors route", () => {
       connectorId: "managed",
       sshAlias: "yash's mac",
     });
+  });
+
+  it("has the connector that reaches a machine install one there", async () => {
+    mocks.listConnectors.mockReturnValue([{ id: "managed", managed: true }]);
+    mocks.getAvailableConnector.mockReturnValue({ id: "managed", managed: true });
+    mocks.hasSshMachine.mockReturnValue(true);
+    mocks.supports.mockReturnValue(true);
+    vi.stubEnv("HOST_CONNECTOR_URL", "https://chat.example.com");
+    let failInstall!: (cause: Error) => void;
+    mocks.daemonRequest.mockReturnValue(
+      new Promise((_, reject) => {
+        failInstall = reject;
+      }),
+    );
+
+    const response = await POST(
+      request("POST", "", {
+        target: "machine",
+        connectorId: "managed",
+        sshAlias: "laptop",
+        install: true,
+      }),
+    );
+
+    expect(mocks.supports).toHaveBeenCalledWith(
+      "managed",
+      "connector-install-v1",
+    );
+    expect(mocks.daemonRequest).toHaveBeenCalledWith(
+      "managed",
+      {
+        type: "install_connector",
+        sshAlias: "laptop",
+        version: HOST_CONNECTOR_RELEASE_VERSION,
+        serverUrl: "https://chat.example.com",
+        pairCode: "ocp_pair.secret",
+        name: "laptop",
+        allowInsecureHttp: false,
+      },
+      11 * 60_000,
+    );
+    // The command stays available for the administrator to run instead.
+    await expect(response.json()).resolves.toMatchObject({
+      installing: true,
+      command: expect.stringContaining("--name 'laptop'"),
+    });
+    const running = {
+      connectorId: "managed",
+      sshAlias: "laptop",
+      status: "running",
+      error: null,
+    };
+    await expect((await GET(request())).json()).resolves.toMatchObject({
+      installs: [running],
+    });
+
+    failInstall(new Error("Could not reach laptop over SSH."));
+    await Promise.resolve();
+
+    await expect((await GET(request())).json()).resolves.toMatchObject({
+      installs: [
+        {
+          ...running,
+          status: "failed",
+          error: "Could not reach laptop over SSH.",
+        },
+      ],
+    });
+  });
+
+  it("leaves the install to the administrator when the connector cannot do it", async () => {
+    mocks.listConnectors.mockReturnValue([{ id: "managed", managed: true }]);
+    mocks.getAvailableConnector.mockReturnValue({ id: "managed", managed: true });
+    mocks.hasSshMachine.mockReturnValue(true);
+    vi.stubEnv("HOST_CONNECTOR_URL", "https://chat.example.com");
+
+    const response = await POST(
+      request("POST", "", {
+        target: "machine",
+        connectorId: "managed",
+        sshAlias: "desktop",
+        install: true,
+      }),
+    );
+
+    const body = (await response.json()) as Record<string, unknown>;
+    expect(body.command).toEqual(expect.stringContaining("--name 'desktop'"));
+    expect(body).not.toHaveProperty("installing");
+    expect(mocks.daemonRequest).not.toHaveBeenCalled();
   });
 
   it("does not pair for a machine the administrator does not have", async () => {
@@ -377,6 +479,7 @@ describe("Host Connectors route", () => {
           },
         },
       ],
+      installs: [],
     });
   });
 

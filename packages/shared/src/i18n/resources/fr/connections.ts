@@ -56,6 +56,12 @@ export const connections: Translation["connections"] = {
     installOnMachineDescription:
       "Exécutez cette commande dans un terminal sur {{name}} (Linux ou macOS). Les agents s’y exécutent ensuite sur la machine elle-même plutôt que via SSH, avec les comptes et les outils de votre propre session. Ses espaces de travail et ses chats sont conservés ; tout ce qui s’y exécute encore via SSH est arrêté.",
     connected: "{{name}} connectée",
+    installingTitle: "Installation du connecteur hôte sur {{name}}",
+    installingDescription:
+      "L’installateur s’exécute sur {{name}} via SSH. Cela peut prendre quelques minutes, et vous pouvez quitter cette page. Les agents s’y exécutent ensuite sur la machine elle-même, avec les comptes et les outils de votre propre session. Ses espaces de travail et ses chats sont conservés ; tout ce qui s’y exécute encore via SSH est arrêté.",
+    installing: "Installation…",
+    installFailedManual:
+      "Vous pouvez aussi exécuter la commande d’installation dans un terminal sur {{name}} (Linux ou macOS) :",
   },
   workspaces: {
     title: "Espaces de travail d’agents",

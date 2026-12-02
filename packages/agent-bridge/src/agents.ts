@@ -449,6 +449,17 @@ export type HostConnectorPairing = {
   pairCode: string;
   expiresAt: number;
   command: string;
+  /** Whether a connector is running the command on the machine over SSH. */
+  installing?: boolean;
+};
+
+/** An install a connector runs on a machine it reaches over SSH. */
+export type HostConnectorInstallStatus = {
+  connectorId: string;
+  sshAlias: string;
+  status: "running" | "failed";
+  /** What the installer reported when it failed. */
+  error: string | null;
 };
 
 /** What the connector that runs a pairing command becomes. */
@@ -461,7 +472,13 @@ export type HostConnectorPairingRequest =
    * A machine `connectorId` reaches over SSH. Its workspaces and chats move to
    * the connector installed on it.
    */
-  | { target: "machine"; connectorId: string; sshAlias: string };
+  | {
+      target: "machine";
+      connectorId: string;
+      sshAlias: string;
+      /** Asks `connectorId` to run the install command over SSH itself. */
+      install?: boolean;
+    };
 
 export type AgentModel = {
   provider: AgentProviderId;

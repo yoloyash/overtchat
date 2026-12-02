@@ -29,6 +29,8 @@ import {
 } from "@/lib/db/agentConnections";
 
 const REQUEST_TIMEOUT_MS = 180_000;
+/** How long a connector gets to stop what it ran on a machine it gave up. */
+const RELEASE_TIMEOUT_MS = 30_000;
 const CONNECTOR_DISCONNECT_GRACE_MS = 5_000;
 /** Absorbs navigation and stream reconnects without restarting host watchers. */
 const GIT_WATCH_RELEASE_MS = 15_000;
@@ -390,6 +392,8 @@ export class HostConnectorBroker {
   request<T = unknown>(
     connectorId: string,
     request: AgentDaemonRequest,
+    /** For the few requests whose work outlasts the usual wait. */
+    timeoutMs = REQUEST_TIMEOUT_MS,
   ): Promise<T> {
     const channel = this.channels.get(connectorId);
     if (!channel) {
@@ -422,7 +426,7 @@ export class HostConnectorBroker {
               : "Timed out waiting for the Host Connector.",
           ),
         );
-      }, REQUEST_TIMEOUT_MS);
+      }, timeoutMs);
       timeout.unref();
       this.pending.set(requestId, {
         connectorId,
@@ -617,11 +621,15 @@ export class HostConnectorBroker {
       }
     }
     if (!channel) return;
+    // The connector taking the machine over waits for this, so a connector
+    // that does not answer is not given the usual three minutes.
     await Promise.all(
       released.workspaceIds.map((workspaceId) =>
-        this.request(connectorId, { type: "stop_workspace", workspaceId }).catch(
-          () => {},
-        ),
+        this.request(
+          connectorId,
+          { type: "stop_workspace", workspaceId },
+          RELEASE_TIMEOUT_MS,
+        ).catch(() => {}),
       ),
     );
   }

@@ -48,6 +48,7 @@ import {
   useDeleteHostConnector,
   useDeleteAgentWorkspaceGroup,
   useCreateHostConnectorPairing,
+  useHostConnectorInstalls,
   useHostConnectors,
   useTestAgentConnection,
 } from "@/lib/queries/agentConnections";
@@ -87,8 +88,9 @@ function connectorPairing(connectorId: string): HostConnectorPairingRequest {
   return { target: "connector", connectorId };
 }
 
+/** Asks the connector that reaches the machine to install one there. */
 function machinePairing(machine: SshMachine): HostConnectorPairingRequest {
-  return { target: "machine", ...machine };
+  return { target: "machine", ...machine, install: true };
 }
 
 function pairingKey(request: HostConnectorPairingRequest): string {
@@ -128,6 +130,7 @@ export function ConnectionsPanel({
   const queryClient = useQueryClient();
   const { data: connections = [], error: listError } = useAgentConnections();
   const { data: connectors = [], error: connectorError } = useHostConnectors();
+  const { data: installs = [] } = useHostConnectorInstalls();
   const workspaceGroups = useMemo(
     () => groupAgentWorkspaces(connections),
     [connections],
@@ -539,6 +542,16 @@ export function ConnectionsPanel({
             const via = connectors.find(
               (connector) => connector.id === machine.connectorId,
             );
+            const command =
+              pairing && pairingKey(pairing.request) === pairingKey(request)
+                ? pairing
+                : null;
+            const install = installs.find(
+              (candidate) =>
+                candidate.connectorId === machine.connectorId &&
+                candidate.sshAlias === machine.sshAlias,
+            );
+            const installing = install?.status === "running";
             return (
               <div key={pairingKey(request)}>
                 <div className="flex flex-wrap items-center gap-3 px-4 py-4">
@@ -559,22 +572,55 @@ export function ConnectionsPanel({
                   <Button
                     variant="outline"
                     size="sm"
-                    disabled={pairingMutation.isPending}
+                    disabled={pairingMutation.isPending || installing}
                     onClick={() =>
                       void createPairing(request, machine.sshAlias)
                     }
                   >
-                    {t("connections.machines.installConnector")}
+                    {installing && (
+                      <Loader2 className="animate-spin motion-reduce:animate-none" />
+                    )}
+                    {installing
+                      ? t("connections.machines.installing")
+                      : t("connections.machines.installConnector")}
                   </Button>
                 </div>
-                {pairing && pairingKey(pairing.request) === pairingKey(request) && (
-                  <PairingCommand
-                    active={pairing}
-                    copied={copied === "pairing"}
-                    onCopy={() =>
-                      void copyCommand("pairing", pairing.pairing.command)
-                    }
-                  />
+                {installing ? (
+                  <div className="px-4 pb-4">
+                    <p className="mb-2 text-sm font-medium">
+                      {t("connections.machines.installingTitle", {
+                        name: machine.sshAlias,
+                      })}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {t("connections.machines.installingDescription", {
+                        name: machine.sshAlias,
+                      })}
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    {install?.error && (
+                      <div className="px-4 pb-3">
+                        <SettingsNotice
+                          tone="error"
+                          className="whitespace-pre-wrap break-words text-xs"
+                        >
+                          {install.error}
+                        </SettingsNotice>
+                      </div>
+                    )}
+                    {command && (
+                      <PairingCommand
+                        active={command}
+                        installFailed={Boolean(install?.error)}
+                        copied={copied === "pairing"}
+                        onCopy={() =>
+                          void copyCommand("pairing", command.pairing.command)
+                        }
+                      />
+                    )}
+                  </>
                 )}
               </div>
             );
@@ -777,10 +823,13 @@ function CommandLine({
 /** The command that installs and pairs a connector, and what running it does. */
 function PairingCommand({
   active,
+  installFailed = false,
   copied,
   onCopy,
 }: {
   active: ActivePairing;
+  /** Whether the command is what is left after an install over SSH failed. */
+  installFailed?: boolean;
   copied: boolean;
   onCopy: () => void;
 }) {
@@ -788,20 +837,24 @@ function PairingCommand({
   const { request, name } = active;
   return (
     <div className="px-4 pb-4">
-      <div className="mb-2 flex items-center gap-1">
-        <p className="text-sm font-medium">
-          {request.target === "machine"
-            ? t("connections.machines.installOnMachineTitle", { name })
-            : t("connections.host.installTitle")}
-        </p>
-        <HostConnectorInfo />
-      </div>
+      {!installFailed && (
+        <div className="mb-2 flex items-center gap-1">
+          <p className="text-sm font-medium">
+            {request.target === "machine"
+              ? t("connections.machines.installOnMachineTitle", { name })
+              : t("connections.host.installTitle")}
+          </p>
+          <HostConnectorInfo />
+        </div>
+      )}
       <p className="mb-3 text-xs text-muted-foreground">
-        {request.target === "machine"
-          ? t("connections.machines.installOnMachineDescription", { name })
-          : request.target === "connector"
-            ? t("connections.machines.pairAgainDescription", { name })
-            : t("connections.host.installDescription")}
+        {installFailed
+          ? t("connections.machines.installFailedManual", { name })
+          : request.target === "machine"
+            ? t("connections.machines.installOnMachineDescription", { name })
+            : request.target === "connector"
+              ? t("connections.machines.pairAgainDescription", { name })
+              : t("connections.host.installDescription")}
       </p>
       <CommandLine
         command={active.pairing.command}

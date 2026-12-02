@@ -39,6 +39,7 @@ import {
   type HostTarget,
   type ResolvedAgentImage,
 } from "@overtchat/agent-runtime";
+import { installConnectorOverSsh } from "./remote-install.js";
 import { listSshHosts } from "./ssh.js";
 import { ConnectorProcessHost } from "./runtime.js";
 import { ConnectorStateJournal } from "./state.js";
@@ -432,6 +433,8 @@ export class ConnectorDaemon {
     switch (request.type) {
       case "list_ssh_hosts":
         return listSshHosts();
+      case "install_connector":
+        return installConnectorOverSsh(request);
       case "provider_snapshot":
         if (request.refresh) this.processHost.refreshEnvironment(request.target.transport === "local"
           ? { transport: "local" }
