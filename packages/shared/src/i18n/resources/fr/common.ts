@@ -136,6 +136,7 @@ export const common: Translation["common"] = {
       updatePinFailed: "Impossible de mettre à jour l’épingle ({{status}})",
       deleteFailed: "Impossible de supprimer ({{status}})",
       moveFailed: "Impossible de déplacer ({{status}})",
+      forkFailed: "Impossible de dupliquer ({{status}})",
       loadProjects: "Impossible de charger les projets ({{status}})",
       loadProject: "Impossible de charger le projet ({{status}})",
       createFailed: "Impossible de créer ({{status}})",

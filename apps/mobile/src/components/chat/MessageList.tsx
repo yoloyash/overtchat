@@ -77,6 +77,7 @@ export function MessageList({
   onSaveEdit,
   onRegenerate,
   onContinue,
+  onFork,
   onImageReference,
   onOpenUIAction,
   localAnchorRequestKey,
@@ -99,6 +100,8 @@ export function MessageList({
   onSaveEdit: (id: string, text: string, files: FileUIPart[]) => void;
   onRegenerate: (id: string) => void;
   onContinue?: (id: string) => void;
+  /** Starts a chat from the conversation up to a reply. */
+  onFork?: (id: string) => void;
   onImageReference?: (file: FileUIPart) => void;
   onOpenUIAction?: (action: OpenUIAction) => void;
   localAnchorRequestKey: number;
@@ -131,6 +134,7 @@ export function MessageList({
     () => ({
       contextStatus,
       editingId,
+      forkable: onFork !== undefined,
       language: i18n.language,
       readOnly,
       replacedEmails,
@@ -141,6 +145,7 @@ export function MessageList({
     [
       contextStatus,
       editingId,
+      onFork,
       i18n.language,
       readOnly,
       replacedEmails,
@@ -299,6 +304,7 @@ export function MessageList({
                       ? onContinue
                       : undefined
                   }
+                  onFork={onFork}
                   onImageReference={onImageReference}
                   onOpenUIAction={onOpenUIAction}
                   openuiStates={openuiStates}

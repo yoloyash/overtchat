@@ -57,7 +57,7 @@ import { ChatHeaderMenu } from "@/components/chat/ChatHeaderMenu";
 import { ShareChatModal } from "@/components/chat/ShareChatModal";
 import { useChatActions } from "@/components/chat/useChatActions";
 import type { ChatRowAction } from "@/components/drawer/ChatRowMenu";
-import { useChats } from "@/lib/queries/chats";
+import { useChats, useForkChat } from "@/lib/queries/chats";
 import { MessageList } from "@/components/chat/MessageList";
 import { DocumentViewer } from "@/components/chat/DocumentViewer";
 import { DocumentViewerProvider } from "@/components/chat/DocumentViewerContext";
@@ -217,7 +217,8 @@ function ChatSurface({
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
   const keyboardVisible = useKeyboardState((state) => state.isVisible);
-  const { startNewChat } = useChatSession();
+  const { startNewChat, openChat } = useChatSession();
+  const forkChat = useForkChat();
   const qc = useQueryClient();
   const baseURL = useMemo(() => getApiBase(), []);
   const session = useAuthSession();
@@ -249,6 +250,7 @@ function ChatSurface({
   const imageCapability = capabilitiesData?.capabilities.images;
   const [chatPersisted, setChatPersisted] = useState(!isNew);
   const pinningSupported = capabilitiesData?.capabilities.chatPinning === true;
+  const forkingSupported = capabilitiesData?.capabilities.chatForking === true;
   const { data: chatList } = useChats();
   // The drawer's list is the source for title, pin state, and project. A chat
   // that just persisted may not be listed yet; fall back to what we know.
@@ -818,6 +820,18 @@ function ChatSurface({
     });
   }
 
+  function handleFork(messageId: string) {
+    if (voice.busy || streaming || !chatPersisted || forkChat.isPending) return;
+    forkChat.mutate(
+      { id: chatId, messageId },
+      {
+        onSuccess: ({ id }) => openChat(id),
+        onError: (error) =>
+          toastError(i18n.t("chat.messages.forkFailed"), error),
+      },
+    );
+  }
+
   function handleSaveEdit(
     messageId: string,
     text: string,
@@ -869,6 +883,7 @@ function ChatSurface({
   const saveEdit = useStableEvent(handleSaveEdit);
   const regenerateMessage = useStableEvent(handleRegenerate);
   const continueMessage = useStableEvent(handleContinue);
+  const forkMessage = useStableEvent(handleFork);
   const submitOpenUIAction = useStableEvent((action: OpenUIAction) =>
     handleSubmit(action.message, [], action),
   );
@@ -1005,6 +1020,7 @@ function ChatSurface({
           }
           onRegenerate={regenerateMessage}
           onContinue={continueMessage}
+          onFork={forkingSupported ? forkMessage : undefined}
           onImageReference={
             !voice.busy && imageAvailable && imageCapability?.supportsEditing !== false
               ? referenceImage
