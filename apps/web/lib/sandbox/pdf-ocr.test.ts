@@ -76,6 +76,8 @@ describe("scanned PDF recognition", () => {
     expect(request.code).toContain("size=2800");
     expect(request.code).toContain("pytesseract.image_to_osd");
     expect(request.code).toContain("image.rotate(-angle, expand=True)");
+    expect(request.code).toContain("cv2.minAreaRect");
+    expect(request.code).toContain("image.rotate(skew, expand=True, fillcolor=255)");
     expect(signal).toBeInstanceOf(AbortSignal);
   });
 
