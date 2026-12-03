@@ -175,6 +175,8 @@ class SandboxTests(unittest.TestCase):
             "import glob, pytesseract\n"
             "from PIL import Image\n"
             "print(pytesseract.image_to_string(Image.open(glob.glob('tmp/page*.png')[0])))\n"
+            "languages = subprocess.check_output(['tesseract', '--list-langs'], text=True)\n"
+            "assert 'deu' in languages.splitlines()\n"
             "import scipy, sklearn, seaborn, statsmodels, cv2\n",
             timeout_seconds=180,
         )

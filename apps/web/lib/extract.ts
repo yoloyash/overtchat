@@ -59,8 +59,9 @@ export async function extractFile(input: {
   buffer: Buffer;
   filename: string;
   mediaType: string;
+  ocrScannedPdf?: (buffer: Buffer, pageCount: number) => Promise<string>;
 }): Promise<ExtractResult> {
-  const { buffer, filename, mediaType } = input;
+  const { buffer, filename, mediaType, ocrScannedPdf } = input;
   const lower = filename.toLowerCase();
   const ext = lower.includes(".") ? lower.slice(lower.lastIndexOf(".") + 1) : lower;
 
@@ -70,7 +71,11 @@ export async function extractFile(input: {
 
   if (mediaType === "application/pdf") {
     const { text, pageCount } = await readPdf(buffer);
-    return finalize("document", mediaType, text, pageCount);
+    const body = text || (await ocrScannedPdf?.(buffer, pageCount))?.trim();
+    if (!body) {
+      throw new ExtractionError("No text extracted — this looks like a scanned PDF. OCR is not supported.");
+    }
+    return finalize("document", mediaType, body, pageCount);
   }
 
   if (mediaType === DOCX_TYPE || ext === "docx") {
@@ -125,15 +130,13 @@ async function readPdf(buffer: Buffer): Promise<{ text: string; pageCount: numbe
     }
     throw new ExtractionError(`Failed to read PDF: ${(err as Error).message}`, 422);
   }
-  const { text, totalPages } = await extractText(pdf, { mergePages: true });
-  const body = (Array.isArray(text) ? text.join("\n\n") : text).trim();
-  if (!body) {
-    throw new ExtractionError(
-      "No text extracted — this looks like a scanned PDF. OCR is not supported.",
-      422,
-    );
+  try {
+    const { text, totalPages } = await extractText(pdf, { mergePages: true });
+    const body = (Array.isArray(text) ? text.join("\n\n") : text).trim();
+    return { text: body, pageCount: totalPages };
+  } finally {
+    await pdf.destroy();
   }
-  return { text: body, pageCount: totalPages };
 }
 
 async function readDocx(buffer: Buffer): Promise<string> {

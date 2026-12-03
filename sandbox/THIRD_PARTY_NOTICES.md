@@ -23,7 +23,7 @@ Debian packages carry their full copyright and license texts under
 | XlsxWriter, lxml, pypdf, ReportLab, Markdown | slim, full | BSD-style |
 | pdfplumber | slim, full | MIT |
 | LibreOffice | full | MPL-2.0 |
-| Tesseract OCR and its English data | full | Apache-2.0 |
+| Tesseract OCR and its English and German data | full | Apache-2.0 |
 | ffmpeg (Debian build) | full | GPL-2.0-or-later |
 | Liberation and DejaVu fonts | full | OFL-1.1 and permissive font licenses |
 | SciPy, scikit-learn, statsmodels | full | BSD-3-Clause |
