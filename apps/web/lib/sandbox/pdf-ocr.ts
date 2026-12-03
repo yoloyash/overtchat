@@ -37,12 +37,33 @@ export async function recognizeScannedPdf(buffer: Buffer, pages: number[]): Prom
 import os
 from pathlib import Path
 
+import cv2
+import numpy as np
 import pytesseract
 from pdf2image import convert_from_path
 
 os.environ["OMP_THREAD_LIMIT"] = "1"
 languages = pytesseract.get_languages(config="")
 language = "eng+deu" if "deu" in languages else "eng"
+
+
+def deskew_angle(image):
+    # Otsu picks the text/background split itself; minAreaRect over the text
+    # pixels gives the page's tilt. Too little text makes this unreliable, the
+    # same way it does for OSD below, so it is skipped rather than guessed.
+    gray = np.array(image.convert("L"))
+    _, binary = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+    coords = cv2.findNonZero(binary)
+    if coords is None or len(coords) < 50:
+        return 0.0
+    angle = cv2.minAreaRect(coords)[-1]
+    if angle < -45:
+        angle += 90
+    elif angle > 45:
+        angle -= 90
+    return angle
+
+
 for page in [${pages.join(", ")}]:
     image = convert_from_path(
         "uploads/scan.pdf", first_page=page, last_page=page,
@@ -57,6 +78,12 @@ for page in [${pages.join(", ")}]:
         angle = 0
     if angle:
         image = image.rotate(-angle, expand=True)
+    # A scan is also often tilted by a few degrees, which OSD does not cover.
+    # A barely-there or implausibly large reading is left alone instead of
+    # risking a bad correction on a page the estimate cannot really judge.
+    skew = deskew_angle(image)
+    if 0.5 <= abs(skew) <= 20:
+        image = image.rotate(skew, expand=True, fillcolor=255)
     text = pytesseract.image_to_string(image, lang=language)
     Path(f"outputs/page-{page}.txt").write_text(text.strip(), encoding="utf-8")
 `,

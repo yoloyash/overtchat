@@ -389,11 +389,13 @@ message's activity and check the file read and search steps.
 `extract.ts` reads a PDF's text per page. A page with no text goes to the full
 code sandbox when it is running: `lib/sandbox/pdf-ocr.ts` renders just that page
 with `pdf2image`, corrects a page rotated a quarter or half turn with
-`pytesseract`'s orientation detection before the real pass (skipped, not
-fatal, when a page has too little text for that to work), and reads it with
-Tesseract's `tessdata_best` English and German models, downloaded at image
-build time in place of Debian's faster but less accurate default data. A
-document that mixes real text and scanned pages only pays for OCR on the pages
+`pytesseract`'s orientation detection, then a smaller few-degree tilt with
+OpenCV (`cv2.minAreaRect` over the page's text pixels) — both skipped, not
+fatal, when a page has too little text for the estimate to be reliable — and
+reads it with Tesseract's `tessdata_best` English and German models,
+downloaded at image build time in place of Debian's faster but less accurate
+default data. A document that mixes real text and scanned pages only pays for
+OCR on the pages
 that need it, and a page OCR could not read is marked rather than silently
 dropped. A page written before a later one fails (a bad scan, a timeout) is
 still kept, and a full failure logs the sandbox's `stderr` so the cause isn't
