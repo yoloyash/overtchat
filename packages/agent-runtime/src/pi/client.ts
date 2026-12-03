@@ -37,6 +37,8 @@ export type PiLaunch = {
   extraArgs?: string[];
 };
 
+const DIALOG_METHODS: ReadonlySet<unknown> = new Set(["select", "confirm", "input", "editor"]);
+
 function promptFrame(
   type: "prompt" | "steer",
   message: string,
@@ -64,13 +66,24 @@ export class PiClient {
   private readonly assistantMessages = new PiAssistantMessages();
   private readonly compaction = new PiCompaction((event) => this.emit(event));
   private historyGeneration = 0;
+  private started = false;
+  private startupQuestion = false;
 
   constructor(process: AgentProcess) {
-    this.transport = new JsonlRpcTransport(process, "Pi");
+    // Pi reads no input until session_start handlers return, so a question
+    // asked there cannot be answered and Pi exits cleanly
+    // (earendil-works/pi#12147).
+    this.transport = new JsonlRpcTransport(process, "Pi", (exit) =>
+      this.startupQuestion && exit.code === 0
+        ? "Pi exited because an extension asked a question at startup, which Pi cannot answer over RPC."
+        : undefined);
     this.transport.onRecord((record) => {
       if (typeof record.type !== "string") {
         this.transport.fail("Pi RPC event is missing a type.");
         return;
+      }
+      if (!this.started && record.type === "extension_ui_request" && DIALOG_METHODS.has(record.method)) {
+        this.startupQuestion = true;
       }
       if (this.compaction.handle(record as PiRpcEvent)) return;
       const event = normalizeTodoEvent(this.assistantMessages.annotate(
@@ -101,7 +114,11 @@ export class PiClient {
   }
 
   request<T = unknown>(command: PiRpcCommand, timeoutMs?: number): Promise<T> {
-    return this.transport.request(command, timeoutMs);
+    return this.transport.request<T>(command, timeoutMs).then((result) => {
+      this.started = true;
+      this.startupQuestion = false;
+      return result;
+    });
   }
 
   async getState(timeoutMs?: number): Promise<Record<string, unknown>> {
