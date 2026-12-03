@@ -86,6 +86,47 @@ describe("host connector daemon broker", () => {
     expect(broker.supports("connector", "command-wal-v1")).toBe(false);
   });
 
+  it("knows the links a connector reports until that connector goes away", async () => {
+    const broker = new HostConnectorBroker();
+    const disconnect = broker.register("hub", [], vi.fn());
+    broker.register("hub-2", [], vi.fn());
+    const link = (
+      sequence: number,
+      sshAlias: string,
+      state: "connecting" | "up" | "down",
+      error: string | null = null,
+    ): HostConnectorEvent => ({
+      sequence,
+      payload: { type: "machine_link", sshAlias, state, error },
+    });
+
+    expect(broker.machineLink("hub", "laptop")).toBeNull();
+    await broker.acceptBatch("hub", "epoch", [
+      link(1, "laptop", "connecting"),
+      link(2, "desktop", "down", "No route to host."),
+      link(3, "laptop", "up"),
+    ]);
+    await broker.acceptBatch("hub-2", "epoch-2", [link(1, "laptop", "down")]);
+
+    expect(broker.machineLink("hub", "laptop")).toEqual({
+      state: "up",
+      error: null,
+    });
+    expect(broker.machineLink("hub", "desktop")).toEqual({
+      state: "down",
+      error: "No route to host.",
+    });
+
+    // Its links end with it; another connector's link of the same name stays.
+    disconnect();
+    expect(broker.machineLink("hub", "laptop")).toBeNull();
+    expect(broker.machineLink("hub", "desktop")).toBeNull();
+    expect(broker.machineLink("hub-2", "laptop")).toEqual({
+      state: "down",
+      error: null,
+    });
+  });
+
   it("records finished turns and republishes only meaningful changes", async () => {
     const listener = vi.fn();
     const broker = new HostConnectorBroker(0);
@@ -232,6 +273,99 @@ describe("host connector daemon broker", () => {
     expect(listener).toHaveBeenCalledTimes(3);
   });
 
+  it("stops a connector's work for workspaces that moved and ignores its reports", async () => {
+    const commands: HostConnectorCommand[] = [];
+    const broker = new HostConnectorBroker(0);
+    broker.register("server", ["moved", "kept"], (command) =>
+      commands.push(command),
+    );
+    await broker.acceptBatch("server", "daemon-epoch", [
+      {
+        sequence: 1,
+        payload: {
+          type: "session_directory",
+          sessions: [
+            { sessionId: "moved", runtimeStatus: "running" },
+            { sessionId: "kept", runtimeStatus: "running" },
+          ],
+        },
+      },
+    ]);
+
+    const released = broker.releaseWorkspaces("server", {
+      workspaceIds: ["workspace"],
+      sessionIds: ["moved"],
+    });
+    const request = commands.at(-1);
+    expect(request).toMatchObject({
+      type: "request",
+      request: { type: "stop_workspace", workspaceId: "workspace" },
+    });
+    if (request?.type !== "request") throw new Error("missing request");
+    expect(broker.runtimeStatusForSession("moved")).toBe("idle");
+    await broker.acceptBatch("server", "daemon-epoch", [
+      response(2, request.requestId, { stopped: true }),
+      {
+        sequence: 3,
+        payload: {
+          type: "session_update",
+          session: { sessionId: "moved", runtimeStatus: "running" },
+        },
+      },
+    ]);
+    await released;
+
+    // The machine's own connector reports the session from here on.
+    expect(broker.runtimeStatusForSession("moved")).toBe("idle");
+    expect(broker.runtimeStatusForSession("kept")).toBe("running");
+    broker.register("laptop", ["moved"], vi.fn());
+    await broker.acceptBatch("laptop", "laptop-epoch", [
+      {
+        sequence: 1,
+        payload: {
+          type: "session_update",
+          session: { sessionId: "moved", runtimeStatus: "running" },
+        },
+      },
+    ]);
+    expect(broker.runtimeStatusForSession("moved")).toBe("running");
+  });
+
+  it("leaves an offline connector alone when its workspaces move", async () => {
+    const broker = new HostConnectorBroker(0);
+
+    await expect(
+      broker.releaseWorkspaces("offline", {
+        workspaceIds: ["workspace"],
+        sessionIds: ["moved"],
+      }),
+    ).resolves.toBeUndefined();
+  });
+
+  it("does not keep a pairing connector waiting on one that does not answer", async () => {
+    vi.useFakeTimers();
+    try {
+      const broker = new HostConnectorBroker(0);
+      broker.register("server", ["moved"], () => {});
+      let released = false;
+      void broker
+        .releaseWorkspaces("server", {
+          workspaceIds: ["workspace"],
+          sessionIds: ["moved"],
+        })
+        .then(() => {
+          released = true;
+        });
+
+      await vi.advanceTimersByTimeAsync(29_000);
+      expect(released).toBe(false);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(released).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("starts an exact connection epoch and resolves agent-level requests", async () => {
     const commands: HostConnectorCommand[] = [];
     const broker = new HostConnectorBroker();
@@ -258,6 +392,39 @@ describe("host connector daemon broker", () => {
       acknowledgedSequence: 1,
     });
     await expect(pending).resolves.toEqual({ snapshot: "ready" });
+  });
+
+  it("passes on what kind of failure a connector reports", async () => {
+    const commands: HostConnectorCommand[] = [];
+    const broker = new HostConnectorBroker();
+    broker.register("connector", [], (command) => commands.push(command));
+    const pending = broker.request("connector", {
+      type: "link_machine",
+      sshAlias: "laptop",
+      pairCode: "ocp_pair.secret",
+      name: "laptop",
+    });
+    const request = commands.at(-1);
+    if (request?.type !== "request") throw new Error("missing request");
+    const failed = pending.catch((error: unknown) => error);
+
+    await broker.acceptBatch("connector", "daemon-epoch", [
+      {
+        sequence: 1,
+        payload: {
+          type: "response",
+          requestId: request.requestId,
+          success: false,
+          error: "laptop runs Windows.",
+          code: "machine_unsupported",
+        },
+      },
+    ]);
+
+    await expect(failed).resolves.toMatchObject({
+      message: "laptop runs Windows.",
+      code: "machine_unsupported",
+    });
   });
 
   it("replays ledger-backed session commands across connector replacement", async () => {
@@ -495,6 +662,40 @@ describe("host connector daemon broker", () => {
       );
 
       await vi.advanceTimersByTimeAsync(180_000);
+      await rejected;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("waits longer for a request that asks for it", async () => {
+    vi.useFakeTimers();
+    try {
+      const broker = new HostConnectorBroker();
+      broker.register("connector", [], () => {}, ["connector-install-v1"]);
+      let settled = false;
+      const pending = broker.request(
+        "connector",
+        {
+          type: "install_connector",
+          sshAlias: "laptop",
+          version: "0.22.0",
+          serverUrl: "https://chat.example.com",
+          pairCode: "ocp_pair.secret",
+          name: "laptop",
+          allowInsecureHttp: false,
+        },
+        600_000,
+      );
+      const rejected = expect(
+        pending.finally(() => {
+          settled = true;
+        }),
+      ).rejects.toThrow("Timed out waiting for the Host Connector.");
+
+      await vi.advanceTimersByTimeAsync(180_000);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(420_000);
       await rejected;
     } finally {
       vi.useRealTimers();

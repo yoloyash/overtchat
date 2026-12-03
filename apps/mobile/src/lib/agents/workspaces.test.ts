@@ -3,7 +3,12 @@ import type {
   AgentProviderSnapshot,
 } from "@overtchat/agent-bridge";
 import { describe, expect, it } from "vitest";
-import { groupWorkspaces, workspaceAgents, workspaceTarget } from "./workspaces";
+import {
+  agentHostLabel,
+  groupWorkspaces,
+  workspaceAgents,
+  workspaceTarget,
+} from "./workspaces";
 
 function connection(
   id: string,
@@ -73,5 +78,22 @@ describe("workspaceAgents", () => {
       "codex",
       "omp",
     ]);
+  });
+});
+
+describe("naming a machine", () => {
+  it("names the server's own computer in the reader's words", () => {
+    const t = ((key: string) => `<${key}>`) as unknown as Parameters<
+      typeof agentHostLabel
+    >[1];
+
+    // Stored under one fixed name, whatever language it is read in.
+    expect(agentHostLabel({ name: "This server", sshAlias: null }, t)).toBe(
+      "<connections.hosts.thisServer>",
+    );
+    expect(agentHostLabel({ name: "laptop", sshAlias: null }, t)).toBe("laptop");
+    expect(agentHostLabel({ name: "This server", sshAlias: "desk" }, t)).toBe(
+      "desk",
+    );
   });
 });

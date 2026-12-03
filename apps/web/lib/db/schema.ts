@@ -6,6 +6,7 @@ import {
   index,
   primaryKey,
   uniqueIndex,
+  type AnySQLiteColumn,
 } from "drizzle-orm/sqlite-core";
 import type { UIMessage, UIMessagePart, UIDataTypes, UITools } from "ai";
 import {
@@ -285,6 +286,15 @@ export const hostConnectors = sqliteTable(
     name: text("name").notNull(),
     tokenHash: text("token_hash").notNull(),
     version: text("version"),
+    /**
+     * With `viaSshAlias`: the connector that installed this one over SSH and
+     * carries its traffic to the server. Null for one that dials on its own.
+     */
+    viaConnectorId: text("via_connector_id").references(
+      (): AnySQLiteColumn => hostConnectors.id,
+      { onDelete: "set null" },
+    ),
+    viaSshAlias: text("via_ssh_alias"),
     lastSeenAt: integer("last_seen_at", { mode: "timestamp_ms" }),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
       .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
@@ -294,9 +304,8 @@ export const hostConnectors = sqliteTable(
       .$onUpdate(() => /* @__PURE__ */ new Date())
       .notNull(),
   },
-  (table) => [
-    uniqueIndex("host_connectors_userId_idx").on(table.userId),
-  ],
+  // One per machine: an administrator may own several.
+  (table) => [index("host_connectors_userId_idx").on(table.userId)],
 );
 
 export const hostConnectorPairings = sqliteTable(
@@ -307,14 +316,27 @@ export const hostConnectorPairings = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     secretHash: text("secret_hash").notNull(),
+    /** Pairs this connector again in place of adding one. */
+    connectorId: text("connector_id").references(() => hostConnectors.id, {
+      onDelete: "cascade",
+    }),
+    /**
+     * With `adoptSshAlias`, the SSH machine of that connector which the
+     * connector that pairs takes over as its own.
+     */
+    adoptConnectorId: text("adopt_connector_id").references(
+      () => hostConnectors.id,
+      { onDelete: "cascade" },
+    ),
+    adoptSshAlias: text("adopt_ssh_alias"),
+    /** The connector that pairs reaches the server through the adopted one. */
+    linked: integer("linked", { mode: "boolean" }).default(false).notNull(),
     expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
       .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
       .notNull(),
   },
-  (table) => [
-    uniqueIndex("host_connector_pairings_userId_idx").on(table.userId),
-  ],
+  (table) => [index("host_connector_pairings_userId_idx").on(table.userId)],
 );
 
 export const agentHosts = sqliteTable(

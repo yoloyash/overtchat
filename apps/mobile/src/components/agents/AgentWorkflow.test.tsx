@@ -267,11 +267,18 @@ vi.mock("@shopify/flash-list", async () => {
   return { FlashList: FlatList };
 });
 vi.mock("@gorhom/bottom-sheet", async () => {
-  const { useState, useRef, useImperativeHandle, forwardRef } = await import(
-    "react"
-  );
+  const {
+    createContext,
+    useContext,
+    useState,
+    useRef,
+    useImperativeHandle,
+    forwardRef,
+  } = await import("react");
   const { TextInput, View } = await import("react-native");
+  const Sheet = createContext({ close: () => {} });
   return {
+    useBottomSheet: () => useContext(Sheet),
     BottomSheetBackdrop: View,
     BottomSheetScrollView: View,
     BottomSheetView: View,
@@ -283,35 +290,42 @@ vi.mock("@gorhom/bottom-sheet", async () => {
           children,
           onDismiss,
           footerComponent,
+          backdropComponent,
         }: {
           children: ReactNode;
           onDismiss?: () => void;
           footerComponent?: (props: object) => ReactNode;
+          backdropComponent?: (props: object) => ReactNode;
         },
         ref,
       ) => {
         const [open, setOpen] = useState(false);
         const stuckDismissing = useRef(false);
+        const dismiss = () => {
+          if (open) {
+            setOpen(false);
+            onDismiss?.();
+          } else {
+            // Gorhom 5.2: dismissing INITIAL blocks subsequent portal renders.
+            stuckDismissing.current = true;
+            mocks.invalidDismiss();
+          }
+        };
         useImperativeHandle(ref, () => ({
           present: () => {
             if (!stuckDismissing.current) setOpen(true);
           },
-          dismiss: () => {
-            if (open) {
-              setOpen(false);
-              onDismiss?.();
-            } else {
-              // Gorhom 5.2: dismissing INITIAL blocks subsequent portal renders.
-              stuckDismissing.current = true;
-              mocks.invalidDismiss();
-            }
-          },
+          dismiss,
         }));
+        // Like the library, the backdrop is mounted only while the sheet is up.
         return open ? (
-          <div role="dialog">
-            {children}
-            {footerComponent?.({})}
-          </div>
+          <Sheet.Provider value={{ close: dismiss }}>
+            <div role="dialog">
+              {backdropComponent?.({})}
+              {children}
+              {footerComponent?.({})}
+            </div>
+          </Sheet.Provider>
         ) : null;
       },
     ),

@@ -39,6 +39,10 @@ export function connectorCommandLane(
     case "git_status":
     case "watch_git_status":
       return "git";
+    // A search of a long transcript is slow reading, sent as the user types.
+    // It waits with other reading so it never holds a slot a prompt or an
+    // interrupt needs.
+    case "session_search":
     default:
       return "workspace";
   }
@@ -76,6 +80,25 @@ export function isConnectorCommandBarrier(
   );
 }
 
+/**
+ * Whether a command runs beside the lanes. Installing a connector on another
+ * machine, or keeping its link, takes minutes and touches nothing the lanes
+ * guard. That connector also pairs
+ * before the install returns, and pairing stops what this one ran on the
+ * machine, so a barrier that waited for the install would wait for itself.
+ */
+export function isConnectorCommandDetached(
+  command: Extract<HostConnectorCommand, { type: "request" }>,
+): boolean {
+  return [
+    "install_connector",
+    "link_machine",
+    "set_machine_links",
+    "unlink_machine",
+    "update_connector",
+  ].includes(command.request.type);
+}
+
 export class ConnectorCommandScheduler {
   private readonly lanes: Record<ConnectorCommandLane, Lane>;
   private sequence = 0;
@@ -104,6 +127,10 @@ export class ConnectorCommandScheduler {
 
   enqueue(command: Extract<HostConnectorCommand, { type: "request" }>): void {
     if (this.closed) return;
+    if (isConnectorCommandDetached(command)) {
+      void this.handle(command).catch(() => {});
+      return;
+    }
     const lane = this.lanes[connectorCommandLane(command)];
     lane.pending.push({
       command,

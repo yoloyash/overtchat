@@ -443,13 +443,69 @@ export type HostConnectorListItem = {
     version: string;
     command: string;
   } | null;
+  /**
+   * The connector that installed this one over SSH and carries its traffic to
+   * the server. Null for a connector that dials on its own; absent from a
+   * server that predates links.
+   */
+  via?: {
+    connectorId: string;
+    sshAlias: string;
+    /** Null until the connector that keeps the link has reported on it. */
+    link: { state: MachineLinkState; error: string | null } | null;
+  } | null;
+  /**
+   * Set while the connector is behind the server and can upgrade itself when
+   * asked. Null otherwise; absent from a server that predates it.
+   */
+  update?: {
+    status: "available" | "running" | "failed";
+    error: string | null;
+  } | null;
 };
+
+/** A link one connector keeps open so another can reach the server. */
+export type MachineLinkState = "connecting" | "up" | "down";
 
 export type HostConnectorPairing = {
   pairCode: string;
   expiresAt: number;
   command: string;
+  /** Whether a connector is running the command on the machine over SSH. */
+  installing?: boolean;
 };
+
+/** An install a connector runs on a machine it reaches over SSH. */
+export type HostConnectorInstallStatus = {
+  connectorId: string;
+  sshAlias: string;
+  /** `installed` is reported for a short while, then the entry is dropped. */
+  status: "running" | "failed" | "installed";
+  /** What the installer reported when it failed. */
+  error: string | null;
+  /** The machine cannot have a connector at all, so no command is offered. */
+  unsupported?: boolean;
+  /** Once installed: the machine's own connector, new or already there. */
+  machineConnectorId?: string | null;
+};
+
+/** What the connector that runs a pairing command becomes. */
+export type HostConnectorPairingRequest =
+  /** Another machine, beside the connectors already paired. */
+  | { target: "new" }
+  /** A connector paired before, which keeps its workspaces and chats. */
+  | { target: "connector"; connectorId: string }
+  /**
+   * A machine `connectorId` reaches over SSH. Its workspaces and chats move to
+   * the connector installed on it.
+   */
+  | {
+      target: "machine";
+      connectorId: string;
+      sshAlias: string;
+      /** Asks `connectorId` to run the install command over SSH itself. */
+      install?: boolean;
+    };
 
 export type AgentModel = {
   provider: AgentProviderId;

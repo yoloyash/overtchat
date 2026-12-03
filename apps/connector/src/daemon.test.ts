@@ -4,13 +4,19 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
+  AgentDaemonRequest,
   AgentDaemonSessionDescriptor,
   AgentQueuedMessage,
   AgentRuntimeEnvelope,
   HostConnectorCommand,
   HostConnectorEventPayload,
 } from "@overtchat/agent-bridge";
-import { HOST_CONNECTOR_PROTOCOL_VERSION } from "@overtchat/agent-bridge";
+import {
+  HOST_CONNECTOR_PROTOCOL_VERSION,
+  HostConnectorRequestError,
+  MACHINE_UNSUPPORTED,
+} from "@overtchat/agent-bridge";
+import type { MachineLinks } from "./machine-links.js";
 
 const mocks = vi.hoisted(() => ({
   configureProcessSpawner: vi.fn(),
@@ -37,6 +43,7 @@ const mocks = vi.hoisted(() => ({
   removeGitWorktree: vi.fn(),
   createTurnChangeTracker: vi.fn(),
   deleteTurnSnapshots: vi.fn(),
+  runSelfUpdate: vi.fn(),
   registryOptions: null as {
     trackTurnChanges?: (descriptor: Record<string, unknown>) => unknown;
     runtimeExited?: (sessionId: string, runtime: unknown) => void | Promise<void>;
@@ -79,6 +86,13 @@ vi.mock("@overtchat/agent-runtime", async (importOriginal) => {
       stopConnection = mocks.stopConnection;
     },
   };
+});
+
+vi.mock("./self-update.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./self-update.js")>();
+  // The real one, unless a test stands in for the upgrade.
+  mocks.runSelfUpdate.mockImplementation(actual.runSelfUpdate);
+  return { ...actual, runSelfUpdate: mocks.runSelfUpdate };
 });
 
 import { ConnectorDaemon } from "./daemon.js";
@@ -1756,6 +1770,192 @@ describe("connector daemon command identity", () => {
         error: "timeline disk failed",
       }),
     );
+    await timelines.close();
+    await journal.close();
+  });
+
+  it("refuses to link machines on a connector that is itself linked", async () => {
+    const { journal, timelines } = await openJournal();
+    const events: HostConnectorEventPayload[] = [];
+    const daemon = new ConnectorDaemon((event) => events.push(event), async () => [], journal, timelines);
+
+    const requests: AgentDaemonRequest[] = [
+      { type: "link_machine", sshAlias: "laptop", pairCode: "ocp_pair.secret", name: "laptop" },
+      { type: "set_machine_links", sshAliases: ["laptop"] },
+      { type: "unlink_machine", sshAlias: "laptop", uninstall: true },
+    ];
+    for (const request of requests) {
+      await daemon.handle({ type: "request", requestId: request.type, request });
+    }
+
+    expect(events).toEqual(
+      ["link_machine", "set_machine_links", "unlink_machine"].map((requestId) => ({
+        type: "response",
+        requestId,
+        success: false,
+        error: "This Host Connector cannot link other machines.",
+      })),
+    );
+    await daemon.stop();
+    await timelines.close();
+    await journal.close();
+  });
+
+  it("hands link requests to its machine links and closes them on shutdown", async () => {
+    const { journal, timelines } = await openJournal();
+    const events: HostConnectorEventPayload[] = [];
+    const machineLinks = {
+      link: vi.fn().mockResolvedValue({ existing: { connectorId: "connector-laptop" } }),
+      set: vi.fn(),
+      unlink: vi.fn().mockRejectedValue(new Error("Could not reach laptop over SSH.")),
+      stop: vi.fn().mockResolvedValue(undefined),
+    };
+    const daemon = new ConnectorDaemon(
+      (event) => events.push(event),
+      async () => [],
+      journal,
+      timelines,
+      undefined,
+      undefined,
+      undefined,
+      machineLinks as unknown as MachineLinks,
+    );
+    const link = { type: "link_machine", sshAlias: "laptop", pairCode: "ocp_pair.secret", name: "laptop" } as const;
+
+    await daemon.handle({ type: "request", requestId: "link", request: link });
+    await daemon.handle({
+      type: "request",
+      requestId: "links",
+      request: { type: "set_machine_links", sshAliases: ["laptop", "desk"] },
+    });
+    await daemon.handle({
+      type: "request",
+      requestId: "unlink",
+      request: { type: "unlink_machine", sshAlias: "laptop", uninstall: true },
+    });
+
+    expect(machineLinks.link).toHaveBeenCalledWith(link);
+    expect(machineLinks.set).toHaveBeenCalledWith(["laptop", "desk"]);
+    expect(machineLinks.unlink).toHaveBeenCalledWith("laptop", true, undefined);
+    expect(events).toEqual([
+      {
+        type: "response",
+        requestId: "link",
+        success: true,
+        data: { existing: { connectorId: "connector-laptop" } },
+      },
+      { type: "response", requestId: "links", success: true, data: {} },
+      {
+        type: "response",
+        requestId: "unlink",
+        success: false,
+        error: "Could not reach laptop over SSH.",
+      },
+    ]);
+
+    expect(machineLinks.stop).not.toHaveBeenCalled();
+    await daemon.stop();
+    expect(machineLinks.stop).toHaveBeenCalledOnce();
+    await timelines.close();
+    await journal.close();
+  });
+
+  it("says when a machine cannot have a connector at all", async () => {
+    const { journal, timelines } = await openJournal();
+    const events: HostConnectorEventPayload[] = [];
+    const machineLinks = {
+      link: vi.fn().mockRejectedValue(
+        new HostConnectorRequestError("laptop runs Windows.", MACHINE_UNSUPPORTED),
+      ),
+      stop: vi.fn().mockResolvedValue(undefined),
+    };
+    const daemon = new ConnectorDaemon(
+      (event) => events.push(event),
+      async () => [],
+      journal,
+      timelines,
+      undefined,
+      undefined,
+      undefined,
+      machineLinks as unknown as MachineLinks,
+    );
+
+    await daemon.handle({
+      type: "request",
+      requestId: "link",
+      request: { type: "link_machine", sshAlias: "laptop", pairCode: "ocp_pair.secret", name: "laptop" },
+    });
+
+    expect(events).toEqual([
+      {
+        type: "response",
+        requestId: "link",
+        success: false,
+        error: "laptop runs Windows.",
+        code: "machine_unsupported",
+      },
+    ]);
+    await daemon.stop();
+    await timelines.close();
+    await journal.close();
+  });
+
+  it("answers an update request without restarting when it is not behind", async () => {
+    const { journal, timelines } = await openJournal();
+    const events: HostConnectorEventPayload[] = [];
+    const daemon = new ConnectorDaemon((event) => events.push(event), async () => [], journal, timelines);
+
+    await daemon.handle({
+      type: "request",
+      requestId: "update",
+      request: { type: "update_connector", version: "0.0.1" },
+    });
+
+    expect(events).toEqual([
+      { type: "response", requestId: "update", success: true, data: { status: "current" } },
+    ]);
+    await daemon.stop();
+    await timelines.close();
+    await journal.close();
+  });
+
+  it("does not hold its own stop up waiting for the upgrade that caused it", async () => {
+    const { journal, timelines } = await openJournal();
+    const events: HostConnectorEventPayload[] = [];
+    // Long enough that waiting out the request would fail the test.
+    const daemon = new ConnectorDaemon(
+      (event) => events.push(event),
+      async () => [],
+      journal,
+      timelines,
+      () => {},
+      60_000,
+    );
+    let stopping: AbortSignal | undefined;
+    // The upgrade stops this connector and only ends once it has stopped.
+    mocks.runSelfUpdate.mockImplementationOnce(
+      (_version: string, _current: string, _environment: unknown, signal: AbortSignal) => {
+        stopping = signal;
+        return new Promise((_, reject) => {
+          signal.addEventListener("abort", () =>
+            reject(new Error("The Host Connector is restarting for its update.")),
+          );
+        });
+      },
+    );
+
+    const update = daemon.handle({
+      type: "request",
+      requestId: "update",
+      request: { type: "update_connector", version: "99.0.0" },
+    });
+    await vi.waitFor(() => expect(stopping).toBeDefined());
+    expect(stopping!.aborted).toBe(false);
+
+    await daemon.stop();
+    await update;
+
+    expect(stopping!.aborted).toBe(true);
     await timelines.close();
     await journal.close();
   });

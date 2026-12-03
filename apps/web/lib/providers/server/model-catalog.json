@@ -659,22 +659,22 @@
       "input": 922000,
       "output": 128000,
       "cost": {
-        "cache_read": 0.4,
-        "cache_write": 5,
+        "cache_read": 0.5,
+        "cache_write": 6.25,
         "context_over_200k": {
-          "cache_read": 0.8,
-          "cache_write": 10,
-          "input": 8,
-          "output": 30
+          "cache_read": 1,
+          "cache_write": 12.5,
+          "input": 10,
+          "output": 45
         },
-        "input": 4,
-        "output": 20,
+        "input": 5,
+        "output": 30,
         "tiers": [
           {
-            "cache_read": 0.8,
-            "cache_write": 10,
-            "input": 8,
-            "output": 30,
+            "cache_read": 1,
+            "cache_write": 12.5,
+            "input": 10,
+            "output": 45,
             "tier": {
               "size": 272000,
               "type": "context"
@@ -765,22 +765,22 @@
       "input": 922000,
       "output": 128000,
       "cost": {
-        "cache_read": 0.4,
-        "cache_write": 5,
+        "cache_read": 0.5,
+        "cache_write": 6.25,
         "context_over_200k": {
-          "cache_read": 0.8,
-          "cache_write": 10,
-          "input": 8,
-          "output": 30
+          "cache_read": 1,
+          "cache_write": 12.5,
+          "input": 10,
+          "output": 45
         },
-        "input": 4,
-        "output": 20,
+        "input": 5,
+        "output": 30,
         "tiers": [
           {
-            "cache_read": 0.8,
-            "cache_write": 10,
-            "input": 8,
-            "output": 30,
+            "cache_read": 1,
+            "cache_write": 12.5,
+            "input": 10,
+            "output": 45,
             "tier": {
               "size": 272000,
               "type": "context"
@@ -1448,22 +1448,22 @@
       "input": 922000,
       "output": 128000,
       "cost": {
-        "cache_read": 0.4,
-        "cache_write": 5,
+        "cache_read": 0.5,
+        "cache_write": 6.25,
         "context_over_200k": {
-          "cache_read": 0.8,
-          "cache_write": 10,
-          "input": 8,
-          "output": 30
+          "cache_read": 1,
+          "cache_write": 12.5,
+          "input": 10,
+          "output": 45
         },
-        "input": 4,
-        "output": 20,
+        "input": 5,
+        "output": 30,
         "tiers": [
           {
-            "cache_read": 0.8,
-            "cache_write": 10,
-            "input": 8,
-            "output": 30,
+            "cache_read": 1,
+            "cache_write": 12.5,
+            "input": 10,
+            "output": 45,
             "tier": {
               "size": 272000,
               "type": "context"
@@ -2103,52 +2103,6 @@
         ]
       }
     },
-    "claude-sonnet-4-5": {
-      "context": 200000,
-      "output": 64000,
-      "cost": {
-        "cache_read": 0.3,
-        "cache_write": 3.75,
-        "input": 3,
-        "output": 15
-      },
-      "input_modalities": [
-        "text",
-        "image",
-        "pdf"
-      ],
-      "output_modalities": [
-        "text"
-      ],
-      "attachment": true,
-      "tool_call": true,
-      "reasoning": true,
-      "structured_output": true,
-      "temperature": true
-    },
-    "claude-sonnet-4-5-20250929": {
-      "context": 200000,
-      "output": 64000,
-      "cost": {
-        "cache_read": 0.3,
-        "cache_write": 3.75,
-        "input": 3,
-        "output": 15
-      },
-      "input_modalities": [
-        "text",
-        "image",
-        "pdf"
-      ],
-      "output_modalities": [
-        "text"
-      ],
-      "attachment": true,
-      "tool_call": true,
-      "reasoning": true,
-      "structured_output": true,
-      "temperature": true
-    },
     "claude-sonnet-4-6": {
       "context": 1000000,
       "output": 128000,
@@ -2328,7 +2282,7 @@
       "cost": {
         "cache_read": 0.03,
         "input": 0.3,
-        "input_audio": 1,
+        "input_audio": 0.3,
         "output": 2.5
       },
       "input_modalities": [
@@ -2418,25 +2372,9 @@
       "context": 1048576,
       "output": 65536,
       "cost": {
-        "cache_read": 0.125,
-        "context_over_200k": {
-          "cache_read": 0.25,
-          "input": 2.5,
-          "output": 15
-        },
-        "input": 1.25,
-        "output": 10,
-        "tiers": [
-          {
-            "cache_read": 0.25,
-            "input": 2.5,
-            "output": 15,
-            "tier": {
-              "size": 200000,
-              "type": "context"
-            }
-          }
-        ]
+        "cache_read": 0.075,
+        "input": 0.75,
+        "output": 3.75
       },
       "input_modalities": [
         "text",
@@ -2992,10 +2930,10 @@
       "context": 1048576,
       "output": 32768,
       "cost": {
-        "cache_read": 0.1,
-        "input": 2,
-        "input_audio": 2,
-        "output": 10
+        "cache_read": 0.2,
+        "input": 4,
+        "input_audio": 4,
+        "output": 20
       },
       "input_modalities": [
         "text",
@@ -3026,10 +2964,10 @@
       "context": 1048576,
       "output": 32768,
       "cost": {
-        "cache_read": 0.1,
-        "input": 2,
-        "input_audio": 2,
-        "output": 10
+        "cache_read": 0.2,
+        "input": 4,
+        "input_audio": 4,
+        "output": 20
       },
       "input_modalities": [
         "text",
@@ -4827,6 +4765,27 @@
       "reasoning": false,
       "structured_output": false,
       "temperature": true
+    },
+    "global.amazon.ergo-1.0": {
+      "context": 1048576,
+      "output": 131072,
+      "cost": {
+        "cache_read": 0.03,
+        "cache_write": 1.25,
+        "input": 1,
+        "output": 3
+      },
+      "input_modalities": [
+        "text"
+      ],
+      "output_modalities": [
+        "text"
+      ],
+      "attachment": false,
+      "tool_call": true,
+      "reasoning": true,
+      "structured_output": true,
+      "temperature": false
     },
     "global.amazon.nova-2-lite-v1:0": {
       "context": 1000000,
@@ -7438,6 +7397,27 @@
       "reasoning": true,
       "structured_output": true,
       "temperature": true
+    },
+    "us.amazon.ergo-1.0": {
+      "context": 1048576,
+      "output": 131072,
+      "cost": {
+        "cache_read": 0.033,
+        "cache_write": 1.375,
+        "input": 1.1,
+        "output": 3.3
+      },
+      "input_modalities": [
+        "text"
+      ],
+      "output_modalities": [
+        "text"
+      ],
+      "attachment": false,
+      "tool_call": true,
+      "reasoning": true,
+      "structured_output": true,
+      "temperature": false
     },
     "us.amazon.nova-2-lite-v1:0": {
       "context": 1000000,

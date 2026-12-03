@@ -4,9 +4,24 @@ import {
   randomBytes,
   timingSafeEqual,
 } from "node:crypto";
-import { and, asc, desc, eq, gt, isNull, lt, or } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  isNull,
+  lt,
+  notInArray,
+  or,
+} from "drizzle-orm";
+import { MANAGED_HOST_CONNECTOR_NAME } from "@overtchat/agent-bridge";
 import { db } from "@/lib/db/client";
 import {
+  agentConnections,
+  agentHosts,
+  agentSessions,
+  agentWorkspaces,
   hostConnectorPairings,
   hostConnectors,
   user,
@@ -15,6 +30,32 @@ import {
 const PAIRING_TTL_MS = 10 * 60_000;
 
 export type HostConnectorRow = typeof hostConnectors.$inferSelect;
+
+/** What the connector that redeems a pairing code becomes. */
+export type HostConnectorPairingTarget =
+  /** Another machine, alongside the connectors already paired. */
+  | { type: "new" }
+  /** The same connector again, keeping its machines and sessions. */
+  | { type: "connector"; connectorId: string }
+  /**
+   * The machine `connectorId` reaches over SSH as `sshAlias`. Its workspaces
+   * and sessions move to the connector installed on it.
+   */
+  | {
+      type: "machine";
+      connectorId: string;
+      sshAlias: string;
+      /** The new connector reaches the server through `connectorId`. */
+      linked?: boolean;
+    };
+
+/** An SSH machine's records after they moved to its own connector. */
+export type AdoptedAgentMachine = {
+  fromConnectorId: string;
+  sshAlias: string;
+  workspaceIds: string[];
+  sessionIds: string[];
+};
 
 function installationOwnerUserId(): string | null {
   return (
@@ -68,21 +109,53 @@ function parseCredential(
     : null;
 }
 
-export function createHostConnectorPairing(userId: string): {
+function pairingTargetCondition(target: HostConnectorPairingTarget) {
+  return and(
+    target.type === "connector"
+      ? eq(hostConnectorPairings.connectorId, target.connectorId)
+      : isNull(hostConnectorPairings.connectorId),
+    target.type === "machine"
+      ? and(
+          eq(hostConnectorPairings.adoptConnectorId, target.connectorId),
+          eq(hostConnectorPairings.adoptSshAlias, target.sshAlias),
+        )
+      : isNull(hostConnectorPairings.adoptConnectorId),
+  );
+}
+
+export function createHostConnectorPairing(
+  userId: string,
+  target: HostConnectorPairingTarget = { type: "new" },
+): {
   pairCode: string;
   expiresAt: Date;
 } {
   const pair = credential("ocp");
   const expiresAt = new Date(Date.now() + PAIRING_TTL_MS);
   db.transaction((tx) => {
+    // A newer code for the same machine replaces the one it was asked for
+    // before; codes for other machines stay valid alongside it.
     tx.delete(hostConnectorPairings)
-      .where(eq(hostConnectorPairings.userId, userId))
+      .where(
+        and(
+          eq(hostConnectorPairings.userId, userId),
+          or(
+            pairingTargetCondition(target),
+            lt(hostConnectorPairings.expiresAt, new Date()),
+          ),
+        ),
+      )
       .run();
     tx.insert(hostConnectorPairings)
       .values({
         id: pair.id,
         userId,
         secretHash: pair.secretHash,
+        connectorId: target.type === "connector" ? target.connectorId : null,
+        adoptConnectorId:
+          target.type === "machine" ? target.connectorId : null,
+        adoptSshAlias: target.type === "machine" ? target.sshAlias : null,
+        linked: target.type === "machine" && target.linked === true,
         expiresAt,
       })
       .run();
@@ -103,15 +176,20 @@ export function provisionManagedHostConnector(input: {
       .where(eq(hostConnectors.managed, true))
       .limit(1)
       .get();
-    const ownerConnector = installationOwner
-      ? tx
-          .select()
-          .from(hostConnectors)
-          .where(eq(hostConnectors.userId, installationOwner))
-          .limit(1)
-          .get()
-      : null;
-    const existing = managed ?? ownerConnector;
+    // Setup takes over the connector an administrator paired by hand on this
+    // server. With several paired there is no telling which one that is, so
+    // the managed connector is added beside them.
+    const ownerConnectors =
+      managed || !installationOwner
+        ? []
+        : tx
+            .select()
+            .from(hostConnectors)
+            .where(eq(hostConnectors.userId, installationOwner))
+            .limit(2)
+            .all();
+    const existing =
+      managed ?? (ownerConnectors.length === 1 ? ownerConnectors[0] : null);
     const ownerUserId = existing?.userId ?? installationOwner;
     const connector = existing
       ? tx
@@ -167,11 +245,229 @@ export function getManagedHostConnector(): HostConnectorRow | null {
   );
 }
 
+type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * Hands the machine a connector reaches over SSH to the connector installed
+ * on it. The agents, workspaces and sessions hang off the machine's records
+ * and name paths on that machine, so only the way to reach it changes. Where
+ * the receiving connector already has the same agent or folder, the records
+ * are folded into its own.
+ */
+function moveSshMachine(
+  tx: Transaction,
+  input: {
+    userId: string;
+    fromConnectorId: string;
+    sshAlias: string;
+    toConnectorId: string;
+    name: string;
+  },
+): AdoptedAgentMachine {
+  const hosts = tx
+    .select({ id: agentHosts.id })
+    .from(agentHosts)
+    .where(
+      and(
+        eq(agentHosts.userId, input.userId),
+        eq(agentHosts.connectorId, input.fromConnectorId),
+        eq(agentHosts.transport, "ssh"),
+        eq(agentHosts.sshAlias, input.sshAlias),
+      ),
+    )
+    .all();
+  const workspaceIds: string[] = [];
+  const sessionIds: string[] = [];
+  for (const host of hosts) {
+    const connections = tx
+      .select({ id: agentConnections.id, provider: agentConnections.provider })
+      .from(agentConnections)
+      .where(eq(agentConnections.hostId, host.id))
+      .all();
+    let folded = connections.length > 0;
+    for (const connection of connections) {
+      const workspaces = tx
+        .select({ id: agentWorkspaces.id, path: agentWorkspaces.path })
+        .from(agentWorkspaces)
+        .where(eq(agentWorkspaces.connectionId, connection.id))
+        .all();
+      for (const workspace of workspaces) {
+        workspaceIds.push(workspace.id);
+        sessionIds.push(
+          ...tx
+            .select({ id: agentSessions.id })
+            .from(agentSessions)
+            .where(eq(agentSessions.workspaceId, workspace.id))
+            .all()
+            .map((session) => session.id),
+        );
+      }
+      // The same agent the receiving connector already runs on this machine.
+      const own = tx
+        .select({ id: agentConnections.id })
+        .from(agentConnections)
+        .innerJoin(agentHosts, eq(agentConnections.hostId, agentHosts.id))
+        .where(
+          and(
+            eq(agentHosts.userId, input.userId),
+            eq(agentHosts.connectorId, input.toConnectorId),
+            eq(agentHosts.transport, "local"),
+            eq(agentConnections.provider, connection.provider),
+          ),
+        )
+        .get();
+      if (!own) {
+        folded = false;
+        continue;
+      }
+      for (const workspace of workspaces) {
+        const ownWorkspace = tx
+          .select({ id: agentWorkspaces.id })
+          .from(agentWorkspaces)
+          .where(
+            and(
+              eq(agentWorkspaces.connectionId, own.id),
+              eq(agentWorkspaces.path, workspace.path),
+            ),
+          )
+          .get();
+        if (!ownWorkspace) {
+          tx.update(agentWorkspaces)
+            .set({ connectionId: own.id, updatedAt: new Date() })
+            .where(eq(agentWorkspaces.id, workspace.id))
+            .run();
+          continue;
+        }
+        // A transcript both already list is one session, not two.
+        const listed = tx
+          .select({ path: agentSessions.providerSessionPath })
+          .from(agentSessions)
+          .where(eq(agentSessions.workspaceId, ownWorkspace.id))
+          .all()
+          .map((session) => session.path);
+        tx.update(agentSessions)
+          .set({ workspaceId: ownWorkspace.id })
+          .where(
+            and(
+              eq(agentSessions.workspaceId, workspace.id),
+              listed.length === 0
+                ? undefined
+                : notInArray(agentSessions.providerSessionPath, listed),
+            ),
+          )
+          .run();
+        tx.delete(agentWorkspaces)
+          .where(eq(agentWorkspaces.id, workspace.id))
+          .run();
+      }
+      tx.delete(agentConnections)
+        .where(eq(agentConnections.id, connection.id))
+        .run();
+    }
+    if (folded) {
+      tx.delete(agentHosts).where(eq(agentHosts.id, host.id)).run();
+    } else {
+      tx.update(agentHosts)
+        .set({
+          connectorId: input.toConnectorId,
+          transport: "local",
+          sshAlias: null,
+          name: input.name,
+          updatedAt: new Date(),
+        })
+        .where(eq(agentHosts.id, host.id))
+        .run();
+    }
+  }
+  return {
+    fromConnectorId: input.fromConnectorId,
+    sshAlias: input.sshAlias,
+    workspaceIds,
+    sessionIds,
+  };
+}
+
+/**
+ * Moves an SSH machine's records to a connector that machine already has.
+ * Null when that connector is not this user's.
+ */
+export function moveSshMachineToConnector(input: {
+  userId: string;
+  fromConnectorId: string;
+  sshAlias: string;
+  toConnectorId: string;
+}): AdoptedAgentMachine | null {
+  return db.transaction((tx) => {
+    const connector = tx
+      .select({ id: hostConnectors.id, name: hostConnectors.name })
+      .from(hostConnectors)
+      .where(
+        and(
+          eq(hostConnectors.id, input.toConnectorId),
+          eq(hostConnectors.userId, input.userId),
+        ),
+      )
+      .get();
+    if (!connector || connector.id === input.fromConnectorId) return null;
+    return moveSshMachine(tx, { ...input, name: connector.name });
+  });
+}
+
+/** Whether any account has a connector with this id. */
+export function hostConnectorExists(id: string): boolean {
+  return (
+    db
+      .select({ id: hostConnectors.id })
+      .from(hostConnectors)
+      .where(eq(hostConnectors.id, id))
+      .get() !== undefined
+  );
+}
+
+/** The connector installed on an SSH machine that another one links. */
+export function getLinkedHostConnectorId(
+  viaConnectorId: string,
+  sshAlias: string,
+): string | null {
+  return (
+    db
+      .select({ id: hostConnectors.id })
+      .from(hostConnectors)
+      .where(
+        and(
+          eq(hostConnectors.viaConnectorId, viaConnectorId),
+          eq(hostConnectors.viaSshAlias, sshAlias),
+        ),
+      )
+      .orderBy(desc(hostConnectors.createdAt))
+      .get()?.id ?? null
+  );
+}
+
+/** The SSH machines whose connectors reach the server through this one. */
+export function listLinkedSshAliases(connectorId: string): string[] {
+  return db
+    .select({ sshAlias: hostConnectors.viaSshAlias })
+    .from(hostConnectors)
+    .where(eq(hostConnectors.viaConnectorId, connectorId))
+    .all()
+    .flatMap((row) => (row.sshAlias ? [row.sshAlias] : []));
+}
+
 export function consumeHostConnectorPairing(input: {
   pairCode: string;
   name: string;
   version: string | null;
-}): { connector: HostConnectorRow; token: string } | null {
+  /**
+   * Whether the connector reaches this server through the one that installed
+   * it. The same code run by hand pairs a connector that dials on its own.
+   */
+  linked?: boolean;
+}): {
+  connector: HostConnectorRow;
+  token: string;
+  adopted: AdoptedAgentMachine | null;
+} | null {
   const parsed = parseCredential(input.pairCode, "ocp");
   if (!parsed) return null;
   const pair = db
@@ -202,14 +498,8 @@ export function consumeHostConnectorPairing(input: {
       .get();
     if (!consumed) return null;
 
-    const existing = tx
-      .select()
-      .from(hostConnectors)
-      .where(eq(hostConnectors.userId, consumed.userId))
-      .get();
-    let connector: HostConnectorRow | undefined;
-    if (existing) {
-      connector = tx
+    if (consumed.connectorId) {
+      const connector = tx
         .update(hostConnectors)
         .set({
           name: input.name,
@@ -218,28 +508,58 @@ export function consumeHostConnectorPairing(input: {
           lastSeenAt: new Date(),
           updatedAt: new Date(),
         })
-        .where(eq(hostConnectors.id, existing.id))
+        .where(
+          and(
+            eq(hostConnectors.id, consumed.connectorId),
+            eq(hostConnectors.userId, consumed.userId),
+            eq(hostConnectors.managed, false),
+          ),
+        )
         .returning()
         .get();
-    } else {
-      connector = tx
-        .insert(hostConnectors)
-        .values({
-          id: token.id,
-          userId: consumed.userId,
-          name: input.name,
-          tokenHash: token.secretHash,
-          version: input.version,
-          lastSeenAt: new Date(),
-        })
-        .returning()
-        .get();
+      return connector
+        ? {
+            connector,
+            token: `oct_${connector.id}.${token.secret}`,
+            adopted: null,
+          }
+        : null;
     }
+
+    const connector = tx
+      .insert(hostConnectors)
+      .values({
+        id: token.id,
+        userId: consumed.userId,
+        name: input.name,
+        tokenHash: token.secretHash,
+        version: input.version,
+        ...(input.linked === true &&
+        consumed.linked &&
+        consumed.adoptConnectorId &&
+        consumed.adoptSshAlias
+          ? {
+              viaConnectorId: consumed.adoptConnectorId,
+              viaSshAlias: consumed.adoptSshAlias,
+            }
+          : {}),
+        lastSeenAt: new Date(),
+      })
+      .returning()
+      .get();
     if (!connector) throw new Error("Failed to pair the Host Connector.");
-    const tokenValue = existing
-      ? `oct_${existing.id}.${token.secret}`
-      : token.value;
-    return { connector, token: tokenValue };
+
+    let adopted: AdoptedAgentMachine | null = null;
+    if (consumed.adoptConnectorId && consumed.adoptSshAlias) {
+      adopted = moveSshMachine(tx, {
+        userId: consumed.userId,
+        fromConnectorId: consumed.adoptConnectorId,
+        sshAlias: consumed.adoptSshAlias,
+        toConnectorId: connector.id,
+        name: consumed.adoptSshAlias,
+      });
+    }
+    return { connector, token: token.value, adopted };
   });
 }
 
@@ -267,6 +587,7 @@ export function listHostConnectors(userId: string): HostConnectorRow[] {
     .select()
     .from(hostConnectors)
     .where(eq(hostConnectors.userId, userId))
+    .orderBy(asc(hostConnectors.createdAt))
     .all();
 }
 
@@ -319,6 +640,44 @@ export function getOwnedHostConnector(
         and(eq(hostConnectors.id, id), eq(hostConnectors.userId, userId)),
       )
       .get() ?? null
+  );
+}
+
+/**
+ * What the computer a connector runs on is called. The one setup installs is
+ * on the server; any other is known by the name it paired with.
+ */
+export function hostConnectorMachineName(connectorId: string): string {
+  const connector = db
+    .select({ name: hostConnectors.name, managed: hostConnectors.managed })
+    .from(hostConnectors)
+    .where(eq(hostConnectors.id, connectorId))
+    .get();
+  return !connector || connector.managed
+    ? MANAGED_HOST_CONNECTOR_NAME
+    : connector.name;
+}
+
+/** Whether the user reaches a machine over SSH as `sshAlias` from a connector. */
+export function hasSshAgentMachine(
+  userId: string,
+  connectorId: string,
+  sshAlias: string,
+): boolean {
+  return (
+    db
+      .select({ id: agentHosts.id })
+      .from(agentHosts)
+      .where(
+        and(
+          eq(agentHosts.userId, userId),
+          eq(agentHosts.connectorId, connectorId),
+          eq(agentHosts.transport, "ssh"),
+          eq(agentHosts.sshAlias, sshAlias),
+        ),
+      )
+      .limit(1)
+      .get() !== undefined
   );
 }
 

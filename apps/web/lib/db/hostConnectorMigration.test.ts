@@ -188,3 +188,89 @@ describe("managed connector migration", () => {
     database.close();
   });
 });
+
+describe("many connectors migration", () => {
+  it("lets an administrator own several connectors and names their machines", () => {
+    const file = path.join(
+      os.tmpdir(),
+      `overtchat-many-connectors-${process.pid}-${Date.now()}.db`,
+    );
+    const database = new Database(file);
+    try {
+      database.pragma("foreign_keys = ON");
+      database.exec(`
+        CREATE TABLE user (id TEXT PRIMARY KEY NOT NULL);
+        INSERT INTO user (id) VALUES ('admin');
+        CREATE TABLE host_connectors (
+          id TEXT PRIMARY KEY NOT NULL,
+          user_id TEXT REFERENCES user(id) ON DELETE CASCADE,
+          managed INTEGER NOT NULL DEFAULT false,
+          name TEXT NOT NULL,
+          token_hash TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX host_connectors_userId_idx ON host_connectors (user_id);
+        CREATE TABLE host_connector_pairings (
+          id TEXT PRIMARY KEY NOT NULL,
+          user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+          secret_hash TEXT NOT NULL,
+          expires_at INTEGER NOT NULL
+        );
+        CREATE UNIQUE INDEX host_connector_pairings_userId_idx
+          ON host_connector_pairings (user_id);
+        CREATE TABLE agent_hosts (
+          id TEXT PRIMARY KEY NOT NULL,
+          user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+          connector_id TEXT NOT NULL REFERENCES host_connectors(id) ON DELETE CASCADE,
+          name TEXT NOT NULL,
+          transport TEXT NOT NULL,
+          ssh_alias TEXT
+        );
+        INSERT INTO host_connectors (id, user_id, managed, name, token_hash) VALUES
+          ('paired', 'admin', 0, 'studio', 'hash');
+        INSERT INTO host_connectors (id, user_id, managed, name, token_hash) VALUES
+          ('managed', NULL, 1, 'server', 'hash');
+        INSERT INTO host_connector_pairings (id, user_id, secret_hash, expires_at)
+          VALUES ('pending', 'admin', 'hash', 1);
+        INSERT INTO agent_hosts (id, user_id, connector_id, name, transport, ssh_alias) VALUES
+          ('paired-local', 'admin', 'paired', 'This server', 'local', NULL),
+          ('paired-ssh', 'admin', 'paired', 'nas', 'ssh', 'nas'),
+          ('managed-local', 'admin', 'managed', 'This server', 'local', NULL);
+      `);
+      const migration = fs.readFileSync(
+        path.resolve(process.cwd(), "drizzle/0037_many_connectors.sql"),
+        "utf8",
+      );
+      for (const statement of migration.split("--> statement-breakpoint")) {
+        if (statement.trim()) database.exec(statement);
+      }
+
+      // A machine with its own connector is known by that connector's name;
+      // the server's, and machines reached over SSH, keep theirs.
+      expect(
+        database.prepare("SELECT id, name FROM agent_hosts ORDER BY id").all(),
+      ).toEqual([
+        { id: "managed-local", name: "This server" },
+        { id: "paired-local", name: "studio" },
+        { id: "paired-ssh", name: "nas" },
+      ]);
+      database
+        .prepare(
+          "INSERT INTO host_connectors (id, user_id, name, token_hash) VALUES ('second', 'admin', 'laptop', 'hash')",
+        )
+        .run();
+      database
+        .prepare(
+          "INSERT INTO host_connector_pairings (id, user_id, secret_hash, expires_at, adopt_connector_id, adopt_ssh_alias) VALUES ('machine', 'admin', 'hash', 1, 'paired', 'nas')",
+        )
+        .run();
+      // A code for a connector goes with the connector.
+      database.prepare("DELETE FROM host_connectors WHERE id = 'paired'").run();
+      expect(
+        database.prepare("SELECT id FROM host_connector_pairings ORDER BY id").all(),
+      ).toEqual([{ id: "pending" }]);
+    } finally {
+      database.close();
+      fs.rmSync(file, { force: true });
+    }
+  });
+});

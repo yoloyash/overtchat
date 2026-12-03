@@ -452,12 +452,13 @@ export const ChainOfThought = memo(
 
 const NO_STEPS: ActivityPart[] = [];
 
-/**
- * From sending until the first output: the same status line the reply's
- * steps take over, so waiting reads as one continuous state.
- */
 export function ResponsePending() {
-  return <ChainOfThought parts={NO_STEPS} active />;
+  const { t } = useTranslation();
+  return (
+    <View accessible accessibilityLabel={t("chat.messages.assistantResponding")} accessibilityLiveRegion="polite">
+      <ChainOfThought parts={NO_STEPS} active />
+    </View>
+  );
 }
 
 type RailIcon =

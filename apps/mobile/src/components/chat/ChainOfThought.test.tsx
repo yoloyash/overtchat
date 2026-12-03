@@ -3,7 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { parseHTML } from "linkedom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { I18nextProvider } from "react-i18next";
-import { i18n } from "@overtchat/shared/i18n";
+import { formatResponseElapsed, i18n } from "@overtchat/shared/i18n";
 import {
   groupMessageParts,
   type CalendarToolPart,
@@ -103,7 +103,7 @@ vi.mock("react-native", () => {
 });
 
 import { ChainOfThought, ResponsePending } from "./ChainOfThought";
-import { formatResponseElapsed, ResponseStartContext } from "./ResponseTimer";
+import { ResponseStatusContext } from "./ResponseTimer";
 
 let root: Root;
 let container: HTMLElement;
@@ -572,16 +572,16 @@ it("formats the wait without zero remainders", () => {
   expect(formatResponseElapsed(3_900_000, i18n.t)).toBe("1h 5m");
 });
 
-it("counts the wait in a chip from three seconds on, only while active", async () => {
+it("keeps the elapsed time as waiting gives way to reasoning", async () => {
   vi.useFakeTimers();
   try {
     vi.setSystemTime(10_000);
     await act(async () => {
       root.render(
-        <ResponseStartContext.Provider value={10_000}>
+        <ResponseStatusContext.Provider value={{ startedAt: 10_000, visible: true }}>
           <ResponsePending />
           <ChainOfThought parts={[thought, search]} active={false} />
-        </ResponseStartContext.Provider>,
+        </ResponseStatusContext.Provider>,
       );
     });
     expect(container.textContent).not.toMatch(/\ds/);
@@ -589,8 +589,25 @@ it("counts the wait in a chip from three seconds on, only while active", async (
     await act(async () => {
       vi.advanceTimersByTime(4_000);
     });
-    // Once, for the active line; the settled steps carry no count.
     expect(container.textContent?.match(/4s/g)).toHaveLength(1);
+
+    await act(async () => {
+      root.render(
+        <ResponseStatusContext.Provider value={{ startedAt: 10_000, visible: true }}>
+          <ChainOfThought parts={[thought]} active />
+        </ResponseStatusContext.Provider>,
+      );
+    });
+    expect(container.textContent).toContain("4s");
+
+    await act(async () => {
+      root.render(
+        <ResponseStatusContext.Provider value={{ startedAt: 10_000, visible: false }}>
+          <ChainOfThought parts={[thought]} active />
+        </ResponseStatusContext.Provider>,
+      );
+    });
+    expect(container.textContent).not.toContain("4s");
   } finally {
     vi.useRealTimers();
   }

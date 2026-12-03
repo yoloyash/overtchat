@@ -10,6 +10,7 @@ import {
   HOST_CONNECTOR_PROTOCOL_VERSION,
   isHostConnectorCommand,
   MAX_AGENT_IMAGE_BYTES,
+  type HostConnectorCapability,
   type AgentPromptImage,
   type HostConnectorEventAck,
   type HostConnectorEventBatch,
@@ -24,6 +25,9 @@ import {
 } from "./config.js";
 import { ConnectorDaemon } from "./daemon.js";
 import { ConnectorProcessHost } from "./runtime.js";
+import { ServerRoute } from "./server-link.js";
+import { MachineLinks } from "./machine-links.js";
+import { canSelfUpdate } from "./self-update.js";
 import { ConnectorInstanceLock } from "./lock.js";
 import { ConnectorStateJournal } from "./state.js";
 import { ConnectorTimelineStore } from "./timeline.js";
@@ -33,6 +37,14 @@ import {
   isConnectorCommandBarrier,
 } from "./command-scheduler.js";
 
+/**
+ * The server writes at least a blank line every 15 seconds. Longer silence
+ * means the route died without closing, which a forwarded port does when the
+ * far end of its SSH link disappears.
+ */
+const CHANNEL_SILENCE_TIMEOUT_MS = 45_000;
+/** A dead route accepts the connection and then never answers. */
+const CHANNEL_OPEN_TIMEOUT_MS = 15_000;
 const RECONNECT_BASE_DELAY_MS = 1_000;
 const RECONNECT_MAX_DELAY_MS = 30_000;
 const EVENT_BATCH_DELAY_MS = 25;
@@ -45,7 +57,7 @@ type LiveSessionEventPayload = Extract<
 
 type LiveEventPayload = Extract<
   HostConnectorEventPayload,
-  { type: "session_event" | "workspace_git_status" }
+  { type: "session_event" | "workspace_git_status" | "machine_link" }
 >;
 
 type LiveEventBatch = {
@@ -81,7 +93,7 @@ function waitForRetry(milliseconds: number, signal: AbortSignal): Promise<void> 
 
 export class ConnectorClient {
   private readonly terminalChannel: TerminalChannel;
-  private readonly capabilities = HOST_CONNECTOR_CAPABILITIES.filter((capability) => capability !== "workspace-terminal-v1" || connectorTerminalSupport().available);
+  private readonly capabilities: HostConnectorCapability[];
   private readonly daemon: ConnectorDaemon;
   private readonly commandScheduler: ConnectorCommandScheduler;
   private readonly stopAbort = new AbortController();
@@ -108,6 +120,7 @@ export class ConnectorClient {
    * Workspace Git statuses use the same latest-wins map under `git:` keys.
    */
   private readonly liveOverflowHints = new Map<string, LiveEventPayload>();
+  private readonly route: ServerRoute;
 
   private constructor(
     private readonly config: ConnectorConfig,
@@ -116,6 +129,20 @@ export class ConnectorClient {
     private readonly lock: ConnectorInstanceLock,
     processHost: ConnectorProcessHost,
   ) {
+    this.route = new ServerRoute(config.linked === true);
+    this.capabilities = HOST_CONNECTOR_CAPABILITIES.filter((capability) => {
+      switch (capability) {
+        case "workspace-terminal-v1":
+          return connectorTerminalSupport().available;
+        // A linked connector has no route of its own to lend to another.
+        case "machine-links-v1":
+          return config.linked !== true;
+        case "connector-update-v1":
+          return canSelfUpdate();
+        default:
+          return true;
+      }
+    });
     this.daemon = new ConnectorDaemon(
       (event) => this.enqueue(event),
       (images) => this.resolveImages(images),
@@ -124,8 +151,13 @@ export class ConnectorClient {
       (error) => this.fail(error),
       undefined,
       processHost,
+      config.linked === true
+        ? undefined
+        : new MachineLinks(config.serverUrl, (event) =>
+            this.enqueue({ type: "machine_link", ...event }),
+          ),
     );
-    this.terminalChannel = new TerminalChannel(config.serverUrl, config.token, this.daemon.terminals);
+    this.terminalChannel = new TerminalChannel(config.serverUrl, config.token, this.daemon.terminals, this.route);
     this.commandScheduler = new ConnectorCommandScheduler((command) =>
       this.daemon.handle(command),
     );
@@ -234,7 +266,35 @@ export class ConnectorClient {
   private async openCommandStream(): Promise<void> {
     const abort = new AbortController();
     this.commandStreamAbort = abort;
-    const response = await fetch(
+    let silence: NodeJS.Timeout | undefined;
+    // Only time spent waiting on the server counts: handling a command can
+    // take longer than the server ever stays quiet.
+    const expect = (within: number | null) => {
+      clearTimeout(silence);
+      if (within === null) return;
+      silence = setTimeout(() => {
+        abort.abort(new Error("OvertChat stopped responding."));
+        // A delivery in flight is stuck on the same dead route.
+        this.eventRequestAbort?.abort();
+      }, within);
+      silence.unref();
+    };
+    try {
+      await this.readCommandStream(abort, expect);
+    } finally {
+      clearTimeout(silence);
+      if (this.commandStreamAbort === abort) {
+        this.commandStreamAbort = undefined;
+      }
+    }
+  }
+
+  private async readCommandStream(
+    abort: AbortController,
+    expect: (within: number | null) => void,
+  ): Promise<void> {
+    expect(CHANNEL_OPEN_TIMEOUT_MS);
+    const response = await this.route.fetch(
       endpoint(this.config.serverUrl, "/api/host-connectors/channel"),
       {
         signal: abort.signal,
@@ -261,36 +321,32 @@ export class ConnectorClient {
     const decoder = new TextDecoder();
     const reader = response.body.getReader();
     let buffered = "";
-    try {
-      while (!this.stopped) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffered += decoder.decode(value, { stream: true });
-        let newline = buffered.indexOf("\n");
-        while (newline >= 0) {
-          const line = buffered.slice(0, newline).trim();
-          buffered = buffered.slice(newline + 1);
-          if (line) {
-            const command: unknown = JSON.parse(line);
-            if (!isHostConnectorCommand(command)) {
-              throw new Error("OvertChat sent an invalid connector command.");
-            }
-            if (command.type === "sync") {
-              await this.commandScheduler.drain();
-              await this.daemon.handle(command);
-            } else if (isConnectorCommandBarrier(command)) {
-              await this.commandScheduler.drain();
-              await this.daemon.handle(command);
-            } else {
-              this.commandScheduler.enqueue(command);
-            }
+    while (!this.stopped) {
+      expect(CHANNEL_SILENCE_TIMEOUT_MS);
+      const { done, value } = await reader.read();
+      expect(null);
+      if (done) break;
+      buffered += decoder.decode(value, { stream: true });
+      let newline = buffered.indexOf("\n");
+      while (newline >= 0) {
+        const line = buffered.slice(0, newline).trim();
+        buffered = buffered.slice(newline + 1);
+        if (line) {
+          const command: unknown = JSON.parse(line);
+          if (!isHostConnectorCommand(command)) {
+            throw new Error("OvertChat sent an invalid connector command.");
           }
-          newline = buffered.indexOf("\n");
+          if (command.type === "sync") {
+            await this.commandScheduler.drain();
+            await this.daemon.handle(command);
+          } else if (isConnectorCommandBarrier(command)) {
+            await this.commandScheduler.drain();
+            await this.daemon.handle(command);
+          } else {
+            this.commandScheduler.enqueue(command);
+          }
         }
-      }
-    } finally {
-      if (this.commandStreamAbort === abort) {
-        this.commandStreamAbort = undefined;
+        newline = buffered.indexOf("\n");
       }
     }
   }
@@ -301,6 +357,10 @@ export class ConnectorClient {
       // Watchers re-report on reconnect, and only the newest status matters,
       // so an undelivered status is replaced rather than queued.
       this.liveOverflowHints.set(`git:${payload.watchId}`, payload);
+    } else if (payload.type === "machine_link") {
+      if (this.stopped) return;
+      // Latest wins, like a Git status: only the current state matters.
+      this.liveOverflowHints.set(`link:${payload.sshAlias}`, payload);
     } else if (payload.type === "session_event") {
       if (this.stopped) return;
       // The per-session timeline is already synced to disk before the daemon
@@ -434,7 +494,7 @@ export class ConnectorClient {
       const bytes = Buffer.byteLength(serialized);
       if (bytes > HOST_CONNECTOR_EVENT_BATCH_BYTES)
         throw new Error("Connector request exceeds the byte budget.");
-      const response = await fetch(
+      const response = await this.route.fetch(
         endpoint(this.config.serverUrl, "/api/host-connectors/events"),
         {
           signal,
@@ -581,7 +641,7 @@ export class ConnectorClient {
   ): Promise<ResolvedAgentImage[]> {
     return Promise.all(
       images.map(async (image) => {
-        const response = await fetch(
+        const response = await this.route.fetch(
           endpoint(
             this.config.serverUrl,
             `/api/host-connectors/uploads/${encodeURIComponent(image.uploadId)}`,

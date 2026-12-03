@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { generateId } from "ai";
 import type {
+  AgentHistorySearch,
   AgentQueuedMessage,
   AgentProviderNotice,
   AgentRuntimeSnapshot,
@@ -17,6 +18,7 @@ import {
   isAgentRuntimeEnvelope,
   isAgentSessionSync,
   isAgentHistoryPage,
+  isAgentHistorySearch,
   prependAgentHistoryPage,
 } from "@overtchat/agent-bridge";
 import {
@@ -509,5 +511,44 @@ export function useAgentSessionUsage(id: string) {
       }
       return result.usage;
     },
+  });
+}
+
+/**
+ * Where `query` occurs in the messages older than `anchor`, the session's
+ * loaded window. Resolves to null when the session's connector cannot search.
+ */
+export function useAgentSessionSearch(
+  id: string,
+  anchor: string | null,
+  query: string,
+) {
+  return useQuery({
+    queryKey: agentSessionKeys.search(id, anchor ?? "", query),
+    enabled: Boolean(anchor && query),
+    queryFn: async ({ signal }): Promise<AgentHistorySearch | null> => {
+      const params = new URLSearchParams({ q: query, before: anchor ?? "" });
+      const response = await fetch(
+        apiUrl(`/api/agent-sessions/${id}/search?${params}`),
+        { cache: "no-store", signal },
+      );
+      // A server from before this search has no such route, and like a
+      // connector from before it, leaves find with the loaded messages.
+      if (response.status === 404) return null;
+      if (!response.ok) throw await responseError(response);
+      const result = (await response.json()) as { search?: unknown };
+      if (result.search === null) return null;
+      if (
+        !isAgentHistorySearch(result.search) ||
+        result.search.sessionId !== id
+      ) {
+        throw new Error(i18n.t("agents.errors.invalidHistorySearch"));
+      }
+      return result.search;
+    },
+    // Messages behind the window do not change, so a result stays good.
+    staleTime: Infinity,
+    gcTime: 60_000,
+    retry: false,
   });
 }

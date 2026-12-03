@@ -2,8 +2,8 @@
 
 This workspace is the self-hosted OvertChat product: a Next.js server, the
 browser client, the mobile API, and the SQLite persistence layer. SQLite is the
-application source of truth. Redis is optional infrastructure for reconnectable
-chat delivery.
+application source of truth. A reply in progress is held in the server process,
+where any client can read it and read it again after losing its connection.
 
 ## Architecture
 
@@ -93,8 +93,40 @@ ownership, edit/regenerate truncation, message and FTS consistency, usage
 recording, and partial-response behavior.
 
 Temporary chats do not claim streams or persist chats, messages, titles, search
-records, or usage. Redis-backed resumability changes stream delivery only; it
-does not replace SQLite persistence.
+records, or usage.
+
+A fork (`lib/db/chatFork.ts`) starts a chat from another one's messages up to
+one reply. Message IDs are unique across chats, so the copies take new ones:
+anything a message stores about another message by ID must be carried over in
+`lib/chat/fork.ts`, as the interface action and the context checkpoint are.
+
+A saved chat's reply is published to `lib/streams/reply-events.ts` as it is
+generated, and runs to its end whoever is reading. A send that accepts JSON is
+answered with a receipt naming the reply (`{ streamId }`); the client then reads
+`GET /api/chat/{id}/stream?stream=<id>&after=<n>`, where `n` is the number of
+the last event it received, so a lost connection costs nothing. Every read
+opens with a comment frame, which sends its headers before the reply's next
+event, and writes another after 25 seconds of silence. The events are kept
+for five minutes after the reply ends, so a reader that attaches late still
+reads the reply as it ran; a short reply can be over before its first read
+arrives. After that the stream route answers 204 and `/stream/status` carries
+the saved result. Clients from before receipts read the
+reply as the send's response body and the unnumbered `GET /stream`; keep both
+working, since the mobile app has no API-level gate. The events live in one
+process, as the cancel registry does, so this delivery is correct for a
+single-replica deployment and does not replace SQLite persistence.
+
+The browser reads replies through `ChatReplyTransport` from `@overtchat/shared`,
+the one reader both clients use: it keeps the stream it gives the chat open
+while it reconnects, so a lost connection is never a failed reply. Only the
+server says how a reply ended. `lib/chat/useChatGeneration.ts` joins a reply
+that is already running, takes the saved message of one that ended out of
+sight, and shows "Reconnecting…" when a break lasts. It asks the transport
+what the reply is doing (`find`) before it calls the chat's `resumeStream`,
+and names the reply when it does: `resumeStream` with nothing to read sets the
+chat idle, even in the middle of a send. `e2e/reply-reconnect.spec.ts`
+cuts real connections through `e2e/helpers/cuttable-proxy.ts`; the browser's
+offline switch leaves an open stream alone.
 
 Messages persist AI SDK `UIMessage` identity, role, parts, and metadata.
 Rendering, attachments, export, and search extraction consume that

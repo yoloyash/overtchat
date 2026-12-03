@@ -124,7 +124,7 @@ function TaskCard({
 
   function open(chatId: string) {
     openChat(chatId);
-    router.replace("/chat");
+    router.dismissTo("/chat");
   }
 
   return (

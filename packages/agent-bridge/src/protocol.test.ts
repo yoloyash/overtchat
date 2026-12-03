@@ -102,6 +102,41 @@ describe("Host Connector protocol compatibility", () => {
     expect(request({ ...diff, root: "" })).toBe(false);
   });
 
+  it("validates transcript search requests", () => {
+    const request = (value: Record<string, unknown>) =>
+      isHostConnectorCommand({
+        type: "request",
+        requestId: "request",
+        request: {
+          type: "session_search",
+          session: {
+            connectionId: "connection",
+            workspaceId: "workspace",
+            provider: "codex",
+            target: { transport: "local" },
+            executable: "codex",
+            cwd: "/workspace",
+            sessionId: "session",
+            providerSessionId: "provider-session",
+            providerSessionPath: "/sessions/provider-session.jsonl",
+            launchConfig: {},
+          },
+          before: "anchor",
+          query: "retry budget",
+          ...value,
+        },
+      });
+    expect(request({})).toBe(true);
+    expect(request({ query: "x".repeat(200) })).toBe(true);
+    expect(request({ query: "x".repeat(201) })).toBe(false);
+    expect(request({ query: "   " })).toBe(false);
+    expect(request({ query: undefined })).toBe(false);
+    expect(request({ before: "" })).toBe(false);
+    expect(request({ before: "x".repeat(2049) })).toBe(false);
+    expect(request({ session: undefined })).toBe(false);
+    expect(HOST_CONNECTOR_CAPABILITIES).toContain("session-search-v1");
+  });
+
   it("maps workspace paths to the image types the preview shows", () => {
     expect(agentWorkspaceImageMediaType("docs/Shot.PNG")).toBe("image/png");
     expect(agentWorkspaceImageMediaType("C:\\repo\\photo.jpeg")).toBe("image/jpeg");
@@ -215,6 +250,136 @@ describe("Host Connector protocol compatibility", () => {
         branch: null,
         changedFiles: -1,
       }),
+    ).toBe(false);
+  });
+
+  it("validates a request to install a connector on a machine over SSH", () => {
+    const request = (value: unknown) =>
+      isHostConnectorCommand({ type: "request", requestId: "request", request: value });
+    const install = {
+      type: "install_connector",
+      sshAlias: "laptop",
+      version: "0.22.0",
+      serverUrl: "https://chat.example.com",
+      pairCode: "ocp_pair.secret",
+      name: "laptop",
+      allowInsecureHttp: false,
+    };
+
+    expect(request(install)).toBe(true);
+    // The version becomes part of the installer's address.
+    expect(request({ ...install, version: "0.22.0/../x" })).toBe(false);
+    expect(request({ ...install, version: "latest" })).toBe(false);
+    expect(request({ ...install, pairCode: "" })).toBe(false);
+    expect(request({ ...install, allowInsecureHttp: undefined })).toBe(false);
+  });
+
+  it("validates the requests that give an SSH machine its own connector", () => {
+    const request = (value: unknown) =>
+      isHostConnectorCommand({ type: "request", requestId: "request", request: value });
+    const link = {
+      type: "link_machine",
+      sshAlias: "laptop",
+      pairCode: "ocp_pair.secret",
+      name: "laptop",
+    };
+
+    expect(request(link)).toBe(true);
+    expect(request({ ...link, sshAlias: "" })).toBe(false);
+    expect(request({ ...link, pairCode: undefined })).toBe(false);
+    expect(request({ ...link, name: 7 })).toBe(false);
+    // The linked connector to take off the machine first, when one is named.
+    expect(request({ ...link, replace: "connector-gone" })).toBe(true);
+    expect(request({ ...link, replace: "" })).toBe(false);
+    expect(request({ ...link, replace: 7 })).toBe(false);
+
+    expect(request({ type: "set_machine_links", sshAliases: [] })).toBe(true);
+    expect(
+      request({ type: "set_machine_links", sshAliases: ["laptop", "desk"] }),
+    ).toBe(true);
+    expect(request({ type: "set_machine_links" })).toBe(false);
+    expect(request({ type: "set_machine_links", sshAliases: "laptop" })).toBe(false);
+    expect(request({ type: "set_machine_links", sshAliases: ["laptop", ""] })).toBe(
+      false,
+    );
+    expect(
+      request({
+        type: "set_machine_links",
+        sshAliases: Array.from({ length: 129 }, (_, index) => `host-${index}`),
+      }),
+    ).toBe(false);
+
+    expect(
+      request({ type: "unlink_machine", sshAlias: "laptop", uninstall: true }),
+    ).toBe(true);
+    expect(
+      request({ type: "unlink_machine", sshAlias: "laptop", uninstall: false }),
+    ).toBe(true);
+    // Whether the machine's connector is removed is never left to a default.
+    expect(request({ type: "unlink_machine", sshAlias: "laptop" })).toBe(false);
+    expect(
+      request({ type: "unlink_machine", sshAlias: "", uninstall: true }),
+    ).toBe(false);
+    // The only connector that may be removed there, when one is named.
+    const unlink = { type: "unlink_machine", sshAlias: "laptop", uninstall: true };
+    expect(request({ ...unlink, connectorId: "connector-laptop" })).toBe(true);
+    expect(request({ ...unlink, connectorId: "" })).toBe(false);
+    expect(request({ ...unlink, connectorId: 7 })).toBe(false);
+  });
+
+  it("validates a request for a connector to update itself", () => {
+    const request = (value: unknown) =>
+      isHostConnectorCommand({ type: "request", requestId: "request", request: value });
+
+    expect(request({ type: "update_connector", version: "0.24.0" })).toBe(true);
+    // The version becomes part of the installer's address.
+    expect(request({ type: "update_connector", version: "0.24.0/../x" })).toBe(
+      false,
+    );
+    expect(request({ type: "update_connector", version: "latest" })).toBe(false);
+    expect(request({ type: "update_connector" })).toBe(false);
+  });
+
+  it("validates what a connector reports about a machine's link", () => {
+    const event = (payload: unknown) =>
+      isHostConnectorEvent({ sequence: 1, payload });
+    const link = { type: "machine_link", sshAlias: "laptop", state: "up", error: null };
+
+    expect(event(link)).toBe(true);
+    expect(event({ ...link, state: "connecting" })).toBe(true);
+    expect(
+      event({ ...link, state: "down", error: "Could not reach laptop over SSH." }),
+    ).toBe(true);
+    expect(event({ ...link, state: "broken" })).toBe(false);
+    expect(event({ ...link, state: undefined })).toBe(false);
+    expect(event({ ...link, sshAlias: "" })).toBe(false);
+    expect(event({ ...link, error: undefined })).toBe(false);
+    expect(event({ ...link, error: 5 })).toBe(false);
+  });
+
+  it("lets a failed request say what kind of failure it was", () => {
+    const failure = {
+      type: "response",
+      requestId: "link",
+      success: false,
+      error: "laptop runs Windows.",
+    };
+    expect(isHostConnectorEvent({ sequence: 1, payload: failure })).toBe(true);
+    expect(
+      isHostConnectorEvent({
+        sequence: 1,
+        payload: { ...failure, code: "machine_unsupported" },
+      }),
+    ).toBe(true);
+    // One a newer connector sends is let through and not acted on.
+    expect(
+      isHostConnectorEvent({
+        sequence: 1,
+        payload: { ...failure, code: "something_newer" },
+      }),
+    ).toBe(true);
+    expect(
+      isHostConnectorEvent({ sequence: 1, payload: { ...failure, code: 5 } }),
     ).toBe(false);
   });
 

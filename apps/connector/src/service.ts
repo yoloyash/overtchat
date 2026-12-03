@@ -1,9 +1,14 @@
 import { execFile } from "node:child_process";
-import { chmod, mkdir, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, rm, rmdir, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { assertLaunchAgentAvailable, installLaunchAgent } from "./launchd.js";
+import { connectorConfigPath } from "./config.js";
+import {
+  assertLaunchAgentAvailable,
+  installLaunchAgent,
+  uninstallLaunchAgent,
+} from "./launchd.js";
 import { assertWindowsServiceAvailable, installWindowsService } from "./windows-service.js";
 
 const exec = promisify(execFile);
@@ -84,4 +89,49 @@ WantedBy=default.target
     "overtchat-connector.service",
   ]);
   return unitPath;
+}
+
+/**
+ * Removes what the installer put on a Linux or macOS machine: the login
+ * service, the pairing and its state, and the program. Sessions the connector
+ * is running stop with it.
+ */
+export async function uninstallConnector(): Promise<void> {
+  if (process.platform === "darwin") {
+    await uninstallLaunchAgent();
+  } else if (process.platform === "linux") {
+    const unit = "overtchat-connector.service";
+    await execFileAsync("systemctl", ["--user", "disable", "--now", unit]).catch(
+      () => {},
+    );
+    await rm(path.join(os.homedir(), ".config", "systemd", "user", unit), {
+      force: true,
+    });
+    await execFileAsync("systemctl", ["--user", "daemon-reload"]).catch(() => {});
+  } else {
+    throw new Error("The uninstall command supports Linux and macOS.");
+  }
+  const configDirectory = path.dirname(connectorConfigPath());
+  const entries = await readdir(configDirectory).catch(() => []);
+  await Promise.all(
+    entries
+      .filter((entry) => /^connector[.-]/u.test(entry))
+      .map((entry) =>
+        rm(path.join(configDirectory, entry), { recursive: true, force: true }),
+      ),
+  );
+  await rm(path.join(os.homedir(), ".local", "lib", "overtchat", "connector"), {
+    recursive: true,
+    force: true,
+  });
+  await rm(path.join(os.homedir(), ".local", "bin", "overtchat-connector"), {
+    force: true,
+  });
+  // Only when nothing else of OvertChat's is left in them.
+  for (const directory of [
+    configDirectory,
+    path.join(os.homedir(), ".local", "lib", "overtchat"),
+  ]) {
+    await rmdir(directory).catch(() => {});
+  }
 }

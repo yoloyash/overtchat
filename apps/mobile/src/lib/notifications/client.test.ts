@@ -50,6 +50,13 @@ import {
   type NotificationScope,
 } from "./client";
 const handleNotification = mocks.handler.mock.calls[0][0].handleNotification;
+/** Where the app keeps one identity's settings on the device. */
+const storageKey = (scope: NotificationScope) =>
+  "overtchat.push." +
+  JSON.stringify([scope.server, scope.userId])
+    .split("")
+    .map((char) => char.charCodeAt(0).toString(16).padStart(4, "0"))
+    .join("");
 let scope: NotificationScope;
 beforeEach(() => {
   mocks.storage.clear();
@@ -73,10 +80,11 @@ beforeEach(() => {
 
 describe("per-device push settings", () => {
   it("starts opted out without requesting permission or registering", async () => {
+    // Previews are ready for whenever notifications are turned on.
     expect(notificationSettings(scope)).toMatchObject({
       chats: false,
       agents: false,
-      previews: false,
+      previews: true,
     });
     await syncNotifications(scope);
     expect(mocks.permissions).not.toHaveBeenCalled();
@@ -99,8 +107,29 @@ describe("per-device push settings", () => {
     expect(JSON.parse(init.body)).toMatchObject({
       chats: true,
       agents: false,
-      previews: false,
+      previews: true,
       token: "ExpoPushToken[device]",
+    });
+  });
+  it("keeps the previews choice a phone saved while they started off", async () => {
+    // Settings saved by an app from before previews started on.
+    const deviceId = crypto.randomUUID();
+    mocks.storage.set(
+      storageKey(scope),
+      JSON.stringify({
+        id: deviceId,
+        token: "ExpoPushToken[device]",
+        chats: true,
+        agents: true,
+        previews: false,
+        signIns: true,
+      }),
+    );
+    expect(notificationSettings(scope)).toMatchObject({ id: deviceId, previews: false });
+    await syncNotifications(scope);
+    expect(JSON.parse(mocks.authFetch.mock.calls[0][1].body)).toMatchObject({
+      id: deviceId,
+      previews: false,
     });
   });
   it("keeps opt-in off on denied permission or registration failure", async () => {
@@ -116,6 +145,16 @@ describe("per-device push settings", () => {
       changeNotificationPreferences(scope, { chats: true }),
     ).rejects.toThrow("Couldn't save");
     expect(notificationSettings(scope).chats).toBe(false);
+  });
+  it("registers a token the push service reported without fetching the device token again", async () => {
+    await changeNotificationPreferences(scope, { chats: true });
+    mocks.token.mockClear();
+    const reported = { type: "android", data: "rolled-device-token" } as const;
+    await syncNotifications(scope, reported);
+    expect(mocks.token).toHaveBeenCalledWith({
+      projectId: "project",
+      devicePushToken: reported,
+    });
   });
   it("revokes server delivery when OS permission is removed without prompting again", async () => {
     await changeNotificationPreferences(scope, { chats: true });
@@ -196,14 +235,8 @@ describe("sign-in requests", () => {
     // Settings saved by an app from before sign-in approval.
     const saved = (server: string, chats: boolean) => {
       const legacy = { ...scope, server };
-      const storageKey =
-        "overtchat.push." +
-        JSON.stringify([legacy.server, legacy.userId])
-          .split("")
-          .map((char) => char.charCodeAt(0).toString(16).padStart(4, "0"))
-          .join("");
       mocks.storage.set(
-        storageKey,
+        storageKey(legacy),
         JSON.stringify({ id: crypto.randomUUID(), chats, agents: false, previews: false }),
       );
       return notificationSettings(legacy);
@@ -249,7 +282,7 @@ describe("notification introduction after login", () => {
     expect(notificationSettings(scope)).toMatchObject({
       chats: true,
       agents: true,
-      previews: false,
+      previews: true,
     });
   });
   it("does not nag after dismissal or when switching accounts", () => {

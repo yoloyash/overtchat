@@ -5,6 +5,7 @@ import {
   type AgentDaemonWorkspaceDescriptor, type AgentTerminalSize, type TerminalHostMessage,
   type TerminalHostReply, type TerminalViewMessage,
 } from "@overtchat/agent-bridge";
+import { ServerRoute } from "./server-link.js";
 import { ConnectorTerminalManager } from "./terminal.js";
 
 type View = { workspace: AgentDaemonWorkspaceDescriptor; size: AgentTerminalSize; tail: Promise<void> };
@@ -19,7 +20,12 @@ export class TerminalChannel {
   private pendingControlBytes = 0;
   private readonly workspaceTails = new Map<string, Promise<void>>();
   private readonly owners = new Map<string, string>();
-  constructor(private readonly serverUrl: string, private readonly token: string, private readonly terminals: ConnectorTerminalManager) {}
+  constructor(
+    private readonly serverUrl: string,
+    private readonly token: string,
+    private readonly terminals: ConnectorTerminalManager,
+    private readonly route = new ServerRoute(false),
+  ) {}
 
   start(): void { if (this.stopped) { this.stopped = false; this.connect(); } }
   stop(): void {
@@ -33,7 +39,17 @@ export class TerminalChannel {
     if (this.stopped) return;
     const url = new URL(`${this.serverUrl}${TERMINAL_SOCKET_PATH}?role=connector`);
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+    let routeOptions: ReturnType<ServerRoute["socketOptions"]>;
+    try {
+      routeOptions = this.route.socketOptions(url.protocol === "wss:");
+    } catch {
+      // A linked connector whose link is not up yet: try again shortly.
+      this.retry = setTimeout(() => this.connect(), 2_000);
+      this.retry.unref();
+      return;
+    }
     const socket = new WebSocket(url, TERMINAL_STREAM_PROTOCOL, {
+      ...routeOptions,
       headers: { Authorization: `Bearer ${this.token}` },
       maxPayload: TERMINAL_MAX_BUFFER_BYTES, perMessageDeflate: false,
       handshakeTimeout: 10_000, followRedirects: false,

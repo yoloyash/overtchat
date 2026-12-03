@@ -10,7 +10,6 @@ dotenv.config({ path: path.resolve(__dirname, ".env.local") });
 const isCI = !!process.env.CI;
 const port = process.env.E2E_PORT ?? "4717";
 const baseURL = `http://localhost:${port}`;
-const redisUrl = process.env.REDIS_URL?.trim();
 
 export default defineConfig({
   testDir: "./e2e",
@@ -46,6 +45,9 @@ export default defineConfig({
       MIGRATIONS_FOLDER: path.resolve(__dirname, "drizzle"),
       BETTER_AUTH_SECRET: "testsecret1234567890123456789012",
       BETTER_AUTH_URL: baseURL,
+      // An address a connector on another computer could dial; the loopback
+      // one above only serves a connector on this computer.
+      EXTRA_TRUSTED_ORIGINS: "https://overtchat.e2e.test",
       OVERTCHAT_E2E_DISABLE_AUTH_RATE_LIMIT: "1",
       OVERTCHAT_MANAGEMENT_SECRET: "e2e-management-secret-1234567890123456",
       SANDBOX_URL: e2eSandboxUrl,
@@ -53,7 +55,6 @@ export default defineConfig({
       OVERTCHAT_E2E_GOOGLE_ORIGIN: e2eGoogleOrigin,
       // Look for due scheduled tasks often, so a spec does not wait half a minute.
       OVERTCHAT_SCHEDULED_TASKS_TICK_MS: "500",
-      ...(redisUrl ? { REDIS_URL: redisUrl } : {}),
     },
   },
 });

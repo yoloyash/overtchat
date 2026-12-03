@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { once } from "node:events";
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { WebSocket } from "ws";
 import { TerminalRelay } from "../../web/lib/agents/terminal/relay";
 import { TerminalChannel } from "./terminal-channel";
+import { ServerRoute, writeLinkPort } from "./server-link";
 import { ConnectorTerminalManager } from "./terminal";
 import { waitWhileProgressing } from "./test-support/progress";
 import { TERMINAL_MAX_BUFFER_BYTES, TERMINAL_SOCKET_PATH, TERMINAL_STREAM_PROTOCOL, type AgentDaemonWorkspaceDescriptor, type TerminalViewMessage } from "@overtchat/agent-bridge";
@@ -38,6 +42,28 @@ async function harness() {
 }
 
 describe("workspace terminal stream", () => {
+  it("reaches the server through a linked connector's forwarded port, once there is one", async () => {
+    const directory = await mkdtemp(path.join(os.tmpdir(), "connector-terminal-link-"));
+    cleanups.push(() => rm(directory, { recursive: true, force: true }));
+    vi.stubEnv("OVERTCHAT_CONNECTOR_CONFIG", path.join(directory, "connector.json"));
+    const relay = new TerminalRelay((request) => request.headers.authorization === "Bearer test-host" ? { id: "host", authorize: () => true } : null);
+    await relay.start(0);
+    cleanups.push(() => relay.close());
+    const manager = new ConnectorTerminalManager();
+    const route = new ServerRoute(true);
+    // The server's own address, which nothing answers on from this machine.
+    const channel = new TerminalChannel("http://overtchat.test:4718", "test-host", manager, route);
+    channel.start();
+    cleanups.push(() => { channel.stop(); manager.stopAll(); return route.close(); });
+
+    // No link yet: the channel waits instead of dialing the server directly.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(relay.isOnline("host")).toBe(false);
+
+    await writeLinkPort(relay.port!);
+    await expect.poll(() => relay.isOnline("host"), { timeout: 10_000 }).toBe(true);
+  }, 15_000);
+
   it("runs a real PTY, delivers ordered input, and retains it across reconnects", async () => {
     const { open } = await harness();
     const first = open();

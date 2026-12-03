@@ -10,7 +10,7 @@ import { ErrorNotice } from "@/components/ErrorNotice";
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import type { ChatStatus, FileUIPart, UIMessage } from "ai";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ActivityIndicator,
@@ -22,11 +22,12 @@ import {
   Text,
   View,
 } from "react-native";
+import { createEndFollower } from "@/lib/chat/endFollower";
 import { sameMap, sameSet, useStable } from "@/lib/equal";
 import { useTheme } from "@/lib/theme";
 import { ResponsePending } from "./ChainOfThought";
 import { MessageBubble, type MessageSpeech } from "./MessageBubble";
-import { ResponseStartContext } from "./ResponseTimer";
+import { ResponseStatusContext, useResponseStartedAt } from "./ResponseTimer";
 import {
   contextStatusLabel,
   isManualCompactionMessage,
@@ -35,13 +36,11 @@ import {
   type ContextStatus,
 } from "@overtchat/shared";
 
+// Following the end is this component's job (see endFollower), so the list's
+// own near-the-end scrolling stays off.
 const CHAT_MAINTAIN_VISIBLE_POSITION = {
   startRenderingFromBottom: true,
-  autoscrollToBottomThreshold: 0.05,
-  animateAutoScrollToBottom: false,
 } as const;
-
-const CHAT_BOTTOM_THRESHOLD_PX = 32;
 
 // Each live OpenUI card is a WebView. Older cards show text until opened.
 const LIVE_OPENUI_CARDS = 2;
@@ -69,6 +68,7 @@ export function MessageList({
   status,
   contextStatus,
   error,
+  reconnecting = false,
   editingId,
   speech,
   refreshing,
@@ -79,6 +79,7 @@ export function MessageList({
   onSaveEdit,
   onRegenerate,
   onContinue,
+  onFork,
   onImageReference,
   onOpenUIAction,
   localAnchorRequestKey,
@@ -89,6 +90,8 @@ export function MessageList({
   status: ChatStatus;
   contextStatus?: ContextStatus | null;
   error: Error | undefined;
+  /** The reply is still running, and its connection is being restored. */
+  reconnecting?: boolean;
   editingId: string | null;
   speech: MessageSpeech;
   refreshing?: boolean;
@@ -99,6 +102,8 @@ export function MessageList({
   onSaveEdit: (id: string, text: string, files: FileUIPart[]) => void;
   onRegenerate: (id: string) => void;
   onContinue?: (id: string) => void;
+  /** Starts a chat from the conversation up to a reply. */
+  onFork?: (id: string) => void;
   onImageReference?: (file: FileUIPart) => void;
   onOpenUIAction?: (action: OpenUIAction) => void;
   localAnchorRequestKey: number;
@@ -123,13 +128,22 @@ export function MessageList({
   const latestMessageId = latestMessage?.id;
   const latestMessageRole = latestMessage?.role;
   const listRef = useRef<FlashListRef<UIMessage>>(null);
-  const nearBottomRef = useRef(true);
-  const [isNearBottom, setIsNearBottom] = useState(true);
+  const [following, setFollowing] = useState(true);
+  const [follower] = useState(createEndFollower);
+  const replyInFlight = status === "submitted" || status === "streaming";
   const lastIsUser = latestMessageRole === "user";
+  const liveContextStatus = streaming && !error && !reconnecting ? contextStatus : null;
+  const startedAt = useResponseStartedAt(replyInFlight || reconnecting);
+  const showResponseStatus = !error && !reconnecting && !contextStatus;
+  const responseStatus = useMemo(
+    () => ({ startedAt, visible: showResponseStatus }),
+    [startedAt, showResponseStatus],
+  );
   const listExtraData = useMemo(
     () => ({
-      contextStatus,
+      liveContextStatus,
       editingId,
+      forkable: onFork !== undefined,
       language: i18n.language,
       readOnly,
       replacedEmails,
@@ -138,8 +152,9 @@ export function MessageList({
       streaming,
     }),
     [
-      contextStatus,
+      liveContextStatus,
       editingId,
+      onFork,
       i18n.language,
       readOnly,
       replacedEmails,
@@ -149,50 +164,68 @@ export function MessageList({
     ],
   );
 
-  const handleScroll = useCallback(
-    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const { contentOffset, contentSize, layoutMeasurement } =
-        event.nativeEvent;
-      const next =
-        contentSize.height - layoutMeasurement.height - contentOffset.y <=
-        CHAT_BOTTOM_THRESHOLD_PX;
-      if (next === nearBottomRef.current) return;
-      nearBottomRef.current = next;
-      setIsNearBottom(next);
-    },
-    [],
+  const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+    follower.scrolled({
+      content: contentSize.height,
+      viewport: layoutMeasurement.height,
+      offset: contentOffset.y,
+    });
+  };
+
+  useEffect(
+    () =>
+      follower.attach({
+        // FlashList lays out the rows at the end before it goes there. The
+        // scroll view's own call does not, and shows an empty list for a
+        // moment after a long jump.
+        scrollToEnd: (animated) => {
+          void listRef.current?.scrollToEnd({ animated });
+        },
+        onChange: setFollowing,
+      }),
+    [follower],
   );
 
+  // A send returns the list to its end, and so does opening the chat.
   useEffect(() => {
-    listRef.current?.scrollToEnd({ animated: false });
-  }, [localAnchorRequestKey]);
+    follower.follow();
+  }, [follower, localAnchorRequestKey]);
 
-  // One clock for the whole wait, so its count carries on from the pending
-  // line into the reply's steps instead of restarting at each.
-  const [responseStartedAt, setResponseStartedAt] = useState<number | null>(null);
   useEffect(() => {
-    setResponseStartedAt(streaming ? Date.now() : null);
-  }, [streaming]);
+    follower.chatChanged(replyInFlight);
+  }, [follower, messages, replyInFlight]);
 
   const footer = (
     <>
-      {!error && !contextStatus && status === "submitted" && lastIsUser && (
-        <View
-          accessible
-          accessibilityLabel={t("chat.messages.assistantResponding")}
-          accessibilityLiveRegion="polite"
-        >
-          <ResponsePending />
+      {!error && reconnecting && (
+        <View style={styles.contextStatus}>
+          <ActivityIndicator size="small" color={colors.mutedForeground} />
+          <Text
+            accessibilityLiveRegion="polite"
+            style={[
+              styles.reconnecting,
+              { color: colors.mutedForeground, fontFamily: fonts.sansRegular },
+            ]}
+          >
+            {t("chat.messages.reconnecting")}
+          </Text>
         </View>
+      )}
+      {showResponseStatus && replyInFlight && lastIsUser && (
+        <ResponsePending />
       )}
       {error && <ErrorNotice message={error} fallback={t("chat.errors.responseFailed")} action={onReconnect ? { label: t("chat.messages.reconnect"), onPress: onReconnect } : undefined} />}
 
     </>
   );
 
-  return (
-    <ResponseStartContext.Provider value={responseStartedAt}>
-    <View style={styles.root}>
+  const content = (
+    <View
+      style={styles.root}
+      onLayout={(event) => follower.viewportResized(event.nativeEvent.layout.height)}
+      onTouchStart={follower.touched}
+    >
       <FlashList
         ref={listRef}
         data={messages}
@@ -205,6 +238,12 @@ export function MessageList({
         maintainVisibleContentPosition={CHAT_MAINTAIN_VISIBLE_POSITION}
         onScroll={handleScroll}
         scrollEventThrottle={16}
+        onScrollBeginDrag={follower.dragBegan}
+        onScrollEndDrag={follower.dragEnded}
+        onMomentumScrollBegin={follower.coastBegan}
+        onMomentumScrollEnd={follower.coastEnded}
+        onScrollToTop={follower.wentToTop}
+        onContentSizeChange={(_width, height) => follower.contentResized(height)}
         refreshControl={
           onRefresh ? (
             <RefreshControl
@@ -219,8 +258,8 @@ export function MessageList({
             message.metadata as Record<string, unknown> | undefined
           )?.contextStatus;
           const visibleContextStatus =
-            message.id === latestMessageId && streaming && contextStatus
-              ? contextStatus
+            message.id === latestMessageId && liveContextStatus
+              ? liveContextStatus
               : isContextStatus(savedContextStatus) &&
                   savedContextStatus !== "compacting" &&
                   savedContextStatus !== "manual-compacting"
@@ -265,6 +304,7 @@ export function MessageList({
                       ? onContinue
                       : undefined
                   }
+                  onFork={onFork}
                   onImageReference={onImageReference}
                   onOpenUIAction={onOpenUIAction}
                   openuiStates={openuiStates}
@@ -281,13 +321,13 @@ export function MessageList({
         ListFooterComponent={footer}
       />
 
-      {!isNearBottom && (
+      {!following && (
         <View style={styles.scrollToBottomContainer} pointerEvents="box-none">
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t("chat.messages.scrollToBottom")}
             hitSlop={8}
-            onPress={() => listRef.current?.scrollToEnd({ animated: true })}
+            onPress={() => follower.follow(true)}
             style={({ pressed }) => [
               styles.scrollToBottomButton,
               {
@@ -302,8 +342,8 @@ export function MessageList({
         </View>
       )}
     </View>
-    </ResponseStartContext.Provider>
   );
+  return <ResponseStatusContext.Provider value={responseStatus}>{content}</ResponseStatusContext.Provider>;
 }
 
 const styles = StyleSheet.create({
@@ -317,6 +357,7 @@ const styles = StyleSheet.create({
     gap: 8,
     marginVertical: 8,
   },
+  reconnecting: { fontSize: 12 },
   scrollToBottomContainer: {
     position: "absolute",
     left: 0,

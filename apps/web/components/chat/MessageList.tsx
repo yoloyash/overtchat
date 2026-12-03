@@ -1,7 +1,7 @@
 "use client";
 
 import { ErrorNotice } from "@/components/ui/error-notice";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFormatLocale } from "@/components/I18nProvider";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -38,7 +38,7 @@ import type { useSpeech } from "@/lib/useSpeech";
 import { ChatFindBar } from "./ChatFindBar";
 import { ResponsePending } from "./ChainOfThought";
 import { MessageBubble } from "./MessageBubble";
-import { ResponseStartContext } from "./ResponseTimer";
+import { ResponseStatusContext, useResponseStartedAt } from "./ResponseTimer";
 import { QuoteSelectionButton } from "./QuoteSelectionButton";
 import { useChatFind } from "./useChatFind";
 
@@ -56,6 +56,7 @@ export function MessageList({
   inferenceActivity,
   contextStatus,
   error,
+  reconnecting = false,
   configured,
   speech,
   showStats,
@@ -68,6 +69,7 @@ export function MessageList({
   onLoadAllOlderMessages,
   onRegenerate,
   onContinue,
+  onFork,
   onImageReference,
   onOpenUIAction,
   onQuote,
@@ -80,6 +82,8 @@ export function MessageList({
   inferenceActivity: InferenceActivity | null;
   contextStatus?: ContextStatus | null;
   error: Error | undefined;
+  /** The reply is still running, and its connection is being restored. */
+  reconnecting?: boolean;
   configured: boolean;
   speech: ReturnType<typeof useSpeech>;
   showStats: boolean;
@@ -92,6 +96,8 @@ export function MessageList({
   onLoadAllOlderMessages: () => void;
   onRegenerate: (id: string) => void;
   onContinue?: (id: string) => void;
+  /** Starts a chat from the conversation up to a reply. */
+  onFork?: (id: string) => void;
   onImageReference?: (file: FileUIPart) => void;
   onOpenUIAction?: (action: OpenUIAction) => void;
   /** Stages selected transcript text as a quote for the next message. */
@@ -110,12 +116,14 @@ export function MessageList({
   const [isAtTop, setIsAtTop] = useState(false);
   const errorOffset = messages.length;
   const count = error ? errorOffset + 1 : errorOffset;
-  // One clock for the whole wait, so its count carries on from the pending
-  // line into the reply's steps instead of restarting at each.
-  const [responseStartedAt, setResponseStartedAt] = useState<number | null>(null);
-  useEffect(() => {
-    setResponseStartedAt(streaming ? Date.now() : null);
-  }, [streaming]);
+  const replyInFlight = status === "submitted" || status === "streaming";
+  const startedAt = useResponseStartedAt(replyInFlight || reconnecting);
+  const showInference = !error && !reconnecting && streaming && inferenceActivity !== null;
+  const showResponseStatus = !error && !reconnecting && !showInference && !contextStatus;
+  const responseStatus = useMemo(
+    () => ({ startedAt, visible: showResponseStatus }),
+    [startedAt, showResponseStatus],
+  );
 
   const getItemKey = useCallback(
     (index: number) => {
@@ -223,7 +231,6 @@ export function MessageList({
   }, [latestMessageId, latestMessageRole, virtualizer]);
 
   return (
-    <ResponseStartContext.Provider value={responseStartedAt}>
     <div className="relative min-h-0 flex-1 overflow-hidden">
       <div
         ref={scrollRef}
@@ -243,7 +250,7 @@ export function MessageList({
                 message.metadata as Record<string, unknown> | undefined
               )?.contextStatus;
               const visibleContextStatus =
-                isLast && streaming && contextStatus
+                isLast && streaming && !reconnecting && !showInference && !error && contextStatus
                   ? contextStatus
                   : isContextStatus(savedContextStatus) &&
                       savedContextStatus !== "compacting" &&
@@ -263,7 +270,7 @@ export function MessageList({
                 </p>
               );
               content = (
-                <>
+                <ResponseStatusContext.Provider value={isLast ? responseStatus : null}>
                   {message.role === "assistant" && contextIndicator}
                   {!isManualCompactionMessage(message) && (
                     <MessageBubble
@@ -274,6 +281,7 @@ export function MessageList({
                       sentAt={messageTimes[message.id] ?? null}
                       onRegenerate={onRegenerate}
                       onContinue={isLast && canContinueMessage(message) ? onContinue : undefined}
+                      onFork={onFork}
                       onImageReference={onImageReference}
                       onOpenUIAction={onOpenUIAction}
                       openuiStates={openuiStates}
@@ -290,20 +298,19 @@ export function MessageList({
                     />
                   )}
                   {message.role !== "assistant" && contextIndicator}
-                  {isLast && !error && streaming && inferenceActivity && (
-                    <InferenceActivityIndicator activity={inferenceActivity} />
-                  )}
+                  {isLast && !error && reconnecting && <ReconnectingIndicator />}
                   {isLast &&
-                    !error &&
-                    !inferenceActivity &&
-                    !contextStatus &&
-                    status === "submitted" &&
-                    message.role === "user" && (
-                      <div role="status" aria-label={t("chat.messages.assistantResponding")}>
-                        <ResponsePending />
-                      </div>
+                    showInference &&
+                    inferenceActivity && (
+                      <InferenceActivityIndicator activity={inferenceActivity} />
                     )}
-                </>
+                  {isLast &&
+                    showResponseStatus &&
+                    replyInFlight &&
+                    message.role === "user" && (
+                      <ResponsePending />
+                    )}
+                </ResponseStatusContext.Provider>
               );
             } else if (error && item.index === errorOffset) {
               content = (
@@ -340,11 +347,17 @@ export function MessageList({
           activeIndex={find.activeIndex}
           pending={find.pending}
           counting={hasOlderMessages && !olderMessagesFailed}
-          historyIncomplete={hasOlderMessages && olderMessagesFailed}
+          notice={
+            hasOlderMessages && olderMessagesFailed
+              ? {
+                  title: t("chat.find.incompleteHistoryTitle"),
+                  onRetry: onLoadAllOlderMessages,
+                }
+              : undefined
+          }
           onQueryChange={find.setQuery}
           onNext={find.next}
           onPrevious={find.previous}
-          onRetryHistory={onLoadAllOlderMessages}
           onClose={find.close}
         />
       )}
@@ -388,7 +401,6 @@ export function MessageList({
         </div>
       )}
     </div>
-    </ResponseStartContext.Provider>
   );
 }
 
@@ -457,6 +469,19 @@ function InferenceActivityIndicator({
         <span className="tabular-nums">{details.join(" · ")}</span>
       )}
     </div>
+  );
+}
+
+function ReconnectingIndicator() {
+  const { t } = useTranslation();
+  return (
+    <p
+      className="my-2 flex items-center gap-2 text-xs text-muted-foreground"
+      role="status"
+    >
+      <LoaderCircle className="size-3.5 animate-spin" />
+      {t("chat.messages.reconnecting")}
+    </p>
   );
 }
 

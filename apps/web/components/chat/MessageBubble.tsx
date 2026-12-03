@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { writeText as clipboardWriteText } from "clipboard-polyfill";
 import type { FileUIPart, UIMessage } from "ai";
@@ -16,6 +16,7 @@ import { useMarkdownLabels } from "@/lib/chat/useMarkdownLabels";
 import {
   Check,
   Copy,
+  GitBranch,
   Loader2,
   Pencil,
   RotateCcw,
@@ -54,6 +55,7 @@ import {
 import { Sources } from "./Sources";
 import { MediaIcon } from "./attachment-icons";
 import { ChainOfThought, ResponsePending } from "./ChainOfThought";
+import { ResponseStatusContext } from "./ResponseTimer";
 import { CodeFileLink, CodeFilesProvider } from "./CodeExecutionFiles";
 import { DocumentCard } from "./DocumentCard";
 import { GeneratedImageCard } from "./GeneratedImageCard";
@@ -100,6 +102,7 @@ export function MessageBubble({
   sentAt = null,
   onRegenerate,
   onContinue,
+  onFork,
   onImageReference,
   onOpenUIAction,
   openuiStates,
@@ -120,6 +123,8 @@ export function MessageBubble({
   sentAt?: number | null;
   onRegenerate?: (id: string) => void;
   onContinue?: (id: string) => void;
+  /** Starts a chat from the conversation up to this reply. */
+  onFork?: (id: string) => void;
   onImageReference?: (file: FileUIPart) => void;
   onOpenUIAction?: (action: OpenUIAction) => void;
   openuiStates?: Map<string, OpenUIFormState>;
@@ -205,6 +210,7 @@ export function MessageBubble({
       sentAt={sentAt}
       onRegenerate={onRegenerate}
       onContinue={onContinue}
+      onFork={onFork}
       onImageReference={onImageReference}
       onOpenUIAction={onOpenUIAction}
       openuiStates={openuiStates}
@@ -254,6 +260,7 @@ function AssistantBubble({
   sentAt,
   onRegenerate,
   onContinue,
+  onFork,
   onImageReference,
   onOpenUIAction,
   openuiStates,
@@ -271,6 +278,7 @@ function AssistantBubble({
   sentAt: number | null;
   onRegenerate?: (id: string) => void;
   onContinue?: (id: string) => void;
+  onFork?: (id: string) => void;
   onImageReference?: (file: FileUIPart) => void;
   onOpenUIAction?: (action: OpenUIAction) => void;
   openuiStates?: Map<string, OpenUIFormState>;
@@ -312,18 +320,20 @@ function AssistantBubble({
     [lookup],
   );
 
+  const responseStatus = useContext(ResponseStatusContext);
+  const showResponseStatus = streaming && responseStatus?.visible !== false;
+  const segments = groupMessageParts(message.parts);
+
   return (
     <CodeFilesProvider value={codeFiles ?? ownFiles!}>
     <div className="group flex flex-col items-start gap-2">
       <div className="w-full max-w-full space-y-3 text-sm leading-relaxed">
-        {/* The reply has started but shows nothing yet: keep the pending status line. */}
-        {streaming &&
+        {showResponseStatus &&
           !text.trim() &&
-          groupMessageParts(message.parts).every((seg) => seg.kind === "text") && (
+          segments.every((seg) => seg.kind === "text") && (
             <ResponsePending />
           )}
         {(() => {
-          const segments = groupMessageParts(message.parts);
           return segments.map((seg, i) => {
             const isLast = i === segments.length - 1;
             if (seg.kind === "text") {
@@ -397,7 +407,7 @@ function AssistantBubble({
                 : isToolSettled(
                     trailing as Parameters<typeof isToolSettled>[0],
                   );
-            const active = streaming && isLast && !trailingDone;
+            const active = showResponseStatus && isLast && !trailingDone;
             return (
               <ChainOfThought
                 key={seg.startIndex}
@@ -429,6 +439,13 @@ function AssistantBubble({
               label={t("chat.messages.continueResponse")}
               onClick={() => onContinue(message.id)}
               icon={<Play className="size-3.5" />}
+            />
+          )}
+          {!readOnly && onFork && (
+            <ActionButton
+              label={t("chat.messages.forkFromResponse")}
+              onClick={() => onFork(message.id)}
+              icon={<GitBranch className="size-3.5" />}
             />
           )}
           {showStats && stats && <StatsPopover stats={stats} />}

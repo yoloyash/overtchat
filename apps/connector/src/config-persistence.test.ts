@@ -52,3 +52,18 @@ it("refuses a hand-edited cleartext LAN address unless pairing opted in", async 
   await writeConnectorConfig({ ...paired, allowInsecureHttp: "yes" as unknown as true });
   await expect(readConnectorConfig()).rejects.toThrow("Invalid connector configuration");
 });
+
+it("accepts a cleartext address for a connector that only talks through its link", async () => {
+  root = await mkdtemp(path.join(os.tmpdir(), "connector-config-"));
+  const file = path.join(root, "connector.json");
+  vi.stubEnv("OVERTCHAT_CONNECTOR_CONFIG", file);
+  // The address of the server as the installing connector reaches it.
+  const linked = { serverUrl: "http://192.168.0.5:4718", connectorId: "linked", token: "oct_linked.fixture", linked: true as const };
+  await writeConnectorConfig(linked);
+  expect(await readConnectorConfig()).toEqual(linked);
+  expect(JSON.parse(await readFile(file, "utf8"))).toEqual(linked);
+  await writeConnectorConfig({ ...linked, linked: "yes" as unknown as true });
+  await expect(readConnectorConfig()).rejects.toThrow("Invalid connector configuration");
+  await writeConnectorConfig({ ...linked, linked: false as unknown as true });
+  await expect(readConnectorConfig()).rejects.toThrow("Invalid connector configuration");
+});

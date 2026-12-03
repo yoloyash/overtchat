@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   unregister: vi.fn(),
   touch: vi.fn(),
   listActiveSessions: vi.fn(),
+  syncMachineLinks: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
@@ -18,6 +19,9 @@ vi.mock("@/lib/agents/connector/auth", () => ({
 }));
 vi.mock("@/lib/agents/connector/broker", () => ({
   hostConnectorBroker: { register: mocks.register },
+}));
+vi.mock("@/lib/agents/connector/links", () => ({
+  syncMachineLinks: mocks.syncMachineLinks,
 }));
 vi.mock("@/lib/db/hostConnectors", () => ({
   touchHostConnector: mocks.touch,
@@ -86,6 +90,11 @@ describe("Host Connector command channel", () => {
       [],
     );
     expect(mocks.touch).toHaveBeenCalledWith("connector", undefined);
+    // A connector that returns is told again which machines to keep linked.
+    expect(mocks.syncMachineLinks).toHaveBeenCalledWith("connector");
+    expect(mocks.register.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.syncMachineLinks.mock.invocationCallOrder[0],
+    );
     await reader.cancel();
     expect(mocks.unregister).toHaveBeenCalled();
   });

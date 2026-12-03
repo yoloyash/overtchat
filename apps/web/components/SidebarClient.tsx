@@ -173,7 +173,7 @@ export function SidebarClient({ isAdmin }: { isAdmin: boolean }) {
           className="group flex items-center gap-2 rounded-md px-2 py-1.5 text-sm motion-colors hover:bg-sidebar-accent"
         >
           <Pencil className="size-4 shrink-0 text-muted-foreground" />
-          <span className="flex-1">{t("sidebar.nav.newChat")}</span>
+          <span className="min-w-0 flex-1 truncate">{t("sidebar.nav.newChat")}</span>
           <Shortcut keys={["Ctrl", "Shift", "O"]} />
           <LinkPendingIndicator to="/" />
         </Link>
@@ -186,7 +186,7 @@ export function SidebarClient({ isAdmin }: { isAdmin: boolean }) {
           className="group flex items-center gap-2 rounded-md px-2 py-1.5 text-sm motion-colors hover:bg-sidebar-accent"
         >
           <Search className="size-4 shrink-0 text-muted-foreground" />
-          <span className="flex-1 text-left">{t("sidebar.nav.searchChats")}</span>
+          <span className="min-w-0 flex-1 truncate text-left">{t("sidebar.nav.searchChats")}</span>
           <Shortcut keys={["Ctrl", "K"]} />
         </button>
         <Link
@@ -199,7 +199,7 @@ export function SidebarClient({ isAdmin }: { isAdmin: boolean }) {
           )}
         >
           <Library className="size-4 shrink-0 text-muted-foreground" />
-          <span className="flex-1">{t("sidebar.nav.library")}</span>
+          <span className="min-w-0 flex-1 truncate">{t("sidebar.nav.library")}</span>
           <LinkPendingIndicator to="/library" />
         </Link>
         {scheduledTasksSupported && (
@@ -213,7 +213,7 @@ export function SidebarClient({ isAdmin }: { isAdmin: boolean }) {
             )}
           >
             <CalendarClock className="size-4 shrink-0 text-muted-foreground" />
-            <span className="flex-1">{t("scheduled.page.title")}</span>
+            <span className="min-w-0 flex-1 truncate">{t("scheduled.page.title")}</span>
             {unreadChats.size > 0 && (
               <span
                 role="img"
@@ -233,7 +233,7 @@ export function SidebarClient({ isAdmin }: { isAdmin: boolean }) {
           )}
         >
           <Activity className="size-4 shrink-0 text-muted-foreground" />
-          <span className="flex-1">{t("sidebar.nav.activity")}</span>
+          <span className="min-w-0 flex-1 truncate">{t("sidebar.nav.activity")}</span>
           <LinkPendingIndicator to="/activity" />
         </Link>
       </nav>
@@ -348,7 +348,7 @@ function AgentsSidebar({
   isPending: boolean;
 }) {
   const { t } = useTranslation();
-  const { closeMobile } = useSidebar();
+  const { closeMobile, openPalette } = useSidebar();
   const pathname = useLocation({ select: (location) => location.pathname });
   return (
     <>
@@ -359,9 +359,21 @@ function AgentsSidebar({
           className="group flex items-center gap-2 rounded-md px-2 py-1.5 text-sm motion-colors hover:bg-sidebar-accent"
         >
           <SquarePen className="size-4 shrink-0 text-muted-foreground" />
-          <span className="flex-1">{t("sidebar.nav.newAgent")}</span>
+          <span className="min-w-0 flex-1 truncate">{t("sidebar.nav.newAgent")}</span>
           <LinkPendingIndicator to="/agents" />
         </Link>
+        <button
+          type="button"
+          onClick={() => {
+            closeMobile();
+            openPalette();
+          }}
+          className="group flex items-center gap-2 rounded-md px-2 py-1.5 text-sm motion-colors hover:bg-sidebar-accent"
+        >
+          <Search className="size-4 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1 truncate text-left">{t("sidebar.nav.searchAgents")}</span>
+          <Shortcut keys={["Ctrl", "K"]} />
+        </button>
         <Link
           to="/agents/history"
           onClick={closeMobile}
@@ -372,7 +384,7 @@ function AgentsSidebar({
           )}
         >
           <History className="size-4 shrink-0 text-muted-foreground" />
-          <span className="flex-1">{t("sidebar.nav.history")}</span>
+          <span className="min-w-0 flex-1 truncate">{t("sidebar.nav.history")}</span>
           <LinkPendingIndicator to="/agents/history" />
         </Link>
       </nav>
@@ -750,9 +762,13 @@ function AgentListLabel({
   );
 }
 
+/**
+ * A key hint shown while its row is hovered. It takes no room until then, so
+ * a label longer than the English one keeps the row's full width.
+ */
 function Shortcut({ keys }: { keys: string[] }) {
   return (
-    <span className="flex shrink-0 items-center gap-0.5 text-[10px] text-muted-foreground opacity-0 motion-opacity group-hover:opacity-100">
+    <span className="hidden shrink-0 items-center gap-0.5 text-[10px] text-muted-foreground group-hover:flex">
       {keys.map((k) => (
         <kbd
           key={k}

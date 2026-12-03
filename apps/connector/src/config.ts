@@ -17,6 +17,11 @@ export type ConnectorConfig = {
    * address other than loopback. Absent for loopback and HTTPS servers.
    */
   allowInsecureHttp?: true;
+  /**
+   * Set when another Host Connector installed this one over SSH. It reaches
+   * the server only through the port that connector forwards, never directly.
+   */
+  linked?: true;
 };
 
 export function connectorConfigPath(): string {
@@ -69,20 +74,23 @@ export async function readConnectorConfig(): Promise<ConnectorConfig> {
     );
   }
   const allowInsecureHttp = Reflect.get(parsed ?? {}, "allowInsecureHttp");
+  const linked = Reflect.get(parsed ?? {}, "linked");
   if (
     !parsed ||
     typeof parsed !== "object" ||
     typeof Reflect.get(parsed, "serverUrl") !== "string" ||
     typeof Reflect.get(parsed, "connectorId") !== "string" ||
     typeof Reflect.get(parsed, "token") !== "string" ||
-    (allowInsecureHttp !== undefined && allowInsecureHttp !== true)
+    (allowInsecureHttp !== undefined && allowInsecureHttp !== true) ||
+    (linked !== undefined && linked !== true)
   ) {
     throw new Error(`Invalid connector configuration at ${file}.`);
   }
   // A hand-edited cleartext LAN address needs the same opt-in pairing did.
   try {
     normalizeServerUrl(Reflect.get(parsed, "serverUrl") as string, {
-      allowInsecureHttp: allowInsecureHttp === true,
+      // A linked connector's traffic travels inside SSH whatever the scheme.
+      allowInsecureHttp: allowInsecureHttp === true || linked === true,
     });
   } catch (error) {
     throw new Error(

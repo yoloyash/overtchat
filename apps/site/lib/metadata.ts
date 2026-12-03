@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { absoluteSiteUrl } from "./site";
 
-export const SITE_NAME = "overtchat";
+export const SITE_NAME = "OvertChat";
 export const DEFAULT_SITE_TITLE =
-  "overtchat — your AI chat, actually yours";
+  "OvertChat — your AI chat, actually yours";
 export const DEFAULT_SITE_DESCRIPTION =
   "A polished, privacy-first Open WebUI alternative for local and hosted models, with multi-user accounts, realtime local voice, files, search, memory, and desktop and mobile apps.";
 
