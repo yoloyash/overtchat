@@ -148,7 +148,7 @@ function AgentThoughtRow({
       </Pressable>
       {open && (
         <View style={{ paddingHorizontal: 6, paddingBottom: 6 }}>
-          <MarkdownBody text={content} variant="thinking" />
+          <MarkdownBody math={false} text={content} variant="thinking" />
         </View>
       )}
     </View>
@@ -286,7 +286,7 @@ export function AgentActivityGroup({
                 />
               ) : (
                 <View key={entry.id} style={{ paddingVertical: 4 }}>
-                  <MarkdownBody text={entry.content} variant="thinking" />
+                  <MarkdownBody math={false} text={entry.content} variant="thinking" />
                 </View>
               );
             if (entry.type === "subagent")
@@ -502,7 +502,7 @@ export function AgentPlanCard({
     <Card icon="map-outline" title={t("agents.messages.plan")}>
       {!!item.explanation && <AgentText muted>{item.explanation}</AgentText>}
       {item.text ? (
-        <MarkdownBody text={item.text} />
+        <MarkdownBody math={false} text={item.text} />
       ) : (
         item.steps.map((step, index) => (
           <TaskRow

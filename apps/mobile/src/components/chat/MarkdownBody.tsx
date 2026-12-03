@@ -21,6 +21,8 @@ const NO_FILES: ReadonlyMap<string, CodeExecutionFile> = new Map();
 // A single newline in a reply is a line break. `$...$` and `$$...$$` are math;
 // the parser leaves a `$` beside a space, letter or digit alone, so prices stay text.
 const MD4C_FLAGS = { hardSoftBreaks: true, latexMath: true, admonitions: false };
+// Agent transcripts are full of shell text, where a dollar is a variable.
+const MD4C_FLAGS_NO_MATH = { ...MD4C_FLAGS, latexMath: false };
 // While a block is still being written it shows as it grows; a code block is
 // highlighted once, when its fence closes, instead of on every chunk.
 const STREAMING = { codeBlockMode: "progressive", tableMode: "progressive" } as const;
@@ -37,6 +39,7 @@ export const MarkdownBody = memo(function MarkdownBody({
   sourceLookup,
   codeFiles = NO_FILES,
   streaming = false,
+  math = true,
 }: {
   text: string;
   variant?: Variant;
@@ -45,6 +48,8 @@ export const MarkdownBody = memo(function MarkdownBody({
   codeFiles?: ReadonlyMap<string, CodeExecutionFile>;
   /** The text is still being written. */
   streaming?: boolean;
+  /** Read `$...$` and `$$...$$` as formulas. */
+  math?: boolean;
 }) {
   const { colors, fonts, radii, scheme } = useTheme();
   const { save } = useSaveFile();
@@ -103,7 +108,7 @@ export const MarkdownBody = memo(function MarkdownBody({
       markdown={markdown}
       markdownStyle={markdownStyle}
       flavor="github"
-      md4cFlags={MD4C_FLAGS}
+      md4cFlags={math ? MD4C_FLAGS : MD4C_FLAGS_NO_MATH}
       // The bubble around a reply owns long presses and copying.
       selectable={false}
       enableBlockContextMenu={false}
