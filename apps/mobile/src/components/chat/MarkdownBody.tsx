@@ -22,7 +22,8 @@ const NO_FILES: ReadonlyMap<string, CodeExecutionFile> = new Map();
 // A single newline in a reply is a line break. `$...$` and `$$...$$` are math;
 // the parser leaves a `$` beside a space, letter or digit alone, so prices stay text.
 const MD4C_FLAGS = { hardSoftBreaks: true, latexMath: true, admonitions: false };
-// Agent transcripts are full of shell text, where a dollar is a variable.
+// Thinking text and agent transcripts keep their dollars as text: there one is
+// far more often price shorthand ("3.8 pts/$") or a shell variable.
 const MD4C_FLAGS_NO_MATH = { ...MD4C_FLAGS, latexMath: false };
 // While a block is still being written it shows as it grows; a code block is
 // highlighted once, when its fence closes, instead of on every chunk.
@@ -49,13 +50,14 @@ export const MarkdownBody = memo(function MarkdownBody({
   codeFiles?: ReadonlyMap<string, CodeExecutionFile>;
   /** The text is still being written. */
   streaming?: boolean;
-  /** Read `$...$` and `$$...$$` as formulas. */
+  /** Read `$...$` and `$$...$$` as formulas. Thinking text never does. */
   math?: boolean;
 }) {
   const { colors, fonts, radii, scheme } = useTheme();
   const { save } = useSaveFile();
 
-  const shown = streaming && math ? holdTrailingDollar(text) : text;
+  const formulas = math && variant !== "thinking";
+  const shown = streaming && formulas ? holdTrailingDollar(text) : text;
   const markdown = useMemo(
     () => separateFileLinks(sourceLookup ? applyCitationsToMarkdown(shown, sourceLookup) : shown),
     [shown, sourceLookup],
@@ -110,7 +112,7 @@ export const MarkdownBody = memo(function MarkdownBody({
       markdown={markdown}
       markdownStyle={markdownStyle}
       flavor="github"
-      md4cFlags={math ? MD4C_FLAGS : MD4C_FLAGS_NO_MATH}
+      md4cFlags={formulas ? MD4C_FLAGS : MD4C_FLAGS_NO_MATH}
       // The bubble around a reply owns long presses and copying.
       selectable={false}
       enableBlockContextMenu={false}
