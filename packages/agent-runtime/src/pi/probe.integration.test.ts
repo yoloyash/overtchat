@@ -24,6 +24,48 @@ describe.runIf(runIntegration)("installed Pi integration", () => {
   it.each([
     {
       path: "connection probe",
+      start: (executable: string) => probePiTarget({ transport: "local" }, executable),
+    },
+    {
+      path: "workspace catalog",
+      start: (executable: string, cwd: string) =>
+        piProviderAdapter.fetchCatalog({ transport: "local" }, { executable, cwd }),
+    },
+    {
+      path: "session",
+      start: async (executable: string, cwd: string) => {
+        const client = startPi({ transport: "local" }, { executable, cwd });
+        try {
+          return await client.getState();
+        } finally {
+          await client.stop();
+        }
+      },
+    },
+  ])("explains why a $path fails when an extension asks a question at startup", async ({ start }) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "overtchat-pi-question-"));
+    const agentDir = path.join(root, "agent");
+    const extensions = path.join(agentDir, "extensions");
+    try {
+      fs.mkdirSync(extensions, { recursive: true });
+      fs.copyFileSync(
+        path.join(fixtureDirectory, "startup-question.js"),
+        path.join(extensions, "startup-question.js"),
+      );
+      vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
+      vi.stubEnv("PI_OFFLINE", "1");
+      vi.stubEnv("OPENAI_API_KEY", "overtchat-test-key");
+      await expect(start(process.env.PI_COMMAND ?? "pi", root))
+        .rejects.toThrow("an extension asked a question at startup");
+    } finally {
+      vi.unstubAllEnvs();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }, 150_000);
+
+  it.each([
+    {
+      path: "connection probe",
       discover: (executable: string) => probePiTarget({ transport: "local" }, executable),
     },
     {
