@@ -121,7 +121,7 @@ test("reads single dollars and bracket delimiters as math, and leaves prices as 
       `INSERT INTO messages (id, chat_id, role, parts, created_at)
        VALUES ('dollar-message', 'dollar-chat', 'assistant', ?, 1)`,
     ).run(JSON.stringify([
-      { type: "reasoning", text: "A $400 part scores 3.82 pts/$ here.", state: "done" },
+      { type: "reasoning", text: "A $40 fan moves 2.5 CFM/$ here.", state: "done" },
       {
         type: "text",
         text: [
@@ -162,7 +162,7 @@ test("reads single dollars and bracket delimiters as math, and leaves prices as 
 
   // Thinking text is terse and full of price shorthand; its dollars stay text.
   await page.getByRole("button", { name: /Thought/ }).first().click();
-  await expect(page.getByText("A $400 part scores 3.82 pts/$ here.")).toBeVisible();
+  await expect(page.getByText("A $40 fan moves 2.5 CFM/$ here.")).toBeVisible();
   await expect(page.locator(".katex")).toHaveCount(6);
   await page.screenshot({ path: testInfo.outputPath("dollar-math.png"), fullPage: true });
 });

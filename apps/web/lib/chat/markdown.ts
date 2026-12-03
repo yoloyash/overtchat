@@ -28,7 +28,7 @@ export const STREAMDOWN_DEFAULT_REMARK_PLUGINS =
 // A chat model's replies and documents. Models write math as `$...$`,
 // `\(...\)` and `\[...\]`. Thinking text, agent transcripts and files stay on
 // the defaults: there a dollar is far more often shorthand for a price
-// ("3.8 pts/$") or a shell variable than the edge of a formula.
+// ("2.5 CFM/$") or a shell variable than the edge of a formula.
 export const MODEL_TEXT_REMARK_PLUGINS = [
   ...STREAMDOWN_DEFAULT_REMARK_PLUGINS,
   remarkMathDelimiters,
