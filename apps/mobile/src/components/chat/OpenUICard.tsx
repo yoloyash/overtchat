@@ -5,6 +5,7 @@ import {
   Linking,
   Pressable,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { WebView } from "react-native-webview";
@@ -20,10 +21,6 @@ import { useServerUrl } from "@/lib/server-url";
 import { useTheme } from "@/lib/theme";
 import { MarkdownBody } from "./MarkdownBody";
 
-// A card takes the height its content reports, like a reply, so the chat
-// scrolls past it instead of into it. The cap only guards against a layout
-// sized by its own viewport (e.g. viewport units), which would report a larger
-// height after every resize.
 const MAX_CARD_HEIGHT = 4000;
 
 export function OpenUICard({
@@ -43,12 +40,16 @@ export function OpenUICard({
   deferred?: boolean;
 }) {
   const { colors, fonts, scheme } = useTheme();
+  const { height: windowHeight } = useWindowDimensions();
   const { t } = useTranslation();
   const server = useServerUrl();
   const ref = useRef<WebView>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [height, setHeight] = useState(160);
+  const oversized = height > MAX_CARD_HEIGHT;
+  // Leave room to scroll the chat outside a card that needs its own scroll.
+  const cardHeight = oversized ? Math.min(1200, Math.floor(windowHeight * 0.6)) : height;
   // Once live, a card stays live until its cell is recycled.
   const [activated, setActivated] = useState(!deferred);
   const live = activated || !deferred;
@@ -133,10 +134,8 @@ export function OpenUICard({
       <WebView
         ref={ref}
         source={source}
-        style={{ height, backgroundColor: colors.background }}
-        // Only a card taller than the cap scrolls inside itself; every other
-        // card leaves vertical drags to the chat.
-        nestedScrollEnabled={height >= MAX_CARD_HEIGHT}
+        style={{ height: cardHeight, backgroundColor: colors.background }}
+        nestedScrollEnabled={oversized}
         incognito
         sharedCookiesEnabled={false}
         thirdPartyCookiesEnabled={false}
@@ -157,12 +156,7 @@ export function OpenUICard({
               typeof data.height === "number" &&
               Number.isFinite(data.height)
             )
-              setHeight(
-                Math.min(
-                  MAX_CARD_HEIGHT,
-                  Math.max(80, Math.ceil(data.height) + 8),
-                ),
-              );
+              setHeight(Math.max(80, Math.ceil(data.height) + 8));
             else if (
               data.type === "action" &&
               onAction &&
