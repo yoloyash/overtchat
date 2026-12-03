@@ -84,6 +84,8 @@ export const agentSessionKeys = {
   all: () => ["agentSessions"] as const,
   detail: (id: string) =>
     [...agentSessionKeys.all(), "detail", id] as const,
+  search: (id: string, anchor: string, query: string) =>
+    [...agentSessionKeys.all(), "search", id, anchor, query] as const,
 };
 
 export const agentWorkspaceKeys = {

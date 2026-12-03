@@ -1,0 +1,60 @@
+import type { Translation } from "../../catalog";
+
+export const activity: Translation["activity"] = {
+  periods: {
+    "7d": "7 jours",
+    "30d": "30 jours",
+    all: "Depuis le début",
+  },
+  metrics: {
+    loading: "Chargement",
+    chatTokens: "Tokens utilisés",
+    responses: "Réponses",
+    activePeople: "Utilisateurs actifs",
+    input: "Entrée",
+    output: "Sortie",
+  },
+  leaderboard: {
+    title: "Classement",
+    trackingSince: "Suivi depuis le {{date}}",
+    waitingForTracking: "En attente de la première réponse",
+    periodLabel: "Période du classement",
+    people: "Utilisateurs",
+    rankedByChatTokens: "Classé par tokens utilisés",
+    columns: {
+      rank: "Rang",
+      person: "Utilisateur",
+    },
+    loadError: "Impossible de charger l’activité.",
+    empty: "Aucune activité à afficher pour cette période.",
+    rankLabel: "Rang {{rank}}",
+    responsesCompact: "{{responses}} réponses",
+    chatTokensTitle: "{{tokens}} tokens utilisés",
+  },
+  profile: {
+    loadError: "Impossible de charger l’activité de ce profil.",
+    returnToLeaderboard: "Retour au classement",
+    memberSince: "Membre depuis le {{date}}",
+    tokenActivity: "Utilisation des tokens",
+    trackedSince: "Suivi depuis le {{date}}",
+    noTrackedResponses: "Aucune réponse pour l’instant",
+    pastYear: "365 derniers jours",
+    models: {
+      title: "Modèles",
+      description: "Part de toutes les réponses par modèle",
+      used_one: "{{count}} utilisé",
+      used_many: "{{count}} utilisés",
+      used_other: "{{count}} utilisés",
+      empty: "Aucune réponse pour l’instant.",
+      responsesLabel: "réponses",
+    },
+  },
+  heatmap: {
+    gridLabel: "{{name}} : activité de tokens sur les 365 derniers jours",
+    dayLabel: "{{date}} : {{tokens}} tokens utilisés, {{responses}} réponses",
+    tooltipTokens: "{{tokens}} tokens le {{date}}",
+    tooltipResponses_one: "{{formatted}} réponse",
+    tooltipResponses_many: "{{formatted}} réponses",
+    tooltipResponses_other: "{{formatted}} réponses",
+  },
+};

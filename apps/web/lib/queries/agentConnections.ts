@@ -23,8 +23,10 @@ import type {
   AgentWorkspaceGitBaseRef,
   AgentWorkspaceGitWorktree,
   DetectedAgentInstallation,
+  HostConnectorInstallStatus,
   HostConnectorListItem,
   HostConnectorPairing,
+  HostConnectorPairingRequest,
 } from "@overtchat/agent-bridge";
 import {
   isAgentSessionDirectoryEntry,
@@ -178,27 +180,91 @@ export function useAgentConnectionSessionDirectory(
   }, [queryClient, sessionFingerprint, gitWorkspaces]);
 }
 
-export function useHostConnectors() {
-  return useQuery({
+type HostConnectorsResponse = {
+  connectors: HostConnectorListItem[];
+  installs?: HostConnectorInstallStatus[];
+};
+
+function hostConnectorsQuery() {
+  return {
     queryKey: agentConnectionKeys.connectors(),
-    queryFn: async (): Promise<HostConnectorListItem[]> => {
+    queryFn: async (): Promise<HostConnectorsResponse> => {
       const response = await fetch(apiUrl("/api/host-connectors"));
       if (!response.ok) throw await responseError(response);
-      return ((await response.json()) as {
-        connectors: HostConnectorListItem[];
-      }).connectors;
+      return (await response.json()) as HostConnectorsResponse;
     },
-    refetchInterval: 5_000,
+    // Quicker while something on a machine is in progress.
+    refetchInterval: (query: { state: { data?: HostConnectorsResponse } }) =>
+      hostConnectorsBusy(query.state.data) ? 1_500 : 5_000,
+  };
+}
+
+function hostConnectorsBusy(data: HostConnectorsResponse | undefined): boolean {
+  if (!data) return false;
+  return (
+    (data.installs ?? []).some((install) => install.status === "running") ||
+    data.connectors.some(
+      (connector) =>
+        connector.update?.status === "running" ||
+        // A linked machine on its way online, reported as connecting or not yet.
+        (connector.via != null &&
+          !connector.online &&
+          connector.via.link?.state !== "down"),
+    )
+  );
+}
+
+export function useUpdateHostConnector() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const response = await fetch(
+        apiUrl(`/api/host-connectors/update?id=${encodeURIComponent(id)}`),
+        { method: "POST" },
+      );
+      if (!response.ok) throw await responseError(response);
+    },
+    onSettled: () =>
+      queryClient.invalidateQueries({
+        queryKey: agentConnectionKeys.connectors(),
+      }),
+  });
+}
+
+export function useHostConnectors() {
+  return useQuery({
+    ...hostConnectorsQuery(),
+    select: (data) => data.connectors,
+  });
+}
+
+/** Installs connectors are running on machines they reach over SSH. */
+export function useHostConnectorInstalls() {
+  return useQuery({
+    ...hostConnectorsQuery(),
+    select: (data) => data.installs ?? [],
   });
 }
 
 export function useCreateHostConnectorPairing() {
+  const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (): Promise<HostConnectorPairing> => {
-      const response = await fetch(apiUrl("/api/host-connectors"), { method: "POST" });
+    mutationFn: async (
+      request: HostConnectorPairingRequest,
+    ): Promise<HostConnectorPairing> => {
+      const response = await fetch(apiUrl("/api/host-connectors"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(request),
+      });
       if (!response.ok) throw await responseError(response);
       return (await response.json()) as HostConnectorPairing;
     },
+    // An install the request started shows from the first render.
+    onSuccess: () =>
+      queryClient.invalidateQueries({
+        queryKey: agentConnectionKeys.connectors(),
+      }),
   });
 }
 

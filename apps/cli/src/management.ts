@@ -4,7 +4,7 @@ import {
   appleSpeechToken,
 } from "./apple-speech.js";
 import { readInstallationConfig, readInstallationSecrets } from "./config.js";
-import { CLI_VERSION, SANDBOX_IMAGES } from "./constants.js";
+import { CLI_VERSION, SANDBOX_IMAGES, STT_IMAGES } from "./constants.js";
 import {
   detectDockerCommand,
   runDocker,
@@ -67,7 +67,7 @@ export function components(config: InstallationConfig): Component[] {
             ? config.kokoroGpuBlackwellImage
             : config.kokoroGpuImage
           : config.kokoroImage
-        : `ghcr.io/yoloyash/overtchat-${service}:${config.sttVersion}`;
+        : `${STT_IMAGES[gpu ? "gpu" : "cpu"]}:${config.sttVersion}`;
     result.push({
       id,
       service,

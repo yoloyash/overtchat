@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useChat } from "@ai-sdk/react";
 import {
+  ChatReplyTransport,
   hasScheduledTaskChange,
   hasSuccessfulMemoryMutation,
   modelSupportsChatReasoningLevel,
@@ -17,9 +18,8 @@ import * as DocumentPicker from "expo-document-picker";
 import * as Crypto from "expo-crypto";
 import * as ImagePicker from "expo-image-picker";
 import { useHeaderHeight, useIsFocused } from "expo-router/react-navigation";
-import { DefaultChatTransport, type FileUIPart, type UIMessage } from "ai";
+import type { FileUIPart, UIMessage } from "ai";
 import { router, useNavigation } from "expo-router";
-import { fetch as expoFetch } from "expo/fetch";
 import {
   useCallback,
   useEffect,
@@ -57,7 +57,7 @@ import { ChatHeaderMenu } from "@/components/chat/ChatHeaderMenu";
 import { ShareChatModal } from "@/components/chat/ShareChatModal";
 import { useChatActions } from "@/components/chat/useChatActions";
 import type { ChatRowAction } from "@/components/drawer/ChatRowMenu";
-import { useChats } from "@/lib/queries/chats";
+import { useChats, useForkChat } from "@/lib/queries/chats";
 import { MessageList } from "@/components/chat/MessageList";
 import { DocumentViewer } from "@/components/chat/DocumentViewer";
 import { DocumentViewerProvider } from "@/components/chat/DocumentViewerContext";
@@ -76,7 +76,8 @@ import { imageOptionsFromMetadata, type ImageGenerationOptions } from "@overtcha
 import { useAttachments, type PickedFile } from "@/lib/chat/useAttachments";
 import { useChatSession } from "@/lib/chat/session";
 import { useChatQueue } from "@/lib/chat/useChatQueue";
-import { useChatGenerationRecovery } from "@/lib/chat/useChatGenerationRecovery";
+import { replyLifecycle } from "@/lib/chat/replyLifecycle";
+import { useChatGeneration } from "@/lib/chat/useChatGeneration";
 import { useChatMessages } from "@/lib/queries/chatMessages";
 import { useModelConfigs } from "@/lib/queries/modelConfigs";
 import { useOptionalProject } from "@/lib/queries/projects";
@@ -216,7 +217,8 @@ function ChatSurface({
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
   const keyboardVisible = useKeyboardState((state) => state.isVisible);
-  const { startNewChat } = useChatSession();
+  const { startNewChat, openChat } = useChatSession();
+  const forkChat = useForkChat();
   const qc = useQueryClient();
   const baseURL = useMemo(() => getApiBase(), []);
   const session = useAuthSession();
@@ -230,11 +232,12 @@ function ChatSurface({
     isPending: modelsPending,
     error: modelsError,
   } = useModelConfigs();
+  const [hasSavedHistory, setHasSavedHistory] = useState(!isNew);
   const {
     data: savedHistory,
     refreshing: refreshingMessages,
     refresh: refreshMessages,
-  } = useChatMessages(isNew ? null : chatId);
+  } = useChatMessages(hasSavedHistory ? chatId : null);
 
   const { data: project } = useOptionalProject(projectId);
   const [selectedId, setSelectedId] = useSelectedModel(
@@ -249,6 +252,7 @@ function ChatSurface({
   const imageCapability = capabilitiesData?.capabilities.images;
   const [chatPersisted, setChatPersisted] = useState(!isNew);
   const pinningSupported = capabilitiesData?.capabilities.chatPinning === true;
+  const forkingSupported = capabilitiesData?.capabilities.chatForking === true;
   const { data: chatList } = useChats();
   // The drawer's list is the source for title, pin state, and project. A chat
   // that just persisted may not be listed yet; fall back to what we know.
@@ -275,19 +279,15 @@ function ChatSurface({
 
   const transport = useMemo(
     () =>
-      new DefaultChatTransport<UIMessage>({
+      new ChatReplyTransport({
         api: `${baseURL}/api/chat`,
-        fetch: ((
-          input: Parameters<typeof expoFetch>[0],
-          init?: Parameters<typeof expoFetch>[1],
-        ) => authFetch(input, init)) as unknown as typeof globalThis.fetch,
-        prepareSendMessagesRequest: ({
+        fetch: (url, init) => authFetch(url, init),
+        lifecycle: replyLifecycle,
+        prepareBody: ({ messages, body, trigger, messageId }) => ({
+          ...body,
           messages,
-          body,
           trigger,
           messageId,
-        }) => ({
-          body: { ...body, messages, trigger, messageId },
         }),
       }),
     [baseURL],
@@ -332,7 +332,7 @@ function ChatSurface({
         ),
       );
     },
-    onFinish: ({ message, isAbort }) => {
+    onFinish: ({ message, isAbort, isError, isDisconnect }) => {
       setMessages((current) =>
         current.filter(
           (m) =>
@@ -348,6 +348,7 @@ function ChatSurface({
         void qc.invalidateQueries({ queryKey: queryKeys.personalization() });
       }
       if (isAbort) return;
+      if (!isError && !isDisconnect) setHasSavedHistory(true);
       setChatPersisted(true);
       void qc.invalidateQueries({ queryKey: queryKeys.chats() });
       void qc.invalidateQueries({ queryKey: queryKeys.chatMessages(chatId) });
@@ -356,6 +357,7 @@ function ChatSurface({
   });
 
   const handleGenerationSettled = useCallback(() => {
+    setHasSavedHistory(true);
     setChatPersisted(true);
     void qc.invalidateQueries({ queryKey: queryKeys.chats() });
     void qc.invalidateQueries({ queryKey: queryKeys.chatMessages(chatId) });
@@ -375,13 +377,18 @@ function ChatSurface({
   useEffect(() => {
     voiceBusyRef.current = voice.busy;
   });
-  const generation = useChatGenerationRecovery({
+  const {
+    generation,
+    reconnecting,
+    reconnect: lookForReply,
+  } = useChatGeneration({
     baseURL,
     chatId,
+    transport,
     enabled: chatPersisted && !voice.busy,
     suspended: voice.busy,
     status,
-    recoverOnMount: !isNew,
+    resumeOnMount: !isNew,
     stopLocalStream: stop,
     resumeStream,
     clearError,
@@ -724,15 +731,13 @@ function ChatSurface({
 
   const lastErrorRef = useRef<Error | undefined>(undefined);
   useEffect(() => {
+    // A lost connection never gets here: the reader waits and reads on. What
+    // does is what the server said, or a message that could not be sent.
     if (error && error !== lastErrorRef.current) {
-      if (/abort|connection|fetch|network|socket/i.test(error.message)) {
-        void generation.reconcile().catch(() => undefined);
-      } else {
-        toastError(i18n.t("chat.mobile.chatError"), error);
-      }
+      toastError(i18n.t("chat.mobile.chatError"), error);
     }
     lastErrorRef.current = error;
-  }, [error, generation]);
+  }, [error]);
 
   async function onRefreshMessages() {
     if (isNew || voice.busy) return;
@@ -819,6 +824,18 @@ function ChatSurface({
     });
   }
 
+  function handleFork(messageId: string) {
+    if (voice.busy || streaming || !chatPersisted || forkChat.isPending) return;
+    forkChat.mutate(
+      { id: chatId, messageId },
+      {
+        onSuccess: ({ id }) => openChat(id),
+        onError: (error) =>
+          toastError(i18n.t("chat.messages.forkFailed"), error),
+      },
+    );
+  }
+
   function handleSaveEdit(
     messageId: string,
     text: string,
@@ -845,7 +862,10 @@ function ChatSurface({
   // an update to the reply being written does not redraw every other message
   // and the composer along with it.
   const reconnect = useStableEvent(() => {
-    if (!voice.busy && !streaming) void generation.reconcile().catch(() => undefined);
+    if (voice.busy || streaming) return;
+    // The reply may have gone on without this screen: join it, or take what
+    // it left.
+    lookForReply();
   });
   const playMessage = useStableEvent(async (id: string, text: string) => {
     if (voice.busy) {
@@ -867,6 +887,7 @@ function ChatSurface({
   const saveEdit = useStableEvent(handleSaveEdit);
   const regenerateMessage = useStableEvent(handleRegenerate);
   const continueMessage = useStableEvent(handleContinue);
+  const forkMessage = useStableEvent(handleFork);
   const submitOpenUIAction = useStableEvent((action: OpenUIAction) =>
     handleSubmit(action.message, [], action),
   );
@@ -988,6 +1009,7 @@ function ChatSurface({
           streaming={streaming}
           status={status}
           error={error}
+          reconnecting={reconnecting}
           onReconnect={reconnect}
           editingId={editingId}
           speech={messageSpeech}
@@ -1003,6 +1025,7 @@ function ChatSurface({
           }
           onRegenerate={regenerateMessage}
           onContinue={continueMessage}
+          onFork={forkingSupported ? forkMessage : undefined}
           onImageReference={
             !voice.busy && imageAvailable && imageCapability?.supportsEditing !== false
               ? referenceImage

@@ -20,6 +20,7 @@ export const sidebar: Translation["sidebar"] = {
     activity: "活动",
     agentsNavLabel: "智能体",
     newAgent: "新建智能体",
+    searchAgents: "搜索会话",
     history: "历史记录",
   },
   sections: {
@@ -42,6 +43,10 @@ export const sidebar: Translation["sidebar"] = {
     placeholder: "搜索对话…",
     results: "搜索结果",
     noMatches: "没有匹配“{{query}}”的对话",
+  },
+  agentPalette: {
+    placeholder: "搜索会话…",
+    noMatches: "没有匹配“{{query}}”的会话",
   },
   chat: {
     newResult: "新结果",

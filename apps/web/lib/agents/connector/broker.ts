@@ -21,6 +21,8 @@ import {
   type HostConnectorEvent,
   type HostConnectorEventAck,
   type HostConnectorEventPayload,
+  HostConnectorRequestError,
+  type MachineLinkState,
 } from "@overtchat/agent-bridge";
 import {
   recordAgentSessionLastTurn,
@@ -29,6 +31,8 @@ import {
 } from "@/lib/db/agentConnections";
 
 const REQUEST_TIMEOUT_MS = 180_000;
+/** How long a connector gets to stop what it ran on a machine it gave up. */
+const RELEASE_TIMEOUT_MS = 30_000;
 const CONNECTOR_DISCONNECT_GRACE_MS = 5_000;
 /** Absorbs navigation and stream reconnects without restarting host watchers. */
 const GIT_WATCH_RELEASE_MS = 15_000;
@@ -61,6 +65,7 @@ function sessionIdForRequest(request: AgentDaemonRequest): string | undefined {
       return request.sessionId;
     case "open_session":
     case "session_history":
+    case "session_search":
     case "session_command":
     case "subscribe_session":
       return request.session.sessionId;
@@ -138,6 +143,12 @@ export class HostConnectorBroker {
   private readonly gitWatches = new Map<string, WorkspaceGitWatch>();
   private readonly gitWatchIds = new Map<string, WorkspaceGitWatch>();
 
+  /** The latest state of each link, as the connector that keeps it reports. */
+  private readonly machineLinks = new Map<
+    string,
+    { state: MachineLinkState; error: string | null }
+  >();
+
   constructor(
     private readonly disconnectGraceMs = CONNECTOR_DISCONNECT_GRACE_MS,
     private readonly gitWatchReleaseMs = GIT_WATCH_RELEASE_MS,
@@ -145,6 +156,14 @@ export class HostConnectorBroker {
 
   isOnline(connectorId: string): boolean {
     return this.channels.has(connectorId);
+  }
+
+  /** Null until the connector that keeps the link has reported on it. */
+  machineLink(
+    connectorId: string,
+    sshAlias: string,
+  ): { state: MachineLinkState; error: string | null } | null {
+    return this.machineLinks.get(JSON.stringify([connectorId, sshAlias])) ?? null;
   }
 
   supports(connectorId: string, capability: HostConnectorCapability): boolean {
@@ -376,6 +395,11 @@ export class HostConnectorBroker {
     return () => {
       if (this.channels.get(connectorId) !== channel) return;
       this.channels.delete(connectorId);
+      // Its links are gone with it, and it reports them afresh when it returns.
+      const prefix = `${JSON.stringify([connectorId]).slice(0, -1)},`;
+      for (const key of this.machineLinks.keys()) {
+        if (key.startsWith(prefix)) this.machineLinks.delete(key);
+      }
       for (const id of channel.sessionIds) this.attentionNotifications.reset(id);
       for (const watch of this.gitWatches.values()) {
         if (watch.connectorId !== connectorId) continue;
@@ -389,6 +413,8 @@ export class HostConnectorBroker {
   request<T = unknown>(
     connectorId: string,
     request: AgentDaemonRequest,
+    /** For the few requests whose work outlasts the usual wait. */
+    timeoutMs = REQUEST_TIMEOUT_MS,
   ): Promise<T> {
     const channel = this.channels.get(connectorId);
     if (!channel) {
@@ -421,7 +447,7 @@ export class HostConnectorBroker {
               : "Timed out waiting for the Host Connector.",
           ),
         );
-      }, REQUEST_TIMEOUT_MS);
+      }, timeoutMs);
       timeout.unref();
       this.pending.set(requestId, {
         connectorId,
@@ -597,6 +623,38 @@ export class HostConnectorBroker {
     };
   }
 
+  /**
+   * Ends a connector's part in workspaces that now belong to another
+   * connector: stops what it runs for them and ignores what it still reports.
+   */
+  async releaseWorkspaces(
+    connectorId: string,
+    released: { workspaceIds: string[]; sessionIds: string[] },
+  ): Promise<void> {
+    const channel = this.channels.get(connectorId);
+    for (const sessionId of released.sessionIds) {
+      channel?.sessionIds.delete(sessionId);
+      if (this.sessionDirectory.get(sessionId)?.connectorId === connectorId) {
+        this.upsertSessionDirectory(connectorId, {
+          sessionId,
+          runtimeStatus: "idle",
+        });
+      }
+    }
+    if (!channel) return;
+    // The connector taking the machine over waits for this, so a connector
+    // that does not answer is not given the usual three minutes.
+    await Promise.all(
+      released.workspaceIds.map((workspaceId) =>
+        this.request(
+          connectorId,
+          { type: "stop_workspace", workspaceId },
+          RELEASE_TIMEOUT_MS,
+        ).catch(() => {}),
+      ),
+    );
+  }
+
   async listSshHosts(connectorId: string): Promise<ConnectorSshHost[]> {
     const value = await this.request(connectorId, { type: "list_ssh_hosts" });
     if (!Array.isArray(value) || !value.every(isConnectorSshHost)) {
@@ -616,7 +674,9 @@ export class HostConnectorBroker {
       clearTimeout(pending.timeout);
       this.pending.delete(event.requestId);
       if (event.success) pending.resolve(event.data);
-      else pending.reject(new Error(event.error));
+      else {
+        pending.reject(new HostConnectorRequestError(event.error, event.code));
+      }
       return;
     }
     if (event.type === "session_directory") {
@@ -639,6 +699,13 @@ export class HostConnectorBroker {
         );
       }
       this.acceptSessionDirectory(connectorId, [event.session], false);
+      return;
+    }
+    if (event.type === "machine_link") {
+      this.machineLinks.set(JSON.stringify([connectorId, event.sshAlias]), {
+        state: event.state,
+        error: event.error,
+      });
       return;
     }
     if (event.type === "workspace_git_status") {

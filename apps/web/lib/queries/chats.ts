@@ -8,7 +8,11 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import type { UIMessage } from "ai";
-import { getChatQueueStore, type ChatKind } from "@overtchat/shared";
+import {
+  chatTitleRefetchInterval,
+  getChatQueueStore,
+  type ChatKind,
+} from "@overtchat/shared";
 import { CHAT_MESSAGE_PAGE_SIZE } from "@/lib/chat/history";
 import { chatKeys, libraryKeys } from "@/lib/queries/keys";
 import type { ChatUsageResponse } from "@/lib/usage/types";
@@ -44,7 +48,10 @@ export const chatListQuery = queryOptions({
 });
 
 export function useChats() {
-  return useQuery(chatListQuery);
+  return useQuery({
+    ...chatListQuery,
+    refetchInterval: (query) => chatTitleRefetchInterval(query.state.data),
+  });
 }
 
 async function fetchActiveChatIds(): Promise<string[]> {
@@ -188,6 +195,28 @@ export function useDeleteChat() {
         qc.invalidateQueries({ queryKey: chatKeys.list() }),
         qc.invalidateQueries({ queryKey: libraryKeys.all() }),
       ]);
+    },
+  });
+}
+
+/** Starts a chat from another one, up to and including one of its replies. */
+export function useForkChat() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, messageId }: { id: string; messageId: string }) => {
+      const response = await fetch(
+        apiUrl(`/api/chat/${encodeURIComponent(id)}/fork`),
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ messageId }),
+        },
+      );
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return (await response.json()) as { id: string };
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: chatKeys.list() });
     },
   });
 }

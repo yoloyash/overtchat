@@ -118,7 +118,7 @@ function ProjectScreenInner({ projectId }: { projectId: string }) {
     deleteMutation.mutate(project.id, {
       onSuccess: () => {
         toastSuccess(t("projects.toast.deletedTitle"));
-        router.replace("/chat");
+        router.dismissTo("/chat");
       },
       onError: (e) => toastError(t("projects.mobile.deleteError"), e),
     });

@@ -9,6 +9,8 @@ interface PublicCapabilitiesResponse {
   capabilities: {
     chatPinning?: boolean;
     chatMarkdownExport?: boolean;
+    /** Absent on a server from before chats could fork. */
+    chatForking?: boolean;
     /** Absent on a server from before scheduled tasks. */
     scheduledTasks?: boolean;
     voice: VoiceCapability;

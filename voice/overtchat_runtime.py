@@ -61,6 +61,8 @@ def valid_ticket(token: str, secret: str, now: float | None = None) -> bool:
     current = int(time.time() if now is None else now)
     return bool(
         isinstance(payload, dict)
+        # Matches TICKET_VERSION in apps/web/lib/voice/ticket.ts; the app and
+        # this image are released separately, so change both together.
         and payload.get("version") == 2
         and isinstance(payload.get("connectBy"), int)
         and payload["connectBy"] >= current

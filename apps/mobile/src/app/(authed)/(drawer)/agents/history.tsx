@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, SectionList, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -16,14 +15,10 @@ import { AgentSearch, AgentSessionRow } from "@/components/agents/AgentNavigatio
 import { AgentProviderIcon } from "@/components/agents/AgentProviderIcon";
 import { SelectionSheet } from "@/components/ui/SelectionSheet";
 import {
-  agentAttentionText,
-  agentSessionRowTitle,
-  type AgentAttentionItem,
-} from "@/lib/agents/attention";
-import {
   agentSessionCreatedAt,
   agentSessionHosts,
   agentSessionProviders,
+  agentSessionSnippet,
   agentSessionWorkspaces,
   searchAgentSessions,
   type AgentSessionSort,
@@ -38,20 +33,6 @@ type Picker = "host" | "workspace" | "provider" | "sort";
 
 /** The value a sheet uses for "every machine", "every folder", "every agent". */
 const ALL = "";
-
-/** What a history row says under its setup: the request, the error, or the reply. */
-export function agentHistorySnippet(
-  entry: AgentAttentionItem,
-  t: TFunction,
-): string | null {
-  const { session } = entry.item;
-  if (session.attention) return agentAttentionText(session.attention);
-  if (entry.state === "failed")
-    return session.lastTurn?.error || t("agents.history.lastTurnFailed");
-  if (session.lastTurn?.preview) return session.lastTurn.preview;
-  const title = agentSessionRowTitle(entry, t);
-  return session.firstMessage && session.firstMessage !== title ? session.firstMessage : null;
-}
 
 /**
  * Every session by date, searchable, narrowed by machine, folder and agent in
@@ -224,7 +205,8 @@ export default function AgentHistoryScreen() {
             context="all"
             now={now}
             time={formatAgentSessionAge(updatedAt, now, t, locale)}
-            detail={agentHistorySnippet(entry, t)}
+            detail={agentSessionSnippet(entry, query, t)}
+            search={query}
             onPress={() =>
               router.navigate({
                 pathname: "/agent/[id]",

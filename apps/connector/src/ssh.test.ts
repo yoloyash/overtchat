@@ -6,6 +6,7 @@ import {
   buildSshRemoteCommand,
   listSshHosts,
   parseSshExpansion,
+  sshLinkArgs,
   sshSpawnArgs,
   sshTerminalArgs,
   sshTunnelArgs,
@@ -104,6 +105,55 @@ describe("SSH process launching", () => {
     expect(() => sshTunnelArgs("macbook", 0, 4096)).toThrow(
       "Invalid SSH tunnel port",
     );
+  });
+
+  it("forwards a loopback port on the other machine over a connection of its own", () => {
+    expect(sshLinkArgs("macbook", 23456, "chat.example.com", 443)).toEqual([
+      // Never a shared connection: it would keep the forward after this ends.
+      "-o",
+      "ControlMaster=no",
+      "-o",
+      "ControlPath=none",
+      "-N",
+      "-T",
+      "-o",
+      "BatchMode=yes",
+      "-o",
+      "ConnectTimeout=10",
+      "-o",
+      "ExitOnForwardFailure=yes",
+      // A link whose far end went away ends within a minute.
+      "-o",
+      "ServerAliveInterval=15",
+      "-o",
+      "ServerAliveCountMax=3",
+      "-R",
+      "127.0.0.1:23456:chat.example.com:443",
+      "macbook",
+    ]);
+    expect(sshLinkArgs("macbook", 23456, "[::1]", 4718).at(-2)).toBe(
+      "127.0.0.1:23456:[::1]:4718",
+    );
+  });
+
+  it("refuses a link whose alias, host or ports could be read as something else", () => {
+    expect(() => sshLinkArgs("-oProxyCommand=x", 23456, "chat.example.com", 443)).toThrow(
+      "Invalid SSH host alias",
+    );
+    expect(() => sshLinkArgs("macbook", 0, "chat.example.com", 443)).toThrow(
+      "Invalid SSH link port",
+    );
+    expect(() => sshLinkArgs("macbook", 23456, "chat.example.com", 70_000)).toThrow(
+      "Invalid SSH link port",
+    );
+    expect(() => sshLinkArgs("macbook", 23456.5, "chat.example.com", 443)).toThrow(
+      "Invalid SSH link port",
+    );
+    for (const host of ["", "-chat.example.com", "chat example.com", "chat.example.com/x", "a;b"]) {
+      expect(() => sshLinkArgs("macbook", 23456, host, 443)).toThrow(
+        "Invalid SSH link host",
+      );
+    }
   });
 
   it("disables connection multiplexing for Windows OpenSSH", () => {

@@ -121,6 +121,7 @@ export const common: Translation["common"] = {
       updatePinFailed: "更新置顶状态失败（{{status}}）",
       deleteFailed: "删除失败（{{status}}）",
       moveFailed: "移动失败（{{status}}）",
+      forkFailed: "创建分支失败（{{status}}）",
       loadProjects: "加载项目失败（{{status}}）",
       loadProject: "加载项目失败（{{status}}）",
       createFailed: "创建失败（{{status}}）",

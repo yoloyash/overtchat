@@ -14,7 +14,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "@tanstack/react-router";
 import { useChat } from "@ai-sdk/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { DefaultChatTransport, generateId, type FileUIPart, type UIMessage } from "ai";
+import { generateId, type FileUIPart, type UIMessage } from "ai";
 import {
   conversationFiles,
   documentIdOf,
@@ -26,6 +26,7 @@ import {
   modelSupportsChatReasoningLevel,
   modelSupportsToolCalling,
   imageOptionsFromMetadata,
+  ChatReplyTransport,
   type ImageGenerationOptions,
   type ChatReasoningLevel,
   type ChatRequestAction,
@@ -49,6 +50,7 @@ import {
   useChats,
   setActiveChatInCache,
   useChatUsage,
+  useForkChat,
   useLoadOlderChatMessages,
   type ChatListItem,
 } from "@/lib/queries/chats";
@@ -74,7 +76,8 @@ import {
 } from "@/lib/chat/history";
 import { useMessageTimes } from "@/lib/chat/message-times";
 import { useChatQueue } from "@/lib/chat/useChatQueue";
-import { useChatGenerationRecovery } from "@/lib/chat/useChatGenerationRecovery";
+import { replyLifecycle } from "@/lib/chat/replyLifecycle";
+import { useChatGeneration } from "@/lib/chat/useChatGeneration";
 import {
   CONTEXT_METER_STORAGE_KEY,
   DEFAULT_CONTEXT_METER_ENABLED,
@@ -174,6 +177,7 @@ export function ChatArea({
   const navigate = useNavigate();
   const { openPalette } = useSidebar();
   const { data: chats } = useChats();
+  const forkChat = useForkChat();
   const { data: project } = useOptionalProject(projectId);
   const { data: projectFiles } = useProjectFiles(project?.id);
 
@@ -221,6 +225,7 @@ export function ChatArea({
   const [openuiRequested, setOpenuiRequested] = useState(false);
   const { data: capabilitiesData } = usePublicCapabilities();
   const imageCapability = capabilitiesData?.capabilities.images;
+  const forkingSupported = capabilitiesData?.capabilities.chatForking === true;
   const imageAvailable = Boolean(imageCapability?.available && modelSupportsSearch);
   const [imageOptions, setImageOptions] = useState<ImageGenerationOptions>();
   const voiceCapability = capabilitiesData?.capabilities.voice;
@@ -260,11 +265,11 @@ export function ChatArea({
   );
   useEffect(() => {
     if (temporary) {
-      document.title = "overtchat";
+      document.title = "OvertChat";
       return;
     }
     document.title =
-      chats?.find((chat) => chat.id === chatId)?.title?.trim() || "overtchat";
+      chats?.find((chat) => chat.id === chatId)?.title?.trim() || "OvertChat";
   }, [chatId, chats, temporary]);
 
   const [storedStats, setStoredStats] = useState<StoredMessageStats>(() =>
@@ -290,26 +295,17 @@ export function ChatArea({
 
   const [transport] = useState(
     () =>
-      new DefaultChatTransport<UIMessage>({
+      new ChatReplyTransport({
         api: apiUrl("/api/chat"),
-        prepareSendMessagesRequest: ({
-          messages,
-          body,
-          trigger,
-          messageId,
-        }) => ({
+        lifecycle: replyLifecycle,
+        prepareBody: ({ messages, body, trigger, messageId }) => ({
           // Saved chats send only the user intent. The server reconstructs
           // canonical context from persistence, avoiding an O(history) upload
           // and preventing the browser from becoming the history authority.
-          body: {
-            ...body,
-            messages: messagesForChatRequest(
-              messages,
-              body?.temporary === true,
-            ),
-            trigger,
-            messageId,
-          },
+          ...body,
+          messages: messagesForChatRequest(messages, body?.temporary === true),
+          trigger,
+          messageId,
         }),
       }),
   );
@@ -318,7 +314,7 @@ export function ChatArea({
   useEffect(() => {
     temporaryRef.current = temporary;
   }, [temporary]);
-  const replyAlert = useChatReplyAlert(chatId);
+  const replyAlert = useChatReplyAlert(chatId, persistedTitle);
   const replyFinishedRef = useRef(replyAlert.replyFinished);
   useEffect(() => {
     replyFinishedRef.current = replyAlert.replyFinished;
@@ -424,12 +420,13 @@ export function ChatArea({
       qc.invalidateQueries({ queryKey: scheduledTaskKeys.all() }),
     ]);
   }, [chatId, qc]);
-  const generation = useChatGenerationRecovery({
+  const { generation, reconnecting, reconnect } = useChatGeneration({
     chatId,
+    transport,
     temporary,
     enabled: !temporary && chatPersisted && !voiceActive,
     status,
-    recoverOnMount: !isNew,
+    resumeOnMount: !isNew,
     stopLocalStream: stop,
     resumeStream,
     clearError,
@@ -779,6 +776,22 @@ export function ChatArea({
     });
   }
 
+  function handleFork(messageId: string) {
+    if (forkChat.isPending) return;
+    forkChat.mutate(
+      { id: chatId, messageId },
+      {
+        onSuccess: ({ id }) =>
+          void navigate({ to: "/chat/$id", params: { id } }),
+        onError: () =>
+          toast.error({
+            title: t("chat.messages.forkFailed"),
+            description: t("chat.errors.tryAgain"),
+          }),
+      },
+    );
+  }
+
   function handleCompact() {
     if (streaming || !configured || messages.length === 0) return;
     setInferenceActivity(null);
@@ -801,7 +814,9 @@ export function ChatArea({
     if (streaming || !configured) return;
     setInferenceActivity(null);
     setContextStatus(null);
-    void generation.reconcile().catch(() => undefined);
+    // The reply may have gone on without this view: join it, or take what
+    // it left.
+    reconnect();
   }
 
   function handleEdit(messageId: string, text: string, files: FileUIPart[]) {
@@ -1102,6 +1117,7 @@ export function ChatArea({
             inferenceActivity={inferenceActivity}
             contextStatus={contextStatus}
             error={error}
+            reconnecting={reconnecting}
             configured={configured && !voiceActive}
             speech={speech}
             showStats={messageStatsEnabled}
@@ -1114,6 +1130,11 @@ export function ChatArea({
             onLoadAllOlderMessages={handleLoadAllOlderMessages}
             onRegenerate={handleRegenerate}
             onContinue={voiceActive ? undefined : handleContinue}
+            onFork={
+              forkingSupported && chatPersisted && !temporary
+                ? handleFork
+                : undefined
+            }
                 onImageReference={imageAvailable && imageCapability?.supportsEditing !== false ? (file) => {
                   composerRef.current?.addReference(file);
                   setImageOptions({ size: "auto", quality: "auto" });

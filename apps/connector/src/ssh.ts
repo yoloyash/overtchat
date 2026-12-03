@@ -119,6 +119,49 @@ export function sshTunnelArgs(
   ];
 }
 
+/**
+ * A connection of its own that forwards a loopback port on the other machine
+ * to `host:port` as seen from here, and ends when either side goes quiet.
+ */
+export function sshLinkArgs(
+  alias: string,
+  remotePort: number,
+  host: string,
+  port: number,
+): string[] {
+  if (!SAFE_ALIAS.test(alias)) throw new Error("Invalid SSH host alias.");
+  for (const value of [remotePort, port]) {
+    if (!Number.isInteger(value) || value < 1 || value > 65_535) {
+      throw new Error("Invalid SSH link port.");
+    }
+  }
+  if (!/^(?!-)[a-zA-Z0-9._:[\]-]{1,255}$/u.test(host)) {
+    throw new Error("Invalid SSH link host.");
+  }
+  return [
+    // A shared connection would take the forward and outlive this process.
+    "-o",
+    "ControlMaster=no",
+    "-o",
+    "ControlPath=none",
+    "-N",
+    "-T",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ConnectTimeout=10",
+    "-o",
+    "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
+    "-R",
+    `127.0.0.1:${remotePort}:${host}:${port}`,
+    alias,
+  ];
+}
+
 function stripComment(line: string): string {
   let quote: "'" | '"' | null = null;
   for (let index = 0; index < line.length; index++) {

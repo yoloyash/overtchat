@@ -121,6 +121,7 @@ export const common = {
       updatePinFailed: "Failed to update pin ({{status}})",
       deleteFailed: "Failed to delete ({{status}})",
       moveFailed: "Failed to move ({{status}})",
+      forkFailed: "Failed to fork ({{status}})",
       loadProjects: "Failed to load projects ({{status}})",
       loadProject: "Failed to load project ({{status}})",
       createFailed: "Failed to create ({{status}})",

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AgentConnectionListItem } from "@overtchat/agent-bridge";
 import {
   agentConnectionMatchesTarget,
+  agentHostLabel,
   groupAgentWorkspaces,
   nestAgentWorkspaceGroups,
   projectAgentWorkspaceProviders,
@@ -188,5 +189,23 @@ describe("agent workspace projection", () => {
       { provider: "pi", workspace: group.targets[0]!.workspace },
       { provider: "opencode", workspace: group.targets[0]!.workspace },
     ]);
+  });
+
+  it("names the server's own computer in the reader's words", () => {
+    const t = ((key: string) => `<${key}>`) as unknown as Parameters<
+      typeof agentHostLabel
+    >[1];
+
+    // Stored under one fixed name, whatever language it is read in.
+    expect(agentHostLabel({ name: "This server", sshAlias: null }, t)).toBe(
+      "<connections.hosts.thisServer>",
+    );
+    expect(agentHostLabel({ name: "", sshAlias: null }, t)).toBe(
+      "<connections.hosts.thisServer>",
+    );
+    expect(agentHostLabel({ name: "laptop", sshAlias: null }, t)).toBe("laptop");
+    expect(agentHostLabel({ name: "This server", sshAlias: "desk" }, t)).toBe(
+      "desk",
+    );
   });
 });

@@ -15,7 +15,15 @@ import { ConnectorClient } from "./client.js";
 import {
   assertUserServiceAvailable,
   installUserService,
+  uninstallConnector,
 } from "./service.js";
+import {
+  ServerRoute,
+  isLinkPort,
+  readLinkPort,
+  removeLinkPort,
+  writeLinkPort,
+} from "./server-link.js";
 import { CONNECTOR_VERSION } from "./version.js";
 import { runConnectorTerminalSmoke } from "./terminal.js";
 import { configureServiceLogging } from "./service-logging.js";
@@ -115,19 +123,38 @@ async function pair(values: Map<string, string>): Promise<void> {
   if (!pairCode) throw new Error("--pair-code is required.");
   const server = values.get("server");
   if (!server) throw new Error("--server is required.");
-  const allowInsecureHttp = values.has(HOST_CONNECTOR_INSECURE_HTTP_FLAG.slice(2));
+  // Given by the Host Connector that installs this one over SSH: the loopback
+  // port it forwards to the server. Everything then travels inside SSH.
+  const linkPortValue = values.get("link-port");
+  const linkPort = linkPortValue === undefined ? null : Number(linkPortValue);
+  if (linkPort !== null && !isLinkPort(linkPort)) {
+    throw new Error("--link-port must be a port number.");
+  }
+  const linked = linkPort !== null;
+  const allowInsecureHttp =
+    linked || values.has(HOST_CONNECTOR_INSECURE_HTTP_FLAG.slice(2));
   const serverUrl = normalizeServerUrl(server, { allowInsecureHttp });
-  const insecure = isInsecureHostConnectorServerUrl(serverUrl);
+  const insecure = !linked && isInsecureHostConnectorServerUrl(serverUrl);
   if (insecure) console.warn(insecureHttpWarning(serverUrl));
-  const response = await fetch(`${serverUrl}/api/host-connectors/pair`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      pairCode,
-      name: values.get("name") ?? os.hostname(),
-      version: CONNECTOR_VERSION,
-    }),
-  });
+  if (linkPort === null) await removeLinkPort();
+  else await writeLinkPort(linkPort);
+  const route = new ServerRoute(linked);
+  let response: Response;
+  try {
+    response = await route.fetch(`${serverUrl}/api/host-connectors/pair`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        pairCode,
+        name: values.get("name") ?? os.hostname(),
+        version: CONNECTOR_VERSION,
+        // The same code run by hand pairs a connector that dials on its own.
+        ...(linked ? { linked: true } : {}),
+      }),
+    });
+  } finally {
+    await route.close();
+  }
   const data = (await response.json().catch(() => null)) as
     | { connectorId: string; token: string; error?: never }
     | { error: string }
@@ -140,8 +167,23 @@ async function pair(values: Map<string, string>): Promise<void> {
     connectorId: data.connectorId,
     token: data.token,
     ...(insecure ? { allowInsecureHttp: true as const } : {}),
+    ...(linked ? { linked: true as const } : {}),
   });
   console.log(`Paired with ${serverUrl}`);
+}
+
+/** One line of JSON for the Host Connector that keeps this machine's link. */
+async function linkStatus(): Promise<void> {
+  const config = await readConnectorConfig().catch(() => null);
+  console.log(
+    JSON.stringify({
+      version: CONNECTOR_VERSION,
+      connectorId: config?.connectorId ?? null,
+      serverUrl: config?.serverUrl ?? null,
+      linked: config?.linked === true,
+      linkPort: readLinkPort(),
+    }),
+  );
 }
 
 async function run(service = false): Promise<void> {
@@ -157,7 +199,7 @@ async function run(service = false): Promise<void> {
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
   console.log(`Connecting to ${config.serverUrl}`);
-  if (config.allowInsecureHttp) console.warn(insecureHttpWarning(config.serverUrl));
+  if (config.allowInsecureHttp && !config.linked) console.warn(insecureHttpWarning(config.serverUrl));
   try {
     cleanupService = service ? await watchWindowsServiceStop(() => client.stop()) : undefined;
     await client.run();
@@ -230,6 +272,21 @@ async function main(): Promise<void> {
       finally { await lock.release(); }
       return;
     }
+    case "link-status":
+      if (parsed.values.size > 0) throw new Error("The link-status command does not accept arguments.");
+      await linkStatus();
+      return;
+    case "link-port": {
+      const port = Number(parsed.values.get("port"));
+      if (parsed.values.size !== 1 || !isLinkPort(port)) throw new Error("link-port requires --port.");
+      await writeLinkPort(port);
+      return;
+    }
+    case "uninstall":
+      if (parsed.values.size > 0) throw new Error("The uninstall command does not accept arguments.");
+      await uninstallConnector();
+      console.log("OvertChat Host Connector removed.");
+      return;
     case "version":
       if (parsed.values.size > 0) {
         throw new Error("The version command does not accept arguments.");
@@ -245,7 +302,7 @@ async function main(): Promise<void> {
       return;
     default:
       throw new Error(
-        "Usage: overtchat-connector <install|install-managed|pair|preflight|journal-backup|run|terminal-smoke|version>",
+        "Usage: overtchat-connector <install|install-managed|pair|preflight|journal-backup|run|terminal-smoke|uninstall|version>",
       );
   }
 }

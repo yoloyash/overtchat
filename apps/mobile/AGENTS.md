@@ -28,8 +28,15 @@ Advanced MCP and agent workspace setup can open the matching web settings page.
   creates the Better Auth client for that server, and `src/lib/api.ts` is the
   authenticated HTTP boundary.
 - The chat screen first hydrates persisted messages through React Query, then
-  runs the AI SDK `useChat` transport for streaming. Chat completion invalidates
-  the shared chat and message query keys.
+  runs the AI SDK `useChat` hook over `ChatReplyTransport` from
+  `@overtchat/shared`, the reply reader the web app also uses. A send returns a
+  receipt and the reply is read from the server by event number, so a
+  connection Android takes from a locked or backgrounded app is read again when
+  the app is back and is never a failed reply; only the server says how a
+  reply ended. `src/lib/chat/replyLifecycle.ts` tells the reader when the app
+  may use the network, and `src/lib/chat/useChatGeneration.ts` joins a reply
+  already running and takes the saved message of one that ended out of sight.
+  Chat completion invalidates the shared chat and message query keys.
 - Server-state hooks live under `src/lib/queries`; reusable keys are defined
   only in `src/lib/queries/keys.ts`.
 - Chat rendering and input behavior live under `src/components/chat`; the
@@ -41,7 +48,15 @@ Advanced MCP and agent workspace setup can open the matching web settings page.
   (`markdownStyle`, `renderers`, handlers) at one identity between updates, or
   the native view restyles the whole message on every streamed chunk. A file a
   run returned replaces an image, or a line that is only its link, through
-  `renderers`.
+  `renderers`. Tables and code blocks pan sideways in native scrollers, so
+  keep `MarkdownBody` out of any `Pressable`: on Android a `Pressable` that
+  takes the touch keeps every later move from them. A reply's long press is a
+  gesture-handler gesture for that reason (`ReplyText` in `MessageBubble`).
+- `MessageList` stays at its end through `src/lib/chat/endFollower.ts`, which
+  holds whether the list follows and moves it each time the content is laid
+  out at a new height. Leave FlashList's `autoscrollToBottomThreshold` off: it
+  follows only growth smaller than the threshold, so a reply that caught up in
+  one step after the app returned left the list behind.
 - The drawer has two halves, Chat and Agents, switched by a toggle that
   administrators see; `src/lib/agents/sidebarMode.ts` derives the half from
   the open route and remembers where each was left. The Agents half

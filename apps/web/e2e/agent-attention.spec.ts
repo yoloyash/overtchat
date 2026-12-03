@@ -386,7 +386,7 @@ test("a new session adds a folder from the workspace list and opens it", async (
   await page.waitForURL("**/agents/new?workspaceId=codex-app&provider=codex");
   await workspace.click();
   await page.getByRole("option", { name: "Add workspace…" }).click();
-  await expect(dialog.getByRole("radio", { name: "This server" })).toBeChecked();
+  await expect(dialog.getByRole("radio", { name: "This machine" })).toBeChecked();
   // Closing it leaves the keyboard on the folder list it came from.
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
@@ -412,6 +412,34 @@ test("history searches every session and filters by machine, folder and agent", 
   await expect(results).toContainText("Add pagination");
   await expect(results).toContainText("Claude Code · api · home-server");
   await page.waitForURL((url) => url.searchParams.get("q") === "cursor pagination");
+  // The row marks the words where it shows them: in the title and the last reply.
+  await expect(results.locator("mark")).toHaveText(["pagination", "cursor", "pagination"]);
+
+  // Misspelled words still find the session, and mark the words they meant.
+  await page.getByRole("searchbox", { name: "Search sessions" }).fill("flakey tset");
+  await expect(results).toHaveCount(1);
+  await expect(results.locator("mark")).toHaveText(["flaky", "test"]);
+  // So do a name's letters in order.
+  await page.getByRole("searchbox", { name: "Search sessions" }).fill("parsr");
+  await expect(results).toHaveCount(1);
+  await expect(results.locator("mark")).toHaveText(["pars", "r"]);
+  // A machine is one of a few fixed labels, found only as it is written.
+  await page.getByRole("searchbox", { name: "Search sessions" }).fill("hmsrv");
+  await expect(results).toHaveCount(0);
+  await page.getByRole("searchbox", { name: "Search sessions" }).fill("home-server");
+  await expect(results).toHaveCount(2);
+  await expect(results.first().locator("mark")).toHaveText(["home-server"]);
+  // Words found only in the first message bring it in place of the last reply.
+  await page.getByRole("searchbox", { name: "Search sessions" }).fill("through");
+  await expect(results).toHaveCount(1);
+  await expect(results).toContainText("Page through /items with a cursor");
+  await expect(results).not.toContainText("Added cursor pagination");
+  await expect(results.locator("mark")).toHaveText(["through"]);
+  // Searching leaves the list in date order under its date headings.
+  await page.getByRole("searchbox", { name: "Search sessions" }).fill("the");
+  await expect(results).toHaveCount(3);
+  await expect(results.first()).toContainText("Upgrade the parser");
+  await expect(page.getByRole("main").getByRole("region", { name: "Today" })).toBeVisible();
 
   await page.getByRole("searchbox", { name: "Search sessions" }).fill("");
   // Filters narrow in order: the machine, a folder on it, then an agent with sessions there.
@@ -451,4 +479,101 @@ test("history searches every session and filters by machine, folder and agent", 
   await expect(page.getByRole("combobox", { name: "Sort by" })).toHaveText(/Created/);
   await results.filter({ hasText: "Old refactor" }).click();
   await page.waitForURL("**/agents/seen");
+});
+
+test("Ctrl+K switches agent sessions in Agents mode and stays chat search in Chat mode", async ({
+  page,
+}) => {
+  await setupAgentAttention(page);
+  await sidebarView(page).getByRole("button", { name: /^Agents/ }).click();
+  await page.waitForURL("**/agents/new?**");
+
+  await page.keyboard.press("ControlOrMeta+k");
+  const palette = page.getByRole("dialog", { name: "Search sessions" });
+  const input = palette.getByPlaceholder("Search sessions…");
+  await expect(input).toBeFocused();
+  const rows = palette.locator("[data-row-id]");
+  const sessions = palette.locator("[data-row-id^='session:']");
+  const active = palette.locator("[data-active]");
+
+  // With nothing typed: start a new one, or go back to one last active.
+  await expect(active).toHaveText("New agent");
+  await expect(sessions).toHaveCount(5);
+  await expect(sessions.first()).toContainText("Upgrade the parser");
+  await expect(sessions.first()).toContainText("Codex · app · This machine");
+  await expect(palette.getByText("Today", { exact: true })).toBeVisible();
+
+  // Typing lists what History would find, misspelled or not, with the words
+  // marked. The first row is selected, so Enter opens it.
+  await input.fill("flakey");
+  await expect(sessions).toHaveCount(1);
+  await expect(rows).toHaveCount(1);
+  await expect(active).toContainText("Fix the flaky test");
+  await expect(sessions.locator("mark")).toHaveText(["flaky"]);
+  await input.press("Enter");
+  await page.waitForURL("**/agents/failed");
+  await expect(palette).toBeHidden();
+
+  // The sidebar opens it too. The session on screen is not offered as
+  // somewhere to go, until it is searched for.
+  await page
+    .getByRole("navigation", { name: "Agents" })
+    .getByRole("button", { name: /^Search sessions/ })
+    .click();
+  await expect(input).toHaveValue("");
+  await expect(active).toHaveText("New agent");
+  await expect(sessions).toHaveCount(4);
+  // Each opening starts on the first row, not on the row left selected.
+  await input.press("ArrowDown");
+  await expect(sessions.first()).toHaveAttribute("data-active", "");
+  await input.press("Escape");
+  await expect(palette).toBeHidden();
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(active).toHaveText("New agent");
+  await expect(sessions.filter({ hasText: "Fix the flaky test" })).toHaveCount(0);
+  await input.fill("the");
+  await expect(sessions).toHaveCount(3);
+  await expect(sessions.filter({ hasText: "Fix the flaky test" })).toHaveCount(1);
+
+  // The arrow keys move through the rows and wrap.
+  const order = await sessions.evaluateAll((elements) =>
+    elements.map((element) => element.getAttribute("data-row-id") ?? ""),
+  );
+  await expect(active).toHaveAttribute("data-row-id", order[0]);
+  await input.press("ArrowDown");
+  await expect(active).toHaveAttribute("data-row-id", order[1]);
+  await input.press("ArrowUp");
+  await input.press("ArrowUp");
+  await expect(active).toHaveAttribute("data-row-id", order[2]);
+  // Typing on selects the first row again, so Enter opens the closest match.
+  await input.fill("the p");
+  await expect(sessions.first()).toHaveAttribute("data-active", "");
+  await expect(sessions.first()).toContainText("Upgrade the parser");
+
+  // A session found through its messages shows the line that holds the words.
+  await input.fill("through");
+  await expect(sessions).toHaveCount(1);
+  await expect(sessions).toContainText("Add pagination");
+  await expect(sessions).toContainText("Page through /items with a cursor");
+  await expect(sessions.locator("mark")).toHaveText(["through"]);
+  // One found by name does not.
+  await input.fill("pagination");
+  await expect(sessions).toHaveCount(1);
+  await expect(sessions).not.toContainText("Page through");
+  await expect(sessions.locator("mark")).toHaveText(["pagination"]);
+
+  await input.fill("zebra crossing");
+  await expect(palette.getByText("No sessions match “zebra crossing”")).toBeVisible();
+  await expect(rows).toHaveCount(0);
+
+  await input.fill("pagination");
+  await sessions.click();
+  await page.waitForURL("**/agents/ready");
+
+  // Chats keep their own search.
+  await sidebarView(page).getByRole("button", { name: /^Chat/ }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith("/agents"));
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(page.getByRole("dialog", { name: "Search chats" })).toBeVisible();
+  await expect(palette).toHaveCount(0);
 });

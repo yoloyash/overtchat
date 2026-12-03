@@ -687,6 +687,9 @@ replace this gate.
 Keep Expo and its native modules aligned with the selected SDK's recommended
 versions (`npx expo install --fix` from `apps/mobile`), and commit the lockfile.
 PR and release workflows enforce `npm run check:native-deps -w apps/mobile --`.
+A package held ahead of the SDK's version for a fix is listed under
+`expo.install.exclude` in `apps/mobile/package.json`; remove the entry once the
+SDK recommends that version or a later one.
 The IPA gate checks actual ExpoModulesCore imports/exports because individually
 valid package versions can still contain incompatible precompiled frameworks.
 

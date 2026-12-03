@@ -15,7 +15,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { BackHandler, Keyboard, Pressable, Text, View } from "react-native";
+import { Keyboard, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/lib/theme";
 
@@ -74,14 +74,6 @@ export function SelectionSheet<T extends string>({
       presented.current = false;
       ref.current?.dismiss();
     }
-  }, [visible]);
-  useEffect(() => {
-    if (!visible) return;
-    const listener = BackHandler.addEventListener("hardwareBackPress", () => {
-      ref.current?.dismiss();
-      return true;
-    });
-    return () => listener.remove();
   }, [visible]);
   const backdrop = useCallback(
     (props: React.ComponentProps<typeof BottomSheetBackdrop>) => (

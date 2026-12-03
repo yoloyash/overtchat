@@ -268,9 +268,7 @@ test("sidebar tracks generation after leaving the active chat", async ({
   }
 });
 
-test("reload resumes an active chat stream through Redis", async ({ page }) => {
-  test.skip(!process.env.REDIS_URL, "REDIS_URL is required for resumption.");
-
+test("reload resumes an active chat stream", async ({ page }) => {
   await page.goto(await setupUrl());
   await page.locator("#name").fill("Resumption Tester");
   await page
@@ -309,8 +307,6 @@ test("network restoration reconciles the same generation without restarting it",
   page,
   context,
 }) => {
-  test.skip(!process.env.REDIS_URL, "REDIS_URL is required for resumption.");
-
   await page.goto(await setupUrl());
   await page.locator("#name").fill("Foreground Tester");
   await page.locator("#email").fill("foreground@overtchat-test.local");
@@ -350,4 +346,106 @@ test("network restoration reconciles the same generation without restarting it",
   ).toBeVisible({ timeout: 15_000 });
   expect(streamingRequests).toBe(1);
   await expect(page.getByRole("button", { name: "Reconnect" })).toHaveCount(0);
+});
+
+test("a send answered with a receipt is read from any event number, during the reply and after it", async ({
+  page,
+}) => {
+  await page.goto(await setupUrl());
+  await page.locator("#name").fill("Receipt Tester");
+  await page.locator("#email").fill("receipt@overtchat-test.local");
+  await page.locator("#password").fill("test-password-123");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await page.waitForURL("**/", { timeout: 15_000 });
+  seedModel();
+  await page.reload();
+
+  // Ask for a receipt in place of the reply, as a client that reads the
+  // reply from the stream route does.
+  let receipt: { streamId?: string } | undefined;
+  let sent: string | null = null;
+  await page.route("**/api/chat", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    sent = route.request().postData();
+    const response = await route.fetch({
+      headers: { ...route.request().headers(), accept: "application/json" },
+    });
+    expect(response.headers()["content-type"]).toContain("application/json");
+    receipt = (await response.json()) as { streamId?: string };
+    await route.fulfill({ response });
+  });
+  await page.getByPlaceholder("Message…").fill("Send me a receipt.");
+  await page.getByLabel("Send message").click();
+  await firstChunk.promise;
+  await expect.poll(() => receipt?.streamId).toBeTruthy();
+  await expect(page).toHaveURL(/\/chat\//u);
+  const chatId = new URL(page.url()).pathname.split("/").at(-1)!;
+  const streamUrl = (after: number) =>
+    `/api/chat/${chatId}/stream?stream=${receipt!.streamId}&after=${after}`;
+  const statusUrl = `/api/chat/${chatId}/stream/status?stream=${receipt!.streamId}`;
+
+  // The reply runs with nobody reading it.
+  await expect
+    .poll(async () => (await (await page.request.get(statusUrl)).json()).active)
+    .toBe(true);
+
+  // Two readers, one from the start and one that already has two events.
+  const fromStart = page.request.get(streamUrl(0));
+  const afterTwo = page.request.get(streamUrl(2));
+  // Let both attach before the reply moves on.
+  await page.waitForTimeout(500);
+  continueStream.resolve();
+  const [whole, rest] = await Promise.all([fromStart, afterTwo]);
+  expect(whole.status()).toBe(200);
+  expect(whole.headers()["content-type"]).toContain("text/event-stream");
+  const wholeText = await whole.text();
+  const restText = await rest.text();
+
+  const ids = (text: string) =>
+    [...text.matchAll(/^id: (\d+)$/gmu)].map((match) => Number(match[1]));
+  const wholeIds = ids(wholeText);
+  expect(wholeIds.length).toBeGreaterThan(3);
+  expect(wholeIds).toEqual(wholeIds.map((_, index) => index + 1));
+  expect(ids(restText)).toEqual(wholeIds.slice(2));
+  // Every read opens with a comment frame, which carries the headers out.
+  expect(wholeText.startsWith(":\n\n")).toBe(true);
+  expect(restText.startsWith(":\n\n")).toBe(true);
+  expect(wholeText.endsWith(restText.slice(3))).toBe(true);
+  expect(wholeText).toContain("Before reload. ");
+  expect(wholeText).toContain("After reload.");
+  expect(wholeText.trimEnd().endsWith("data: [DONE]")).toBe(true);
+
+  // A reader that arrives after the end still reads the whole reply; the
+  // events are kept for a few minutes. Its status carries the saved result.
+  const late = await page.request.get(streamUrl(0));
+  expect(late.status()).toBe(200);
+  expect(await late.text()).toBe(wholeText);
+  const settled = (await (await page.request.get(statusUrl)).json()) as {
+    active: boolean;
+    status: string;
+    streamId: string;
+    responseMessage?: { parts: Array<{ type: string; text?: string }> };
+  };
+  expect(settled).toMatchObject({
+    active: false,
+    status: "complete",
+    streamId: receipt!.streamId,
+  });
+  expect(
+    settled.responseMessage?.parts.find((part) => part.type === "text")?.text,
+  ).toBe("Before reload. After reload.");
+
+  // Sending the same request again returns the same receipt, not a new reply.
+  const repeated = await page.request.post("/api/chat", {
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    data: sent!,
+  });
+  expect(repeated.status()).toBe(200);
+  expect(await repeated.json()).toEqual({ streamId: receipt!.streamId });
+  expect(streamingRequests).toBe(1);
+
+  // Someone else's reply is not found.
+  expect(
+    (await page.request.get(`/api/chat/${chatId}/stream?stream=${crypto.randomUUID()}`)).status(),
+  ).toBe(404);
 });

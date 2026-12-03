@@ -8,6 +8,7 @@ export function MessageActions({
   onCopy,
   onRegenerate,
   onContinue,
+  onFork,
   onSpeak,
   copied,
   speechStatus = "idle",
@@ -15,6 +16,8 @@ export function MessageActions({
   onCopy: () => void;
   onRegenerate?: () => void;
   onContinue?: () => void;
+  /** Starts a chat from the conversation up to this reply. */
+  onFork?: () => void;
   onSpeak?: () => void;
   copied: boolean;
   speechStatus?: SpeechStatus;
@@ -64,6 +67,14 @@ export function MessageActions({
           onPress={onContinue}
           color={colors.mutedForeground}
           accessibilityLabel={t("chat.messages.continueResponse")}
+        />
+      ) : null}
+      {onFork ? (
+        <IconButton
+          icon="git-branch"
+          onPress={onFork}
+          color={colors.mutedForeground}
+          accessibilityLabel={t("chat.messages.forkFromResponse")}
         />
       ) : null}
     </View>

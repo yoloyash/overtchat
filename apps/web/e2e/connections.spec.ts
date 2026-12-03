@@ -40,6 +40,82 @@ test.afterEach(async () => {
   connectorProcesses.clear();
 });
 
+/** Pairs a connector with the code from a pairing command and keeps it running. */
+async function launchHostConnector(
+  page: import("@playwright/test").Page,
+  testInfo: import("@playwright/test").TestInfo,
+  options: { pairCode: string; name: string; directory: string },
+): Promise<void> {
+  const server = new URL(page.url()).origin;
+  // Each connector keeps its pairing and state beside its own config file.
+  const configPath = testInfo.outputPath(
+    options.directory,
+    "host-connector.json",
+  );
+  const environment = {
+    ...process.env,
+    OVERTCHAT_CONNECTOR_CONFIG: configPath,
+  };
+  await execFileAsync(
+    "npm",
+    [
+      "run",
+      "dev",
+      "-w",
+      "apps/connector",
+      "--",
+      "pair",
+      "--server",
+      server,
+      "--pair-code",
+      options.pairCode,
+      "--name",
+      options.name,
+    ],
+    { cwd: workspacePath, env: environment },
+  );
+  const child = spawn(
+    "npm",
+    ["run", "dev", "-w", "apps/connector", "--", "run"],
+    {
+      cwd: workspacePath,
+      env: environment,
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
+  connectorProcesses.add(child);
+
+  let connectorOutput = "";
+  child.stdout?.on("data", (chunk) => {
+    connectorOutput += chunk.toString();
+  });
+  child.stderr?.on("data", (chunk) => {
+    connectorOutput += chunk.toString();
+  });
+  await expect
+    .poll(
+      async () => {
+        if (child.exitCode !== null) {
+          throw new Error(
+            `Host Connector exited with ${child.exitCode}: ${connectorOutput}`,
+          );
+        }
+        return page.evaluate(async (name) => {
+          const response = await fetch("/api/host-connectors");
+          if (!response.ok) return false;
+          const data = (await response.json()) as {
+            connectors: Array<{ name: string; online: boolean }>;
+          };
+          return data.connectors.some(
+            (connector) => connector.name === name && connector.online,
+          );
+        }, options.name);
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(true);
+}
+
 async function startHostConnector(
   page: import("@playwright/test").Page,
   testInfo: import("@playwright/test").TestInfo,
@@ -47,7 +123,7 @@ async function startHostConnector(
   await page.goto("/settings/connections");
   await expect(
     page.getByText(
-      "Run coding agents in project folders on this server or over SSH.",
+      "Run coding agents in project folders on this server, on your other machines, or over SSH.",
       { exact: true },
     ),
   ).toBeVisible();
@@ -87,68 +163,11 @@ async function startHostConnector(
   expect(command).not.toContain("--allow-insecure-http");
   await expect(page.getByText("Waiting for connection…")).toBeVisible();
 
-  const server = new URL(page.url()).origin;
-  const configPath = testInfo.outputPath("host-connector.json");
-  const environment = {
-    ...process.env,
-    OVERTCHAT_CONNECTOR_CONFIG: configPath,
-  };
-  await execFileAsync(
-    "npm",
-    [
-      "run",
-      "dev",
-      "-w",
-      "apps/connector",
-      "--",
-      "pair",
-      "--server",
-      server,
-      "--pair-code",
-      pairCode,
-      "--name",
-      "Playwright host",
-    ],
-    { cwd: workspacePath, env: environment },
-  );
-  const child = spawn(
-    "npm",
-    ["run", "dev", "-w", "apps/connector", "--", "run"],
-    {
-      cwd: workspacePath,
-      env: environment,
-      stdio: ["ignore", "pipe", "pipe"],
-    },
-  );
-  connectorProcesses.add(child);
-
-  let connectorOutput = "";
-  child.stdout?.on("data", (chunk) => {
-    connectorOutput += chunk.toString();
+  await launchHostConnector(page, testInfo, {
+    pairCode,
+    name: "Playwright host",
+    directory: "server",
   });
-  child.stderr?.on("data", (chunk) => {
-    connectorOutput += chunk.toString();
-  });
-  await expect
-    .poll(
-      async () => {
-        if (child.exitCode !== null) {
-          throw new Error(
-            `Host Connector exited with ${child.exitCode}: ${connectorOutput}`,
-          );
-        }
-        return page.evaluate(async () => {
-          const response = await fetch("/api/host-connectors");
-          if (!response.ok) return false;
-          const data = (await response.json()) as {
-            connectors: Array<{ online: boolean }>;
-          };
-          return data.connectors[0]?.online ?? false;
-        });
-      },
-      { timeout: 15_000 },
-    )
-    .toBe(true);
   await page.reload();
   await expect(page.getByText("Playwright host · Online")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Agent workspaces" })).toBeVisible();
@@ -325,7 +344,7 @@ test("explains agent access before setup", async ({ page }, testInfo) => {
   await page.waitForURL("**/settings/connections?add=1");
   await expect(
     page.getByText(
-      "Run coding agents in project folders on this server or over SSH.",
+      "Run coding agents in project folders on this server, on your other machines, or over SSH.",
       { exact: true },
     ),
   ).toBeVisible();
@@ -424,6 +443,417 @@ test("shows the no-re-pair upgrade command for an older connector", async ({
   ).toBeVisible();
 });
 
+/** A workspace the server's connector reaches over SSH, with one chat. */
+function seedSshMachineWorkspace(sshAlias: string, path = workspacePath) {
+  const db = openE2eDatabase();
+  try {
+    const connector = db
+      .prepare("SELECT id, user_id AS userId FROM host_connectors LIMIT 1")
+      .get() as { id: string; userId: string } | undefined;
+    if (!connector) throw new Error("Expected a paired Host Connector.");
+    const ids = {
+      connector: connector.id,
+      host: randomUUID(),
+      connection: randomUUID(),
+      workspace: randomUUID(),
+      session: randomUUID(),
+    };
+    const now = Date.now();
+    db.transaction(() => {
+      db.prepare(`
+        INSERT INTO agent_hosts (
+          id, user_id, connector_id, name, transport, ssh_alias
+        ) VALUES (?, ?, ?, ?, 'ssh', ?)
+      `).run(ids.host, connector.userId, connector.id, sshAlias, sshAlias);
+      db.prepare(`
+        INSERT INTO agent_connections (
+          id, host_id, provider, executable, shell_mode,
+          detected_version, last_validated_at, created_at, updated_at
+        ) VALUES (?, ?, 'pi', 'pi', 'login', 'test', ?, ?, ?)
+      `).run(ids.connection, ids.host, now, now, now);
+      db.prepare(`
+        INSERT INTO agent_workspaces (
+          id, connection_id, path, name, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?)
+      `).run(ids.workspace, ids.connection, path, workspaceName, now, now);
+      db.prepare(`
+        INSERT INTO agent_sessions (
+          id, workspace_id, provider_session_id, provider_session_path,
+          name, first_message, message_count, provider_created_at,
+          provider_modified_at, last_synced_at, created_at, updated_at
+        ) VALUES (?, ?, 'laptop-native', '/tmp/laptop-native.jsonl', 'Laptop chat', NULL, 1, ?, ?, ?, ?, ?)
+      `).run(ids.session, ids.workspace, now, now, now, now, now);
+    })();
+    return ids;
+  } finally {
+    db.close();
+  }
+}
+
+/** Reserved for names that resolve nowhere, so no real machine is touched. */
+const SSH_MACHINE = "laptop.invalid";
+
+test("moves a machine reached over SSH onto the connector installed on it", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(90_000);
+  await page.goto(await setupUrl());
+  await page.locator("#name").fill("Machines Admin");
+  await page.locator("#email").fill("machines-admin@overtchat-test.local");
+  await page.locator("#password").fill("test-password-123");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await page.waitForURL("**/", { timeout: 15_000 });
+
+  await startHostConnector(page, testInfo);
+  const seeded = seedSshMachineWorkspace(SSH_MACHINE);
+  await page.reload();
+
+  // One connector that reaches another machine over SSH: both are listed.
+  await expect(page.getByRole("heading", { name: "Machines" })).toBeVisible();
+  await expect(
+    page.getByText("Over SSH from Playwright host", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText(`ssh ${SSH_MACHINE}`, { exact: true })).toBeVisible();
+
+  // The connector that reaches the machine runs the installer there. This
+  // name can never resolve, so the installer runs nowhere and the failure is
+  // reported with the command to run by hand.
+  await page.getByRole("button", { name: "Install connector" }).click();
+  await expect(
+    page.getByText(/The Host Connector install on laptop\.invalid failed/u),
+  ).toBeVisible({ timeout: 30_000 });
+  await expect(
+    page.getByText(
+      "You can also run the install command in a terminal on laptop.invalid (Linux or macOS):",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  const command = await page
+    .getByLabel("Host Connector install command")
+    .textContent();
+  // Another computer dials an address it can open, and the machine keeps the
+  // name it is known by.
+  expect(command).toContain("--server 'https://overtchat.e2e.test'");
+  expect(command).toContain(`--name '${SSH_MACHINE}'`);
+  const pairCode = /--pair-code '([^']+)'/u.exec(command ?? "")?.[1];
+  if (!pairCode) {
+    throw new Error(`Install command has no pair code: ${command}`);
+  }
+
+  await launchHostConnector(page, testInfo, {
+    pairCode,
+    name: SSH_MACHINE,
+    directory: "laptop",
+  });
+
+  await expect(page.getByText(`${SSH_MACHINE} connected`, { exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(
+    page.getByText("2 machines · 2 online", { exact: true }),
+  ).toBeVisible();
+  // The command and the SSH entry are gone; the workspace is on the machine.
+  await expect(page.getByLabel("Host Connector install command")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Install connector" })).toHaveCount(0);
+  await expect(page.getByText(`ssh ${SSH_MACHINE}`, { exact: true })).toHaveCount(0);
+  await expect(page.getByTitle(workspacePath, { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: `Add workspace on ${SSH_MACHINE}` }),
+  ).toBeVisible();
+
+  const db = openE2eDatabase();
+  try {
+    const host = db
+      .prepare(
+        "SELECT connector_id AS connectorId, name, transport, ssh_alias AS sshAlias FROM agent_hosts WHERE id = ?",
+      )
+      .get(seeded.host) as {
+      connectorId: string;
+      name: string;
+      transport: string;
+      sshAlias: string | null;
+    };
+    expect(host).toMatchObject({
+      name: SSH_MACHINE,
+      transport: "local",
+      sshAlias: null,
+    });
+    expect(host.connectorId).not.toBe(seeded.connector);
+    // Its workspace and chat are the rows they were.
+    expect(
+      db
+        .prepare("SELECT workspace_id AS workspaceId FROM agent_sessions WHERE id = ?")
+        .get(seeded.session),
+    ).toEqual({ workspaceId: seeded.workspace });
+  } finally {
+    db.close();
+  }
+
+  // Another machine can be added beside the two.
+  await page.getByRole("button", { name: "Add a machine" }).click();
+  await expect(
+    page.getByText("Install Host Connector", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Host Connector install command")).not.toContainText(
+    "--name",
+  );
+});
+
+test("offers no command for a machine that cannot have a connector", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(90_000);
+  const windows =
+    "laptop.invalid runs Windows, where a Host Connector cannot be installed yet. It keeps working over SSH.";
+  // The machine in this test is not a Windows one, so the install's failure
+  // is reported the way the connector reports one that is.
+  await page.route("**/api/host-connectors", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const response = await route.fetch();
+    const body = (await response.json()) as {
+      installs: { status: string; error: string | null; unsupported?: boolean }[];
+    };
+    for (const install of body.installs) {
+      if (install.status !== "failed") continue;
+      install.error = windows;
+      install.unsupported = true;
+    }
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto(await setupUrl());
+  await page.locator("#name").fill("Windows Machine Admin");
+  await page.locator("#email").fill("windows-machine-admin@overtchat-test.local");
+  await page.locator("#password").fill("test-password-123");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await page.waitForURL("**/", { timeout: 15_000 });
+
+  await startHostConnector(page, testInfo);
+  seedSshMachineWorkspace(SSH_MACHINE);
+  await page.reload();
+
+  await page.getByRole("button", { name: "Install connector" }).click();
+  await expect(
+    page.getByText(/Host Connector is not available on Windows yet/u),
+  ).toBeVisible({ timeout: 30_000 });
+  // Nothing to run by hand, nothing to wait for and nothing to try again: it
+  // stays an SSH machine.
+  await expect(
+    page.getByRole("button", { name: "Install connector" }),
+  ).toHaveCount(0);
+  await expect(page.getByLabel("Host Connector install command")).toHaveCount(0);
+  await expect(page.getByText("Waiting for connection…")).toHaveCount(0);
+  await expect(
+    page.getByText(/You can also run the install command/u),
+  ).toHaveCount(0);
+  await expect(page.getByText(`ssh ${SSH_MACHINE}`, { exact: true })).toBeVisible();
+
+  // Adding a folder on such a machine carries on over SSH without asking.
+  await page.getByRole("button", { name: "Add workspace" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add workspace" });
+  await dialog
+    .getByLabel("Workspace machine")
+    .getByText("SSH host", { exact: true })
+    .click();
+  await dialog.getByRole("button", { name: "Add manually" }).click();
+  await dialog.getByLabel("SSH alias").fill("desk.invalid");
+  await dialog.getByRole("button", { name: "Use host" }).click();
+  await expect(dialog.getByText(windows, { exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(dialog.getByText("ssh desk.invalid", { exact: true })).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Continue over SSH" }),
+  ).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Try again" })).toHaveCount(0);
+});
+
+test("offers no install for a machine whose workspaces are on Windows", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(90_000);
+  await page.goto(await setupUrl());
+  await page.locator("#name").fill("Windows Workspace Admin");
+  await page
+    .locator("#email")
+    .fill("windows-workspace-admin@overtchat-test.local");
+  await page.locator("#password").fill("test-password-123");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await page.waitForURL("**/", { timeout: 15_000 });
+
+  await startHostConnector(page, testInfo);
+  seedSshMachineWorkspace(SSH_MACHINE, "C:\\Users\\me\\project");
+  await page.reload();
+
+  await expect(
+    page.getByText(/Host Connector is not available on Windows yet/u),
+  ).toBeVisible({ timeout: 30_000 });
+  await expect(
+    page.getByRole("button", { name: "Install connector" }),
+  ).toHaveCount(0);
+});
+
+test("offers SSH for a new machine whose connector cannot be installed", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(90_000);
+  await page.goto(await setupUrl());
+  await page.locator("#name").fill("New Machine Admin");
+  await page.locator("#email").fill("new-machine-admin@overtchat-test.local");
+  await page.locator("#password").fill("test-password-123");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await page.waitForURL("**/", { timeout: 15_000 });
+
+  await startHostConnector(page, testInfo);
+  await page.getByRole("button", { name: "Add workspace" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add workspace" });
+  await dialog
+    .getByLabel("Workspace machine")
+    .getByText("SSH host", { exact: true })
+    .click();
+  await dialog.getByRole("button", { name: "Add manually" }).click();
+  await dialog.getByLabel("SSH alias").fill(SSH_MACHINE);
+  await dialog.getByRole("button", { name: "Use host" }).click();
+
+  // A machine nothing runs on yet gets a connector of its own first. This
+  // name can never resolve, so the install fails and SSH is what is left.
+  await expect(
+    dialog.getByText(/The Host Connector install on laptop\.invalid failed/u),
+  ).toBeVisible({ timeout: 30_000 });
+  await expect(dialog.getByRole("button", { name: "Try again" })).toBeVisible();
+  // Nothing is browsed on a machine that is not set up either way.
+  await expect(dialog.getByText(`ssh ${SSH_MACHINE}`, { exact: true })).toHaveCount(0);
+
+  await dialog.getByRole("button", { name: "Continue over SSH" }).click();
+
+  await expect(dialog.getByText(`ssh ${SSH_MACHINE}`, { exact: true })).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Continue over SSH" }),
+  ).toHaveCount(0);
+});
+
+test("updates a connector from the machine list and shows machines linked over SSH", async ({
+  page,
+}) => {
+  const upgrade = {
+    version: "0.3.4",
+    command:
+      "curl --proto '=https' --tlsv1.2 -fsSL https://overtchat.com/install/connector/0.3.4 | sh -s -- --upgrade",
+  };
+  let update: { status: string; error: string | null } = {
+    status: "available",
+    error: null,
+  };
+  const updateRequests: string[] = [];
+  await page.route("**/api/host-connectors/update**", async (route) => {
+    updateRequests.push(new URL(route.request().url()).searchParams.get("id") ?? "");
+    update = { status: "running", error: null };
+    await route.fulfill({ status: 202 });
+  });
+  await page.route("**/api/host-connectors", async (route) => {
+    const connector = {
+      managed: false,
+      version: "0.3.4",
+      lastSeenAt: Date.now(),
+      online: true,
+      upgrade: null,
+      via: null,
+      update: null,
+    };
+    await route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        connectors: [
+          { ...connector, id: "server", name: "Home server" },
+          {
+            ...connector,
+            id: "laptop",
+            name: "Laptop",
+            version: "0.2.0",
+            upgrade,
+            update,
+          },
+          {
+            ...connector,
+            id: "nas",
+            name: "nas",
+            via: {
+              connectorId: "server",
+              sshAlias: "nas",
+              link: { state: "up", error: null },
+            },
+          },
+          {
+            ...connector,
+            id: "desktop",
+            name: "desktop",
+            online: false,
+            via: {
+              connectorId: "server",
+              sshAlias: "desktop",
+              link: {
+                state: "down",
+                error: "ssh: connect to host desktop port 22: No route to host",
+              },
+            },
+          },
+        ],
+        installs: [],
+      }),
+    });
+  });
+  await page.goto(await setupUrl());
+  await page.locator("#name").fill("Connector Update Admin");
+  await page.locator("#email").fill("connector-update@overtchat-test.local");
+  await page.locator("#password").fill("test-password-123");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await page.waitForURL("**/", { timeout: 15_000 });
+
+  await page.goto("/settings/connections");
+
+  // Machines set up over SSH say which connector keeps them reachable, and
+  // why one of them is not.
+  await expect(
+    page.getByText(/Through Home server over SSH/u).first(),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      /Home server cannot reach desktop over SSH and keeps trying\.\s*ssh: connect to host desktop port 22: No route to host/u,
+    ),
+  ).toBeVisible();
+  // Their upgrades are the linking connector's work, so only the one
+  // installed by hand has a button, and no command to copy beside it.
+  await expect(
+    page.getByText("Host Connector 0.3.4 is available", { exact: true }),
+  ).toHaveCount(1);
+  await expect(page.getByLabel("Host Connector upgrade command")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Update", exact: true }).click();
+  const confirm = page.getByRole("alertdialog", { name: "Update Laptop?" });
+  await expect(confirm).toContainText(
+    "This updates the Host Connector on Laptop to 0.3.4 and restarts it. Agents running there are interrupted.",
+  );
+  expect(updateRequests).toEqual([]);
+  await confirm.getByRole("button", { name: "Update", exact: true }).click();
+
+  await expect(confirm).toBeHidden();
+  await expect(page.getByRole("button", { name: "Updating…" })).toBeDisabled();
+  expect(updateRequests).toEqual(["laptop"]);
+
+  // A failed update says why and leaves the command as the way out.
+  update = { status: "failed", error: "The Host Connector update failed: no network." };
+  await expect(
+    page.getByText("The Host Connector update failed: no network.", { exact: true }),
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(
+    page.getByText("You can also run the update in a terminal on Laptop:", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Host Connector upgrade command")).toHaveText(
+    upgrade.command,
+  );
+});
+
 test("shows the consolidated Add workspace flow after setup", async ({ page }, testInfo) => {
   test.setTimeout(90_000);
   await page.goto(await setupUrl());
@@ -442,7 +872,8 @@ test("shows the consolidated Add workspace flow after setup", async ({ page }, t
   const dialog = page.getByRole("dialog", { name: "Add workspace" });
   await expect(dialog).toBeVisible();
   const location = dialog.getByLabel("Workspace machine");
-  await expect(location).toContainText("This server");
+  // A paired connector's own machine goes by the connector's name.
+  await expect(location).toContainText("Playwright host");
   await expect(location).toContainText("SSH host");
   await expect(dialog.getByText("2. Project folder", { exact: true })).toBeVisible();
   await expect(dialog.getByText("3. Agent", { exact: true })).toHaveCount(0);
@@ -859,9 +1290,9 @@ test("connect local Pi, attach a workspace, and open a native session", async ({
     await expect(
       dialog.getByRole("button", { name: "SSH config" }),
     ).toBeVisible();
-    await location.getByText("This server", { exact: true }).click();
+    await location.getByText("Playwright host", { exact: true }).click();
     await expect(dialog.getByLabel("Workspace machine")).toContainText(
-      "This server",
+      "Playwright host",
     );
     await enterWorkspacePath(dialog, workspacePath);
     await expect(dialog.getByText("Pi", { exact: true })).toBeVisible({

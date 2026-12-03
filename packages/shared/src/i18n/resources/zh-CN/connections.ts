@@ -3,7 +3,7 @@ import type { Translation } from "../../catalog";
 export const connections: Translation["connections"] = {
   page: {
     title: "智能体",
-    description: "在此服务器或通过 SSH 在项目文件夹中运行编程智能体。",
+    description: "在此服务器、你的其他机器或通过 SSH 在项目文件夹中运行编程智能体。",
     supportedAgentsLabel: "支持的智能体：{{providers}}。",
     addWorkspace: "添加工作区",
   },
@@ -25,6 +25,13 @@ export const connections: Translation["connections"] = {
     upgradeDescription: "在连接器主机上运行此命令。它会更新二进制文件并重启服务，不会更改现有配对或设置。",
     upgradeCommandLabel: "主机连接器升级命令",
     copyUpgradeCommand: "复制主机连接器升级命令",
+    update: "更新",
+    updating: "正在更新…",
+    updateFailedManual: "你也可以在 {{name}} 的终端中自行运行更新：",
+    updateDialogTitle: "更新 {{name}}？",
+    updateDialogDescription:
+      "这会将 <name>{{name}}</name> 上的主机连接器更新到 {{version}} 并重启。正在那里运行的智能体会被中断。",
+    updateErrorFallback: "无法开始更新。",
     installTitle: "安装主机连接器",
     installDescription: "在装有编程智能体和项目的电脑终端中运行此命令。它可以与服务器不是同一台电脑。",
     installCommandLabel: "主机连接器安装命令",
@@ -34,6 +41,31 @@ export const connections: Translation["connections"] = {
     infoTitle: "主机连接器",
     infoDescription: "让 OvertChat 使用其所在电脑（此服务器或你自己的电脑）上的智能体程序、项目和 SSH 主机。它只会主动向 OvertChat 发起出站连接。",
     viewInstallerSource: "查看安装脚本源码",
+  },
+  machines: {
+    title: "机器",
+    summary_other: "{{count}} 台机器 · {{online}} 台在线",
+    managed: "由 overtchat setup 配置",
+    overSsh: "通过 {{name}} 的 SSH 连接",
+    windowsUnsupported: "主机连接器暂不支持 Windows",
+    addMachine: "添加机器",
+    installConnector: "安装连接器",
+    addWorkspaceOn: "在 {{name}} 上添加工作区",
+    pairAgainDescription:
+      "在 {{name}} 的终端中运行此命令以重新连接。其工作区和对话会保留。",
+    installOnMachineTitle: "在 {{name}} 上安装主机连接器",
+    installOnMachineDescription:
+      "在 {{name}}（Linux 或 macOS）的终端中运行此命令。之后那里的智能体会直接在该机器上运行，而不是通过 SSH，并使用你自己会话中的登录状态和工具。其工作区和对话会保留；仍通过 SSH 在那里运行的任务会被停止。",
+    connected: "{{name}} 已连接",
+    installingTitle: "正在 {{name}} 上安装主机连接器",
+    installingDescription:
+      "安装程序正通过 SSH 在 {{name}} 上运行。这可能需要几分钟，你可以离开此页面。之后那里的智能体会直接在该机器上运行，并使用你自己会话中的登录状态和工具。其工作区和对话会保留；仍通过 SSH 在那里运行的任务会被停止。",
+    installing: "正在安装…",
+    installFailedManual:
+      "你也可以在 {{name}}（Linux 或 macOS）的终端中自行运行安装命令：",
+    linkedThrough: "通过 {{name}} 的 SSH 连接",
+    linkConnecting: "正在通过 {{name}} 连接…",
+    linkDown: "{{via}} 无法通过 SSH 连接到 {{name}}，正在持续重试。",
   },
   workspaces: {
     title: "智能体工作区",
@@ -66,6 +98,8 @@ export const connections: Translation["connections"] = {
     removeWorkspaceTitle: "移除工作区？",
     removeConnectorTitle: "移除主机连接器？",
     connectorDescription: "<name>{{name}}</name> 及其使用的所有智能体都将从 OvertChat 中移除。文件和原生智能体会话会保留在各自机器上。",
+    linkedConnectorDescription:
+      "<name>{{name}}</name> 及其使用的所有智能体都将从 OvertChat 中移除，并且会从该机器上卸载主机连接器。文件和原生智能体会话会保留在那里。",
     workspaceDescription: "<name>{{name}}</name> 及其智能体对话将从 OvertChat 中移除。文件和原生智能体会话会保留在主机上。",
   },
   dialog: {
@@ -73,6 +107,11 @@ export const connections: Translation["connections"] = {
     machineTitle: "机器",
     machineDescription: "项目所在的位置",
     machineGroupLabel: "工作区机器",
+    settingUpTitle: "正在设置 {{name}}",
+    settingUpDescription:
+      "正通过 SSH 在 {{name}} 上安装主机连接器，这样智能体会直接在该机器上运行，并使用你自己会话中的登录状态和工具。这可能需要几分钟。",
+    continueOverSsh: "继续通过 SSH 使用",
+    retrySetup: "重试",
     sshConfigBack: "SSH 配置",
     sshAliasLabel: "SSH 别名",
     useHost: "使用主机",
@@ -138,12 +177,26 @@ export const connections: Translation["connections"] = {
       creatingCommand: "正在生成命令…",
       pairComputer: "配对电脑",
       pairComputerDetail: "生成要在待连接电脑上运行的命令。",
+      installConnector: "在 {{name}} 上安装连接器",
+      installConnectorDetail:
+        "之后智能体会直接在该机器上运行，并使用你在那里的登录状态。其工作区和对话会保留。",
+      installing: "正在 {{name}} 上安装…",
+      installingDetail: "这可能需要几分钟。你可以离开此页面。",
       manageOnWebTitle: "管理智能体与工作区",
       manageOnWebDetail: "在浏览器中添加或移除连接并配置 SSH。",
+    },
+    update: {
+      title: "将主机连接器更新到 {{version}}",
+      detail: "正在该机器上运行的智能体会被中断。",
+      updatingDetail: "完成后连接器会重启。",
+      confirmMessage:
+        "这会将 {{name}} 上的主机连接器更新到 {{version}} 并重启。正在那里运行的智能体会被中断。",
     },
     pairing: {
       title: "配对命令",
       description: "在你的电脑上运行此命令。将于 {{time}} 过期。",
+      machineDescription:
+        "在 {{name}}（Linux 或 macOS）上运行此命令以安装其连接器。将于 {{time}} 过期。",
       copy: "复制配对命令",
       copied: "命令已复制",
     },

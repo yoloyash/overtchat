@@ -39,6 +39,8 @@ function createUpgradeFixture(
     stopFails?: boolean;
     stateExists?: boolean;
     packaged?: boolean;
+    /** Names to create beside the runtime the upgrade stages. */
+    runtimeDirectoryEntries?: string[];
   } = {},
 ) {
   const fixtureDirectory = mkdtempSync(
@@ -89,6 +91,11 @@ function createUpgradeFixture(
     chmodSync(statePath, 0o640);
   }
   writeFileSync(installPath, "old connector\n", { mode: 0o755 });
+  for (const entry of options.runtimeDirectoryEntries ?? []) {
+    mkdirSync(path.join(homeDirectory, ".local/lib/overtchat/connector", entry), {
+      recursive: true,
+    });
+  }
   if (options.binaryBackupExists === true) {
     writeFileSync(`${installPath}.previous`, "interrupted backup\n", {
       mode: 0o755,
@@ -319,6 +326,32 @@ describe("Host Connector installer redirect", () => {
     expect(readFileSync(fixture.configPath, "utf8")).toBe(fixture.configContents);
     expect(existsSync(`${fixture.installPath}.previous`)).toBe(false);
     expect(readdirSync(path.join(fixture.homeDirectory, ".local/lib/overtchat/connector"))).toHaveLength(1);
+  });
+
+  it("removes the runtimes of earlier releases once the upgrade is running", () => {
+    const runtimes = (fixture: { homeDirectory: string }) =>
+      readdirSync(path.join(fixture.homeDirectory, ".local/lib/overtchat/connector")).sort();
+    const entries = ["0.21.0.aB3dE9", "0.22.4.Zz91Qp", "notes"];
+
+    const upgraded = createUpgradeFixture("stable", {
+      packaged: true,
+      runtimeDirectoryEntries: entries,
+    });
+    expect(upgraded.result.status, upgraded.result.stderr).toBe(0);
+    // Only directories a release staged are removed.
+    expect(runtimes(upgraded)).toHaveLength(2);
+    expect(runtimes(upgraded)).toContain("notes");
+    expect(
+      execFileSync(upgraded.installPath, ["version"], { encoding: "utf8" }).trim(),
+    ).toMatch(/^\d+\.\d+\.\d+$/u);
+
+    // A failed upgrade goes back to an earlier runtime, so they all stay.
+    const failed = createUpgradeFixture("inactive", {
+      packaged: true,
+      runtimeDirectoryEntries: entries,
+    });
+    expect(failed.result.status).toBe(1);
+    expect(runtimes(failed)).toEqual(entries);
   });
 
   it.each(["Linux", "Darwin"] as const)("restores the legacy %s executable and journal when a packaged runtime fails startup", (platform) => {

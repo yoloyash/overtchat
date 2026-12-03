@@ -54,6 +54,7 @@ export function MessageList({
   inferenceActivity,
   contextStatus,
   error,
+  reconnecting = false,
   configured,
   speech,
   showStats,
@@ -66,6 +67,7 @@ export function MessageList({
   onLoadAllOlderMessages,
   onRegenerate,
   onContinue,
+  onFork,
   onImageReference,
   onOpenUIAction,
   onQuote,
@@ -78,6 +80,8 @@ export function MessageList({
   inferenceActivity: InferenceActivity | null;
   contextStatus?: ContextStatus | null;
   error: Error | undefined;
+  /** The reply is still running, and its connection is being restored. */
+  reconnecting?: boolean;
   configured: boolean;
   speech: ReturnType<typeof useSpeech>;
   showStats: boolean;
@@ -90,6 +94,8 @@ export function MessageList({
   onLoadAllOlderMessages: () => void;
   onRegenerate: (id: string) => void;
   onContinue?: (id: string) => void;
+  /** Starts a chat from the conversation up to a reply. */
+  onFork?: (id: string) => void;
   onImageReference?: (file: FileUIPart) => void;
   onOpenUIAction?: (action: OpenUIAction) => void;
   /** Stages selected transcript text as a quote for the next message. */
@@ -265,6 +271,7 @@ export function MessageList({
                       sentAt={messageTimes[message.id] ?? null}
                       onRegenerate={onRegenerate}
                       onContinue={isLast && canContinueMessage(message) ? onContinue : undefined}
+                      onFork={onFork}
                       onImageReference={onImageReference}
                       onOpenUIAction={onOpenUIAction}
                       openuiStates={openuiStates}
@@ -281,11 +288,17 @@ export function MessageList({
                     />
                   )}
                   {message.role !== "assistant" && contextIndicator}
-                  {isLast && !error && streaming && inferenceActivity && (
-                    <InferenceActivityIndicator activity={inferenceActivity} />
-                  )}
+                  {isLast && !error && reconnecting && <ReconnectingIndicator />}
                   {isLast &&
                     !error &&
+                    !reconnecting &&
+                    streaming &&
+                    inferenceActivity && (
+                      <InferenceActivityIndicator activity={inferenceActivity} />
+                    )}
+                  {isLast &&
+                    !error &&
+                    !reconnecting &&
                     !inferenceActivity &&
                     !contextStatus &&
                     status === "submitted" &&
@@ -327,11 +340,17 @@ export function MessageList({
           activeIndex={find.activeIndex}
           pending={find.pending}
           counting={hasOlderMessages && !olderMessagesFailed}
-          historyIncomplete={hasOlderMessages && olderMessagesFailed}
+          notice={
+            hasOlderMessages && olderMessagesFailed
+              ? {
+                  title: t("chat.find.incompleteHistoryTitle"),
+                  onRetry: onLoadAllOlderMessages,
+                }
+              : undefined
+          }
           onQueryChange={find.setQuery}
           onNext={find.next}
           onPrevious={find.previous}
-          onRetryHistory={onLoadAllOlderMessages}
           onClose={find.close}
         />
       )}
@@ -443,6 +462,19 @@ function InferenceActivityIndicator({
         <span className="tabular-nums">{details.join(" · ")}</span>
       )}
     </div>
+  );
+}
+
+function ReconnectingIndicator() {
+  const { t } = useTranslation();
+  return (
+    <p
+      className="my-2 flex items-center gap-2 text-xs text-muted-foreground"
+      role="status"
+    >
+      <LoaderCircle className="size-3.5 animate-spin" />
+      {t("chat.messages.reconnecting")}
+    </p>
   );
 }
 

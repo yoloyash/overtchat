@@ -39,12 +39,18 @@ import {
   type AgentSshHostCandidate,
   type DetectedAgentInstallation,
 } from "@overtchat/agent-bridge";
-import { agentConnectionMatchesTarget } from "@/lib/agents/workspaces";
+import {
+  agentConnectionMatchesTarget,
+  agentHostLabel,
+} from "@/lib/agents/workspaces";
 import {
   useAgentSshHosts,
   useAgentTargetDirectories,
   useCreateAgentWorkspaceGroup,
+  useCreateHostConnectorPairing,
   useDetectedAgentInstallations,
+  useHostConnectorInstalls,
+  useHostConnectors,
 } from "@/lib/queries/agentConnections";
 import { motionClasses } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -59,6 +65,7 @@ type RemoteMode = "detected" | "manual";
 
 export function AddAgentWorkspaceDialog({
   connectorId,
+  localName,
   connections,
   open,
   onOpenChange,
@@ -67,6 +74,8 @@ export function AddAgentWorkspaceDialog({
   finalFocus,
 }: {
   connectorId: string;
+  /** What the connector's own machine is called, when it is not the server. */
+  localName?: string;
   connections: AgentConnectionListItem[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -79,6 +88,13 @@ export function AddAgentWorkspaceDialog({
 }) {
   const { t } = useTranslation();
   const createMutation = useCreateAgentWorkspaceGroup();
+  // The machine's stored name, once it has a workspace, is what lists show.
+  const localHost = connections.find(
+    ({ host }) => host.connectorId === connectorId && host.transport === "local",
+  )?.host;
+  const localLabel =
+    localName ??
+    (localHost ? agentHostLabel(localHost, t) : t("connections.hosts.thisServer"));
   const initialTransport: Transport = initialTarget?.transport ?? "local";
   const initialSshAlias =
     initialTarget?.transport === "ssh" ? initialTarget.sshAlias : null;
@@ -95,19 +111,141 @@ export function AddAgentWorkspaceDialog({
   const [customProvider, setCustomProvider] = useState<AgentProviderId>("pi");
   const [customExecutable, setCustomExecutable] = useState("pi");
   const [error, setError] = useState("");
+  // Whether the chosen SSH machine is used over SSH instead of through a
+  // Host Connector of its own: it could not get one, or was opened that way.
+  const [overSsh, setOverSsh] = useState(initialSshAlias !== null);
+  const setupMutation = useCreateHostConnectorPairing();
+  const { data: connectors = [] } = useHostConnectors();
+  const { data: installs = [] } = useHostConnectorInstalls();
+
+  // A machine already used over SSH stays that way until its connector is
+  // installed from the machine list, which stops what runs there.
+  const knownOverSsh = connections.some(
+    ({ host }) =>
+      host.connectorId === connectorId &&
+      host.transport === "ssh" &&
+      host.sshAlias === selectedSshAlias,
+  );
+  const install =
+    transport === "ssh" && selectedSshAlias
+      ? installs.find(
+          (candidate) =>
+            candidate.connectorId === connectorId &&
+            candidate.sshAlias === selectedSshAlias,
+        )
+      : undefined;
+  // The install's answer is kept only briefly by the server, and a connector
+  // the machine already had carries no mark of this one.
+  const [found, setFound] = useState<{
+    sshAlias: string;
+    connectorId: string;
+  } | null>(null);
+  if (
+    selectedSshAlias &&
+    install?.status === "installed" &&
+    install.machineConnectorId &&
+    (found?.sshAlias !== selectedSshAlias ||
+      found.connectorId !== install.machineConnectorId)
+  ) {
+    setFound({
+      sshAlias: selectedSshAlias,
+      connectorId: install.machineConnectorId,
+    });
+  }
+  // The connector on the chosen machine: installed through this one before,
+  // or the one the install just made or found.
+  const machineConnector =
+    transport === "ssh" && selectedSshAlias
+      ? connectors.find(
+          (connector) =>
+            (connector.via?.connectorId === connectorId &&
+              connector.via.sshAlias === selectedSshAlias) ||
+            (found?.sshAlias === selectedSshAlias &&
+              connector.id === found.connectorId),
+        )
+      : undefined;
+  // A connector just installed takes a moment to come online, and nothing
+  // can be asked of it until then.
+  const machineConnectorId = machineConnector?.online
+    ? machineConnector.id
+    : null;
+  const installing = setupMutation.isPending || install?.status === "running";
+  const linkDown =
+    machineConnector && !machineConnector.online && !installing
+      ? machineConnector.via?.link?.state === "down"
+        ? (machineConnector.via.link.error ?? "")
+        : null
+      : null;
+  const connecting =
+    machineConnector !== undefined &&
+    !machineConnector.online &&
+    !installing &&
+    linkDown === null;
+  const settingUp = !machineConnectorId && (installing || connecting);
+  const setupFailure =
+    !machineConnector && !settingUp && install?.status === "failed"
+      ? (install.error ?? "")
+      : null;
+  // A machine that cannot have a connector is used over SSH without asking:
+  // there is nothing else to choose.
+  const unsupported = setupFailure !== null && install?.unsupported === true;
+  if (unsupported && !overSsh) setOverSsh(true);
+  const hubName =
+    connectors.find((connector) => connector.id === connectorId)?.name ?? "";
 
   const target = useMemo<AgentDiscoveryTarget | null>(() => {
     if (transport === "local") {
       return { connectorId, transport: "local" };
     }
-    return selectedSshAlias
+    if (!selectedSshAlias) return null;
+    if (machineConnectorId) {
+      return { connectorId: machineConnectorId, transport: "local" };
+    }
+    return overSsh || knownOverSsh
       ? {
           connectorId,
           transport: "ssh",
           sshAlias: selectedSshAlias,
         }
       : null;
-  }, [connectorId, selectedSshAlias, transport]);
+  }, [
+    connectorId,
+    knownOverSsh,
+    machineConnectorId,
+    overSsh,
+    selectedSshAlias,
+    transport,
+  ]);
+
+  /** Gives a machine not used before a Host Connector of its own. */
+  async function setUpMachine(sshAlias: string) {
+    const known =
+      connections.some(
+        ({ host }) =>
+          host.connectorId === connectorId &&
+          host.transport === "ssh" &&
+          host.sshAlias === sshAlias,
+      ) ||
+      connectors.some(
+        (connector) =>
+          connector.via?.connectorId === connectorId &&
+          connector.via.sshAlias === sshAlias,
+      );
+    setOverSsh(false);
+    if (known) return;
+    try {
+      const created = await setupMutation.mutateAsync({
+        target: "machine",
+        connectorId,
+        sshAlias,
+        install: true,
+      });
+      // A connector that cannot install one leaves the machine on SSH.
+      if (!created.installing) setOverSsh(true);
+    } catch {
+      setOverSsh(true);
+    }
+  }
 
   const selectingSshHost = transport === "ssh" && selectedSshAlias === null;
   const sshHosts = useAgentSshHosts(
@@ -154,6 +292,7 @@ export function AddAgentWorkspaceDialog({
     setRemoteMode("detected");
     setSelectedSshAlias(initialSshAlias);
     setManualSshAlias("");
+    setOverSsh(initialSshAlias !== null);
     resetTargetDetails();
     setCustomProvider("pi");
     setCustomExecutable("pi");
@@ -171,6 +310,7 @@ export function AddAgentWorkspaceDialog({
   function selectSshHost(host: AgentSshHostCandidate) {
     setSelectedSshAlias(host.alias);
     resetTargetDetails();
+    void setUpMachine(host.alias);
   }
 
   function showSshHosts() {
@@ -195,6 +335,7 @@ export function AddAgentWorkspaceDialog({
     }
     setSelectedSshAlias(parsed.data.sshAlias);
     resetTargetDetails();
+    void setUpMachine(parsed.data.sshAlias);
   }
 
   async function submit(event: React.FormEvent) {
@@ -307,7 +448,7 @@ export function AddAgentWorkspaceDialog({
               >
                 <TransportChoice
                   value="local"
-                  label={t("connections.hosts.thisServer")}
+                  label={localLabel}
                   icon={Server}
                 />
                 <TransportChoice
@@ -383,23 +524,108 @@ export function AddAgentWorkspaceDialog({
                 </div>
               )}
 
-              {target?.transport === "ssh" && (
+              {transport === "ssh" && selectedSshAlias && (
                 <div className="mt-2 flex items-center justify-between gap-3">
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
                     className="-ml-2"
-                    disabled={pending}
+                    disabled={pending || settingUp}
                     onClick={showSshHosts}
                   >
                     <ChevronLeft /> {t("connections.dialog.changeHost")}
                   </Button>
                   <code className="truncate text-xs text-muted-foreground">
-                    {`ssh ${target.sshAlias}`}
+                    {target?.transport === "ssh"
+                      ? `ssh ${selectedSshAlias}`
+                      : selectedSshAlias}
                   </code>
                 </div>
               )}
+
+              {transport === "ssh" && selectedSshAlias && settingUp && (
+                <div
+                  className="mt-3 flex items-start gap-3 rounded-lg border bg-muted/30 p-3"
+                  role="status"
+                >
+                  <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin motion-reduce:animate-none" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium">
+                      {connecting
+                        ? t("connections.machines.linkConnecting", {
+                            name: hubName,
+                          })
+                        : t("connections.dialog.settingUpTitle", {
+                            name: selectedSshAlias,
+                          })}
+                    </p>
+                    {!connecting && (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {t("connections.dialog.settingUpDescription", {
+                          name: selectedSshAlias,
+                        })}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {transport === "ssh" && selectedSshAlias && linkDown !== null && (
+                <SettingsNotice
+                  tone="error"
+                  className="mt-3 whitespace-pre-wrap break-words text-xs"
+                >
+                  {[
+                    t("connections.machines.linkDown", {
+                      via: hubName,
+                      name: selectedSshAlias,
+                    }),
+                    linkDown,
+                  ]
+                    .filter(Boolean)
+                    .join("\n")}
+                </SettingsNotice>
+              )}
+
+              {/* Not a failure to fix: the dialog carries on over SSH. */}
+              {transport === "ssh" && selectedSshAlias && unsupported && (
+                <SettingsNotice className="mt-3 whitespace-pre-wrap break-words text-xs">
+                  {setupFailure}
+                </SettingsNotice>
+              )}
+
+              {transport === "ssh" &&
+                selectedSshAlias &&
+                setupFailure !== null &&
+                !target && (
+                  <div className="mt-3 space-y-3">
+                    <SettingsNotice
+                      tone="error"
+                      className="whitespace-pre-wrap break-words text-xs"
+                    >
+                      {setupFailure}
+                    </SettingsNotice>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setOverSsh(true)}
+                      >
+                        {t("connections.dialog.continueOverSsh")}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => void setUpMachine(selectedSshAlias)}
+                      >
+                        {t("connections.dialog.retrySetup")}
+                      </Button>
+                    </div>
+                  </div>
+                )}
             </SetupSection>
 
             <SetupSection

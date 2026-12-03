@@ -4,6 +4,29 @@ import type { ModelCapabilities, ModelReasoningLevel } from "./models";
 export const CHAT_KINDS = ["text", "voice"] as const;
 export type ChatKind = (typeof CHAT_KINDS)[number];
 
+/** How long the server lets a chat title take before giving up. */
+export const CHAT_TITLE_TIMEOUT_MS = 45_000;
+export const CHAT_TITLE_POLL_MS = 2_000;
+/** The title timeout plus room for the clocks of server and client to differ. */
+const CHAT_TITLE_PENDING_MS = CHAT_TITLE_TIMEOUT_MS + 15_000;
+
+/**
+ * A title is generated beside the first reply and can land after it. A chat
+ * list holding a recently updated chat without a title is asked for again
+ * until the title arrives or can no longer be on its way.
+ */
+export function chatTitleRefetchInterval(
+  chats: readonly { title: string | null; updatedAt: number }[] | undefined,
+  now = Date.now(),
+): number | false {
+  return chats?.some(
+    (chat) =>
+      chat.title === null && now - chat.updatedAt < CHAT_TITLE_PENDING_MS,
+  )
+    ? CHAT_TITLE_POLL_MS
+    : false;
+}
+
 export type ChatRequestAction =
   | { type: "submit" }
   | { type: "compact" }
@@ -74,4 +97,6 @@ export interface ChatGenerationState {
   startedAt: number | null;
   completedAt: number | null;
   responseMessage?: UIMessage;
+  /** What went wrong, when `status` is "error". */
+  error?: string;
 }

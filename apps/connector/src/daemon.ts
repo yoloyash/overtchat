@@ -12,6 +12,7 @@ import type {
   HostConnectorEventPayload,
 } from "@overtchat/agent-bridge";
 import {
+  HostConnectorRequestError,
   isAgentProviderNotice,
   parseHostConnectorCapabilities,
   sameAgentSessionDirectoryEntry,
@@ -39,6 +40,10 @@ import {
   type HostTarget,
   type ResolvedAgentImage,
 } from "@overtchat/agent-runtime";
+import { installConnectorOverSsh } from "./remote-install.js";
+import type { MachineLinks } from "./machine-links.js";
+import { runSelfUpdate } from "./self-update.js";
+import { CONNECTOR_VERSION } from "./version.js";
 import { listSshHosts } from "./ssh.js";
 import { ConnectorProcessHost } from "./runtime.js";
 import { ConnectorStateJournal } from "./state.js";
@@ -166,6 +171,8 @@ export class ConnectorDaemon {
   private readonly sessionTails = new Map<string, Promise<void>>();
   private readonly activeRequests = new Set<Promise<void>>();
   private readonly shutdownAbort = new AbortController();
+  /** Fires the moment stopping begins, before any request is waited for. */
+  private readonly stopping = new AbortController();
   private readonly serverCapabilities = new Set<string>();
   private connectionEpoch: string | null = null;
   private accepting = true;
@@ -179,6 +186,8 @@ export class ConnectorDaemon {
     private readonly fail: (error: Error) => void = () => {},
     private readonly shutdownGraceMs = SHUTDOWN_GRACE_MS,
     private readonly processHost = new ConnectorProcessHost(),
+    /** Absent on a connector that itself reaches the server through a link. */
+    private readonly machineLinks?: MachineLinks,
   ) {
     this.terminals = new ConnectorTerminalManager(undefined, this.processHost.inspectEnvironment);
     configureProcessSpawner(this.processHost.spawn);
@@ -267,6 +276,9 @@ export class ConnectorDaemon {
         requestId: command.requestId,
         success: false,
         error: errorMessage(error),
+        ...(error instanceof HostConnectorRequestError && error.code
+          ? { code: error.code }
+          : {}),
       });
     } finally {
       const elapsedMs = Date.now() - startedAt;
@@ -280,6 +292,7 @@ export class ConnectorDaemon {
 
   async stop(): Promise<void> {
     this.accepting = false;
+    this.stopping.abort();
     if (!(await this.waitForActiveRequests(this.shutdownGraceMs))) {
       // The write-ahead command entry is already durable. Unblock the daemon's
       // request wrapper without pretending a provider outcome is known, then
@@ -314,6 +327,7 @@ export class ConnectorDaemon {
       this.settleWithin(runtimeCleanup, this.shutdownGraceMs),
     ]);
     await gitWatchCleanup;
+    await this.machineLinks?.stop();
     await this.processHost.stop();
     const failure = [captureOutcome, runtimeOutcome].find(
       (outcome): outcome is PromiseRejectedResult =>
@@ -428,10 +442,38 @@ export class ConnectorDaemon {
     }
   }
 
+  private requireMachineLinks(): MachineLinks {
+    if (!this.machineLinks) {
+      throw new Error("This Host Connector cannot link other machines.");
+    }
+    return this.machineLinks;
+  }
+
   private async handleRequest(request: AgentDaemonRequest): Promise<unknown> {
     switch (request.type) {
       case "list_ssh_hosts":
         return listSshHosts();
+      case "install_connector":
+        return installConnectorOverSsh(request);
+      case "link_machine":
+        return this.requireMachineLinks().link(request);
+      case "set_machine_links":
+        this.requireMachineLinks().set(request.sshAliases);
+        return {};
+      case "unlink_machine":
+        await this.requireMachineLinks().unlink(
+          request.sshAlias,
+          request.uninstall,
+          request.connectorId,
+        );
+        return {};
+      case "update_connector":
+        return runSelfUpdate(
+          request.version,
+          CONNECTOR_VERSION,
+          process.env,
+          this.stopping.signal,
+        );
       case "provider_snapshot":
         if (request.refresh) this.processHost.refreshEnvironment(request.target.transport === "local"
           ? { transport: "local" }
@@ -589,6 +631,14 @@ export class ConnectorDaemon {
       case "session_history": {
         await this.open(request.session);
         return this.timelines.history(request.session.sessionId, request.before);
+      }
+      case "session_search": {
+        await this.open(request.session);
+        return this.timelines.searchHistory(
+          request.session.sessionId,
+          request.before,
+          request.query,
+        );
       }
       case "session_command":
         if (request.command.type === "show_usage") {

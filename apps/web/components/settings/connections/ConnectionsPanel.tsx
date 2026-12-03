@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Trans, useTranslation } from "react-i18next";
 import { AlertDialog } from "@base-ui/react/alert-dialog";
@@ -27,13 +28,16 @@ import type {
   AgentConnectionListItem,
   HostConnectorListItem,
   HostConnectorPairing,
+  HostConnectorPairingRequest,
 } from "@overtchat/agent-bridge";
 import {
   AGENT_PROVIDERS,
   agentProviderMetadata,
+  isWindowsAgentPath,
 } from "@overtchat/agent-bridge";
 import {
   agentConnectionTarget,
+  agentHostLabel,
   groupAgentWorkspaces,
   projectAgentWorkspaceProviders,
   type AgentWorkspaceGroup,
@@ -43,11 +47,14 @@ import {
   useAgentConnections,
   useAgentProviderSnapshot,
   useDeleteHostConnector,
+  useUpdateHostConnector,
   useDeleteAgentWorkspaceGroup,
   useCreateHostConnectorPairing,
+  useHostConnectorInstalls,
   useHostConnectors,
   useTestAgentConnection,
 } from "@/lib/queries/agentConnections";
+import { agentConnectionKeys } from "@/lib/queries/keys";
 import { motionClasses } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import {
@@ -64,6 +71,67 @@ type PendingDetach =
   | { type: "connector"; connector: HostConnectorListItem }
   | { type: "workspace-group"; group: AgentWorkspaceGroup };
 
+/** A machine a connector reaches over SSH, which has no connector of its own. */
+type SshMachine = {
+  connectorId: string;
+  sshAlias: string;
+  /** Runs Windows, going by its workspaces: it cannot have a connector. */
+  windows: boolean;
+};
+
+/** A pairing command on screen, until the connector it is for connects. */
+type ActivePairing = {
+  request: HostConnectorPairingRequest;
+  /** The machine's name, for the text around the command. */
+  name: string | null;
+  pairing: HostConnectorPairing;
+  /** Connectors that existed when the command was made. */
+  knownConnectorIds: string[];
+};
+
+const NEW_MACHINE_PAIRING: HostConnectorPairingRequest = { target: "new" };
+
+function connectorPairing(connectorId: string): HostConnectorPairingRequest {
+  return { target: "connector", connectorId };
+}
+
+/** Asks the connector that reaches the machine to install one there. */
+function machinePairing(machine: SshMachine): HostConnectorPairingRequest {
+  return {
+    target: "machine",
+    connectorId: machine.connectorId,
+    sshAlias: machine.sshAlias,
+    install: true,
+  };
+}
+
+function pairingKey(request: HostConnectorPairingRequest): string {
+  return JSON.stringify([
+    request.target,
+    request.target === "new" ? "" : request.connectorId,
+    request.target === "machine" ? request.sshAlias : "",
+  ]);
+}
+
+/**
+ * The connector a pairing command produced, once it is connected. Pairing
+ * comes before the service starts, so a connector can be listed a moment
+ * before it is online.
+ */
+function pairedConnector(
+  active: ActivePairing,
+  connectors: HostConnectorListItem[],
+): HostConnectorListItem | undefined {
+  const { request } = active;
+  return connectors.find(
+    (connector) =>
+      connector.online &&
+      (request.target === "connector"
+        ? connector.id === request.connectorId
+        : !active.knownConnectorIds.includes(connector.id)),
+  );
+}
+
 export function ConnectionsPanel({
   initialAddOpen = false,
 }: {
@@ -71,25 +139,81 @@ export function ConnectionsPanel({
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { data: connections = [], error: listError } = useAgentConnections();
   const { data: connectors = [], error: connectorError } = useHostConnectors();
-  const connector = connectors[0];
+  const { data: installs = [] } = useHostConnectorInstalls();
   const workspaceGroups = useMemo(
     () => groupAgentWorkspaces(connections),
     [connections],
   );
+  const sshMachines = useMemo(() => {
+    const machines = new Map<string, SshMachine>();
+    for (const { host, workspaces } of connections) {
+      if (host.transport !== "ssh" || !host.sshAlias) continue;
+      const key = JSON.stringify([host.connectorId, host.sshAlias]);
+      machines.set(key, {
+        connectorId: host.connectorId,
+        sshAlias: host.sshAlias,
+        windows:
+          machines.get(key)?.windows === true ||
+          workspaces.some(({ path }) => isWindowsAgentPath(path)),
+      });
+    }
+    return [...machines.values()];
+  }, [connections]);
   const testMutation = useTestAgentConnection();
   const deleteWorkspaceGroupMutation = useDeleteAgentWorkspaceGroup();
   const pairingMutation = useCreateHostConnectorPairing();
   const deleteConnectorMutation = useDeleteHostConnector();
+  const updateConnectorMutation = useUpdateHostConnector();
+  const [pendingUpdate, setPendingUpdate] =
+    useState<HostConnectorListItem | null>(null);
+  const [updateError, setUpdateError] = useState("");
   const [addOpen, setAddOpen] = useState(initialAddOpen);
-  const [pairing, setPairing] = useState<HostConnectorPairing | null>(null);
+  const [addConnectorId, setAddConnectorId] = useState<string | null>(null);
+  const [activePairing, setActivePairing] = useState<ActivePairing | null>(
+    null,
+  );
+  const [lastConnected, setLastConnected] = useState<{ name: string } | null>(
+    null,
+  );
   const [pairingError, setPairingError] = useState("");
-  const [commandCopied, setCommandCopied] = useState(false);
-  const [upgradeCopied, setUpgradeCopied] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
   const [pendingDetach, setPendingDetach] = useState<PendingDetach | null>(null);
   const [actionId, setActionId] = useState<string | null>(null);
   const [detachError, setDetachError] = useState("");
+
+  const onlineConnectors = connectors.filter((connector) => connector.online);
+  // Workspaces are added on the machine asked for, else the first one online.
+  const addConnector =
+    // An open dialog stays on its machine, even while that one is away: a
+    // poll that finds it offline must not move the dialog to another.
+    (addOpen
+      ? connectors.find((connector) => connector.id === addConnectorId)
+      : undefined) ??
+    onlineConnectors.find((connector) => connector.id === addConnectorId) ??
+    onlineConnectors[0];
+  if (addOpen && addConnector && addConnector.id !== addConnectorId) {
+    // An open dialog stays on its machine when one it sets up joins the list.
+    setAddConnectorId(addConnector.id);
+  }
+  const pairing = activePairing;
+  const connected = pairing ? pairedConnector(pairing, connectors) : undefined;
+  if (connected) {
+    // The command leaves the screen once its connector is there, and stays
+    // gone if that connector later goes offline.
+    setActivePairing(null);
+    setLastConnected({ name: connected.name });
+  }
+  useEffect(() => {
+    if (!lastConnected) return;
+    toast.success({
+      title: t("connections.machines.connected", { name: lastConnected.name }),
+    });
+    // A machine that got its own connector took its workspaces with it.
+    void queryClient.invalidateQueries({ queryKey: agentConnectionKeys.all() });
+  }, [lastConnected, queryClient, t]);
 
   async function testConnection(connection: AgentConnectionListItem) {
     const provider = agentProviderMetadata(connection.provider);
@@ -125,7 +249,7 @@ export function ConnectionsPanel({
         await deleteConnectorMutation.mutateAsync(
           pendingDetach.connector.id,
         );
-        setPairing(null);
+        setActivePairing(null);
         toast.success({ title: t("connections.toast.connectorRemoved") });
       } else {
         await deleteWorkspaceGroupMutation.mutateAsync(pendingDetach.group);
@@ -144,18 +268,42 @@ export function ConnectionsPanel({
     }
   }
 
+  async function confirmUpdate() {
+    if (!pendingUpdate) return;
+    setUpdateError("");
+    try {
+      await updateConnectorMutation.mutateAsync(pendingUpdate.id);
+      setPendingUpdate(null);
+    } catch (cause) {
+      setUpdateError(
+        cause instanceof Error
+          ? cause.message
+          : t("connections.host.updateErrorFallback"),
+      );
+    }
+  }
+
   const detaching =
     deleteWorkspaceGroupMutation.isPending ||
     deleteConnectorMutation.isPending;
 
-  async function createPairing() {
+  async function createPairing(
+    request: HostConnectorPairingRequest,
+    name: string | null,
+  ) {
     setPairingError("");
     try {
-      setPairing(await pairingMutation.mutateAsync());
-      setCommandCopied(false);
+      const created = await pairingMutation.mutateAsync(request);
+      setActivePairing({
+        request,
+        name,
+        pairing: created,
+        knownConnectorIds: connectors.map((connector) => connector.id),
+      });
+      setCopied(null);
     } catch (cause) {
-      // The usual cause is a server-side HOST_CONNECTOR_URL problem, which
-      // the operator needs to read in full rather than catch in a toast.
+      // The usual cause is a server-side address problem, which the operator
+      // needs to read in full rather than catch in a toast.
       setPairingError(
         cause instanceof Error
           ? cause.message
@@ -164,16 +312,14 @@ export function ConnectionsPanel({
     }
   }
 
-  async function copyPairingCommand() {
-    if (!pairing) return;
-    await navigator.clipboard.writeText(pairing.command);
-    setCommandCopied(true);
+  async function copyCommand(id: string, command: string) {
+    await navigator.clipboard.writeText(command);
+    setCopied(id);
   }
 
-  async function copyUpgradeCommand() {
-    if (!connector?.upgrade) return;
-    await navigator.clipboard.writeText(connector.upgrade.command);
-    setUpgradeCopied(true);
+  function openAddWorkspace(connectorId: string | null) {
+    setAddConnectorId(connectorId);
+    setAddOpen(true);
   }
 
   const pendingWorktree =
@@ -236,8 +382,8 @@ export function ConnectionsPanel({
           </span>
         }
         action={
-          connector?.online && workspaceGroups.length > 0 ? (
-            <Button size="sm" onClick={() => setAddOpen(true)}>
+          onlineConnectors.length > 0 && workspaceGroups.length > 0 ? (
+            <Button size="sm" onClick={() => openAddWorkspace(null)}>
               <Plus /> {t("connections.page.addWorkspace")}
             </Button>
           ) : undefined
@@ -245,13 +391,38 @@ export function ConnectionsPanel({
       />
 
       <SettingsSection
-        title={t("connections.host.title")}
+        title={
+          connectors.length > 1 || sshMachines.length > 0
+            ? t("connections.machines.title")
+            : t("connections.host.title")
+        }
         description={
-          connector
-            ? connector.online
-              ? t("connections.host.statusOnline", { name: connector.name })
-              : t("connections.host.statusOffline", { name: connector.name })
-            : t("connections.host.notSetUp")
+          connectors.length > 1
+            ? t("connections.machines.summary", {
+                count: connectors.length,
+                online: onlineConnectors.length,
+              })
+            : connectors[0]
+              ? connectors[0].online
+                ? t("connections.host.statusOnline", {
+                    name: connectors[0].name,
+                  })
+                : t("connections.host.statusOffline", {
+                    name: connectors[0].name,
+                  })
+              : t("connections.host.notSetUp")
+        }
+        action={
+          connectors.length > 0 ? (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={pairingMutation.isPending}
+              onClick={() => void createPairing(NEW_MACHINE_PAIRING, null)}
+            >
+              <Plus /> {t("connections.machines.addMachine")}
+            </Button>
+          ) : undefined
         }
       >
         {connectorError ? (
@@ -260,56 +431,202 @@ export function ConnectionsPanel({
               ? connectorError.message
               : t("connections.host.loadError")}
           </SettingsNotice>
-        ) : connector ? (
-          <div className="flex flex-wrap items-center gap-3 px-4 py-4">
-            <span
-              className={cn(
-                "size-2 rounded-full",
-                connector.online ? "bg-emerald-500" : "bg-muted-foreground",
-              )}
-              aria-hidden
-            />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">{connector.name}</p>
-              <p className="text-xs text-muted-foreground">
-                {connector.version
-                  ? t("connections.host.subtitleWithVersion", {
-                      version: connector.version,
-                    })
-                  : t("connections.host.subtitle")}
-              </p>
-            </div>
-            {!connector.online && !connector.managed && (
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={pairingMutation.isPending}
-                onClick={() => void createPairing()}
-              >
-                {pairingMutation.isPending ? (
-                  <Loader2 className="animate-spin motion-reduce:animate-none" />
-                ) : (
-                  <Link2 />
+        ) : connectors.length > 0 ? (
+          connectors.map((connector) => {
+            const request = connectorPairing(connector.id);
+            // The machine whose connector carries this one's traffic.
+            const linkedThrough = connector.via
+              ? (connectors.find(({ id }) => id === connector.via!.connectorId)
+                  ?.name ?? t("connections.hosts.thisServer"))
+              : null;
+            const link = connector.via?.link ?? null;
+            const updating = connector.update?.status === "running";
+            return (
+              <div key={connector.id}>
+                <div className="flex flex-wrap items-center gap-3 px-4 py-4">
+                  {/* As wide as the icon of a machine reached over SSH. */}
+                  <span
+                    className="flex size-3.5 shrink-0 items-center justify-center"
+                    aria-hidden
+                  >
+                    <span
+                      className={cn(
+                        "size-2 rounded-full",
+                        connector.online
+                          ? "bg-emerald-500"
+                          : "bg-muted-foreground",
+                      )}
+                    />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">
+                      {connector.name}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {connector.version
+                        ? t("connections.host.subtitleWithVersion", {
+                            version: connector.version,
+                          })
+                        : t("connections.host.subtitle")}
+                      {connector.managed && connectors.length > 1 && (
+                        <> · {t("connections.machines.managed")}</>
+                      )}
+                      {linkedThrough && (
+                        <>
+                          {" · "}
+                          {!connector.online && link?.state === "connecting"
+                            ? t("connections.machines.linkConnecting", {
+                                name: linkedThrough,
+                              })
+                            : t("connections.machines.linkedThrough", {
+                                name: linkedThrough,
+                              })}
+                        </>
+                      )}
+                    </p>
+                  </div>
+                  {connector.online && connectors.length > 1 && (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={() => openAddWorkspace(connector.id)}
+                      aria-label={t("connections.machines.addWorkspaceOn", {
+                        name: connector.name,
+                      })}
+                      title={t("connections.machines.addWorkspaceOn", {
+                        name: connector.name,
+                      })}
+                    >
+                      <Plus />
+                    </Button>
+                  )}
+                  {/* A linked machine comes back with its link; it has no command to run. */}
+                  {!connector.online && !connector.managed && !connector.via && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={pairingMutation.isPending}
+                      onClick={() =>
+                        void createPairing(request, connector.name)
+                      }
+                    >
+                      {pairingMutation.isPending ? (
+                        <Loader2 className="animate-spin motion-reduce:animate-none" />
+                      ) : (
+                        <Link2 />
+                      )}
+                      {t("connections.host.pairAgain")}
+                    </Button>
+                  )}
+                  {!connector.managed && (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      disabled={deleteConnectorMutation.isPending}
+                      onClick={() => {
+                        setDetachError("");
+                        setPendingDetach({ type: "connector", connector });
+                      }}
+                      aria-label={t("connections.host.removeConnector")}
+                      title={t("connections.host.removeConnector")}
+                    >
+                      <Trash2 />
+                    </Button>
+                  )}
+                </div>
+                {linkedThrough && link?.state === "down" && (
+                  <div className="px-4 pb-3">
+                    <SettingsNotice
+                      tone="error"
+                      className="whitespace-pre-wrap break-words text-xs"
+                    >
+                      {/* One string: an error notice shows nothing else. */}
+                      {[
+                        t("connections.machines.linkDown", {
+                          via: linkedThrough,
+                          name: connector.name,
+                        }),
+                        link.error,
+                      ]
+                        .filter(Boolean)
+                        .join("\n")}
+                    </SettingsNotice>
+                  </div>
                 )}
-                {t("connections.host.pairAgain")}
-              </Button>
-            )}
-            {!connector.managed && (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                disabled={deleteConnectorMutation.isPending}
-                onClick={() => {
-                  setDetachError("");
-                  setPendingDetach({ type: "connector", connector });
-                }}
-                aria-label={t("connections.host.removeConnector")}
-                title={t("connections.host.removeConnector")}
-              >
-                <Trash2 />
-              </Button>
-            )}
-          </div>
+                {connector.upgrade && (
+                  <div className="px-4 pb-4">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <p className="min-w-0 flex-1 text-sm font-medium">
+                        {t("connections.host.upgradeAvailable", {
+                          version: connector.upgrade.version,
+                        })}
+                      </p>
+                      {connector.update && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={updating || updateConnectorMutation.isPending}
+                          onClick={() => {
+                            setUpdateError("");
+                            setPendingUpdate(connector);
+                          }}
+                        >
+                          {updating && (
+                            <Loader2 className="animate-spin motion-reduce:animate-none" />
+                          )}
+                          {updating
+                            ? t("connections.host.updating")
+                            : t("connections.host.update")}
+                        </Button>
+                      )}
+                    </div>
+                    {connector.update?.status === "failed" && (
+                      <SettingsNotice
+                        tone="error"
+                        className="mt-3 whitespace-pre-wrap break-words text-xs"
+                      >
+                        {connector.update.error}
+                      </SettingsNotice>
+                    )}
+                    {/* The command is for a connector that cannot update itself, or could not. */}
+                    {(!connector.update ||
+                      connector.update.status === "failed") && (
+                      <>
+                        <p className="mb-3 mt-1 text-xs text-muted-foreground">
+                          {connector.update
+                            ? t("connections.host.updateFailedManual", {
+                                name: connector.name,
+                              })
+                            : t("connections.host.upgradeDescription")}
+                        </p>
+                        <CommandLine
+                          command={connector.upgrade.command}
+                          label={t("connections.host.upgradeCommandLabel")}
+                          copyLabel={t("connections.host.copyUpgradeCommand")}
+                          copied={copied === `upgrade:${connector.id}`}
+                          onCopy={() =>
+                            void copyCommand(
+                              `upgrade:${connector.id}`,
+                              connector.upgrade!.command,
+                            )
+                          }
+                        />
+                      </>
+                    )}
+                  </div>
+                )}
+                {pairing && pairingKey(pairing.request) === pairingKey(request) && (
+                  <PairingCommand
+                    active={pairing}
+                    copied={copied === "pairing"}
+                    onCopy={() =>
+                      void copyCommand("pairing", pairing.pairing.command)
+                    }
+                  />
+                )}
+              </div>
+            );
+          })
         ) : (
           <div className="flex flex-wrap items-center gap-3 px-4 py-4">
             <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -329,7 +646,7 @@ export function ConnectionsPanel({
               variant="outline"
               size="sm"
               disabled={pairingMutation.isPending}
-              onClick={() => void createPairing()}
+              onClick={() => void createPairing(NEW_MACHINE_PAIRING, null)}
             >
               {pairingMutation.isPending ? (
                 <Loader2 className="animate-spin motion-reduce:animate-none" />
@@ -340,77 +657,123 @@ export function ConnectionsPanel({
             </Button>
           </div>
         )}
+        {!connectorError &&
+          sshMachines.map((machine) => {
+            const request = machinePairing(machine);
+            const via = connectors.find(
+              (connector) => connector.id === machine.connectorId,
+            );
+            const command =
+              pairing && pairingKey(pairing.request) === pairingKey(request)
+                ? pairing
+                : null;
+            const install = installs.find(
+              (candidate) =>
+                candidate.connectorId === machine.connectorId &&
+                candidate.sshAlias === machine.sshAlias,
+            );
+            const installing = install?.status === "running";
+            // Known from its workspaces, or from the install it refused.
+            const unsupported =
+              machine.windows || install?.unsupported === true;
+            return (
+              <div key={pairingKey(request)}>
+                <div className="flex flex-wrap items-center gap-3 px-4 py-4">
+                  <Wifi
+                    className="size-3.5 shrink-0 text-muted-foreground"
+                    aria-hidden
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">
+                      {machine.sshAlias}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {t("connections.machines.overSsh", {
+                        name: via?.name ?? t("connections.hosts.thisServer"),
+                      })}
+                      {unsupported && (
+                        <> · {t("connections.machines.windowsUnsupported")}</>
+                      )}
+                    </p>
+                  </div>
+                  {!unsupported && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={pairingMutation.isPending || installing}
+                      onClick={() =>
+                        void createPairing(request, machine.sshAlias)
+                      }
+                    >
+                      {installing && (
+                        <Loader2 className="animate-spin motion-reduce:animate-none" />
+                      )}
+                      {installing
+                        ? t("connections.machines.installing")
+                        : t("connections.machines.installConnector")}
+                    </Button>
+                  )}
+                </div>
+                {installing ? (
+                  <div className="px-4 pb-4">
+                    <p className="mb-2 text-sm font-medium">
+                      {t("connections.machines.installingTitle", {
+                        name: machine.sshAlias,
+                      })}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {t("connections.machines.installingDescription", {
+                        name: machine.sshAlias,
+                      })}
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    {/* The row already says why such a machine has none. */}
+                    {install?.error && !unsupported && (
+                      <div className="px-4 pb-3">
+                        <SettingsNotice
+                          tone="error"
+                          className="whitespace-pre-wrap break-words text-xs"
+                        >
+                          {install.error}
+                        </SettingsNotice>
+                      </div>
+                    )}
+                    {/* No command when no address of the server suits the
+                        machine, or the machine cannot have a connector. */}
+                    {command &&
+                      command.pairing.command &&
+                      !unsupported && (
+                      <PairingCommand
+                        active={command}
+                        installFailed={Boolean(install?.error)}
+                        copied={copied === "pairing"}
+                        onCopy={() =>
+                          void copyCommand("pairing", command.pairing.command)
+                        }
+                      />
+                    )}
+                  </>
+                )}
+              </div>
+            );
+          })}
         {pairingError && (
-          <SettingsNotice tone="error" className="border-t px-4 py-3 text-xs">
+          <SettingsNotice tone="error" className="px-4 py-3 text-xs">
             {pairingError}
           </SettingsNotice>
         )}
-        {connector?.upgrade && (
-          <div className="border-t px-4 py-4">
-            <p className="text-sm font-medium">
-              {t("connections.host.upgradeAvailable", {
-                version: connector.upgrade.version,
-              })}
-            </p>
-            <p className="mb-3 mt-1 text-xs text-muted-foreground">
-              {t("connections.host.upgradeDescription")}
-            </p>
-            <div className="flex items-center gap-2">
-              <code
-                aria-label={t("connections.host.upgradeCommandLabel")}
-                className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded-md bg-muted px-3 py-2 text-xs"
-              >
-                {connector.upgrade.command}
-              </code>
-              <Button
-                variant="outline"
-                size="icon"
-                onClick={() => void copyUpgradeCommand()}
-                aria-label={t("connections.host.copyUpgradeCommand")}
-                title={t("connections.host.copyUpgradeCommand")}
-              >
-                {upgradeCopied ? <Check /> : <Clipboard />}
-              </Button>
-            </div>
-          </div>
-        )}
-        {pairing && !connector && (
-          <div className="border-t px-4 py-4">
-            <div className="mb-2 flex items-center gap-1">
-              <p className="text-sm font-medium">
-                {t("connections.host.installTitle")}
-              </p>
-              <HostConnectorInfo />
-            </div>
-            <p className="mb-3 text-xs text-muted-foreground">
-              {t("connections.host.installDescription")}
-            </p>
-            <div className="flex items-center gap-2">
-              <code
-                aria-label={t("connections.host.installCommandLabel")}
-                className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded-md bg-muted px-3 py-2 text-xs"
-              >
-                {pairing.command}
-              </code>
-              <Button
-                variant="outline"
-                size="icon"
-                onClick={() => void copyPairingCommand()}
-                aria-label={t("connections.host.copyInstallCommand")}
-                title={t("connections.host.copyInstallCommand")}
-              >
-                {commandCopied ? <Check /> : <Clipboard />}
-              </Button>
-            </div>
-            <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
-              <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" />
-              {t("connections.host.waitingForConnection")}
-            </div>
-          </div>
+        {pairing?.request.target === "new" && (
+          <PairingCommand
+            active={pairing}
+            copied={copied === "pairing"}
+            onCopy={() => void copyCommand("pairing", pairing.pairing.command)}
+          />
         )}
       </SettingsSection>
 
-      {connector && (
+      {connectors.length > 0 && (
         <SettingsSection
           title={t("connections.workspaces.title")}
           description={
@@ -433,11 +796,11 @@ export function ConnectionsPanel({
               <p className="mt-3 text-sm text-muted-foreground">
                 {t("connections.workspaces.empty")}
               </p>
-              {connector.online && (
+              {onlineConnectors.length > 0 && (
                 <Button
                   size="sm"
                   className="mt-4"
-                  onClick={() => setAddOpen(true)}
+                  onClick={() => openAddWorkspace(null)}
                 >
                   <Plus /> {t("connections.page.addWorkspace")}
                 </Button>
@@ -463,9 +826,12 @@ export function ConnectionsPanel({
         </SettingsSection>
       )}
 
-      {connector && (
+      {addConnector && (
         <AddAgentWorkspaceDialog
-          connectorId={connector.id}
+          // Keyed by machine, so the dialog opens on the one asked for.
+          key={addConnector.id}
+          connectorId={addConnector.id}
+          localName={addConnector.managed ? undefined : addConnector.name}
           connections={connections}
           open={addOpen}
           onOpenChange={setAddDialogOpen}
@@ -501,7 +867,18 @@ export function ConnectionsPanel({
             <AlertDialog.Description className="mt-2 text-sm text-muted-foreground">
               {pendingDetach?.type === "connector" ? (
                 <Trans
-                  i18nKey="connections.detachDialog.connectorDescription"
+                  i18nKey={
+                    // Only the connector that links the machine can take its
+                    // connector off it, and only while it reaches it.
+                    pendingDetach.connector.via &&
+                    pendingDetach.connector.via.link?.state !== "down" &&
+                    connectors.find(
+                      ({ id }) =>
+                        id === pendingDetach.connector.via?.connectorId,
+                    )?.online
+                      ? "connections.detachDialog.linkedConnectorDescription"
+                      : "connections.detachDialog.connectorDescription"
+                  }
                   values={{ name: pendingDetach.connector.name }}
                   components={{
                     name: <span className="font-medium text-foreground" />,
@@ -550,7 +927,160 @@ export function ConnectionsPanel({
           </AlertDialog.Popup>
         </AlertDialog.Portal>
       </AlertDialog.Root>
+
+      <AlertDialog.Root
+        open={pendingUpdate !== null}
+        onOpenChange={(next) => {
+          if (!next && !updateConnectorMutation.isPending) {
+            setPendingUpdate(null);
+            setUpdateError("");
+          }
+        }}
+      >
+        <AlertDialog.Portal>
+          <AlertDialog.Backdrop
+            className={cn("fixed inset-0 z-40 bg-black/40", motionClasses.overlay)}
+          />
+          <AlertDialog.Popup
+            className={cn(
+              "fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xl border bg-card p-6 text-card-foreground shadow-lg outline-none",
+              motionClasses.dialog,
+            )}
+          >
+            <AlertDialog.Title className="text-base font-semibold tracking-tight">
+              {t("connections.host.updateDialogTitle", {
+                name: pendingUpdate?.name ?? "",
+              })}
+            </AlertDialog.Title>
+            <AlertDialog.Description className="mt-2 text-sm text-muted-foreground">
+              <Trans
+                i18nKey="connections.host.updateDialogDescription"
+                values={{
+                  name: pendingUpdate?.name ?? "",
+                  version: pendingUpdate?.upgrade?.version ?? "",
+                }}
+                components={{
+                  name: <span className="font-medium text-foreground" />,
+                }}
+              />
+            </AlertDialog.Description>
+            {updateError && (
+              <SettingsNotice tone="error" className="mt-3 text-xs">
+                {updateError}
+              </SettingsNotice>
+            )}
+            <div className="mt-5 flex justify-end gap-2">
+              <AlertDialog.Close
+                render={
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={updateConnectorMutation.isPending}
+                  />
+                }
+              >
+                {t("common.actions.cancel")}
+              </AlertDialog.Close>
+              <Button
+                size="sm"
+                disabled={updateConnectorMutation.isPending}
+                onClick={() => void confirmUpdate()}
+              >
+                {updateConnectorMutation.isPending && (
+                  <Loader2 className="animate-spin motion-reduce:animate-none" />
+                )}
+                {t("connections.host.update")}
+              </Button>
+            </div>
+          </AlertDialog.Popup>
+        </AlertDialog.Portal>
+      </AlertDialog.Root>
     </SettingsPage>
+  );
+}
+
+function CommandLine({
+  command,
+  label,
+  copyLabel,
+  copied,
+  onCopy,
+}: {
+  command: string;
+  label: string;
+  copyLabel: string;
+  copied: boolean;
+  onCopy: () => void;
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <code
+        aria-label={label}
+        className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded-md bg-muted px-3 py-2 text-xs"
+      >
+        {command}
+      </code>
+      <Button
+        variant="outline"
+        size="icon"
+        onClick={onCopy}
+        aria-label={copyLabel}
+        title={copyLabel}
+      >
+        {copied ? <Check /> : <Clipboard />}
+      </Button>
+    </div>
+  );
+}
+
+/** The command that installs and pairs a connector, and what running it does. */
+function PairingCommand({
+  active,
+  installFailed = false,
+  copied,
+  onCopy,
+}: {
+  active: ActivePairing;
+  /** Whether the command is what is left after an install over SSH failed. */
+  installFailed?: boolean;
+  copied: boolean;
+  onCopy: () => void;
+}) {
+  const { t } = useTranslation();
+  const { request, name } = active;
+  return (
+    <div className="px-4 pb-4">
+      {!installFailed && (
+        <div className="mb-2 flex items-center gap-1">
+          <p className="text-sm font-medium">
+            {request.target === "machine"
+              ? t("connections.machines.installOnMachineTitle", { name })
+              : t("connections.host.installTitle")}
+          </p>
+          <HostConnectorInfo />
+        </div>
+      )}
+      <p className="mb-3 text-xs text-muted-foreground">
+        {installFailed
+          ? t("connections.machines.installFailedManual", { name })
+          : request.target === "machine"
+            ? t("connections.machines.installOnMachineDescription", { name })
+            : request.target === "connector"
+              ? t("connections.machines.pairAgainDescription", { name })
+              : t("connections.host.installDescription")}
+      </p>
+      <CommandLine
+        command={active.pairing.command}
+        label={t("connections.host.installCommandLabel")}
+        copyLabel={t("connections.host.copyInstallCommand")}
+        copied={copied}
+        onCopy={onCopy}
+      />
+      <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
+        <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" />
+        {t("connections.host.waitingForConnection")}
+      </div>
+    </div>
   );
 }
 
@@ -622,7 +1152,7 @@ function WorkspaceGroupRow({
   const HostIcon = group.host.transport === "local" ? Server : Wifi;
   const hostDetail =
     group.host.transport === "local"
-      ? t("connections.hosts.thisServer")
+      ? agentHostLabel(group.host, t)
       : `ssh ${group.host.sshAlias}`;
   const sessionCount = group.sessions.length;
   const providerSnapshot = useAgentProviderSnapshot(
