@@ -59,7 +59,7 @@ export async function extractFile(input: {
   buffer: Buffer;
   filename: string;
   mediaType: string;
-  ocrScannedPdf?: (buffer: Buffer, pageCount: number) => Promise<string>;
+  ocrScannedPdf?: (buffer: Buffer, pages: number[]) => Promise<Map<number, string>>;
 }): Promise<ExtractResult> {
   const { buffer, filename, mediaType, ocrScannedPdf } = input;
   const lower = filename.toLowerCase();
@@ -70,8 +70,36 @@ export async function extractFile(input: {
   }
 
   if (mediaType === "application/pdf") {
-    const { text, pageCount } = await readPdf(buffer);
-    const body = text || (await ocrScannedPdf?.(buffer, pageCount))?.trim();
+    const { pages, pageCount } = await readPdf(buffer);
+    const emptyPages = pages.reduce<number[]>((acc, text, index) => {
+      if (!text) acc.push(index + 1);
+      return acc;
+    }, []);
+
+    let body: string;
+    if (emptyPages.length === 0) {
+      // Matches the previous mergePages:true output exactly, so ordinary
+      // text PDFs are unaffected by the per-page extraction below.
+      body = pages.join("\n").replace(/\s+/g, " ").trim();
+    } else {
+      const recognized = await ocrScannedPdf?.(buffer, emptyPages);
+      if (!recognized || recognized.size === 0) {
+        throw new ExtractionError(
+          emptyPages.length === pages.length
+            ? "No text extracted — this looks like a scanned PDF. OCR is not supported."
+            : "This PDF has pages with no text layer and none could be recognized. OCR is not supported.",
+        );
+      }
+      body = pages
+        .map((text, index) => {
+          const pageNumber = index + 1;
+          if (text) return text;
+          return recognized.get(pageNumber) ?? `[page ${pageNumber}: no text recognized]`;
+        })
+        .join("\n\n")
+        .trim();
+    }
+
     if (!body) {
       throw new ExtractionError("No text extracted — this looks like a scanned PDF. OCR is not supported.");
     }
@@ -119,7 +147,7 @@ function finalize(
   };
 }
 
-async function readPdf(buffer: Buffer): Promise<{ text: string; pageCount: number }> {
+async function readPdf(buffer: Buffer): Promise<{ pages: string[]; pageCount: number }> {
   const { extractText, getDocumentProxy } = await import("unpdf");
   let pdf;
   try {
@@ -131,9 +159,9 @@ async function readPdf(buffer: Buffer): Promise<{ text: string; pageCount: numbe
     throw new ExtractionError(`Failed to read PDF: ${(err as Error).message}`, 422);
   }
   try {
-    const { text, totalPages } = await extractText(pdf, { mergePages: true });
-    const body = (Array.isArray(text) ? text.join("\n\n") : text).trim();
-    return { text: body, pageCount: totalPages };
+    const { text, totalPages } = await extractText(pdf, { mergePages: false });
+    const pages = (Array.isArray(text) ? text : [text]).map((page) => page.trim());
+    return { pages, pageCount: totalPages };
   } finally {
     await pdf.destroy();
   }

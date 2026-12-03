@@ -40,7 +40,9 @@ describe("PDF upload", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getSession.mockResolvedValue({ user: { id: "user-id" } });
-    mocks.recognizeScannedPdf.mockResolvedValue("Quarterly report");
+    mocks.recognizeScannedPdf.mockResolvedValue(
+      new Map([[1, "Quarterly report"], [2, "Schöne Grüße aus Köln"]]),
+    );
   });
 
   it("stores the text layer of a normal PDF without OCR", async () => {
@@ -56,15 +58,34 @@ describe("PDF upload", () => {
     expect(await response.json()).toEqual(expect.objectContaining({ mediaType: "application/pdf", pageCount: 1 }));
   });
 
-  it("stores recognized text for a scan", async () => {
+  it("stores recognized text for a fully scanned PDF", async () => {
     const response = await POST(uploadRequest(scanned()));
 
     expect(response.status).toBe(200);
-    expect(mocks.recognizeScannedPdf).toHaveBeenCalledWith(expect.any(Buffer), 2);
+    expect(mocks.recognizeScannedPdf).toHaveBeenCalledWith(expect.any(Buffer), [1, 2]);
     expect(mocks.createUpload).toHaveBeenCalledWith(
-      expect.objectContaining({ extractedText: "Quarterly report", pageCount: 2 }),
+      expect.objectContaining({
+        extractedText: "Quarterly report\n\nSchöne Grüße aus Köln",
+        pageCount: 2,
+      }),
     );
     expect(mocks.writeFile).toHaveBeenCalledTimes(1);
+  });
+
+  it("only sends a mixed PDF's empty pages to OCR", async () => {
+    mocks.recognizeScannedPdf.mockResolvedValue(new Map([[2, "Schöne Grüße aus Köln"]]));
+    const response = await POST(
+      uploadRequest(new File([fixture("mixed.pdf")], "mixed.pdf", { type: "application/pdf" })),
+    );
+
+    expect(response.status).toBe(200);
+    expect(mocks.recognizeScannedPdf).toHaveBeenCalledWith(expect.any(Buffer), [2]);
+    expect(mocks.createUpload).toHaveBeenCalledWith(
+      expect.objectContaining({
+        extractedText: "Invoice total: 42\n\nSchöne Grüße aus Köln",
+        pageCount: 2,
+      }),
+    );
   });
 
   it("answers with the recognition error instead of saving the upload", async () => {

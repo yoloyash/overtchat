@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getSandboxStatus: vi.fn(),
@@ -28,6 +28,16 @@ const full = {
   },
 };
 
+function page(number: number, text: string) {
+  return {
+    path: `outputs/page-${number}.txt`,
+    name: `page-${number}.txt`,
+    size: text.length,
+    media_type: "text/plain",
+    data: Buffer.from(text).toString("base64"),
+  };
+}
+
 const run = {
   exit_code: 0,
   signal: null,
@@ -37,7 +47,7 @@ const run = {
   stdout_truncated: false,
   stderr: "",
   stderr_truncated: false,
-  files: [{ path: "outputs/text.txt", name: "text.txt", size: 31, media_type: "text/plain", data: Buffer.from("Quarterly report\n\nSchöne Grüße").toString("base64") }],
+  files: [page(2, "Quarterly report"), page(5, "Schöne Grüße")],
   skipped_files: [],
 };
 
@@ -50,13 +60,18 @@ describe("scanned PDF recognition", () => {
     mocks.runInSandbox.mockResolvedValue(run);
   });
 
-  it("runs Tesseract over every page in the full sandbox", async () => {
-    expect(await recognizeScannedPdf(pdf, 2)).toBe("Quarterly report\n\nSchöne Grüße");
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("runs Tesseract over the requested pages in the full sandbox", async () => {
+    const recognized = await recognizeScannedPdf(pdf, [2, 5]);
+    expect(recognized).toEqual(new Map([[2, "Quarterly report"], [5, "Schöne Grüße"]]));
 
     const [request, signal] = mocks.runInSandbox.mock.calls[0];
     expect(request.files).toEqual([{ name: "scan.pdf", data: pdf.toString("base64") }]);
     expect(request.timeoutSeconds).toBe(45);
-    expect(request.code).toContain('for page in range(1, 2 + 1)');
+    expect(request.code).toContain("for page in [2, 5]");
     expect(request.code).toContain('"eng+deu" if "deu" in languages else "eng"');
     expect(request.code).toContain("-scale-to\", \"2800\"");
     expect(signal).toBeInstanceOf(AbortSignal);
@@ -67,7 +82,7 @@ describe("scanned PDF recognition", () => {
       ...full,
       info: { ...full.info, limits: { ...full.info.limits, max_timeout_seconds: 10 } },
     });
-    await recognizeScannedPdf(pdf, 1);
+    await recognizeScannedPdf(pdf, [1]);
     expect(mocks.runInSandbox.mock.calls[0][0].timeoutSeconds).toBe(10);
   });
 
@@ -76,7 +91,7 @@ describe("scanned PDF recognition", () => {
       ...full,
       info: { ...full.info, tier: "slim", tools: ["pdftoppm"] },
     });
-    await expect(recognizeScannedPdf(pdf, 1)).rejects.toThrow("require the full code sandbox");
+    await expect(recognizeScannedPdf(pdf, [1])).rejects.toThrow("require the full code sandbox");
     expect(mocks.runInSandbox).not.toHaveBeenCalled();
   });
 
@@ -85,26 +100,47 @@ describe("scanned PDF recognition", () => {
     ["unreachable", { state: "unreachable", error: "fetch failed" }, "unavailable"],
   ])("explains a %s sandbox", async (_name, status, message) => {
     mocks.getSandboxStatus.mockResolvedValue(status);
-    await expect(recognizeScannedPdf(pdf, 1)).rejects.toThrow(message);
+    await expect(recognizeScannedPdf(pdf, [1])).rejects.toThrow(message);
   });
 
-  it("rejects more pages than it will render", async () => {
-    await expect(recognizeScannedPdf(pdf, 16)).rejects.toThrow("1 to 15 pages");
+  it.each([
+    ["no pages", []],
+    ["too many pages", Array.from({ length: 16 }, (_, i) => i + 1)],
+    ["a non-positive page", [0]],
+  ])("rejects %s without contacting the sandbox", async (_name, pages) => {
+    await expect(recognizeScannedPdf(pdf, pages)).rejects.toThrow("at most 15 pages");
     expect(mocks.getSandboxStatus).not.toHaveBeenCalled();
   });
 
   it.each([
-    ["a timeout", { ...run, timed_out: true }, "timed out"],
-    ["a failed command", { ...run, exit_code: 1 }, "Could not recognize"],
-    ["no output file", { ...run, files: [] }, "Could not read"],
-    ["an empty result", { ...run, files: [{ ...run.files[0], data: Buffer.from("  ").toString("base64") }] }, "No readable text"],
-  ])("reports %s", async (_name, result, message) => {
+    ["a timeout", { ...run, files: [], timed_out: true }, "timed out"],
+    ["a failed command", { ...run, files: [], exit_code: 1 }, "Could not recognize"],
+    ["no output files at all", { ...run, files: [] }, "No readable text"],
+    ["only blank output", { ...run, files: [page(2, "  ")] }, "No readable text"],
+  ])("reports %s when nothing could be recognized", async (_name, result, message) => {
     mocks.runInSandbox.mockResolvedValue(result);
-    await expect(recognizeScannedPdf(pdf, 1)).rejects.toThrow(message);
+    await expect(recognizeScannedPdf(pdf, [2, 5])).rejects.toThrow(message);
   });
 
-  it("reports a sandbox that cannot be reached while uploading", async () => {
-    mocks.runInSandbox.mockRejectedValue(new Error("fetch failed"));
-    await expect(recognizeScannedPdf(pdf, 1)).rejects.toThrow("could not process this upload");
+  it("keeps the pages it recognized when a later page times out", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.runInSandbox.mockResolvedValue({ ...run, files: [page(2, "Quarterly report")], timed_out: true });
+
+    expect(await recognizeScannedPdf(pdf, [2, 5])).toEqual(new Map([[2, "Quarterly report"]]));
+    expect(errorSpy).toHaveBeenCalled();
+  });
+
+  it("keeps the pages it recognized when the run exits non-zero", async () => {
+    mocks.runInSandbox.mockResolvedValue({ ...run, files: [page(2, "Quarterly report")], exit_code: 1 });
+    expect(await recognizeScannedPdf(pdf, [2, 5])).toEqual(new Map([[2, "Quarterly report"]]));
+  });
+
+  it("reports a sandbox that cannot be reached while uploading, logging the real cause", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const cause = new Error("fetch failed");
+    mocks.runInSandbox.mockRejectedValue(cause);
+
+    await expect(recognizeScannedPdf(pdf, [1])).rejects.toThrow("could not process this upload");
+    expect(errorSpy).toHaveBeenCalledWith("[pdf-ocr]", cause);
   });
 });
