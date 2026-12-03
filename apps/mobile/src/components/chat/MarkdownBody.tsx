@@ -18,8 +18,9 @@ import { separateFileLinks } from "@/lib/chat/code-file-links";
 import { CodeExecutionFiles, useSaveFile } from "./CodeExecutionFiles";
 
 const NO_FILES: ReadonlyMap<string, CodeExecutionFile> = new Map();
-// A single newline in a reply is a line break. Math is not compiled in.
-const MD4C_FLAGS = { hardSoftBreaks: true, latexMath: false, admonitions: false };
+// A single newline in a reply is a line break. `$...$` and `$$...$$` are math;
+// the parser leaves a `$` beside a space, letter or digit alone, so prices stay text.
+const MD4C_FLAGS = { hardSoftBreaks: true, latexMath: true, admonitions: false };
 // While a block is still being written it shows as it grows; a code block is
 // highlighted once, when its fence closes, instead of on every chunk.
 const STREAMING = { codeBlockMode: "progressive", tableMode: "progressive" } as const;
@@ -231,6 +232,17 @@ function buildStyle({
       cellPaddingVertical: 6,
     },
     thematicBreak: { color: colors.border, height: 1, marginTop: 12, marginBottom: 12 },
+    // A formula takes the text's colour and sits on the bubble, with no panel of its own.
+    math: {
+      color,
+      fontSize: fontSize + 2,
+      backgroundColor: "transparent",
+      padding: 0,
+      marginTop: 6,
+      marginBottom: 16,
+      textAlign: "center",
+    },
+    inlineMath: { color },
   };
 }
 
