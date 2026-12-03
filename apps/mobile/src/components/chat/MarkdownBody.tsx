@@ -15,6 +15,7 @@ import {
   type SourceLookup,
 } from "@/lib/chat/citations";
 import { separateFileLinks } from "@/lib/chat/code-file-links";
+import { holdTrailingDollar } from "@/lib/chat/streaming-math";
 import { CodeExecutionFiles, useSaveFile } from "./CodeExecutionFiles";
 
 const NO_FILES: ReadonlyMap<string, CodeExecutionFile> = new Map();
@@ -54,9 +55,10 @@ export const MarkdownBody = memo(function MarkdownBody({
   const { colors, fonts, radii, scheme } = useTheme();
   const { save } = useSaveFile();
 
+  const shown = streaming && math ? holdTrailingDollar(text) : text;
   const markdown = useMemo(
-    () => separateFileLinks(sourceLookup ? applyCitationsToMarkdown(text, sourceLookup) : text),
-    [text, sourceLookup],
+    () => separateFileLinks(sourceLookup ? applyCitationsToMarkdown(shown, sourceLookup) : shown),
+    [shown, sourceLookup],
   );
   const markdownStyle = useMemo(
     () => buildStyle({ colors, fonts, radii, variant, dark: scheme === "dark" }),
