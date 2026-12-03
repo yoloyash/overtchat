@@ -956,6 +956,10 @@ a fresh unprivileged user. Without them it refuses runs, and models are not
 offered code execution. Web, desktop and mobile clients show each run's code,
 output and returned files.
 
+With the Full sandbox, PDF uploads without a text layer also get local text
+recognition (English and German, up to 15 pages). PDFs with an existing text
+layer use that text, even if some pages are scans.
+
 ## Gmail and Google Calendar
 
 People on your server can connect their own Google account under **Settings →

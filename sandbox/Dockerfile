@@ -70,7 +70,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       pandoc \
       libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui \
-      tesseract-ocr tesseract-ocr-eng ffmpeg \
+      tesseract-ocr tesseract-ocr-eng tesseract-ocr-deu ffmpeg \
       fonts-liberation fonts-dejavu-core \
  && rm -rf /var/lib/apt/lists/*
 

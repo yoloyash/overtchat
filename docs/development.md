@@ -371,6 +371,7 @@ and `read_file`/`search_files` read the rest; see `apps/web/AGENTS.md`.
 
 ```sh
 npm run test -w apps/web -- lib/chat/chat-files.test.ts lib/chat/document-text.test.ts lib/chat/file-tools.test.ts lib/db/uploads-inline.test.ts app/api/chat/route.test.ts
+npm run test -w apps/web -- lib/extract.test.ts app/api/uploads/route.test.ts lib/sandbox/pdf-ocr.test.ts
 npm run test -w apps/mobile -- src/components/chat/ChainOfThought.test.tsx
 E2E_PORT=4791 npm run test:e2e -w apps/web -- attachment-reading.spec.ts
 ```
@@ -378,6 +379,16 @@ E2E_PORT=4791 npm run test:e2e -w apps/web -- attachment-reading.spec.ts
 Set `ATTACHMENT_READING_LIVE_URL` to include a live tool-calling model, which
 must find a fact beyond the included prefix. On Android and iOS, expand a
 message's activity and check the file read and search steps.
+
+A PDF with no text layer is uploaded the same way when the full code sandbox
+is running: `lib/sandbox/pdf-ocr.ts` renders each page with `pdftoppm` there and
+reads it with Tesseract in English and German. Uploads with any text layer never
+call the sandbox, and a server without the full sandbox answers the existing
+message that OCR is not supported. The tests use `text.pdf` and the two-page
+image-only `scan.pdf` under `app/api/uploads/fixtures/`. To run the OCR end to
+end, build the full sandbox (see
+[Code sandbox validation](#code-sandbox-validation)) and set `SANDBOX_URL` for
+the web server.
 
 ### Model-created documents validation
 
