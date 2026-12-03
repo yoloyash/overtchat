@@ -74,6 +74,8 @@ describe("scanned PDF recognition", () => {
     expect(request.code).toContain("for page in [2, 5]");
     expect(request.code).toContain('"eng+deu" if "deu" in languages else "eng"');
     expect(request.code).toContain("-scale-to\", \"2800\"");
+    expect(request.code).toContain("--psm\", \"0\"");
+    expect(request.code).toContain("image.rotate(-angle, expand=True)");
     expect(signal).toBeInstanceOf(AbortSignal);
   });
 
@@ -118,8 +120,26 @@ describe("scanned PDF recognition", () => {
     ["no output files at all", { ...run, files: [] }, "No readable text"],
     ["only blank output", { ...run, files: [page(2, "  ")] }, "No readable text"],
   ])("reports %s when nothing could be recognized", async (_name, result, message) => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.runInSandbox.mockResolvedValue(result);
     await expect(recognizeScannedPdf(pdf, [2, 5])).rejects.toThrow(message);
+    if (result.timed_out || result.exit_code !== 0) expect(errorSpy).toHaveBeenCalled();
+  });
+
+  it("logs the sandbox's stderr when a full run fails so the cause isn't lost", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.runInSandbox.mockResolvedValue({
+      ...run,
+      files: [],
+      exit_code: 1,
+      stderr: "CalledProcessError: pdftoppm exited with 2",
+    });
+
+    await expect(recognizeScannedPdf(pdf, [2, 5])).rejects.toThrow("Could not recognize");
+    expect(errorSpy).toHaveBeenCalledWith(
+      "[pdf-ocr] run failed",
+      expect.objectContaining({ stderr: "CalledProcessError: pdftoppm exited with 2" }),
+    );
   });
 
   it("keeps the pages it recognized when a later page times out", async () => {

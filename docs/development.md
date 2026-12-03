@@ -382,17 +382,21 @@ message's activity and check the file read and search steps.
 
 `extract.ts` reads a PDF's text per page. A page with no text goes to the full
 code sandbox when it is running: `lib/sandbox/pdf-ocr.ts` renders just that page
-with `pdftoppm` and reads it with Tesseract in English and German, so a
-document that mixes real text and scanned pages only pays for OCR on the pages
-that need it, and a page OCR could not read is marked rather than silently
-dropped. A page written before a later one fails (a bad scan, a timeout) is
-still kept. A document with every page already readable never calls the
-sandbox, and a server without the full sandbox answers the existing message
-that OCR is not supported. The tests use `text.pdf`, the two-page image-only
-`scan.pdf`, and the mixed `mixed.pdf` (one text page, one scanned page) under
-`app/api/uploads/fixtures/`. To run the OCR end to end, build the full sandbox
-(see [Code sandbox validation](#code-sandbox-validation)) and set `SANDBOX_URL`
-for the web server.
+with `pdftoppm`, corrects a page rotated a quarter or half turn with Tesseract's
+own orientation detection before the real pass (skipped, not fatal, when a page
+has too little text for that to work), and reads it with Tesseract in English
+and German. A document that mixes real text and scanned pages only pays for
+OCR on the pages that need it, and a page OCR could not read is marked rather
+than silently dropped. A page written before a later one fails (a bad scan, a
+timeout) is still kept, and a full failure logs the sandbox's `stderr` so the
+cause isn't only a generic message to the user. A document with every page
+already readable never calls the sandbox, and a server without the full
+sandbox answers the existing message that OCR is not supported. The tests use
+`text.pdf`, the two-page image-only `scan.pdf`, and the mixed `mixed.pdf` (one
+text page, one scanned page) under `app/api/uploads/fixtures/`. To run the OCR
+end to end, build the full sandbox (see
+[Code sandbox validation](#code-sandbox-validation)) and set `SANDBOX_URL` for
+the web server.
 
 ### Model-created documents validation
 
