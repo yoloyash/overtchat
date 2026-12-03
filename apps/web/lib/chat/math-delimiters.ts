@@ -370,3 +370,81 @@ export function remarkMathDelimiters(this: { data(): unknown }) {
 export function holdTrailingDollar(text: string): string {
   return text.replace(/\$+$/, "");
 }
+
+const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+// A line that ends the paragraph before it without a blank line between.
+const BLOCK_START = /^ {0,3}(?:[-+*]\s|\d{1,9}[.)]\s|#{1,6}\s|>)/;
+
+/**
+ * The text of a reply still being written, with the closing bracket added to
+ * a `\[` formula that is still open. The formula then draws as it grows, the
+ * way a half-written `$$` block does; left open, it would show as text until
+ * its end arrived. An opening bracket with nothing after it yet is left out.
+ */
+export function closeOpenDisplayMath(text: string): string {
+  let open = -1;
+  let filled = false;
+  let fence: string | null = null;
+  let codeTicks = 0;
+  let dangling = false;
+  let offset = 0;
+
+  const lines = text.split("\n");
+  // A line break the text ends on is not yet a blank line.
+  if (lines.length > 1 && lines[lines.length - 1].trim() === "") lines.pop();
+  for (const line of lines) {
+    const start = offset;
+    offset += line.length + 1;
+    const marker = FENCE.exec(line)?.[1];
+    if (fence) {
+      if (marker && marker[0] === fence[0] && marker.length >= fence.length) fence = null;
+      continue;
+    }
+    if (marker || line.trim() === "" || BLOCK_START.test(line)) {
+      open = -1;
+      codeTicks = 0;
+      if (marker) {
+        fence = marker;
+        continue;
+      }
+      if (line.trim() === "") continue;
+    }
+    dangling = false;
+    for (let i = 0; i < line.length; i += 1) {
+      const char = line[i];
+      if (codeTicks) {
+        if (char !== "`") continue;
+        let run = 1;
+        while (line[i + run] === "`") run += 1;
+        if (run === codeTicks) codeTicks = 0;
+        i += run - 1;
+      } else if (char === "\\") {
+        const next = line[i + 1];
+        if (next === undefined) dangling = true;
+        else if (open === -1 && next === "[") {
+          open = start + i;
+          filled = false;
+        } else if (open !== -1 && next === "]") open = -1;
+        else if (open !== -1) filled = true;
+        i += 1;
+      } else if (open !== -1) {
+        if (char !== " " && char !== "\t") filled = true;
+      } else if (char === "`") {
+        let run = 1;
+        while (line[i + run] === "`") run += 1;
+        codeTicks = run;
+        i += run - 1;
+      }
+    }
+  }
+
+  if (open === -1 || fence) return text;
+  if (!filled) return text.slice(0, open).trimEnd();
+  // A backslash the text ends on may be half of the closing bracket.
+  return `${dangling ? text.slice(0, -1) : text}\n\\]`;
+}
+
+/** The text of a reply still being written, as it is shown until the rest arrives. */
+export function streamingMathText(text: string): string {
+  return closeOpenDisplayMath(holdTrailingDollar(text));
+}

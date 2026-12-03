@@ -34,7 +34,7 @@ import { apiUrl } from "@/lib/api-url";
 import { cn } from "@/lib/utils";
 import { motionClasses } from "@/lib/motion";
 import { MESSAGE_MARKDOWN_PLUGINS, MODEL_TEXT_REMARK_PLUGINS } from "@/lib/chat/markdown";
-import { holdTrailingDollar } from "@/lib/chat/math-delimiters";
+import { streamingMathText } from "@/lib/chat/math-delimiters";
 import { htmlPreviewDocument, svgPreviewSource } from "@/lib/chat/code-preview";
 import { renderDiagram } from "@/lib/chat/render-diagram";
 import { DiagramViewport } from "./DiagramViewport";
@@ -350,7 +350,7 @@ function DocumentBody({
             remarkPlugins={MODEL_TEXT_REMARK_PLUGINS}
             mode={writing ? "streaming" : "static"}
           >
-            {writing ? holdTrailingDollar(document.content) : document.content}
+            {writing ? streamingMathText(document.content) : document.content}
           </Streamdown>
         </div>
       );

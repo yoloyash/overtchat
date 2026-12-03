@@ -38,7 +38,7 @@ import {
   MESSAGE_MARKDOWN_PLUGINS,
   MODEL_TEXT_REMARK_PLUGINS,
 } from "@/lib/chat/markdown";
-import { holdTrailingDollar } from "@/lib/chat/math-delimiters";
+import { streamingMathText } from "@/lib/chat/math-delimiters";
 import { speakableText, textOf } from "@/lib/chat/message";
 import { stripCitationMarkers, type CitationRefType } from "@/lib/citations";
 import { unicodeCitation } from "@/lib/citations-remark";
@@ -343,7 +343,7 @@ function AssistantBubble({
                     isAnimating={streaming}
                     caret={showCaret ? "block" : undefined}
                   >
-                    {showCaret ? holdTrailingDollar(text) : text}
+                    {showCaret ? streamingMathText(text) : text}
                   </Streamdown>
                 </div>
               );

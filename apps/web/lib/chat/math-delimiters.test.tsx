@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Streamdown } from "streamdown";
 import { describe, expect, it } from "vitest";
 import { MODEL_TEXT_REMARK_PLUGINS, STREAMDOWN_PLUGINS } from "./markdown";
-import { holdTrailingDollar } from "./math-delimiters";
+import { closeOpenDisplayMath, holdTrailingDollar, streamingMathText } from "./math-delimiters";
 
 /** The source of each formula the text renders, display ones marked `D:`. */
 function formulas(markdown: string, mode: "static" | "streaming" = "static") {
@@ -21,12 +21,12 @@ function formulas(markdown: string, mode: "static" | "streaming" = "static") {
   );
 }
 
-function text(markdown: string) {
+function text(markdown: string, mode: "static" | "streaming" = "static") {
   return renderToStaticMarkup(
     <Streamdown
       plugins={STREAMDOWN_PLUGINS}
       remarkPlugins={MODEL_TEXT_REMARK_PLUGINS}
-      mode="static"
+      mode={mode}
     >
       {markdown}
     </Streamdown>,
@@ -123,5 +123,45 @@ describe("holdTrailingDollar", () => {
   it("leaves other text as it is", () => {
     expect(holdTrailingDollar("costs $5 and $10")).toBe("costs $5 and $10");
     expect(holdTrailingDollar("the root is $x^2$.")).toBe("the root is $x^2$.");
+  });
+});
+
+describe("closeOpenDisplayMath", () => {
+  it("closes a bracket formula that is still being written", () => {
+    expect(closeOpenDisplayMath("Area:\n\n\\[\n\\int_0^1 x")).toBe("Area:\n\n\\[\n\\int_0^1 x\n\\]");
+    expect(closeOpenDisplayMath("\\[ a[i\n")).toBe("\\[ a[i\n\n\\]");
+    expect(closeOpenDisplayMath("- item \\[ x")).toBe("- item \\[ x\n\\]");
+  });
+
+  it("drops a backslash the text ends on, which may be half of the closing bracket", () => {
+    expect(closeOpenDisplayMath("\\[ x = 1 \\")).toBe("\\[ x = 1 \n\\]");
+  });
+
+  it("leaves out an opening bracket with nothing after it yet", () => {
+    expect(closeOpenDisplayMath("Area:\n\n\\[")).toBe("Area:");
+    expect(closeOpenDisplayMath("Area: \\[\n  ")).toBe("Area:");
+  });
+
+  it("leaves closed formulas, earlier paragraphs and code alone", () => {
+    for (const text of [
+      "Closed \\[ a+b \\] then more",
+      "Earlier \\[ paragraph.\n\nLater text",
+      "Earlier \\[ line\n- a list item",
+      "Code `\\[ x` and more",
+      "```\n\\[ x",
+      "```\n\\[ x\n```\nafter",
+      "Inline \\(a+b",
+      "Escaped \\\\[ x",
+      "plain text",
+    ]) {
+      expect(closeOpenDisplayMath(text)).toBe(text);
+    }
+  });
+
+  it("draws the formula so far, with no stray text", () => {
+    const shown = streamingMathText("Area:\n\n\\[\n\\int_0^1 x");
+    expect(formulas(shown, "streaming")).toEqual(["D:\\int_0^1 x"]);
+    expect(text(shown, "streaming")).not.toMatch(/\[|incomplete-link/);
+    expect(text("Area:\n\n\\[\n\\int_0^1 x", "streaming")).toContain("incomplete-link");
   });
 });
