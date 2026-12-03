@@ -35,8 +35,10 @@ export async function recognizeScannedPdf(buffer: Buffer, pages: number[]): Prom
       // Only server-controlled integers go into the program. The PDF travels as a file.
       code: `
 import os
+import re
 import subprocess
 from pathlib import Path
+from PIL import Image
 
 os.environ["OMP_THREAD_LIMIT"] = "1"
 languages = subprocess.check_output(["tesseract", "--list-langs"], text=True).splitlines()
@@ -48,6 +50,21 @@ for page in [${pages.join(", ")}]:
          "-gray", "-png", "-singlefile", "uploads/scan.pdf", "tmp/page"],
         check=True,
     )
+    # Phone and flatbed scans are often rotated a quarter or half turn; OSD
+    # detects that before the real pass. Too little text for OSD to work is
+    # common and not fatal — recognition then just runs on the original scan.
+    try:
+        osd = subprocess.run(
+            ["tesseract", str(page_image), "stdout", "--psm", "0"],
+            check=True, capture_output=True, text=True,
+        ).stdout
+        rotation = re.search(r"Rotate: (\\d+)", osd)
+        angle = int(rotation.group(1)) if rotation else 0
+    except subprocess.CalledProcessError:
+        angle = 0
+    if angle:
+        with Image.open(page_image) as image:
+            image.rotate(-angle, expand=True).save(page_image)
     text = subprocess.check_output(["tesseract", str(page_image), "stdout", "-l", language])
     Path(f"outputs/page-{page}.txt").write_text(text.decode("utf-8").strip(), encoding="utf-8")
     page_image.unlink()
@@ -86,9 +103,15 @@ for page in [${pages.join(", ")}]:
   }
 
   if (result.timed_out) {
+    console.error("[pdf-ocr] timed out with nothing recognized", { requestedPages: pages.length });
     throw new ExtractionError("Text recognition timed out for this PDF. Try a shorter scan.");
   }
   if (result.exit_code !== 0) {
+    console.error("[pdf-ocr] run failed", {
+      exitCode: result.exit_code,
+      signal: result.signal,
+      stderr: result.stderr,
+    });
     throw new ExtractionError("Could not recognize text in this PDF.");
   }
   throw new ExtractionError("No readable text recognized in this PDF.");
