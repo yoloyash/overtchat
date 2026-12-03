@@ -73,8 +73,8 @@ describe("scanned PDF recognition", () => {
     expect(request.timeoutSeconds).toBe(45);
     expect(request.code).toContain("for page in [2, 5]");
     expect(request.code).toContain('"eng+deu" if "deu" in languages else "eng"');
-    expect(request.code).toContain("-scale-to\", \"2800\"");
-    expect(request.code).toContain("--psm\", \"0\"");
+    expect(request.code).toContain("size=2800");
+    expect(request.code).toContain("pytesseract.image_to_osd");
     expect(request.code).toContain("image.rotate(-angle, expand=True)");
     expect(signal).toBeInstanceOf(AbortSignal);
   });
