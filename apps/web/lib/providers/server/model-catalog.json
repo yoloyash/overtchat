@@ -1,28 +1,5 @@
 {
   "openai": {
-    "chatgpt-image-latest": {
-      "cost": {
-        "cache_read": 1.25,
-        "input": 5,
-        "output": 10
-      },
-      "image_cost": {
-        "input": 5,
-        "output": 32
-      },
-      "input_modalities": [
-        "text",
-        "image"
-      ],
-      "output_modalities": [
-        "text",
-        "image"
-      ],
-      "attachment": true,
-      "tool_call": false,
-      "reasoning": false,
-      "temperature": false
-    },
     "gpt-4.1": {
       "context": 1047576,
       "output": 32768,
@@ -1529,47 +1506,6 @@
           "max"
         ]
       }
-    },
-    "gpt-image-1-mini": {
-      "image_cost": {
-        "input": 2,
-        "output": 8
-      },
-      "input_modalities": [
-        "text",
-        "image"
-      ],
-      "output_modalities": [
-        "text",
-        "image"
-      ],
-      "attachment": true,
-      "tool_call": false,
-      "reasoning": false,
-      "temperature": false
-    },
-    "gpt-image-1.5": {
-      "cost": {
-        "cache_read": 1.25,
-        "input": 5,
-        "output": 10
-      },
-      "image_cost": {
-        "input": 5,
-        "output": 32
-      },
-      "input_modalities": [
-        "text",
-        "image"
-      ],
-      "output_modalities": [
-        "text",
-        "image"
-      ],
-      "attachment": true,
-      "tool_call": false,
-      "reasoning": false,
-      "temperature": false
     },
     "gpt-image-2": {
       "image_cost": {
@@ -5258,22 +5194,22 @@
       "input": 922000,
       "output": 128000,
       "cost": {
-        "cache_read": 0.4,
-        "cache_write": 5,
+        "cache_read": 0.5,
+        "cache_write": 6.25,
         "context_over_200k": {
-          "cache_read": 0.8,
-          "cache_write": 10,
-          "input": 8,
-          "output": 30
+          "cache_read": 1,
+          "cache_write": 12.5,
+          "input": 10,
+          "output": 45
         },
-        "input": 4,
-        "output": 20,
+        "input": 5,
+        "output": 30,
         "tiers": [
           {
-            "cache_read": 0.8,
-            "cache_write": 10,
-            "input": 8,
-            "output": 30,
+            "cache_read": 1,
+            "cache_write": 12.5,
+            "input": 10,
+            "output": 45,
             "tier": {
               "size": 272000,
               "type": "context"
@@ -6741,22 +6677,22 @@
       "input": 922000,
       "output": 128000,
       "cost": {
-        "cache_read": 0.44,
-        "cache_write": 5.5,
+        "cache_read": 0.55,
+        "cache_write": 6.875,
         "context_over_200k": {
-          "cache_read": 0.88,
-          "cache_write": 11,
-          "input": 8.8,
-          "output": 33
+          "cache_read": 1.1,
+          "cache_write": 13.75,
+          "input": 11,
+          "output": 49.5
         },
-        "input": 4.4,
-        "output": 22,
+        "input": 5.5,
+        "output": 33,
         "tiers": [
           {
-            "cache_read": 0.88,
-            "cache_write": 11,
-            "input": 8.8,
-            "output": 33,
+            "cache_read": 1.1,
+            "cache_write": 13.75,
+            "input": 11,
+            "output": 49.5,
             "tier": {
               "size": 272000,
               "type": "context"
@@ -8117,22 +8053,22 @@
       "input": 922000,
       "output": 128000,
       "cost": {
-        "cache_read": 0.44,
-        "cache_write": 5.5,
+        "cache_read": 0.55,
+        "cache_write": 6.875,
         "context_over_200k": {
-          "cache_read": 0.88,
-          "cache_write": 11,
-          "input": 8.8,
-          "output": 33
+          "cache_read": 1.1,
+          "cache_write": 13.75,
+          "input": 11,
+          "output": 49.5
         },
-        "input": 4.4,
-        "output": 22,
+        "input": 5.5,
+        "output": 33,
         "tiers": [
           {
-            "cache_read": 0.88,
-            "cache_write": 11,
-            "input": 8.8,
-            "output": 33,
+            "cache_read": 1.1,
+            "cache_write": 13.75,
+            "input": 11,
+            "output": 49.5,
             "tier": {
               "size": 272000,
               "type": "context"
