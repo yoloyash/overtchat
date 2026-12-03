@@ -35,39 +35,30 @@ export async function recognizeScannedPdf(buffer: Buffer, pages: number[]): Prom
       // Only server-controlled integers go into the program. The PDF travels as a file.
       code: `
 import os
-import re
-import subprocess
 from pathlib import Path
-from PIL import Image
+
+import pytesseract
+from pdf2image import convert_from_path
 
 os.environ["OMP_THREAD_LIMIT"] = "1"
-languages = subprocess.check_output(["tesseract", "--list-langs"], text=True).splitlines()
+languages = pytesseract.get_languages(config="")
 language = "eng+deu" if "deu" in languages else "eng"
-page_image = Path("tmp/page.png")
 for page in [${pages.join(", ")}]:
-    subprocess.run(
-        ["pdftoppm", "-f", str(page), "-l", str(page), "-scale-to", "${MAX_PAGE_EDGE}",
-         "-gray", "-png", "-singlefile", "uploads/scan.pdf", "tmp/page"],
-        check=True,
-    )
+    image = convert_from_path(
+        "uploads/scan.pdf", first_page=page, last_page=page,
+        size=${MAX_PAGE_EDGE}, grayscale=True,
+    )[0]
     # Phone and flatbed scans are often rotated a quarter or half turn; OSD
     # detects that before the real pass. Too little text for OSD to work is
     # common and not fatal — recognition then just runs on the original scan.
     try:
-        osd = subprocess.run(
-            ["tesseract", str(page_image), "stdout", "--psm", "0"],
-            check=True, capture_output=True, text=True,
-        ).stdout
-        rotation = re.search(r"Rotate: (\\d+)", osd)
-        angle = int(rotation.group(1)) if rotation else 0
-    except subprocess.CalledProcessError:
+        angle = pytesseract.image_to_osd(image, output_type=pytesseract.Output.DICT)["rotate"]
+    except pytesseract.TesseractError:
         angle = 0
     if angle:
-        with Image.open(page_image) as image:
-            image.rotate(-angle, expand=True).save(page_image)
-    text = subprocess.check_output(["tesseract", str(page_image), "stdout", "-l", language])
-    Path(f"outputs/page-{page}.txt").write_text(text.decode("utf-8").strip(), encoding="utf-8")
-    page_image.unlink()
+        image = image.rotate(-angle, expand=True)
+    text = pytesseract.image_to_string(image, lang=language)
+    Path(f"outputs/page-{page}.txt").write_text(text.strip(), encoding="utf-8")
 `,
       files: [{ name: "scan.pdf", data: buffer.toString("base64") }],
       timeoutSeconds: Math.min(RUN_TIMEOUT_SECONDS, status.info.limits.max_timeout_seconds),

@@ -71,8 +71,18 @@ RUN apt-get update \
       pandoc \
       libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui \
       tesseract-ocr tesseract-ocr-eng tesseract-ocr-deu ffmpeg \
-      fonts-liberation fonts-dejavu-core \
+      fonts-liberation fonts-dejavu-core ca-certificates curl \
  && rm -rf /var/lib/apt/lists/*
+
+# Debian ships tessdata_fast; tessdata_best trades some speed for materially
+# better recognition, which matters more for one-off scanned-upload OCR than
+# throughput. Overwrites the apt-installed data files in place.
+RUN tessdata=/usr/share/tesseract-ocr/5/tessdata \
+ && for lang in eng deu osd; do \
+      curl -fsSL -o "$tessdata/$lang.traineddata" \
+        "https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/main/$lang.traineddata"; \
+    done \
+ && apt-get purge -y curl && apt-get autoremove -y
 
 COPY requirements-full.txt /tmp/requirements-full.txt
 RUN /opt/overtchat/venv/bin/python -m ensurepip \
