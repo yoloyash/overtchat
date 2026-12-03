@@ -380,15 +380,19 @@ Set `ATTACHMENT_READING_LIVE_URL` to include a live tool-calling model, which
 must find a fact beyond the included prefix. On Android and iOS, expand a
 message's activity and check the file read and search steps.
 
-A PDF with no text layer is uploaded the same way when the full code sandbox
-is running: `lib/sandbox/pdf-ocr.ts` renders each page with `pdftoppm` there and
-reads it with Tesseract in English and German. Uploads with any text layer never
-call the sandbox, and a server without the full sandbox answers the existing
-message that OCR is not supported. The tests use `text.pdf` and the two-page
-image-only `scan.pdf` under `app/api/uploads/fixtures/`. To run the OCR end to
-end, build the full sandbox (see
-[Code sandbox validation](#code-sandbox-validation)) and set `SANDBOX_URL` for
-the web server.
+`extract.ts` reads a PDF's text per page. A page with no text goes to the full
+code sandbox when it is running: `lib/sandbox/pdf-ocr.ts` renders just that page
+with `pdftoppm` and reads it with Tesseract in English and German, so a
+document that mixes real text and scanned pages only pays for OCR on the pages
+that need it, and a page OCR could not read is marked rather than silently
+dropped. A page written before a later one fails (a bad scan, a timeout) is
+still kept. A document with every page already readable never calls the
+sandbox, and a server without the full sandbox answers the existing message
+that OCR is not supported. The tests use `text.pdf`, the two-page image-only
+`scan.pdf`, and the mixed `mixed.pdf` (one text page, one scanned page) under
+`app/api/uploads/fixtures/`. To run the OCR end to end, build the full sandbox
+(see [Code sandbox validation](#code-sandbox-validation)) and set `SANDBOX_URL`
+for the web server.
 
 ### Model-created documents validation
 

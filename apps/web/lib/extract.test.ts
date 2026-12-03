@@ -17,7 +17,7 @@ describe("PDF extraction", () => {
       mediaType: "application/pdf",
       ocrScannedPdf: async () => {
         calls++;
-        return "recognized";
+        return new Map();
       },
     });
 
@@ -26,21 +26,53 @@ describe("PDF extraction", () => {
     expect(calls).toBe(0);
   });
 
-  it("recognizes a scan through the callback", async () => {
-    let pages = 0;
+  it("recognizes a fully scanned PDF through the callback", async () => {
+    let requestedPages: number[] = [];
     const result = await extractFile({
       buffer: fixture("scan.pdf"),
       filename: "scan.pdf",
       mediaType: "application/pdf",
-      ocrScannedPdf: async (_buffer, pageCount) => {
-        pages = pageCount;
-        return "Quarterly report\n\nSchöne Grüße aus Köln";
+      ocrScannedPdf: async (_buffer, pages) => {
+        requestedPages = pages;
+        return new Map([
+          [1, "Quarterly report"],
+          [2, "Schöne Grüße aus Köln"],
+        ]);
       },
     });
 
     expect(result.text).toBe("Quarterly report\n\nSchöne Grüße aus Köln");
     expect(result.pageCount).toBe(2);
-    expect(pages).toBe(2);
+    expect(requestedPages).toEqual([1, 2]);
+  });
+
+  it("only sends the empty pages of a mixed PDF to OCR", async () => {
+    let requestedPages: number[] = [];
+    const result = await extractFile({
+      buffer: fixture("mixed.pdf"),
+      filename: "mixed.pdf",
+      mediaType: "application/pdf",
+      ocrScannedPdf: async (_buffer, pages) => {
+        requestedPages = pages;
+        return new Map([[2, "Schöne Grüße aus Köln"]]);
+      },
+    });
+
+    expect(requestedPages).toEqual([2]);
+    expect(result.text).toBe("Invoice total: 42\n\nSchöne Grüße aus Köln");
+    expect(result.pageCount).toBe(2);
+  });
+
+  it("marks a page OCR could not recognize instead of dropping it silently", async () => {
+    const result = await extractFile({
+      buffer: fixture("scan.pdf"),
+      filename: "scan.pdf",
+      mediaType: "application/pdf",
+      // Only page 1 came back; page 2 is missing from the map entirely.
+      ocrScannedPdf: async () => new Map([[1, "Quarterly report"]]),
+    });
+
+    expect(result.text).toBe("Quarterly report\n\n[page 2: no text recognized]");
   });
 
   it("explains a scan when no recognizer is available", async () => {
@@ -53,13 +85,24 @@ describe("PDF extraction", () => {
     ).rejects.toThrow("OCR is not supported.");
   });
 
+  it("rejects a mixed PDF when none of its empty pages could be recognized", async () => {
+    await expect(
+      extractFile({
+        buffer: fixture("mixed.pdf"),
+        filename: "mixed.pdf",
+        mediaType: "application/pdf",
+        ocrScannedPdf: async () => new Map(),
+      }),
+    ).rejects.toThrow("OCR is not supported.");
+  });
+
   it("rejects a scan when recognition finds no text", async () => {
     await expect(
       extractFile({
         buffer: fixture("scan.pdf"),
         filename: "scan.pdf",
         mediaType: "application/pdf",
-        ocrScannedPdf: async () => "   ",
+        ocrScannedPdf: async () => new Map(),
       }),
     ).rejects.toThrow("OCR is not supported.");
   });
