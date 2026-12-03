@@ -267,6 +267,11 @@ test("creates, previews, updates and revokes a complete chat; anonymous readers 
     await expect(linkModal).toContainText(
       `/api/share/${id}/files/${document.url.split("/").at(-1)}`,
     );
+    await reader
+      .locator('[data-streamdown="link-safety-backdrop"]')
+      .click({ position: { x: 8, y: 8 } });
+    await expect(linkModal).toBeHidden();
+    await reader.getByRole("button", { name: "original notes", exact: true }).click();
     await linkModal.getByRole("button", { name: "Close", exact: true }).click();
     await expect(
       reader.getByText("Visible reasoning from the conversation", {

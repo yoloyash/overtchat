@@ -1,68 +1,65 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AlertDialog } from "@base-ui/react/alert-dialog";
+import { Dialog } from "@base-ui/react/dialog";
+import { writeText } from "clipboard-polyfill";
 import { ExternalLink, X } from "lucide-react";
 import type { LinkSafetyConfig, LinkSafetyModalProps } from "streamdown";
 import { Button } from "@/components/ui/button";
 import { motionClasses } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
-/**
- * Streamdown's own "open external link?" confirmation renders inline in the
- * markdown tree without a portal. Inside the virtualized message list
- * (MessageList.tsx applies `transform: translateY(...)` to each row), that
- * makes its `fixed` positioning relative to the row instead of the viewport,
- * so the longer the reply, the further the dialog drifts out of view.
- * Base UI's AlertDialog portals to the document body by default, which stays
- * viewport-relative regardless of any transformed ancestor.
- */
 function LinkSafetyDialog({ isOpen, onClose, onConfirm, url }: LinkSafetyModalProps) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
 
-  async function copyLink() {
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Clipboard API unavailable; nothing else to fall back to.
-    }
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
+  function copyLink() {
+    void writeText(url).then(() => setCopied(true), () => {});
   }
 
+  // A transformed message row would otherwise anchor the fixed popup.
   return (
-    <AlertDialog.Root
+    <Dialog.Root
       open={isOpen}
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open) {
+          setCopied(false);
+          onClose();
+        }
       }}
     >
-      <AlertDialog.Portal>
-        <AlertDialog.Backdrop
+      <Dialog.Portal>
+        <Dialog.Backdrop
+          data-streamdown="link-safety-backdrop"
           className={cn("fixed inset-0 z-50 bg-background/50 backdrop-blur-sm", motionClasses.overlay)}
         />
-        <AlertDialog.Popup
+        <Dialog.Popup
           data-streamdown="link-safety-modal"
           className={cn(
             "fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xl border bg-card p-6 text-card-foreground shadow-lg outline-none",
             motionClasses.dialog,
           )}
         >
-          <AlertDialog.Close
+          <Dialog.Close
             className="absolute top-4 right-4 rounded-md p-1 text-muted-foreground transition-all hover:bg-muted hover:text-foreground"
             aria-label={t("common.markdown.close")}
           >
             <X className="size-4" />
-          </AlertDialog.Close>
-          <AlertDialog.Title className="flex items-center gap-2 text-lg font-semibold">
+          </Dialog.Close>
+          <Dialog.Title className="flex items-center gap-2 text-lg font-semibold">
             <ExternalLink className="size-5" />
             {t("common.markdown.openExternalLink")}
-          </AlertDialog.Title>
-          <AlertDialog.Description className="mt-2 text-sm text-muted-foreground">
+          </Dialog.Title>
+          <Dialog.Description className="mt-2 text-sm text-muted-foreground">
             {t("common.markdown.externalLinkWarning")}
-          </AlertDialog.Description>
+          </Dialog.Description>
           <p
             className={cn(
               "mt-3 rounded-md bg-muted p-3 font-mono text-sm break-all",
@@ -79,19 +76,19 @@ function LinkSafetyDialog({ isOpen, onClose, onConfirm, url }: LinkSafetyModalPr
               className="flex-1"
               onClick={() => {
                 onConfirm();
+                setCopied(false);
                 onClose();
               }}
             >
               {t("common.markdown.openLink")}
             </Button>
           </div>
-        </AlertDialog.Popup>
-      </AlertDialog.Portal>
-    </AlertDialog.Root>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }
 
-/** Stable reference: passed as `<Streamdown linkSafety={LINK_SAFETY} />` everywhere a reply can link out. */
 export const LINK_SAFETY: LinkSafetyConfig = {
   enabled: true,
   renderModal: (props) => <LinkSafetyDialog {...props} />,
