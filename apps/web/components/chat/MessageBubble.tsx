@@ -35,9 +35,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 import { humanMediaLabel } from "@/lib/chat/attachments";
 import {
-  STREAMDOWN_DEFAULT_REMARK_PLUGINS,
   MESSAGE_MARKDOWN_PLUGINS,
+  MODEL_TEXT_REMARK_PLUGINS,
 } from "@/lib/chat/markdown";
+import { streamingMathText } from "@/lib/chat/math-delimiters";
 import { speakableText, textOf } from "@/lib/chat/message";
 import { stripCitationMarkers, type CitationRefType } from "@/lib/citations";
 import { unicodeCitation } from "@/lib/citations-remark";
@@ -70,7 +71,7 @@ import {
 import { serverUrl } from "@/lib/api-url";
 
 const REPLY_REMARK_PLUGINS = [
-  ...STREAMDOWN_DEFAULT_REMARK_PLUGINS,
+  ...MODEL_TEXT_REMARK_PLUGINS,
   unicodeCitation,
   codeFileLinks,
 ];
@@ -329,6 +330,7 @@ function AssistantBubble({
             const isLast = i === segments.length - 1;
             if (seg.kind === "text") {
               const showCaret = streaming && isLast;
+              const text = (seg.part as { text: string }).text;
               return (
                 <div key={seg.index} data-chat-find-text="">
                   <Streamdown
@@ -341,7 +343,7 @@ function AssistantBubble({
                     isAnimating={streaming}
                     caret={showCaret ? "block" : undefined}
                   >
-                    {(seg.part as { text: string }).text}
+                    {showCaret ? streamingMathText(text) : text}
                   </Streamdown>
                 </div>
               );

@@ -33,7 +33,8 @@ import { toast } from "@/components/ui/toast";
 import { apiUrl } from "@/lib/api-url";
 import { cn } from "@/lib/utils";
 import { motionClasses } from "@/lib/motion";
-import { MESSAGE_MARKDOWN_PLUGINS } from "@/lib/chat/markdown";
+import { MESSAGE_MARKDOWN_PLUGINS, MODEL_TEXT_REMARK_PLUGINS } from "@/lib/chat/markdown";
+import { streamingMathText } from "@/lib/chat/math-delimiters";
 import { htmlPreviewDocument, svgPreviewSource } from "@/lib/chat/code-preview";
 import { renderDiagram } from "@/lib/chat/render-diagram";
 import { DiagramViewport } from "./DiagramViewport";
@@ -346,9 +347,10 @@ function DocumentBody({
             translations={markdownLabels}
             className="font-sans space-y-3 text-[15px] leading-relaxed"
             plugins={MESSAGE_MARKDOWN_PLUGINS}
+            remarkPlugins={MODEL_TEXT_REMARK_PLUGINS}
             mode={writing ? "streaming" : "static"}
           >
-            {document.content}
+            {writing ? streamingMathText(document.content) : document.content}
           </Streamdown>
         </div>
       );

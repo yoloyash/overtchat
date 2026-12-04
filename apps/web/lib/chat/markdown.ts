@@ -4,6 +4,7 @@ import { cjk } from "@streamdown/cjk";
 import { defaultRemarkPlugins } from "streamdown";
 import { MermaidBlock } from "@/components/chat/MermaidBlock";
 import { CodePreviewBlock } from "@/components/chat/CodePreviewBlock";
+import { remarkMathDelimiters } from "./math-delimiters";
 
 export const STREAMDOWN_PLUGINS = {
   code,
@@ -23,3 +24,12 @@ export const MESSAGE_MARKDOWN_PLUGINS = {
 
 export const STREAMDOWN_DEFAULT_REMARK_PLUGINS =
   Object.values(defaultRemarkPlugins);
+
+// A chat model's replies and documents. Models write math as `$...$`,
+// `\(...\)` and `\[...\]`. Thinking text, agent transcripts and files stay on
+// the defaults: there a dollar is far more often shorthand for a price
+// ("2.5 CFM/$") or a shell variable than the edge of a formula.
+export const MODEL_TEXT_REMARK_PLUGINS = [
+  ...STREAMDOWN_DEFAULT_REMARK_PLUGINS,
+  remarkMathDelimiters,
+];
