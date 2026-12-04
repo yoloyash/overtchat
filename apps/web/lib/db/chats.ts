@@ -200,13 +200,28 @@ export async function getActiveStreamId(
   return row?.activeStreamId ?? null;
 }
 
-export async function getMessages(chatId: string): Promise<UIMessage[]> {
-  const rows = await db
+function messageRows(chatId: string) {
+  return db
     .select()
     .from(messages)
     .where(eq(messages.chatId, chatId))
     .orderBy(sql`${messages}.rowid`);
-  return rows.map(toUIMessage);
+}
+
+export async function getMessages(chatId: string): Promise<UIMessage[]> {
+  return (await messageRows(chatId)).map(toUIMessage);
+}
+
+export async function getMessagesWithTimes(
+  chatId: string,
+): Promise<Pick<ChatMessagePage, "messages" | "messageTimes">> {
+  const rows = await messageRows(chatId);
+  return {
+    messages: rows.map(toUIMessage),
+    messageTimes: Object.fromEntries(
+      rows.map((row) => [row.id, row.createdAt.getTime()]),
+    ),
+  };
 }
 
 export async function getLatestMessageRowId(

@@ -232,10 +232,12 @@ function ChatSurface({
     isPending: modelsPending,
     error: modelsError,
   } = useModelConfigs();
+  const [hasSavedHistory, setHasSavedHistory] = useState(!isNew);
   const {
+    data: savedHistory,
     refreshing: refreshingMessages,
     refresh: refreshMessages,
-  } = useChatMessages(isNew ? null : chatId);
+  } = useChatMessages(hasSavedHistory ? chatId : null);
 
   const { data: project } = useOptionalProject(projectId);
   const [selectedId, setSelectedId] = useSelectedModel(
@@ -330,7 +332,7 @@ function ChatSurface({
         ),
       );
     },
-    onFinish: ({ message, isAbort }) => {
+    onFinish: ({ message, isAbort, isError, isDisconnect }) => {
       setMessages((current) =>
         current.filter(
           (m) =>
@@ -346,6 +348,7 @@ function ChatSurface({
         void qc.invalidateQueries({ queryKey: queryKeys.personalization() });
       }
       if (isAbort) return;
+      if (!isError && !isDisconnect) setHasSavedHistory(true);
       setChatPersisted(true);
       void qc.invalidateQueries({ queryKey: queryKeys.chats() });
       void qc.invalidateQueries({ queryKey: queryKeys.chatMessages(chatId) });
@@ -354,6 +357,7 @@ function ChatSurface({
   });
 
   const handleGenerationSettled = useCallback(() => {
+    setHasSavedHistory(true);
     setChatPersisted(true);
     void qc.invalidateQueries({ queryKey: queryKeys.chats() });
     void qc.invalidateQueries({ queryKey: queryKeys.chatMessages(chatId) });
@@ -1001,6 +1005,7 @@ function ChatSurface({
         <MessageList
           contextStatus={contextStatus}
           messages={messages}
+          messageTimes={savedHistory?.messageTimes}
           streaming={streaming}
           status={status}
           error={error}

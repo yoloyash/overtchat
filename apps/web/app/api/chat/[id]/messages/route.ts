@@ -1,6 +1,6 @@
 import { withOpenUIFallback } from "@overtchat/shared";
 import { auth } from "@/lib/auth/server";
-import { getChat, getMessages, getMessagesPage } from "@/lib/db/chats";
+import { getChat, getMessagesPage, getMessagesWithTimes } from "@/lib/db/chats";
 import { withGmailEmailState } from "@/lib/integrations/gmail-emails";
 
 export async function GET(
@@ -44,6 +44,8 @@ export async function GET(
 
   // Compatibility path for existing mobile clients. New clients should use
   // cursor pagination so opening a chat never transfers unbounded history.
-  const messages = withGmailEmailState(session.user.id, await getMessages(id));
-  return Response.json({ messages: supportsOpenUI ? messages : withOpenUIFallback(messages), projectId: chat.projectId, kind: chat.kind, modelConfigId: chat.modelConfigId, ...origin });
+  // Message times are an added field that older clients ignore.
+  const history = await getMessagesWithTimes(id);
+  const messages = withGmailEmailState(session.user.id, history.messages);
+  return Response.json({ messages: supportsOpenUI ? messages : withOpenUIFallback(messages), messageTimes: history.messageTimes, projectId: chat.projectId, kind: chat.kind, modelConfigId: chat.modelConfigId, ...origin });
 }
