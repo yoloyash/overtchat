@@ -15,11 +15,16 @@ import {
   type SourceLookup,
 } from "@/lib/chat/citations";
 import { separateFileLinks } from "@/lib/chat/code-file-links";
+import { holdTrailingDollar } from "@/lib/chat/streaming-math";
 import { CodeExecutionFiles, useSaveFile } from "./CodeExecutionFiles";
 
 const NO_FILES: ReadonlyMap<string, CodeExecutionFile> = new Map();
-// A single newline in a reply is a line break. Math is not compiled in.
-const MD4C_FLAGS = { hardSoftBreaks: true, latexMath: false, admonitions: false };
+// A single newline in a reply is a line break. `$...$` and `$$...$$` are math;
+// the parser leaves a `$` beside a space, letter or digit alone, so prices stay text.
+const MD4C_FLAGS = { hardSoftBreaks: true, latexMath: true, admonitions: false };
+// Thinking text and agent transcripts keep their dollars as text: there one is
+// far more often price shorthand ("3.8 pts/$") or a shell variable.
+const MD4C_FLAGS_NO_MATH = { ...MD4C_FLAGS, latexMath: false };
 // While a block is still being written it shows as it grows; a code block is
 // highlighted once, when its fence closes, instead of on every chunk.
 const STREAMING = { codeBlockMode: "progressive", tableMode: "progressive" } as const;
@@ -36,6 +41,7 @@ export const MarkdownBody = memo(function MarkdownBody({
   sourceLookup,
   codeFiles = NO_FILES,
   streaming = false,
+  math = true,
 }: {
   text: string;
   variant?: Variant;
@@ -44,13 +50,17 @@ export const MarkdownBody = memo(function MarkdownBody({
   codeFiles?: ReadonlyMap<string, CodeExecutionFile>;
   /** The text is still being written. */
   streaming?: boolean;
+  /** Read `$...$` and `$$...$$` as formulas. Thinking text never does. */
+  math?: boolean;
 }) {
   const { colors, fonts, radii, scheme } = useTheme();
   const { save } = useSaveFile();
 
+  const formulas = math && variant !== "thinking";
+  const shown = streaming && formulas ? holdTrailingDollar(text) : text;
   const markdown = useMemo(
-    () => separateFileLinks(sourceLookup ? applyCitationsToMarkdown(text, sourceLookup) : text),
-    [text, sourceLookup],
+    () => separateFileLinks(sourceLookup ? applyCitationsToMarkdown(shown, sourceLookup) : shown),
+    [shown, sourceLookup],
   );
   const markdownStyle = useMemo(
     () => buildStyle({ colors, fonts, radii, variant, dark: scheme === "dark" }),
@@ -102,7 +112,7 @@ export const MarkdownBody = memo(function MarkdownBody({
       markdown={markdown}
       markdownStyle={markdownStyle}
       flavor="github"
-      md4cFlags={MD4C_FLAGS}
+      md4cFlags={formulas ? MD4C_FLAGS : MD4C_FLAGS_NO_MATH}
       // The bubble around a reply owns long presses and copying.
       selectable={false}
       enableBlockContextMenu={false}
@@ -231,6 +241,17 @@ function buildStyle({
       cellPaddingVertical: 6,
     },
     thematicBreak: { color: colors.border, height: 1, marginTop: 12, marginBottom: 12 },
+    // A formula takes the text's colour and sits on the bubble, with no panel of its own.
+    math: {
+      color,
+      fontSize: fontSize + 2,
+      backgroundColor: "transparent",
+      padding: 0,
+      marginTop: 6,
+      marginBottom: 16,
+      textAlign: "center",
+    },
+    inlineMath: { color },
   };
 }
 

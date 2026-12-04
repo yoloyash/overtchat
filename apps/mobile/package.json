@@ -115,7 +115,7 @@
       "typescript",
       "yaml"
     ],
-    "enableMath": false,
+    "enableMath": true,
     "enableVideo": false
   },
   "expo": {
