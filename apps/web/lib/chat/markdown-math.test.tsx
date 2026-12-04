@@ -54,6 +54,17 @@ describe("chat math rendering", () => {
     expect(document.querySelector("p:last-child")?.textContent).toContain("Still readable.");
   });
 
+  it("keeps the rest of a reply after a less-than sign between dollars", () => {
+    // The streaming repair once took `<x_2$ in …` for an unfinished HTML tag
+    // and dropped everything from it to the end of the reply.
+    const html = renderToStaticMarkup(
+      <Streamdown plugins={STREAMDOWN_PLUGINS}>
+        {"With $x_1<x_2$ in $(a,b)$, the rest stays."}
+      </Streamdown>,
+    );
+    expect(html.replace(/<[^>]+>/g, "")).toContain("the rest stays.");
+  });
+
   it("uses the same patched KaTeX for the renderer and stylesheet", () => {
     const rendererRequire = createRequire(require.resolve("rehype-katex"));
     expect(rendererRequire.resolve("katex")).toBe(require.resolve("katex"));
