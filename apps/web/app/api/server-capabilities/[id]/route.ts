@@ -56,6 +56,12 @@ export async function PUT(
       { status: 400 },
     );
   }
+  if (parsed.data.provider === "specstream" && !apiKey) {
+    return Response.json(
+      { error: "Enter a SpecStream API key." },
+      { status: 400 },
+    );
+  }
   if (
     (parsed.data.provider === "searxng" ||
       parsed.data.provider === "openai-compatible") &&
