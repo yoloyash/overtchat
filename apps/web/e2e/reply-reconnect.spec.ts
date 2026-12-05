@@ -9,6 +9,10 @@ import { promptedOrigins } from "./helpers/storage";
 let modelServer: Server;
 let modelBaseUrl: string;
 let replies: ServerResponse[] = [];
+let providerRequests: {
+  tools?: { function: { name: string } }[];
+  messages?: { role: string; content: unknown }[];
+}[] = [];
 /** Makes the model refuse every request, retries included. */
 let failing = false;
 const created = Math.floor(Date.now() / 1_000);
@@ -44,6 +48,21 @@ function finish() {
   reply().end("data: [DONE]\n\n");
 }
 
+function callTool(name: string, id: string, input: unknown) {
+  reply().write(`data: ${JSON.stringify({
+    id: "reconnect-response",
+    object: "chat.completion.chunk",
+    created,
+    model: "reconnect-test-model",
+    choices: [{
+      index: 0,
+      delta: { role: "assistant", tool_calls: [{ index: 0, id, type: "function", function: { name, arguments: JSON.stringify(input) } }] },
+      finish_reason: null,
+    }],
+  })}\n\n`);
+  reply().end(`${piece("", "tool_calls")}data: [DONE]\n\n`);
+}
+
 let proxy: Awaited<ReturnType<typeof startCuttableProxy>>;
 
 test.beforeAll(async () => {
@@ -52,7 +71,7 @@ test.beforeAll(async () => {
     for await (const chunk of request) chunks.push(Buffer.from(chunk));
     const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
       stream?: boolean;
-    };
+    } & typeof providerRequests[number];
     if (!body.stream) {
       response.writeHead(200, { "Content-Type": "application/json" });
       response.end(
@@ -86,6 +105,7 @@ test.beforeAll(async () => {
       Connection: "keep-alive",
     });
     replies.push(response);
+    providerRequests.push(body);
   });
   await new Promise<void>((resolve) => {
     modelServer.listen(0, "127.0.0.1", resolve);
@@ -105,6 +125,7 @@ test.afterAll(async () => {
 test.beforeEach(() => {
   resetE2eDatabase();
   replies = [];
+  providerRequests = [];
   failing = false;
   proxy.restore();
 });
@@ -145,12 +166,12 @@ function generationStatus() {
 }
 
 /** A signed-in page whose every connection goes through the proxy. */
-async function openChat(browser: Browser, baseURL: string) {
+async function openChat(browser: Browser, baseURL: string, viaProxy = true) {
   const context = await browser.newContext({
     baseURL,
     locale: "en-US",
     storageState: { cookies: [], origins: promptedOrigins() },
-    proxy: proxy.options,
+    proxy: viaProxy ? proxy.options : undefined,
   });
   const page = await context.newPage();
   await page.goto(await setupUrl());
@@ -219,6 +240,53 @@ test("a reply whose connection breaks goes on from where it was", async ({
   await page.getByLabel("Send message").waitFor({ state: "visible" });
   await expect(errorAction(page)).toHaveCount(0);
   expect(replies).toHaveLength(1);
+  await context.close();
+});
+
+test("a question can be rejoined and makes a newly attached document readable in the same reply", async ({
+  browser,
+  baseURL,
+}) => {
+  const { context, page } = await openChat(browser, baseURL!, false);
+  await send(page, "Review the document for the right date.");
+  expect(providerRequests[0].tools?.map((tool) => tool.function.name)).toContain("ask_question");
+  expect(providerRequests[0].tools?.map((tool) => tool.function.name)).not.toContain("read_file");
+  callTool("ask_question", "clarify-1", {
+    questions: [
+      { title: "Which date?", fields: [{ type: "date", label: "Date" }] },
+      { title: "Which document?", fields: [{ type: "file", label: "Document" }] },
+    ],
+  });
+  const heading = page.getByRole("heading", { name: "Which date?" });
+  await expect(heading).toBeVisible();
+  expect(providerRequests).toHaveLength(1);
+  await page.reload();
+  await expect(heading).toBeVisible();
+
+  await page.getByLabel("Date", { exact: true }).fill("2026-12-05");
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.getByText("Previous question", { exact: true })).toBeVisible();
+  await page.getByRole("region", { name: "Which document?" }).locator('input[type="file"]').setInputFiles({
+    name: "brief.txt", mimeType: "text/plain", buffer: Buffer.from("The project code is purple-mountain."),
+  });
+  await page.getByRole("button", { name: "Send answers" }).click();
+  await expect.poll(() => providerRequests.length).toBe(2);
+  expect(providerRequests[1].tools?.map((tool) => tool.function.name)).toContain("read_file");
+  const result = providerRequests[1].messages?.findLast((message) => message.role === "tool")?.content;
+  expect(JSON.stringify(result)).toContain("2026-12-05");
+  expect(JSON.stringify(result)).toContain("brief.txt");
+  callTool("read_file", "read-brief", { file: "brief.txt" });
+  await expect.poll(() => providerRequests.length).toBe(3);
+  expect(JSON.stringify(providerRequests[2].messages)).toContain("purple-mountain");
+  write("I reviewed your document.");
+  finish();
+  await expect(page.getByText("I reviewed your document.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Answered", { exact: true })).toBeVisible();
+  await expect.poll(generationStatus).toBe("complete");
+  await page.reload();
+  await expect(page.getByText("Answered", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Answered" }).getByText("brief.txt", { exact: true })).toBeVisible();
+  expect(providerRequests).toHaveLength(3);
   await context.close();
 });
 

@@ -62,6 +62,7 @@ export interface ChatRequestBody {
   forceSearch?: boolean;
   /** The client can render OpenUI and submit its interactions. */
   openuiSupported?: boolean;
+  questionsSupported?: boolean;
   openuiEnabled?: boolean;
   openuiAction?: import("./openui").OpenUIAction;
   forceOpenUI?: boolean;

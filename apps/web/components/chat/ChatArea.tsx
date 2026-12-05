@@ -1,6 +1,8 @@
 "use client";
 
 import type { OpenUIAction, PanelFile } from "@overtchat/shared";
+import { questionAttachments } from "@overtchat/shared";
+import { ChatQuestionsContext } from "./QuestionCard";
 
 import {
   type ReactNode,
@@ -611,6 +613,7 @@ export function ChatArea({
     webSearchEnabled,
     forceSearch: searchAvailable && forceSearch,
     openuiSupported: true,
+    questionsSupported: true,
     openuiEnabled,
     documentsSupported: true,
     codeExecutionSupported: true,
@@ -645,6 +648,7 @@ export function ChatArea({
   const documentTarget = panel?.kind === "document" ? panel.toolCallId : null;
   const fileTarget = panel?.kind === "file" ? panel.file : null;
   const files = useMemo(() => conversationFiles(messages, t), [messages, t]);
+  const questionContext = useMemo(() => ({ chatId, files: questionAttachments(messages) }), [chatId, messages]);
   const documentPanel = useMemo(
     () => ({ activeToolCallId: documentTarget, open: openDocument }),
     [documentTarget, openDocument],
@@ -1243,6 +1247,7 @@ export function ChatArea({
         </div>
       ) : (
         <>
+          <ChatQuestionsContext.Provider value={questionContext}>
           <MessageList
             messages={messages}
             streaming={streaming}
@@ -1286,6 +1291,7 @@ export function ChatArea({
             onEdit={handleEdit}
             onReconnect={handleReconnect}
           />
+          </ChatQuestionsContext.Provider>
 
           <div className="px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
             <div className="mx-auto max-w-3xl">

@@ -8,6 +8,7 @@ import {
   hasSuccessfulMemoryMutation,
   modelSupportsChatReasoningLevel,
   modelSupportsToolCalling,
+  questionAttachments,
   toggleChatMcpServer,
   type OpenUIAction,
   type ChatReasoningLevel,
@@ -66,6 +67,7 @@ import { useChatActions } from "@/components/chat/useChatActions";
 import type { ChatRowAction } from "@/components/drawer/ChatRowMenu";
 import { useChats, useForkChat, useReadChatReplies } from "@/lib/queries/chats";
 import { MessageList } from "@/components/chat/MessageList";
+import { ChatQuestionsContext } from "@/components/chat/QuestionCard";
 import { DocumentViewer } from "@/components/chat/DocumentViewer";
 import { DocumentViewerProvider } from "@/components/chat/DocumentViewerContext";
 import { MiniSpeechPlayer } from "@/components/chat/MiniSpeechPlayer";
@@ -465,6 +467,7 @@ function ChatSurface({
   }, [generation, chatQueue.queue]);
 
   const streaming = status === "streaming" || status === "submitted";
+  const questionContext = useMemo(() => ({ chatId, files: questionAttachments(messages) }), [chatId, messages]);
   // Tool call whose document version the viewer shows.
   const [documentTarget, setDocumentTarget] = useState<string | null>(null);
   // Left to the React Compiler, which memoizes both. It rejects the whole
@@ -755,6 +758,7 @@ function ChatSurface({
       webSearchEnabled,
       forceSearch: requested,
       openuiSupported: true,
+      questionsSupported: true,
       openuiEnabled,
       forceOpenUI: requestedOpenUI,
       documentsSupported: true,
@@ -1147,6 +1151,7 @@ function ChatSurface({
           )}
         </View>
       ) : (
+        <ChatQuestionsContext.Provider value={questionContext}>
         <MessageList
           contextStatus={contextStatus}
           messages={messages}
@@ -1181,6 +1186,7 @@ function ChatSurface({
           }
           localAnchorRequestKey={localAnchorRequestKey}
         />
+        </ChatQuestionsContext.Provider>
       )}
 
       <View

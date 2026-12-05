@@ -4,6 +4,7 @@ import {
   isCodeExecutionPart,
   isGeneratedImage,
   isImageToolPart,
+  isQuestionToolPart,
 } from "@overtchat/shared";
 
 const UPLOAD_URL = /^\/api\/uploads\/([a-zA-Z0-9_-]+)$/;
@@ -75,6 +76,10 @@ export function listChatFiles(
       } else if (isCodeExecutionPart(part)) {
         for (const file of codeExecutionFiles(part)) {
           add(uploadIdFromUrl(file.url), file.name, file.mediaType, true);
+        }
+      } else if (isQuestionToolPart(part) && part.output?.status === "answered") {
+        for (const file of part.output.files) {
+          add(uploadIdFromUrl(file.url), file.filename, file.mediaType);
         }
       } else if (
         isImageToolPart(part) &&
