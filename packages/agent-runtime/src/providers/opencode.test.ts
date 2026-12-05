@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   listOpenCodeSessions: vi.fn(),
 }));
 
-vi.mock("@overtchat/agent-runtime/opencode/client", () => mocks);
+vi.mock("@overtchat/agent-runtime/opencode/dispatch", () => mocks);
 
 import { openCodeProviderAdapter } from "./opencode";
 

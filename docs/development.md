@@ -296,7 +296,7 @@ the provider executable.
 | `RUN_OMP_BACKGROUND_INTEGRATION=1` | `packages/agent-runtime/src/omp/background.integration.test.ts` | An installed OMP; uses a loopback model, no credentials |
 | `RUN_OMP_MOVED_SESSION_INTEGRATION=1` | `packages/agent-runtime/src/omp/moved-session.integration.test.ts` | OMP 18.13 or later and credentials |
 | `RUN_PI_INTEGRATION=1` | `packages/agent-runtime/src/pi/probe.integration.test.ts` | An installed Pi; its requests go to a local recorder |
-| `RUN_OPENCODE_INTEGRATION=1` | `packages/agent-runtime/src/opencode/*.integration.test.ts`, `opencode/integration.test.ts` | An installed OpenCode; no model requests. Run after changing the session list call or the pinned `@opencode-ai/sdk` |
+| `RUN_OPENCODE_INTEGRATION=1` | `packages/agent-runtime/src/opencode/*.integration.test.ts`, `opencode/integration.test.ts` | An installed OpenCode 1 or 2; no model requests. Run after changing the session list call or a pinned OpenCode client |
 | `RUN_OPENCODE_LIFECYCLE_INTEGRATION=1` | `apps/connector/src/opencode-lifecycle.integration.test.ts` | An installed OpenCode. `OPENCODE_SSH_ALIASES` adds SSH hosts, each with `opencode` in its login environment |
 | `RUN_HERMES_INTEGRATION=1` | `apps/connector/src/hermes.integration.test.ts` | Hermes credentials. `HERMES_SSH_ALIAS` runs it over SSH |
 
@@ -305,6 +305,12 @@ and the rest as `npm run test -w <workspace> -- <file>`. Hermes pins
 `@agentclientprotocol/sdk` because Hermes implements its ACP model catalog and
 `session/set_model`; an SDK upgrade must check both against the supported
 Hermes release.
+
+OpenCode 1 and 2 share the `opencode` command but not the server API. The
+runtime pins `@opencode-ai/sdk` for OpenCode 1 and `@opencode/client` for
+OpenCode 2, and picks one from `opencode --version` each time it starts a host's
+server. After changing either, run both OpenCode suites twice, with an
+OpenCode 1 and an OpenCode 2 `OPENCODE_COMMAND`.
 
 ## Server features
 

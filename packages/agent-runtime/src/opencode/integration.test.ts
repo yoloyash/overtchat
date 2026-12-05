@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import {
   deleteOpenCodeSession,
   startOpenCodeRuntime,
-} from "./client";
+} from "./dispatch";
 import { probeOpenCodeTarget } from "./probe";
 import { openCodeServerPool } from "./server";
 import { configureLocalTestProcessSpawner } from "../runtime/local-process.test-helper";
@@ -67,7 +67,7 @@ describe.runIf(runIntegration)("installed OpenCode integration", () => {
         version: expect.stringMatching(/^\d+\.\d+\.\d+/u),
       });
       expect(probe.models).not.toHaveLength(0);
-      let client = startOpenCodeRuntime(target, {
+      let client = await startOpenCodeRuntime(target, {
         executable,
         cwd: root,
       });
@@ -158,7 +158,7 @@ describe.runIf(runIntegration)("installed OpenCode integration", () => {
         await waitUntil(async () => (await client.getState()).isStreaming === false);
 
         await client.stop();
-        client = startOpenCodeRuntime(target, {
+        client = await startOpenCodeRuntime(target, {
           executable,
           cwd: root,
           resumeSessionId: sessionId,

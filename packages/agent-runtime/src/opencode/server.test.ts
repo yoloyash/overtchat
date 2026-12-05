@@ -39,7 +39,7 @@ function serverProcess(ignoreTerm = false): AgentProcess {
 describe("OpenCode server pool", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.executeOnHost.mockResolvedValue({
+    mocks.executeOnHost.mockReset().mockResolvedValueOnce({ stdout: "1.19.5", stderr: "" }).mockResolvedValue({
       stdout: JSON.stringify({
         directory: "/tmp/overtchat-opencode-home",
         port: 4096,
@@ -58,10 +58,7 @@ describe("OpenCode server pool", () => {
     mocks.spawnManagedOnHost.mockImplementation(() => {
       setTimeout(
         () =>
-          process.stdout.emit(
-            "data",
-            "opencode server listening on http://127.0.0.1:4096\n",
-          ),
+          process.stdout.emit("data", "server listening on http://127.0.0.1:4096\n"),
         0,
       );
       return process;
@@ -72,6 +69,10 @@ describe("OpenCode server pool", () => {
       pool.acquire({ transport: "local" }, "opencode"),
     ]);
     expect(mocks.spawnManagedOnHost).toHaveBeenCalledOnce();
+    expect(first).toMatchObject({ api: 1, version: "1.19.5" });
+    expect(first.headers).toBeUndefined();
+    // An inherited password would turn on auth the OpenCode 1 client doesn't send.
+    expect(mocks.spawnManagedOnHost.mock.calls[0][1].env).toEqual({ OPENCODE_PASSWORD: "", OPENCODE_SERVER_PASSWORD: "" });
     await first.release();
     await first.release();
     expect(process.kill).not.toHaveBeenCalled();
@@ -87,11 +88,7 @@ describe("OpenCode server pool", () => {
       mocks.spawnManagedOnHost.mockImplementation(() => {
         if (failure === "tunnel failure") {
           setTimeout(
-            () =>
-              process.stdout.emit(
-                "data",
-                "opencode server listening on http://127.0.0.1:4096\n",
-              ),
+            () => process.stdout.emit("data", "server listening on http://127.0.0.1:4096\n"),
             0,
           );
         }
@@ -117,7 +114,7 @@ describe("OpenCode server pool", () => {
   it("starts from a private neutral host directory on a port of its own and releases its tunnel", async () => {
     const process = serverProcess();
     const close = vi.fn().mockResolvedValue(undefined);
-    mocks.executeOnHost.mockResolvedValue({
+    mocks.executeOnHost.mockReset().mockResolvedValueOnce({ stdout: "opencode v2.4.3", stderr: "" }).mockResolvedValue({
       stdout: JSON.stringify({
         directory: "/home/dev/.local/state/overtchat/opencode-home",
         port: 40_123,
@@ -126,10 +123,9 @@ describe("OpenCode server pool", () => {
     });
     mocks.spawnManagedOnHost.mockImplementation(() => {
       setTimeout(() => {
-        process.stdout.emit(
-          "data",
-          Buffer.from("opencode server listening on http://127.0.0.1:40123\n"),
-        );
+        process.stdout.emit("data", Buffer.from("server listening on http://127.0.0.1:40123\n"));
+        process.stdout.emit("data", Buffer.from("server password server-"));
+        process.stdout.emit("data", Buffer.from("generated\n"));
       });
       return process;
     });
@@ -158,8 +154,11 @@ describe("OpenCode server pool", () => {
         args: expect.arrayContaining(["--port", "40123"]),
       }),
     );
+    expect(mocks.spawnManagedOnHost.mock.calls[0][1].env).toEqual({ OPENCODE_PASSWORD: "", OPENCODE_SERVER_PASSWORD: "" });
     expect(mocks.openTcpTunnel).toHaveBeenCalledWith(target, 40_123);
     expect(lease.baseUrl).toBe("http://127.0.0.1:51234");
+    expect(lease).toMatchObject({ api: 2, version: "2.4.3" });
+    expect(lease.headers?.Authorization).toBe(`Basic ${Buffer.from("opencode:server-generated").toString("base64")}`);
 
     await lease.release();
     expect(close).toHaveBeenCalled();
