@@ -532,15 +532,15 @@ export class OpenCodeRuntimeClient implements AgentRuntimeClient {
     });
     const location = { directory: (await probeAgentWorkspace(this.target, this.launch.cwd)).path };
     await waitForLocation(this.client, location, this.abortEvents.signal);
-    const [{ models, defaultModel }, agents, commands, skills, config, workspace] = await Promise.all([
-      loadModelCatalog(this.client, location),
+    const config = await this.client.config.get({ location });
+    const resolvedConfig = resolveOpenCodeConfig(config);
+    const [{ models, defaultModel }, agents, commands, skills, workspace] = await Promise.all([
+      loadModelCatalog(this.client, location, resolvedConfig.model),
       this.client.agent.list({ location }),
       this.client.command.list({ location }),
       this.client.skill.list({ location }),
-      this.client.config.get({ location }),
       this.client.location.get({ location }),
     ]);
-    const resolvedConfig = resolveOpenCodeConfig(config);
     this.models = parseOpenCodeModels(models.data, defaultModel.data ?? undefined, resolvedConfig.model);
     this.modes = parseOpenCodeModes(agents.data as AgentInfo[]);
     this.commands = parseOpenCodeCommands(commands.data as CommandInfo[], skills.data);
@@ -1121,8 +1121,9 @@ export class OpenCodeRuntimeClient implements AgentRuntimeClient {
   }
 }
 
-// A fresh server loads its provider catalog in the background and can answer
-// with no models for a while, so wait for it instead of failing the start.
+// A fresh server first reports only its built-in models and adds configured
+// providers a moment later. A non-empty list is therefore not yet complete:
+// wait until the configured model appears and the list has settled.
 const MODEL_CATALOG_TIMEOUT_MS = 20_000;
 const LOCATION_READY_TIMEOUT_MS = 30_000;
 
@@ -1157,18 +1158,44 @@ async function waitForLocation(
   }
 }
 
+const MODEL_CATALOG_POLL_MS = 250;
+const MODEL_CATALOG_SETTLE_MS = 500;
+const MODEL_CATALOG_PARTIAL_GRACE_MS = 3_000;
+
 async function loadModelCatalog(
   client: OpenCodeClient,
   location: { directory: string } | undefined,
+  configuredModel?: string,
 ) {
   const deadline = Date.now() + MODEL_CATALOG_TIMEOUT_MS;
+  let firstNonEmptyAt: number | undefined;
+  let lastSignature: string | undefined;
+  let stableSince = 0;
   for (;;) {
     const [models, defaultModel] = await Promise.all([
       client.model.list({ location }),
       client.model.default({ location }),
     ]);
-    if (models.data.length > 0 || Date.now() >= deadline) return { models, defaultModel };
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    const ids = models.data.map((model) => `${model.providerID}/${model.modelID || model.id}`);
+    const now = Date.now();
+    if (ids.length > 0) firstNonEmptyAt ??= now;
+    const signature = JSON.stringify([
+      [...ids].sort(),
+      defaultModel.data ? `${defaultModel.data.providerID}/${defaultModel.data.id}` : null,
+    ]);
+    if (signature !== lastSignature) {
+      lastSignature = signature;
+      stableSince = now;
+    }
+    const settled = ids.length > 0 && now - stableSince >= MODEL_CATALOG_SETTLE_MS;
+    const configuredLoaded = !configuredModel || ids.includes(configuredModel);
+    const partialGraceExpired =
+      firstNonEmptyAt !== undefined &&
+      now - firstNonEmptyAt >= MODEL_CATALOG_PARTIAL_GRACE_MS;
+    if ((settled && configuredLoaded) || partialGraceExpired || now >= deadline) {
+      return { models, defaultModel };
+    }
+    await new Promise((resolve) => setTimeout(resolve, MODEL_CATALOG_POLL_MS));
   }
 }
 
@@ -1196,12 +1223,12 @@ export async function fetchOpenCodeCatalog(
     const client = OpenCode.make({ baseUrl: lease.baseUrl, headers: lease.headers });
     const location = cwd ? { directory: (await probeAgentWorkspace(target, cwd)).path } : undefined;
     await waitForLocation(client, location);
-    const [{ models, defaultModel }, agents, config] = await Promise.all([
-      loadModelCatalog(client, location),
-      client.agent.list({ location }),
-      client.config.get({ location }),
-    ]);
+    const config = await client.config.get({ location });
     const resolvedConfig = resolveOpenCodeConfig(config);
+    const [{ models, defaultModel }, agents] = await Promise.all([
+      loadModelCatalog(client, location, resolvedConfig.model),
+      client.agent.list({ location }),
+    ]);
     const modes = parseOpenCodeModes(agents.data as AgentInfo[]);
     return {
       models: parseOpenCodeModels(models.data, defaultModel.data ?? undefined, resolvedConfig.model),

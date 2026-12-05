@@ -16,11 +16,11 @@ vi.mock("@overtchat/agent-runtime/runtime/filesystem", () => ({
 
 import { listOpenCodeSessions, OpenCodeRuntimeClient } from "./client";
 
-function modelInfo(id: string) {
+function modelInfo(id: string, providerID = "provider") {
   return {
     id,
     modelID: id,
-    providerID: "provider",
+    providerID,
     name: id.toUpperCase(),
     family: "test",
     capabilities: { tools: true, input: ["text"], output: ["text"] },
@@ -254,7 +254,29 @@ describe("OpenCode runtime client", () => {
     );
     try {
       await expect(runtime.getState()).resolves.toMatchObject({ model: { provider: "opencode", id: "provider/model-a" } });
-      expect(client.model.list).toHaveBeenCalledTimes(2);
+      expect(client.model.list.mock.calls.length).toBeGreaterThanOrEqual(2);
+    } finally {
+      await runtime.stop();
+    }
+  });
+
+  it("waits past OpenCode's built-in models until the configured provider loads", async () => {
+    const { client } = sdkFixture();
+    const location = { directory: "/workspace" };
+    client.model.list
+      .mockResolvedValueOnce({ location, data: [] })
+      .mockResolvedValueOnce({ location, data: [modelInfo("built-in", "opencode")] })
+      .mockResolvedValue({ location, data: [modelInfo("built-in", "opencode"), modelInfo("model-a"), modelInfo("model-b")] });
+    mocks.make.mockReturnValue(client);
+    const runtime = new OpenCodeRuntimeClient(
+      { transport: "local" },
+      { executable: "opencode", cwd: "/workspace", model: "provider/model-a" },
+    );
+    try {
+      await expect(runtime.getState()).resolves.toMatchObject({
+        model: { provider: "opencode", id: "provider/model-a" },
+      });
+      expect(client.model.list.mock.calls.length).toBeGreaterThanOrEqual(3);
     } finally {
       await runtime.stop();
     }
