@@ -22,6 +22,7 @@ vi.mock("@/lib/sandbox/pdf-ocr", () => ({
 }));
 
 import { ExtractionError } from "@/lib/extract";
+import { resetSandboxStatusForTests } from "@/lib/sandbox/client";
 import { POST } from "./route";
 
 const fixture = (name: string) =>
@@ -88,16 +89,65 @@ describe("PDF upload", () => {
     );
   });
 
-  it("answers with the recognition error instead of saving the upload", async () => {
+  it("accepts a mixed PDF when the sandbox is unavailable", async () => {
     mocks.recognizeScannedPdf.mockRejectedValue(
-      new ExtractionError("Scanned PDF uploads require the full code sandbox."),
+      new ExtractionError("The PDF text recognition service is unavailable."),
+    );
+    const response = await POST(
+      uploadRequest(new File([fixture("mixed.pdf")], "mixed.pdf", { type: "application/pdf" })),
+    );
+
+    expect(response.status).toBe(200);
+    expect(mocks.createUpload).toHaveBeenCalledWith(
+      expect.objectContaining({
+        extractedText: "Invoice total: 42\n\n[page 2: no text recognized]",
+        pageCount: 2,
+      }),
+    );
+  });
+
+  it("answers with the recognition error for a pure scan instead of saving the upload", async () => {
+    const error = "Scanned PDF uploads require a code sandbox with OCR support.";
+    mocks.recognizeScannedPdf.mockRejectedValue(
+      new ExtractionError(error),
     );
 
     const response = await POST(uploadRequest(scanned()));
 
     expect(response.status).toBe(422);
-    expect(await response.json()).toEqual({ error: "Scanned PDF uploads require the full code sandbox." });
+    expect(await response.json()).toEqual({ error });
     expect(mocks.createUpload).not.toHaveBeenCalled();
     expect(mocks.writeFile).not.toHaveBeenCalled();
   });
+
+  it("returns a retryable status for a pure scan when the sandbox is busy", async () => {
+    mocks.recognizeScannedPdf.mockRejectedValue(new ExtractionError("The PDF text recognition service is busy.", 429));
+    const response = await POST(uploadRequest(scanned()));
+    expect(response.status).toBe(429);
+    expect(mocks.createUpload).not.toHaveBeenCalled();
+  });
+
+  it.skipIf(!process.env.PDF_OCR_TEST_SANDBOX_URL)("recognizes an upside-down scan with a real sandbox", async () => {
+    vi.stubEnv("SANDBOX_URL", process.env.PDF_OCR_TEST_SANDBOX_URL);
+    vi.stubEnv("SANDBOX_TOKEN", process.env.PDF_OCR_TEST_SANDBOX_TOKEN);
+    try {
+      const { recognizeScannedPdf } = await vi.importActual<typeof import("@/lib/sandbox/pdf-ocr")>(
+        "@/lib/sandbox/pdf-ocr",
+      );
+      mocks.recognizeScannedPdf.mockImplementationOnce(recognizeScannedPdf);
+      const response = await POST(
+        uploadRequest(new File([fixture("rotated.pdf")], "rotated.pdf", { type: "application/pdf" })),
+      );
+
+      expect(response.status).toBe(200);
+      expect(mocks.createUpload).toHaveBeenCalledWith(
+        expect.objectContaining({
+          extractedText: expect.stringContaining("Quarterly report for the northern district"),
+        }),
+      );
+    } finally {
+      resetSandboxStatusForTests();
+      vi.unstubAllEnvs();
+    }
+  }, 30_000);
 });

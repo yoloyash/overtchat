@@ -1,2 +1,3 @@
 apps/web/drizzle/meta/*_snapshot.json linguist-generated
 apps/web/lib/providers/server/model-catalog.json linguist-generated
+apps/web/app/api/uploads/fixtures/*.pdf binary

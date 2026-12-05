@@ -21,7 +21,7 @@ export interface ExtractResult {
 export class ExtractionError extends Error {
   constructor(
     message: string,
-    readonly status: 415 | 422 = 422,
+    readonly status: 415 | 422 | 429 = 422,
   ) {
     super(message);
   }
@@ -71,35 +71,26 @@ export async function extractFile(input: {
 
   if (mediaType === "application/pdf") {
     const { pages, pageCount } = await readPdf(buffer);
-    const emptyPages = pages.reduce<number[]>((acc, text, index) => {
-      if (!text) acc.push(index + 1);
-      return acc;
-    }, []);
-
-    let body: string;
-    if (emptyPages.length === 0) {
-      // Matches the previous mergePages:true output exactly, so ordinary
-      // text PDFs are unaffected by the per-page extraction below.
-      body = pages.join("\n").replace(/\s+/g, " ").trim();
-    } else {
-      const recognized = await ocrScannedPdf?.(buffer, emptyPages);
-      if (!recognized || recognized.size === 0) {
-        throw new ExtractionError(
-          emptyPages.length === pages.length
-            ? "No text extracted — this looks like a scanned PDF. OCR is not supported."
-            : "This PDF has pages with no text layer and none could be recognized. OCR is not supported.",
-        );
+    let body = pages.join("\n").replace(/\s+/g, " ").trim();
+    if (ocrScannedPdf) {
+      const emptyPages = pages.flatMap((text, index) => text ? [] : [index + 1]);
+      if (emptyPages.length) {
+        let recognized: Map<number, string> | undefined;
+        try {
+          recognized = await ocrScannedPdf(buffer, emptyPages);
+        } catch (error) {
+          if (!body || !(error instanceof ExtractionError)) throw error;
+        }
+        if (body || recognized?.size) {
+          body = pages.map((text, index) =>
+            text || recognized?.get(index + 1) || `[page ${index + 1}: no text recognized]`,
+          ).join("\n\n");
+        }
       }
-      body = pages
-        .map((text, index) => {
-          const pageNumber = index + 1;
-          if (text) return text;
-          return recognized.get(pageNumber) ?? `[page ${pageNumber}: no text recognized]`;
-        })
-        .join("\n\n")
-        .trim();
     }
-
+    if (!body && ocrScannedPdf) {
+      throw new ExtractionError("No readable text recognized in this PDF.");
+    }
     if (!body) {
       throw new ExtractionError("No text extracted — this looks like a scanned PDF. OCR is not supported.");
     }

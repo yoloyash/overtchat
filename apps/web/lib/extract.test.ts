@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { extractFile } from "./extract";
+import { ExtractionError, extractFile } from "./extract";
 
 const fixture = (name: string) =>
   readFileSync(new URL(`../app/api/uploads/fixtures/${name}`, import.meta.url));
@@ -85,15 +85,27 @@ describe("PDF extraction", () => {
     ).rejects.toThrow("OCR is not supported.");
   });
 
-  it("rejects a mixed PDF when none of its empty pages could be recognized", async () => {
-    await expect(
-      extractFile({
-        buffer: fixture("mixed.pdf"),
-        filename: "mixed.pdf",
-        mediaType: "application/pdf",
-        ocrScannedPdf: async () => new Map(),
-      }),
-    ).rejects.toThrow("OCR is not supported.");
+  it("preserves mixed PDF extraction for callers that do not opt into OCR", async () => {
+    const result = await extractFile({
+      buffer: fixture("mixed.pdf"),
+      filename: "mixed.pdf",
+      mediaType: "application/pdf",
+    });
+    expect(result.text).toBe("Invoice total: 42");
+    expect(result.pageCount).toBe(2);
+  });
+
+  it.each([
+    ["no text", async () => new Map<number, string>()],
+    ["an OCR failure", async () => { throw new ExtractionError("OCR unavailable."); }],
+  ])("keeps the existing text when OCR returns %s", async (_reason, ocrScannedPdf) => {
+    const result = await extractFile({
+      buffer: fixture("mixed.pdf"),
+      filename: "mixed.pdf",
+      mediaType: "application/pdf",
+      ocrScannedPdf,
+    });
+    expect(result.text).toBe("Invoice total: 42\n\n[page 2: no text recognized]");
   });
 
   it("rejects a scan when recognition finds no text", async () => {
@@ -104,6 +116,6 @@ describe("PDF extraction", () => {
         mediaType: "application/pdf",
         ocrScannedPdf: async () => new Map(),
       }),
-    ).rejects.toThrow("OCR is not supported.");
+    ).rejects.toThrow("No readable text recognized");
   });
 });

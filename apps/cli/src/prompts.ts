@@ -492,8 +492,8 @@ export async function promptInstallationConfig(
       message: "Install code execution?",
       initialValue: initial.sandbox.installed ? initial.sandbox.tier : "later",
       options: [
-        { value: "slim", label: "Standard", hint: "Python data, chart, image and document libraries; about 500 MB" },
-        { value: "full", label: "Full", hint: "also pandoc, LibreOffice, OCR and ffmpeg; about 2 GB" },
+        { value: "slim", label: "Standard", hint: "Python data, chart, image and document libraries with OCR; about 600 MB" },
+        { value: "full", label: "Full", hint: "also pandoc, LibreOffice and ffmpeg; about 2 GB" },
         { value: "later", label: "Set up later" },
       ],
     }),

@@ -19,6 +19,7 @@ import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, "/opt/overtchat")
 import server  # noqa: E402
@@ -56,6 +57,17 @@ class SandboxTests(unittest.TestCase):
         result = run("raise ValueError('bad input')")
         self.assertEqual(result["exit_code"], 1)
         self.assertIn("ValueError: bad input", result["stderr"])
+
+    def test_run_can_decline_to_wait_for_a_busy_sandbox(self):
+        pool = server.UserPool(1)
+        uid = pool.acquire(timeout=0)
+        try:
+            with patch.object(server, "POOL", pool):
+                with self.assertRaises(server.RequestError) as error:
+                    run("print(42)", queue_timeout_seconds=0)
+            self.assertEqual(error.exception.status, 429)
+        finally:
+            pool.release(uid)
 
     def test_reads_uploads_read_only_through_both_paths(self):
         result = run(
@@ -162,6 +174,14 @@ class SandboxTests(unittest.TestCase):
         with zipfile.ZipFile(io.BytesIO(outputs(result)["outputs/a.docx"])) as archive:
             self.assertIn("word/document.xml", archive.namelist())
 
+    def test_installs_ocr_languages_in_both_tiers(self):
+        result = run(
+            "import subprocess\n"
+            "languages = subprocess.check_output(['tesseract', '--list-langs'], text=True)\n"
+            "assert {'eng', 'deu', 'osd'}.issubset(languages.splitlines())\n"
+        )
+        self.assertEqual(result["exit_code"], 0, result["stderr"])
+
     @unittest.skipUnless(server.TIER == "full", "full tier only")
     def test_full_tier_converts_and_recognizes_text(self):
         result = run(
@@ -175,8 +195,6 @@ class SandboxTests(unittest.TestCase):
             "import glob, pytesseract\n"
             "from PIL import Image\n"
             "print(pytesseract.image_to_string(Image.open(glob.glob('tmp/page*.png')[0])))\n"
-            "languages = subprocess.check_output(['tesseract', '--list-langs'], text=True)\n"
-            "assert 'deu' in languages.splitlines()\n"
             "import scipy, sklearn, seaborn, statsmodels, cv2\n",
             timeout_seconds=180,
         )
@@ -306,6 +324,9 @@ class SandboxTests(unittest.TestCase):
             ({"code": "1", "language": "ruby"}, "Only Python"),
             ({"code": "1", "timeout_seconds": 0}, "timeout_seconds"),
             ({"code": "1", "timeout_seconds": True}, "timeout_seconds"),
+            ({"code": "1", "queue_timeout_seconds": -1}, "queue_timeout_seconds"),
+            ({"code": "1", "queue_timeout_seconds": 31}, "queue_timeout_seconds"),
+            ({"code": "1", "queue_timeout_seconds": True}, "queue_timeout_seconds"),
             ({"code": "1", "files": [{"name": "a", "data": "!!"}]}, "Invalid data"),
             ({"code": "1", "files": [{"name": "a", "data": ""}, {"name": "a", "data": ""}]}, "Duplicate"),
             ({"code": "1", "files": [{"name": "..", "data": ""}]}, "Invalid file name"),
