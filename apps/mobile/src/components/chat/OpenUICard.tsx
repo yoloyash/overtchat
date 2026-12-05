@@ -21,6 +21,8 @@ import { useServerUrl } from "@/lib/server-url";
 import { useTheme } from "@/lib/theme";
 import { MarkdownBody } from "./MarkdownBody";
 
+const MAX_CARD_HEIGHT = 4000;
+
 export function OpenUICard({
   messageId,
   part,
@@ -38,17 +40,16 @@ export function OpenUICard({
   deferred?: boolean;
 }) {
   const { colors, fonts, scheme } = useTheme();
-  const { t } = useTranslation();
   const { height: windowHeight } = useWindowDimensions();
-  // Keep an internally scrolling card inside the visible chat area, including
-  // when the keyboard reduces the window. Otherwise its bottom can be offscreen
-  // while Android directs every gesture to the inner WebView.
-  const maxHeight = Math.max(160, Math.min(1200, Math.floor(windowHeight * 0.6)));
+  const { t } = useTranslation();
   const server = useServerUrl();
   const ref = useRef<WebView>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [height, setHeight] = useState(160);
+  const oversized = height > MAX_CARD_HEIGHT;
+  // Leave room to scroll the chat outside a card that needs its own scroll.
+  const cardHeight = oversized ? Math.min(1200, Math.floor(windowHeight * 0.6)) : height;
   // Once live, a card stays live until its cell is recycled.
   const [activated, setActivated] = useState(!deferred);
   const live = activated || !deferred;
@@ -133,11 +134,8 @@ export function OpenUICard({
       <WebView
         ref={ref}
         source={source}
-        style={{
-          height: Math.min(height, maxHeight),
-          backgroundColor: colors.background,
-        }}
-        nestedScrollEnabled={height >= maxHeight}
+        style={{ height: cardHeight, backgroundColor: colors.background }}
+        nestedScrollEnabled={oversized}
         incognito
         sharedCookiesEnabled={false}
         thirdPartyCookiesEnabled={false}
@@ -158,9 +156,7 @@ export function OpenUICard({
               typeof data.height === "number" &&
               Number.isFinite(data.height)
             )
-              setHeight(
-                Math.min(1200, Math.max(80, Math.ceil(data.height) + 8)),
-              );
+              setHeight(Math.max(80, Math.ceil(data.height) + 8));
             else if (
               data.type === "action" &&
               onAction &&
