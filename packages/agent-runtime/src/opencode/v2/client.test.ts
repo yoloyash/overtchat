@@ -242,6 +242,22 @@ describe("OpenCode runtime client", () => {
     expect(client.session.interrupt).not.toHaveBeenCalled();
   });
 
+  it("waits for a cold server's model catalog instead of failing the start", async () => {
+    const { client } = sdkFixture();
+    client.model.list.mockResolvedValueOnce({ location: { directory: "/workspace" }, data: [] });
+    mocks.make.mockReturnValue(client);
+    const runtime = new OpenCodeRuntimeClient(
+      { transport: "local" },
+      { executable: "opencode", cwd: "/workspace" },
+    );
+    try {
+      await expect(runtime.getState()).resolves.toMatchObject({ model: { provider: "opencode", id: "provider/model-a" } });
+      expect(client.model.list).toHaveBeenCalledTimes(2);
+    } finally {
+      await runtime.stop();
+    }
+  });
+
   it("switches the session model and agent on the server, and reports them locally", async () => {
     const { client, prompt } = sdkFixture();
     mocks.make.mockReturnValue(client);

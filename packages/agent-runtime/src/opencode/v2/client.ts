@@ -491,9 +491,8 @@ export class OpenCodeRuntimeClient implements AgentRuntimeClient {
       headers: this.lease.headers,
     });
     const location = { directory: (await probeAgentWorkspace(this.target, this.launch.cwd)).path };
-    const [models, defaultModel, agents, commands, config, workspace] = await Promise.all([
-      this.client.model.list({ location }),
-      this.client.model.default({ location }),
+    const [{ models, defaultModel }, agents, commands, config, workspace] = await Promise.all([
+      loadModelCatalog(this.client, location),
       this.client.agent.list({ location }),
       this.client.command.list({ location }),
       this.client.config.get({ location }),
@@ -1068,6 +1067,25 @@ export class OpenCodeRuntimeClient implements AgentRuntimeClient {
   }
 }
 
+// A fresh server loads its provider catalog in the background and can answer
+// with no models for a while, so wait for it instead of failing the start.
+const MODEL_CATALOG_TIMEOUT_MS = 20_000;
+
+async function loadModelCatalog(
+  client: OpenCodeClient,
+  location: { directory: string } | undefined,
+) {
+  const deadline = Date.now() + MODEL_CATALOG_TIMEOUT_MS;
+  for (;;) {
+    const [models, defaultModel] = await Promise.all([
+      client.model.list({ location }),
+      client.model.default({ location }),
+    ]);
+    if (models.data.length > 0 || Date.now() >= deadline) return { models, defaultModel };
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+}
+
 function resolveOpenCodeConfig(entries: ConfigGetOutput): { model?: string; defaultAgent?: string } {
   let model: string | undefined;
   let defaultAgent: string | undefined;
@@ -1091,9 +1109,8 @@ export async function fetchOpenCodeCatalog(
   try {
     const client = OpenCode.make({ baseUrl: lease.baseUrl, headers: lease.headers });
     const location = cwd ? { directory: (await probeAgentWorkspace(target, cwd)).path } : undefined;
-    const [models, defaultModel, agents, config] = await Promise.all([
-      client.model.list({ location }),
-      client.model.default({ location }),
+    const [{ models, defaultModel }, agents, config] = await Promise.all([
+      loadModelCatalog(client, location),
       client.agent.list({ location }),
       client.config.get({ location }),
     ]);
