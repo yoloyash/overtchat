@@ -107,6 +107,53 @@ describe.runIf(runIntegration)("installed Oh My Pi integration", () => {
     }
   }, 150_000);
 
+  it.each([
+    {
+      path: "connection probe",
+      start: async () => {
+        const { models } = await probeOmpTarget({ transport: "local" }, executable);
+        expect(models.map(({ id }) => id)).toContain("overtchat-test/extension-model");
+      },
+    },
+    {
+      path: "workspace catalog",
+      start: async (cwd: string) => {
+        const { models } = await ompProviderAdapter.fetchCatalog({ transport: "local" }, { executable, cwd });
+        expect(models.map(({ id }) => id)).toContain("overtchat-test/extension-model");
+      },
+    },
+    {
+      path: "session",
+      start: async (cwd: string) => {
+        const client = startOmp({ transport: "local" }, { executable, cwd });
+        try {
+          await expect(client.getState()).resolves.toMatchObject({ sessionId: expect.any(String) });
+        } finally {
+          await client.stop();
+        }
+      },
+    },
+  ])("starts a $path when an extension asks a question at startup", async ({ start }) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "overtchat-omp-question-"));
+    const agentDir = path.join(root, "agent");
+    const extensions = path.join(agentDir, "extensions");
+    try {
+      fs.mkdirSync(extensions, { recursive: true });
+      for (const name of ["rpc-provider.js", "startup-question.js"]) {
+        fs.copyFileSync(
+          fileURLToPath(new URL(`../pi/fixtures/${name}`, import.meta.url)),
+          path.join(extensions, name),
+        );
+      }
+      vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
+      vi.stubEnv("OPENAI_API_KEY", "overtchat-test-key");
+      await start(root);
+    } finally {
+      vi.unstubAllEnvs();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }, 150_000);
+
   it(
     "probes OMP, controls a session, and discovers its native history",
     async () => {

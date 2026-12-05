@@ -1,4 +1,4 @@
-import type { AgentProcess } from "@overtchat/agent-runtime/runtime/process";
+import type { AgentProcess, AgentProcessExit } from "@overtchat/agent-runtime/runtime/process";
 import {
   JsonlDecoder,
   serializeJsonLine,
@@ -39,6 +39,7 @@ export class JsonlRpcTransport {
   constructor(
     private readonly process: AgentProcess,
     private readonly label: string,
+    private readonly explainExit: (exit: AgentProcessExit) => string | undefined = () => undefined,
   ) {
     process.stdout.on("data", (chunk) => {
       for (const line of this.decoder.push(chunk)) this.handleLine(line);
@@ -54,7 +55,7 @@ export class JsonlRpcTransport {
     });
     void process.exit.then((exit) => {
       this.closed = true;
-      const detail = exit.error?.message ?? this.stderr.trim();
+      const detail = exit.error?.message ?? this.explainExit(exit) ?? this.stderr.trim();
       const error = new Error(
         detail ||
           `${this.label} RPC exited (code=${exit.code ?? "unknown"}, signal=${exit.signal ?? "none"}).`,

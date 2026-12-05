@@ -21,6 +21,7 @@ import { OmpTurnTasks, parseOmpTodoPhases, parseOmpTodos, taskListOf } from "./t
 
 const READY_TIMEOUT_MS = 30_000;
 const MAX_FRAME_BYTES = 64 * 1024 * 1024;
+const DIALOG_METHODS: ReadonlySet<unknown> = new Set(["select", "confirm", "input", "editor", "form"]);
 
 export type OmpLaunch = {
   executable: string;
@@ -361,6 +362,18 @@ export class OmpClient {
     if (record.type === "rpc_chunk") { this.handleChunk(record); return; }
     if (this.chunk) { this.transport.fail("Oh My Pi RPC interrupted a chunked response."); return; }
     if (record.type === "ready") { this.handleReady(record); return; }
+    // An extension's session_start handler can ask a question. Oh My Pi answers
+    // no commands until that handler returns, and no session exists yet to show
+    // the question in, so cancel it instead of letting startup time out.
+    if (
+      !this.readySettled &&
+      record.type === "extension_ui_request" &&
+      typeof record.id === "string" &&
+      DIALOG_METHODS.has(record.method)
+    ) {
+      this.respondToInteraction(record.id, { cancelled: true });
+      return;
+    }
     if (record.type === "process_exit") {
       this.failReady(new Error(typeof record.error === "string" ? record.error : "Oh My Pi exited."));
     }

@@ -75,7 +75,62 @@ function announceReady(process: FakeAgentProcess): void {
   );
 }
 
+function emitRecord(process: FakeAgentProcess, record: Record<string, unknown>): void {
+  process.stdout.write(`${JSON.stringify(record)}\n`);
+}
+
 describe("OmpClient", () => {
+  it.each(["select", "confirm", "input", "editor", "form"])("cancels a %s question that holds up startup", async (method) => {
+    // Like OMP, hold commands until the startup question is answered.
+    const held: Array<Record<string, unknown>> = [];
+    let answered = false;
+    const process = new FakeAgentProcess((command, fake) => {
+      if (command.type === "extension_ui_response") {
+        answered = true;
+        for (const frame of held) fake.reply(frame, { protocolVersion: 2 });
+      } else if (answered) {
+        fake.reply(command, { sessionId: "started" });
+      } else {
+        held.push(command);
+      }
+    });
+    const client = new OmpClient(process, "full");
+    const events: unknown[] = [];
+    client.onEvent((event) => events.push(event));
+    announceReady(process);
+    emitRecord(process, { type: "extension_ui_request", id: "startup", method, title: "Pick one" });
+
+    await expect(client.getState(1_000)).resolves.toMatchObject({ sessionId: "started" });
+    expect(process.commands).toContainEqual({ type: "extension_ui_response", id: "startup", cancelled: true });
+    expect(events).not.toContainEqual(expect.objectContaining({ type: "interaction_request" }));
+  });
+
+  it("passes startup notifications through without answering them", async () => {
+    const process = new FakeAgentProcess((command, fake) => fake.reply(command, { protocolVersion: 2 }));
+    const client = new OmpClient(process, "full");
+    const events: unknown[] = [];
+    client.onEvent((event) => events.push(event));
+    emitRecord(process, { type: "extension_ui_request", id: "note", method: "notify", message: "Hello" });
+    announceReady(process);
+
+    await client.getState();
+    expect(events).toContainEqual(expect.objectContaining({ id: "note", method: "notify" }));
+    expect(process.commands).not.toContainEqual(expect.objectContaining({ type: "extension_ui_response" }));
+  });
+
+  it("leaves questions asked after startup for the user", async () => {
+    const process = new FakeAgentProcess((command, fake) => fake.reply(command, { protocolVersion: 2 }));
+    const client = new OmpClient(process, "full");
+    const events: unknown[] = [];
+    client.onEvent((event) => events.push(event));
+    announceReady(process);
+    await client.getState();
+    emitRecord(process, { type: "extension_ui_request", id: "later", method: "select", title: "Pick one", options: ["a"] });
+
+    await vi.waitFor(() => expect(events).toContainEqual(expect.objectContaining({ type: "interaction_request", id: "later" })));
+    expect(process.commands).not.toContainEqual(expect.objectContaining({ type: "extension_ui_response" }));
+  });
+
   it.each(["omp", "pi"])("persists %s manual and automatic compaction as one updated row per operation", async (provider) => {
     const process = new FakeAgentProcess((command, process) => {
       if (command.type !== "compact") process.reply(command, { protocolVersion: 2 });

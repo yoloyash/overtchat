@@ -53,6 +53,10 @@ class FakeAgentProcess implements AgentProcess {
     );
   }
 
+  finish(code: number): void {
+    this.resolveExit({ code, signal: null });
+  }
+
   kill(signal: NodeJS.Signals = "SIGTERM"): boolean {
     this.killedWith = signal;
     this.resolveExit({ code: null, signal });
@@ -60,7 +64,45 @@ class FakeAgentProcess implements AgentProcess {
   }
 }
 
+const question = (id: string) => `${JSON.stringify({
+  type: "extension_ui_request", id, method: "select", title: "Pick one", options: ["a"],
+})}\n`;
+
 describe("PiClient", () => {
+  it("explains an exit caused by a startup question", async () => {
+    const process = new FakeAgentProcess((_command, fake) => {
+      fake.stdout.write(question("startup"), () => fake.finish(0));
+    });
+    const client = new PiClient(process);
+
+    await expect(client.getState()).rejects.toThrow("an extension asked a question at startup");
+  });
+
+  it("keeps the reported error when Pi fails after a startup question", async () => {
+    const process = new FakeAgentProcess((_command, fake) => {
+      fake.stdout.write(question("startup"));
+      fake.stderr.write("Extension crashed", () => fake.finish(1));
+    });
+    const client = new PiClient(process);
+
+    await expect(client.getState()).rejects.toThrow("Extension crashed");
+  });
+
+  it("does not blame a question asked after startup for an exit", async () => {
+    const process = new FakeAgentProcess((command, fake) => fake.reply(command, {}));
+    const client = new PiClient(process);
+    const events: unknown[] = [];
+    client.onEvent((event) => events.push(event));
+    await client.getState();
+    process.stdout.write(question("later"));
+    await vi.waitFor(() => expect(events).toContainEqual(expect.objectContaining({ type: "interaction_request" })));
+    process.finish(0);
+
+    await vi.waitFor(() => expect(events).toContainEqual(expect.objectContaining({
+      type: "process_exit", error: "Pi RPC exited (code=0, signal=none).",
+    })));
+  });
+
   it("resolves a live user entry without replacing history or losing submission identity", async () => {
     const native = { role: "user", content: "Repeat", timestamp: 200 };
     const process = new FakeAgentProcess((command, fake) => {
