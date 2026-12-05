@@ -36,7 +36,9 @@ import {
 import { motionClasses } from "@/lib/motion";
 import type { useSpeech } from "@/lib/useSpeech";
 import { ChatFindBar } from "./ChatFindBar";
+import { ResponsePending } from "./ChainOfThought";
 import { MessageBubble } from "./MessageBubble";
+import { ResponseStatusContext, useResponseStartedAt } from "./ResponseTimer";
 import { QuoteSelectionButton } from "./QuoteSelectionButton";
 import { useChatFind } from "./useChatFind";
 
@@ -114,6 +116,14 @@ export function MessageList({
   const [isAtTop, setIsAtTop] = useState(false);
   const errorOffset = messages.length;
   const count = error ? errorOffset + 1 : errorOffset;
+  const replyInFlight = status === "submitted" || status === "streaming";
+  const startedAt = useResponseStartedAt(replyInFlight || reconnecting);
+  const showInference = !error && !reconnecting && streaming && inferenceActivity !== null;
+  const showResponseStatus = !error && !reconnecting && !showInference && !contextStatus;
+  const responseStatus = useMemo(
+    () => ({ startedAt, visible: showResponseStatus }),
+    [startedAt, showResponseStatus],
+  );
 
   const getItemKey = useCallback(
     (index: number) => {
@@ -240,7 +250,7 @@ export function MessageList({
                 message.metadata as Record<string, unknown> | undefined
               )?.contextStatus;
               const visibleContextStatus =
-                isLast && streaming && contextStatus
+                isLast && streaming && !reconnecting && !showInference && !error && contextStatus
                   ? contextStatus
                   : isContextStatus(savedContextStatus) &&
                       savedContextStatus !== "compacting" &&
@@ -260,7 +270,7 @@ export function MessageList({
                 </p>
               );
               content = (
-                <>
+                <ResponseStatusContext.Provider value={isLast ? responseStatus : null}>
                   {message.role === "assistant" && contextIndicator}
                   {!isManualCompactionMessage(message) && (
                     <MessageBubble
@@ -290,20 +300,17 @@ export function MessageList({
                   {message.role !== "assistant" && contextIndicator}
                   {isLast && !error && reconnecting && <ReconnectingIndicator />}
                   {isLast &&
-                    !error &&
-                    !reconnecting &&
-                    streaming &&
+                    showInference &&
                     inferenceActivity && (
                       <InferenceActivityIndicator activity={inferenceActivity} />
                     )}
                   {isLast &&
-                    !error &&
-                    !reconnecting &&
-                    !inferenceActivity &&
-                    !contextStatus &&
-                    status === "submitted" &&
-                    message.role === "user" && <PendingIndicator />}
-                </>
+                    showResponseStatus &&
+                    replyInFlight &&
+                    message.role === "user" && (
+                      <ResponsePending />
+                    )}
+                </ResponseStatusContext.Provider>
               );
             } else if (error && item.index === errorOffset) {
               content = (
@@ -475,19 +482,6 @@ function ReconnectingIndicator() {
       <LoaderCircle className="size-3.5 animate-spin" />
       {t("chat.messages.reconnecting")}
     </p>
-  );
-}
-
-function PendingIndicator() {
-  const { t } = useTranslation();
-  return (
-    <div
-      className="flex items-center gap-1.5 py-2"
-      role="status"
-      aria-label={t("chat.messages.assistantResponding")}
-    >
-      <PendingDots />
-    </div>
   );
 }
 

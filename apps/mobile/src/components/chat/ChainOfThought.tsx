@@ -66,6 +66,7 @@ import { GmailLogo } from "../GmailLogo";
 import { CodeBlock } from "./CodeBlock";
 import { CodeExecutionFiles } from "./CodeExecutionFiles";
 import { MarkdownBody } from "./MarkdownBody";
+import { ElapsedChip } from "./ResponseTimer";
 
 type ReasoningPart = { type: "reasoning"; text: string; state?: string };
 export type ActivityPart =
@@ -189,6 +190,9 @@ function ChainOfThoughtView({
   const last = parts[parts.length - 1];
   const label = active ? activeLabel(last, t) : settledLabel(parts, duration, t);
 
+  // With no steps yet (waiting for the first output) there is nothing to open.
+  const expandable = steps.length > 0;
+
   function toggle() {
     setToggled(!open);
   }
@@ -198,6 +202,7 @@ function ChainOfThoughtView({
       {/* Live status line — the only thing visible when collapsed. */}
       <Pressable
         onPress={toggle}
+        disabled={!expandable}
         hitSlop={6}
         style={({ pressed }) => [styles.header, { opacity: pressed ? 0.7 : 1 }]}
       >
@@ -218,15 +223,18 @@ function ChainOfThoughtView({
             {label}
           </Text>
         </ShimmerLabel>
-        <Feather
-          name={open ? "chevron-up" : "chevron-down"}
-          size={14}
-          color={colors.mutedForeground}
-        />
+        {active ? <ElapsedChip /> : null}
+        {expandable ? (
+          <Feather
+            name={open ? "chevron-up" : "chevron-down"}
+            size={14}
+            color={colors.mutedForeground}
+          />
+        ) : null}
       </Pressable>
 
       {/* Timeline — typed step nodes on a left rail, in original order. */}
-      {open ? (
+      {open && expandable ? (
         <View style={styles.timeline}>
           {steps.map(({ part, index }, i) => (
             <Step
@@ -441,6 +449,17 @@ export const ChainOfThought = memo(
   ChainOfThoughtView,
   (earlier, next) => earlier.active === next.active && sameItems(earlier.parts, next.parts),
 );
+
+const NO_STEPS: ActivityPart[] = [];
+
+export function ResponsePending() {
+  const { t } = useTranslation();
+  return (
+    <View accessible accessibilityLabel={t("chat.messages.assistantResponding")} accessibilityLiveRegion="polite">
+      <ChainOfThought parts={NO_STEPS} active />
+    </View>
+  );
+}
 
 type RailIcon =
   | "search"

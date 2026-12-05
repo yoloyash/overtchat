@@ -220,6 +220,13 @@ export const chat: Translation["chat"] = {
     thought: "Pensée",
     thoughts: "Pensées",
     thoughtForSeconds: "Réflexion pendant {{duration}} s",
+    elapsed: {
+      seconds: "{{seconds}} s",
+      minutes: "{{minutes}} min",
+      minutesSeconds: "{{minutes}} min {{seconds}} s",
+      hours: "{{hours}} h",
+      hoursMinutes: "{{hours}} h {{minutes}} min",
+    },
     running: "En cours",
     failed: "Échec",
     done: "Terminé",
