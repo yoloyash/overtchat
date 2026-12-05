@@ -32,6 +32,7 @@ import {
   withAgentSessionReadState,
   type AgentSessionPinChange,
 } from "@overtchat/shared/agent-attention";
+import { i18n } from "@overtchat/shared/i18n";
 import { getApiBase } from "@/lib/api";
 import { agentFetch, agentJson } from "@/lib/agents/api";
 import { AgentSessionStream, type StreamStatus } from "@/lib/agents/stream";
@@ -362,6 +363,31 @@ export function useAgentCommand(id: string) {
         queryKey: queryKeys.agentConnections(server),
       });
     },
+  });
+}
+
+/**
+ * The account's plan limits. Kept apart from session commands, as on web, so
+ * checking usage mid-turn neither holds the composer nor reconnects the stream.
+ */
+export function useAgentSessionUsage(id: string) {
+  return useMutation({
+    mutationFn: async (): Promise<AgentUsageSnapshot> => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 60_000);
+      try {
+        const result = await agentJson<AgentCommandResult>(
+          `/api/agent-sessions/${encodeURIComponent(id)}`,
+          { type: "show_usage" },
+          controller.signal,
+        );
+        if (!result.usage) throw new Error(i18n.t("agents.errors.noAccountUsage"));
+        return result.usage;
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    retry: false,
   });
 }
 

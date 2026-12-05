@@ -19,6 +19,7 @@
     "./agent-tool-details": "./src/agent-tool-details.ts",
     "./agent-turn-changes": "./src/agent-turn-changes.ts",
     "./agent-interaction": "./src/agent-interaction.ts",
+    "./agent-usage": "./src/agent-usage.ts",
     "./context-meter": "./src/context-meter.ts",
     "./mobile-connection": "./src/mobile-connection.ts",
     "./desktop": "./src/desktop.ts",

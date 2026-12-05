@@ -19,6 +19,8 @@ export type AgentSessionMenuInput = {
   /** A command is in flight; another one would be dropped. */
   commandPending: boolean;
   usageSupported: boolean;
+  /** Account usage is loading; it reads the account, not the session. */
+  usagePending: boolean;
   /** Omitted while the session's folder is unknown. */
   workspaceKnown: boolean;
   providerSessionId: string | null;
@@ -69,7 +71,8 @@ export function agentSessionMenuSections(
       key: "usage",
       label: t("agents.session.accountUsage"),
       icon: "speedometer-outline",
-      disabled: !input.ready || input.busy || input.commandPending,
+      // Read-only, like web: allowed mid-turn and while another command runs.
+      disabled: input.usagePending,
       onSelect: input.onUsage,
     });
   const workspace: AgentMenuSection = { items: [] };

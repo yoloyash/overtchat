@@ -4,7 +4,6 @@ import { ErrorNotice } from "@/components/ui/error-notice";
 import { useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { ExternalLink, Loader2 } from "lucide-react";
-import type { TFunction } from "i18next";
 import { Trans, useTranslation } from "react-i18next";
 import { useFormatLocale } from "@/components/I18nProvider";
 import { Button } from "@/components/ui/button";
@@ -20,6 +19,12 @@ import {
   safeExternalUrl,
   type AgentQuestionResponse,
 } from "@overtchat/shared/agent-interaction";
+import {
+  agentUsageActivityRows,
+  formatAgentPlanType,
+  formatAgentUsageReset,
+  formatAgentUsageWindowDuration,
+} from "@overtchat/shared/agent-usage";
 import { motionClasses } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -303,35 +308,7 @@ export function AgentUsageDialog({
   const { t } = useTranslation();
   const locale = useFormatLocale();
   if (!open) return null;
-  const activityRows = [
-      {
-        key: "lifetimeTokens",
-        label: t("agents.dialogs.lifetimeTokens"),
-        value: usage?.activity?.lifetimeTokens,
-        days: false,
-      },
-      {
-        key: "currentStreak",
-        label: t("agents.dialogs.currentStreak"),
-        value: usage?.activity?.currentStreakDays,
-        days: true,
-      },
-      {
-        key: "longestStreak",
-        label: t("agents.dialogs.longestStreak"),
-        value: usage?.activity?.longestStreakDays,
-        days: true,
-      },
-      {
-        key: "peakDailyTokens",
-        label: t("agents.dialogs.peakDailyTokens"),
-        value: usage?.activity?.peakDailyTokens,
-        days: false,
-      },
-  ].filter(
-    (row): row is { key: string; label: string; value: number; days: boolean } =>
-      typeof row.value === "number",
-  );
+  const activityRows = agentUsageActivityRows(usage?.activity ?? null, t, locale);
 
   return (
     <Dialog.Root open onOpenChange={onOpenChange}>
@@ -344,7 +321,7 @@ export function AgentUsageDialog({
           <Dialog.Description className="mt-1 text-sm text-muted-foreground">
             {usage?.planType
               ? t("agents.dialogs.planName", {
-                  plan: formatPlanType(usage.planType),
+                  plan: formatAgentPlanType(usage.planType),
                 })
               : t("agents.dialogs.currentAccountLimits")}
           </Dialog.Description>
@@ -366,7 +343,7 @@ export function AgentUsageDialog({
                         <span className="min-w-0 truncate font-medium">
                           {window.label}
                           {window.windowDurationMins
-                            ? ` · ${formatDuration(window.windowDurationMins, t)}`
+                            ? ` · ${formatAgentUsageWindowDuration(window.windowDurationMins, t)}`
                             : ""}
                         </span>
                         <span className="shrink-0 tabular-nums text-muted-foreground">
@@ -385,7 +362,7 @@ export function AgentUsageDialog({
                       </div>
                       {window.resetsAt && (
                         <p className="text-xs text-muted-foreground">
-                          {formatResetLabel(window.resetsAt, t, locale)}
+                          {formatAgentUsageReset(window.resetsAt, t, locale)}
                         </p>
                       )}
                     </div>
@@ -414,11 +391,7 @@ export function AgentUsageDialog({
                         {row.label}
                       </dt>
                       <dd className="mt-0.5 font-medium tabular-nums">
-                        {row.days
-                          ? t("agents.dialogs.streakDays", {
-                              value: row.value.toLocaleString(locale),
-                            })
-                          : row.value.toLocaleString(locale)}
+                        {row.value}
                       </dd>
                     </div>
                   ))}
@@ -531,45 +504,6 @@ function formatCost(value: number, locale: string): string {
     minimumFractionDigits: value > 0 && value < 0.01 ? 4 : 2,
     maximumFractionDigits: value > 0 && value < 0.01 ? 4 : 2,
   }).format(value);
-}
-
-function formatPlanType(value: string): string {
-  return value
-    .replace(/_/gu, " ")
-    .replace(/\b\w/gu, (character) => character.toUpperCase());
-}
-
-function formatDuration(minutes: number, t: TFunction): string {
-  if (minutes % (24 * 60) === 0) {
-    const days = minutes / (24 * 60);
-    return t("agents.dialogs.durationDays", { count: days });
-  }
-  if (minutes % 60 === 0) {
-    const hours = minutes / 60;
-    return t("agents.dialogs.durationHours", { count: hours });
-  }
-  return t("agents.dialogs.durationMinutes", { minutes });
-}
-
-function formatResetLabel(
-  timestampSeconds: number,
-  t: TFunction,
-  locale: string,
-): string {
-  const date = new Date(timestampSeconds * 1_000);
-  const delta = date.getTime() - Date.now();
-  if (delta > 0 && delta < 48 * 60 * 60 * 1_000) {
-    const hours = Math.max(1, Math.ceil(delta / (60 * 60 * 1_000)));
-    return t("agents.dialogs.resetsInHours", { hours });
-  }
-  return t("agents.dialogs.resetsAt", {
-    time: date.toLocaleString(locale, {
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    }),
-  });
 }
 
 function InteractionDialogContent({
