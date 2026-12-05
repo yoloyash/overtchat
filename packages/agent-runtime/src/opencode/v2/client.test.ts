@@ -82,12 +82,14 @@ function sdkFixture() {
       list: vi.fn().mockResolvedValue({
         location: { directory: "/workspace" },
         data: [
-          { name: "build", mode: "primary", description: "Build", hidden: false },
-          { name: "review", mode: "primary", description: "Review", hidden: false },
+          { id: "build", name: "Build", mode: "primary", description: "Build", hidden: false },
+          { id: "review", name: "Review", mode: "primary", description: "Review", hidden: false },
         ],
       }),
     },
     command: { list: vi.fn().mockResolvedValue({ location: { directory: "/workspace" }, data: [] }) },
+    skill: { list: vi.fn().mockResolvedValue({ location: { directory: "/workspace" }, data: [] }) },
+    plugin: { list: vi.fn().mockResolvedValue({ location: { directory: "/workspace" }, data: [{ id: "core" }] }) },
     config: {
       get: vi.fn().mockResolvedValue([
         { type: "document", info: { model: "provider/model-a", default_agent: "build" } },
@@ -527,7 +529,9 @@ describe("OpenCode runtime client", () => {
       await vi.waitFor(() => expect(events).toHaveLength(1));
       const request = events.find((event) => event.type === "interaction_request")!;
       expect(request).toMatchObject({ id: "opencode:permission:perm-1", method: "select" });
+      // The answer failed and OpenCode still has the request, so it stays open.
       client.permission.reply.mockRejectedValueOnce(new Error("offline"));
+      client.permission.list.mockResolvedValueOnce([{ id: "perm-1", sessionID: "ses-1" }]);
       await expect(runtime.respondToInteraction(request.id as string, { value: "Allow once" })).rejects.toThrow("offline");
       expect(events.at(-1)).toBe(request);
       await runtime.respondToInteraction(request.id as string, { value: "Allow once" });
@@ -535,6 +539,107 @@ describe("OpenCode runtime client", () => {
         sessionID: "ses-1", requestID: "perm-1", decision: "once",
       });
       expect(events.at(-1)).toMatchObject({ type: "interaction_resolved", id: "opencode:permission:perm-1" });
+    } finally {
+      await runtime.stop();
+    }
+  });
+
+  it("resolves a request OpenCode dropped, and shows the next one", async () => {
+    const { client, emit } = sdkFixture();
+    mocks.make.mockReturnValue(client);
+    const runtime = new OpenCodeRuntimeClient(
+      { transport: "local" },
+      { executable: "opencode", cwd: "/workspace" },
+    );
+    const events: Array<Record<string, unknown>> = [];
+    runtime.onEvent((event) => events.push(event));
+    try {
+      await runtime.getState();
+      emit("permission.asked", { sessionID: "ses-1", id: "perm-1", action: "shell", resources: ["npm test"] });
+      await vi.waitFor(() => expect(events).toHaveLength(1));
+      expect(events[0]).toMatchObject({
+        id: "opencode:permission:perm-1",
+        toolDetail: { type: "shell", command: "npm test" },
+      });
+      // An interrupted turn takes its request with it, without a reply event.
+      emit("session.execution.interrupted", { sessionID: "ses-1" });
+      await vi.waitFor(() => expect(events).toContainEqual(
+        { type: "interaction_resolved", id: "opencode:permission:perm-1" },
+      ));
+      emit("permission.asked", { sessionID: "ses-1", id: "perm-2", action: "edit", resources: ["/workspace/a.ts"] });
+      await vi.waitFor(() => expect(events.at(-1)).toMatchObject({
+        type: "interaction_request", id: "opencode:permission:perm-2",
+      }));
+      expect(events.at(-1)).not.toHaveProperty("toolDetail");
+      // Answering a request OpenCode no longer has closes it instead of failing.
+      client.permission.reply.mockRejectedValueOnce(new Error("not found"));
+      await expect(runtime.respondToInteraction("opencode:permission:perm-2", { value: "Allow once" })).resolves.toBeUndefined();
+      expect(events.at(-1)).toEqual({ type: "interaction_resolved", id: "opencode:permission:perm-2" });
+    } finally {
+      await runtime.stop();
+    }
+  });
+
+  it("reads a workspace only after its plugins have registered, and starts in the agent's ID", async () => {
+    const { client } = sdkFixture();
+    client.plugin.list.mockResolvedValueOnce({ location: { directory: "/workspace" }, data: [] });
+    mocks.make.mockReturnValue(client);
+    const runtime = new OpenCodeRuntimeClient(
+      { transport: "local" },
+      { executable: "opencode", cwd: "/workspace", modeId: "review" },
+    );
+    try {
+      await expect(runtime.getState()).resolves.toMatchObject({
+        modes: [expect.objectContaining({ id: "build", label: "Build" }), expect.objectContaining({ id: "review", label: "Review" })],
+      });
+      expect(client.plugin.list).toHaveBeenCalledTimes(2);
+      for (const read of [client.model.list, client.agent.list, client.command.list]) {
+        expect(client.plugin.list.mock.invocationCallOrder[1]).toBeLessThan(read.mock.invocationCallOrder[0]);
+      }
+      expect(client.session.create).toHaveBeenCalledWith(expect.objectContaining({ agent: "review" }));
+    } finally {
+      await runtime.stop();
+    }
+  });
+
+  it("offers skills as slash commands and attaches one to its prompt", async () => {
+    const { client, prompt } = sdkFixture();
+    client.command.list.mockResolvedValue({
+      location: { directory: "/workspace" },
+      data: [{ name: "review", description: "Review changes" }],
+    });
+    client.skill.list.mockResolvedValue({
+      location: { directory: "/workspace" },
+      data: [
+        { id: "pdf", name: "PDF", description: "Work with PDF files" },
+        // A command keeps its name over a skill with the same ID.
+        { id: "review", name: "Review", description: "A skill" },
+      ],
+    });
+    mocks.make.mockReturnValue(client);
+    const runtime = new OpenCodeRuntimeClient(
+      { transport: "local" },
+      { executable: "opencode", cwd: "/workspace" },
+    );
+    try {
+      await expect(runtime.getCommands()).resolves.toEqual([
+        { name: "review", description: "Review changes", source: "custom" },
+        { name: "pdf", description: "Work with PDF files", source: "skill" },
+      ]);
+      await runtime.prompt("/pdf merge these", [], { clientMessageId: "skill-1" });
+      expect(prompt).toHaveBeenLastCalledWith(expect.objectContaining({
+        text: "@pdf merge these",
+        skills: [{ id: "pdf", mention: { start: 0, end: 4, text: "@pdf" } }],
+        metadata: { overtchatSubmissionId: "skill-1" },
+      }));
+      await runtime.prompt("/pdf", [], { clientMessageId: "skill-2" });
+      expect(prompt).toHaveBeenLastCalledWith(expect.objectContaining({
+        text: "Use the pdf skill.",
+        skills: [{ id: "pdf" }],
+      }));
+      expect(client.session.command).not.toHaveBeenCalled();
+      await runtime.prompt("/review now", [], { clientMessageId: "command-1" });
+      expect(client.session.command).toHaveBeenCalledWith(expect.objectContaining({ name: "review", text: "now" }));
     } finally {
       await runtime.stop();
     }

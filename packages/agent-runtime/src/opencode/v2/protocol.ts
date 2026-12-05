@@ -13,6 +13,7 @@ import type {
   SessionInfo,
   SessionMessageAssistant,
   SessionMessageInfo,
+  SkillInfo,
 } from "@opencode/client";
 
 export function openCodeErrorText(value: unknown): string {
@@ -85,21 +86,39 @@ export function parseOpenCodeModels(
 export function parseOpenCodeModes(agents: AgentInfo[]): AgentMode[] {
   return agents
     .filter((agent) => !agent.hidden && agent.mode !== "subagent")
+    // OpenCode addresses an agent by its ID; the name is only for display.
     .map((agent) => ({
-      id: agent.name,
-      label: agent.name
+      id: agent.id,
+      label: (agent.name || agent.id)
         .replace(/[-_]+/gu, " ")
         .replace(/\b\w/gu, (letter) => letter.toUpperCase()),
-      description: agent.description ?? `Use the ${agent.name} OpenCode agent.`,
+      description: agent.description ?? `Use the ${agent.name || agent.id} OpenCode agent.`,
     }));
 }
 
-export function parseOpenCodeCommands(commands: CommandInfo[]): AgentSlashCommand[] {
-  return commands.map((command) => ({
-    name: command.name,
-    ...(command.description ? { description: command.description } : {}),
-    source: "custom" as const,
-  }));
+/**
+ * OpenCode 2 lists skills apart from commands. A skill is offered under its
+ * ID, which is what a prompt attaches it by, unless a command has that name.
+ */
+export function parseOpenCodeCommands(
+  commands: CommandInfo[],
+  skills: Pick<SkillInfo, "id" | "description">[] = [],
+): AgentSlashCommand[] {
+  const names = new Set(commands.map((command) => command.name));
+  return [
+    ...commands.map((command) => ({
+      name: command.name,
+      ...(command.description ? { description: command.description } : {}),
+      source: "custom" as const,
+    })),
+    ...skills
+      .filter((skill) => !names.has(skill.id))
+      .map((skill) => ({
+        name: skill.id,
+        ...(skill.description ? { description: skill.description } : {}),
+        source: "skill" as const,
+      })),
+  ];
 }
 
 /**

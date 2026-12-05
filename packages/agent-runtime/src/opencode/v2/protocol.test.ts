@@ -116,10 +116,15 @@ describe("OpenCode protocol projection", () => {
   it("maps agents and persisted sessions", () => {
     expect(
       parseOpenCodeModes([
-        { name: "build", mode: "primary", description: "Build things", hidden: false },
-        { name: "helper", mode: "subagent", description: "Hidden helper", hidden: false },
+        { id: "build", name: "Build", mode: "primary", description: "Build things", hidden: false },
+        { id: "code-review", name: "code-review", mode: "primary", hidden: false },
+        { id: "helper", name: "Helper", mode: "subagent", description: "Hidden helper", hidden: false },
       ] as never),
-    ).toEqual([{ id: "build", label: "Build", description: "Build things" }]);
+    ).toEqual([
+      // The mode is the agent's ID, which is what OpenCode accepts back.
+      { id: "build", label: "Build", description: "Build things" },
+      { id: "code-review", label: "Code Review", description: "Use the code-review OpenCode agent." },
+    ]);
     const session = {
       id: "ses-1",
       title: "Repair",

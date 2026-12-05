@@ -12,7 +12,10 @@ import {
   executeOnHost,
   type HostTarget,
 } from "@overtchat/agent-runtime";
-import { startOpenCodeRuntime } from "@overtchat/agent-runtime/opencode/dispatch";
+import {
+  fetchOpenCodeCatalog,
+  startOpenCodeRuntime,
+} from "@overtchat/agent-runtime/opencode/dispatch";
 import { openCodeServerPool } from "@overtchat/agent-runtime/opencode/server";
 import { describe, expect, it, vi } from "vitest";
 import { ConnectorProcessHost } from "./runtime.js";
@@ -28,15 +31,30 @@ const targets: HostTarget[] = [
 
 async function localModel(workspace: string) {
   const pending = new Set<ServerResponse>();
+  const requests: string[] = [];
   const server = createServer(async (request, response) => {
     let body = "";
     for await (const chunk of request) body += chunk;
+    requests.push(body);
     const data = (delta: object, finish_reason: string | null = null) =>
       `data: ${JSON.stringify({
         id: "fixture", object: "chat.completion.chunk", created: 1, model: "fixture",
         choices: [{ index: 0, delta, finish_reason }],
       })}\n\n`;
     response.writeHead(200, { "content-type": "text/event-stream" });
+    const messages: { role?: string; content?: unknown }[] = JSON.parse(body).messages ?? [];
+    const prompt = JSON.stringify(messages.findLast((message) => message.role === "user")?.content ?? "");
+    if (prompt.includes("run-a-command") && messages.at(-1)?.role !== "tool") {
+      response.write(data({
+        role: "assistant",
+        tool_calls: [{
+          index: 0, id: `call_${messages.length}`, type: "function",
+          function: { name: "shell", arguments: JSON.stringify({ command: "echo fixture" }) },
+        }],
+      }));
+      response.end(`${data({}, "tool_calls")}data: [DONE]\n\n`);
+      return;
+    }
     response.write(data({ role: "assistant", content: "Streaming fixture response" }));
     if (body.includes("hold-this-turn")) {
       pending.add(response);
@@ -51,6 +69,7 @@ async function localModel(workspace: string) {
   await writeFile(path.join(workspace, "opencode.json"), JSON.stringify({
     model: "fixture/fixture",
     agents: { title: { disabled: true } },
+    permissions: [{ action: "shell", resource: "*", effect: "ask" }],
     providers: {
       fixture: {
         package: "@opencode/ai/providers/openai-compatible",
@@ -61,6 +80,7 @@ async function localModel(workspace: string) {
   }));
   return {
     pending,
+    requests,
     async close() {
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -117,10 +137,11 @@ async function fixture(target: HostTarget) {
     executable,
     workspace,
     async close() {
-      await host.stop();
+      // The remote folder goes through the host, so it has to go first.
       if (target.transport === "ssh") await executeOnHost(target, {
         command: "rm", args: ["-rf", "--", workspace],
       });
+      await host.stop();
       vi.unstubAllEnvs();
       // Do not discard recovery evidence if a test fails to clean up a helper.
       expect(await readdir(directory)).toEqual([]);
@@ -203,6 +224,149 @@ describe.runIf(enabled).each(targets)(
         await setup.close();
       }
     }, 60_000);
+
+    it.skipIf(target.transport !== "local")(
+      "runs OpenCode 2 turns in the modes a cold server reports",
+      async ({ skip }) => {
+        const setup = await fixture(target);
+        const probe = await openCodeServerPool.acquire(target, setup.executable);
+        const api = probe.api;
+        // No lease is kept, so every catalog read and session start below
+        // meets a server that is still loading its workspace.
+        await probe.release();
+        if (api !== 2) {
+          await setup.close();
+          skip("OpenCode 1 loads its catalog before it reports ready");
+        }
+        const model = await localModel(setup.workspace);
+        try {
+          for (let round = 0; round < 3; round += 1) {
+            const catalog = await fetchOpenCodeCatalog(target, setup.executable, setup.workspace);
+            expect(catalog.models.find((item) => item.isDefault)?.id).toBe("fixture/fixture");
+            expect(catalog.modes.map((mode) => mode.id)).toEqual(["build", "plan"]);
+            expect(catalog.defaultModeId).toBe("build");
+            const runtime = await startOpenCodeRuntime(target, {
+              executable: setup.executable,
+              cwd: setup.workspace,
+              model: "fixture/fixture",
+              modeId: catalog.defaultModeId!,
+            });
+            try {
+              const events: { type: string; status?: string }[] = [];
+              runtime.onEvent((event) => events.push(event as { type: string }));
+              const turnEnds = () => events.filter((event) => event.type === "turn_end");
+              await expect(runtime.getState()).resolves.toMatchObject({ modeId: "build" });
+              await runtime.prompt("first", [], { clientMessageId: `mode-${round}-build` });
+              await waitUntil(async () => turnEnds().length === 1);
+              await runtime.setMode("plan");
+              await runtime.prompt("second", [], { clientMessageId: `mode-${round}-plan` });
+              await waitUntil(async () => turnEnds().length === 2);
+              expect(turnEnds().map((event) => event.status)).toEqual(["completed", "completed"]);
+              expect(events.filter((event) => event.type === "rpc_error")).toEqual([]);
+            } finally {
+              await runtime.stop();
+            }
+          }
+        } finally {
+          await model.close();
+          await setup.close();
+        }
+      },
+      120_000,
+    );
+
+    it.skipIf(target.transport !== "local")(
+      "attaches an OpenCode 2 skill named by a slash command",
+      async ({ skip }) => {
+        const setup = await fixture(target);
+        const keeper = await openCodeServerPool.acquire(target, setup.executable);
+        if (keeper.api !== 2) {
+          await keeper.release();
+          await setup.close();
+          skip("OpenCode 1 lists skills as commands");
+        }
+        const skill = path.join(setup.workspace, ".opencode", "skills", "fixture-skill");
+        await mkdir(skill, { recursive: true });
+        await writeFile(
+          path.join(skill, "SKILL.md"),
+          "---\nname: fixture-skill\ndescription: A skill for this test\n---\n\nFIXTURE-SKILL-BODY\n",
+        );
+        const model = await localModel(setup.workspace);
+        const runtime = await startOpenCodeRuntime(target, {
+          executable: setup.executable,
+          cwd: setup.workspace,
+        });
+        try {
+          await expect(runtime.getCommands!()).resolves.toContainEqual(
+            { name: "fixture-skill", description: "A skill for this test", source: "skill" },
+          );
+          const events: { type: string; status?: string }[] = [];
+          runtime.onEvent((event) => events.push(event as { type: string }));
+          const turnEnds = () => events.filter((event) => event.type === "turn_end");
+          await runtime.prompt("/fixture-skill go", [], { clientMessageId: "skill-1" });
+          await waitUntil(async () => turnEnds().length === 1);
+          expect(model.requests.join("\n")).toContain("FIXTURE-SKILL-BODY");
+          await runtime.prompt("/fixture-skill", [], { clientMessageId: "skill-2" });
+          await waitUntil(async () => turnEnds().length === 2);
+          expect(turnEnds().map((event) => event.status)).toEqual(["completed", "completed"]);
+          expect(model.requests.at(-1)).toContain("Use the fixture-skill skill.");
+        } finally {
+          await runtime.stop();
+          await model.close();
+          await keeper.release();
+          await setup.close();
+        }
+      },
+      90_000,
+    );
+
+    it.skipIf(target.transport !== "local")(
+      "asks again after OpenCode 2 drops an unanswered permission request",
+      async ({ skip }) => {
+        const setup = await fixture(target);
+        const keeper = await openCodeServerPool.acquire(target, setup.executable);
+        if (keeper.api !== 2) {
+          await keeper.release();
+          await setup.close();
+          skip("OpenCode 1 reports a permission request it drops");
+        }
+        const model = await localModel(setup.workspace);
+        const runtime = await startOpenCodeRuntime(target, {
+          executable: setup.executable,
+          cwd: setup.workspace,
+        });
+        try {
+          const events: { type: string; id?: string; status?: string; toolDetail?: unknown }[] = [];
+          runtime.onEvent((event) => events.push(event as { type: string }));
+          const requests = () => events.filter((event) => event.type === "interaction_request");
+          const turnEnds = () => events.filter((event) => event.type === "turn_end");
+          await runtime.prompt("run-a-command", [], { clientMessageId: "permission-1" });
+          await waitUntil(async () => requests().length === 1);
+          expect(requests()[0]).toMatchObject({
+            toolName: "shell",
+            toolDetail: { type: "shell", command: "echo fixture" },
+          });
+          // Interrupting the turn drops the request without a reply event.
+          await runtime.abort();
+          await waitUntil(async () => turnEnds().length === 1);
+          await vi.waitFor(() => expect(events).toContainEqual(
+            { type: "interaction_resolved", id: requests()[0].id },
+          ));
+          await runtime.prompt("run-a-command", [], { clientMessageId: "permission-2" });
+          await waitUntil(async () => requests().length === 2);
+          expect(requests()[1].id).not.toBe(requests()[0].id);
+          await runtime.respondToInteraction(requests()[1].id!, { value: "Allow once" });
+          await waitUntil(async () => turnEnds().length === 2);
+          expect(turnEnds()[1].status).toBe("completed");
+        } finally {
+          await runtime.stop();
+          await model.close();
+          await keeper.release();
+          await setup.close();
+        }
+      },
+      90_000,
+    );
 
     it.skipIf(target.transport !== "ssh")(
       "retries failed SSH cleanup before launching another server",

@@ -79,6 +79,17 @@ function inboxUserMessage(item: SessionInboxInfo): SessionMessageInfo | undefine
   };
 }
 
+/**
+ * A skill is attached to a prompt rather than run as a command. Its slash name
+ * becomes a mention in the text, or the whole request when nothing follows it.
+ */
+function skillPrompt(id: string, rest: string | undefined) {
+  const mention = `@${id}`;
+  return rest?.trim()
+    ? { text: `${mention} ${rest}`, skills: [{ id, mention: { start: 0, end: mention.length, text: mention } }] }
+    : { text: `Use the ${id} skill.`, skills: [{ id }] };
+}
+
 function filesForPrompt(images: readonly ResolvedAgentImage[]) {
   return images.map((image) => ({
     uri: `data:${image.mediaType};base64,${image.data}`,
@@ -437,9 +448,38 @@ export class OpenCodeRuntimeClient implements AgentRuntimeClient {
         });
       }
       this.resolveInteraction(id);
+    } catch (error) {
+      this.interactionReplies.delete(id);
+      // A failed answer keeps its request open, unless OpenCode no longer has it.
+      await this.dropStaleInteractions().catch(() => {});
+      if (this.pendingInteractions.has(id)) throw error;
     } finally {
       this.interactionReplies.delete(id);
     }
+  }
+
+  /**
+   * OpenCode drops a pending request without a reply event when the turn that
+   * asked for it is interrupted. Left in place, it would stay the request on
+   * show and hide the next one, so what is still pending is read back.
+   */
+  private async dropStaleInteractions(): Promise<void> {
+    if (!this.pendingInteractions.size) return;
+    const sessionID = this.session!.id;
+    const signal = AbortSignal.any([this.abortEvents.signal, AbortSignal.timeout(10_000)]);
+    const [forms, permissions] = await Promise.all([
+      this.client!.session.form.list({ sessionID }, { signal }),
+      this.client!.permission.list({ sessionID }, { signal }),
+    ]);
+    const live = new Set([
+      ...permissions.map((request) => `opencode:permission:${request.id}`),
+      ...forms.map((form) => `opencode:form:${form.id}`),
+    ]);
+    const previous = this.pendingInteractions.keys().next().value;
+    for (const id of [...this.pendingInteractions.keys()]) {
+      if (!live.has(id) && !this.interactionReplies.has(id)) this.pendingInteractions.delete(id);
+    }
+    this.publishInteractionChange(previous);
   }
 
   stop(): Promise<void> {
@@ -491,17 +531,19 @@ export class OpenCodeRuntimeClient implements AgentRuntimeClient {
       headers: this.lease.headers,
     });
     const location = { directory: (await probeAgentWorkspace(this.target, this.launch.cwd)).path };
-    const [{ models, defaultModel }, agents, commands, config, workspace] = await Promise.all([
+    await waitForLocation(this.client, location, this.abortEvents.signal);
+    const [{ models, defaultModel }, agents, commands, skills, config, workspace] = await Promise.all([
       loadModelCatalog(this.client, location),
       this.client.agent.list({ location }),
       this.client.command.list({ location }),
+      this.client.skill.list({ location }),
       this.client.config.get({ location }),
       this.client.location.get({ location }),
     ]);
     const resolvedConfig = resolveOpenCodeConfig(config);
     this.models = parseOpenCodeModels(models.data, defaultModel.data ?? undefined, resolvedConfig.model);
     this.modes = parseOpenCodeModes(agents.data as AgentInfo[]);
-    this.commands = parseOpenCodeCommands(commands.data as CommandInfo[]);
+    this.commands = parseOpenCodeCommands(commands.data as CommandInfo[], skills.data);
     const requestedModel = this.selectedModel;
     if (!this.launch.resumeSessionId && requestedModel && !this.models.some((model) => model.id === requestedModel)) {
       throw new Error(`OpenCode did not report configured model ${requestedModel}.`);
@@ -581,8 +623,9 @@ export class OpenCodeRuntimeClient implements AgentRuntimeClient {
     const sessionID = this.session!.id;
     const files = filesForPrompt(images);
     const command = /^\/([^\s]+)(?:\s+([\s\S]*))?$/u.exec(message.trim());
+    const named = command ? this.commands.find((item) => item.name === command[1]) : undefined;
     if (!steering && !this.streaming) this.awaitingExecution = true;
-    if (!steering && command && this.commands.some((item) => item.name === command[1])) {
+    if (!steering && command && named && named.source !== "skill") {
       try {
         return await this.client!.session.command({ sessionID, name: command[1], text: command[2] ?? "", files, delivery: "queue" });
       } catch (error) {
@@ -593,7 +636,7 @@ export class OpenCodeRuntimeClient implements AgentRuntimeClient {
     try {
       const item = await this.client!.session.prompt({
         sessionID,
-        text: message,
+        ...(command && named?.source === "skill" ? skillPrompt(named.name, command[2]) : { text: message }),
         files,
         ...(submissionId ? { metadata: { overtchatSubmissionId: submissionId } } : {}),
         delivery: steering ? "steer" : "queue",
@@ -823,9 +866,11 @@ export class OpenCodeRuntimeClient implements AgentRuntimeClient {
         break;
       case "session.execution.succeeded":
       case "session.execution.interrupted":
+        await this.dropStaleInteractions().catch(() => {});
         this.setStreaming(false);
         break;
       case "session.execution.failed":
+        await this.dropStaleInteractions().catch(() => {});
         this.emit({ type: "rpc_error", command: "prompt", error: openCodeErrorText(data.error) });
         this.setStreaming(false, "failed");
         break;
@@ -885,7 +930,12 @@ export class OpenCodeRuntimeClient implements AgentRuntimeClient {
         const segment = this.findTool(data.assistantMessageID, data.id);
         if (!segment || segment.state.status !== "running") break;
         segment.input = data.input;
-        this.emit({ type: "tool_execution_update", toolCallId: data.id, toolName: segment.name });
+        this.emit({
+          type: "tool_execution_update",
+          toolCallId: data.id,
+          toolName: segment.name,
+          partialResult: { content: [{ type: "text", text: JSON.stringify(data.input ?? {}) }] },
+        });
         this.emitLiveMessage(data.assistantMessageID);
         break;
       }
@@ -1025,6 +1075,10 @@ export class OpenCodeRuntimeClient implements AgentRuntimeClient {
         options: ["Allow once", "Allow always", "Deny"],
         approvalKind: "tool",
         toolName: action,
+        // A shell request's resources are the commands it would run.
+        ...(action === "shell" && resources.length
+          ? { toolDetail: { type: "shell", command: resources.join("\n") } }
+          : {}),
         approveValue: "Allow once",
         alwaysValue: "Allow always",
         denyValue: "Deny",
@@ -1070,6 +1124,38 @@ export class OpenCodeRuntimeClient implements AgentRuntimeClient {
 // A fresh server loads its provider catalog in the background and can answer
 // with no models for a while, so wait for it instead of failing the start.
 const MODEL_CATALOG_TIMEOUT_MS = 20_000;
+const LOCATION_READY_TIMEOUT_MS = 30_000;
+
+/**
+ * A server reports ready before it has loaded a workspace. Until the
+ * workspace's plugins register, its models, default model, agents and commands
+ * come back empty or partial, so nothing is read from it before then.
+ */
+async function waitForLocation(
+  client: OpenCodeClient,
+  location: { directory: string } | undefined,
+  signal?: AbortSignal,
+): Promise<void> {
+  const deadline = Date.now() + LOCATION_READY_TIMEOUT_MS;
+  for (;;) {
+    signal?.throwIfAborted();
+    const plugins = await client.plugin.list(
+      { location },
+      { signal: AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(5_000)]) },
+    ).catch((error: unknown) => {
+      signal?.throwIfAborted();
+      if (Date.now() >= deadline) throw error;
+      return undefined;
+    });
+    if (plugins?.data.length) return;
+    if (Date.now() >= deadline) {
+      throw new Error(
+        `OpenCode did not finish loading ${location?.directory ?? "its workspace"} within ${LOCATION_READY_TIMEOUT_MS / 1_000} seconds.`,
+      );
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
 
 async function loadModelCatalog(
   client: OpenCodeClient,
@@ -1109,6 +1195,7 @@ export async function fetchOpenCodeCatalog(
   try {
     const client = OpenCode.make({ baseUrl: lease.baseUrl, headers: lease.headers });
     const location = cwd ? { directory: (await probeAgentWorkspace(target, cwd)).path } : undefined;
+    await waitForLocation(client, location);
     const [{ models, defaultModel }, agents, config] = await Promise.all([
       loadModelCatalog(client, location),
       client.agent.list({ location }),
