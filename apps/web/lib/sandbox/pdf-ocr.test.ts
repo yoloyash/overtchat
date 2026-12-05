@@ -6,8 +6,13 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("server-only", () => ({}));
-vi.mock("./client", () => ({ getSandboxStatus: mocks.getSandboxStatus, runInSandbox: mocks.runInSandbox }));
+vi.mock("./client", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./client")>(),
+  getSandboxStatus: mocks.getSandboxStatus,
+  runInSandbox: mocks.runInSandbox,
+}));
 
+import { SandboxError } from "./client";
 import { recognizeScannedPdf } from "./pdf-ocr";
 
 const full = {
@@ -21,6 +26,7 @@ const full = {
     limits: {
       timeout_seconds: 60,
       max_timeout_seconds: 300,
+      max_queue_timeout_seconds: 30,
       max_input_bytes: 100 * 1024 * 1024,
       max_output_files: 20,
       max_output_bytes: 50 * 1024 * 1024,
@@ -28,11 +34,12 @@ const full = {
   },
 };
 
-function page(number: number, text: string) {
+function page(number: number, text: string, extension = "txt") {
+  const name = `page-${number}.${extension}`;
   return {
-    path: `outputs/page-${number}.txt`,
-    name: `page-${number}.txt`,
-    size: text.length,
+    path: `outputs/${name}`,
+    name,
+    size: Buffer.byteLength(text),
     media_type: "text/plain",
     data: Buffer.from(text).toString("base64"),
   };
@@ -58,49 +65,62 @@ describe("scanned PDF recognition", () => {
     vi.clearAllMocks();
     mocks.getSandboxStatus.mockResolvedValue(full);
     mocks.runInSandbox.mockResolvedValue(run);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it("runs Tesseract over the requested pages in the full sandbox", async () => {
+  it.each(["slim", "full"])("runs over the requested pages on %s using the same code", async (tier) => {
+    mocks.getSandboxStatus.mockResolvedValue({ ...full, info: { ...full.info, tier } });
     const recognized = await recognizeScannedPdf(pdf, [2, 5]);
     expect(recognized).toEqual(new Map([[2, "Quarterly report"], [5, "Schöne Grüße"]]));
 
     const [request, signal] = mocks.runInSandbox.mock.calls[0];
     expect(request.files).toEqual([{ name: "scan.pdf", data: pdf.toString("base64") }]);
     expect(request.timeoutSeconds).toBe(45);
+    expect(request.queueTimeoutSeconds).toBe(3);
     expect(request.code).toContain("for page in [2, 5]");
     expect(request.code).toContain('"eng+deu" if "deu" in languages else "eng"');
-    expect(request.code).toContain("size=2800");
-    expect(request.code).toContain("pytesseract.image_to_osd");
-    expect(request.code).toContain("image.rotate(-angle, expand=True)");
-    expect(request.code).toContain("cv2.minAreaRect");
-    expect(request.code).toContain("image.rotate(skew, expand=True, fillcolor=255)");
+    expect(request.code).toContain('"-scale-to", "2800"');
     expect(signal).toBeInstanceOf(AbortSignal);
   });
 
-  it("accepts the limits the sandbox reports", async () => {
+  it("leaves room for queueing and response collection beyond the sandbox run limit", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
     mocks.getSandboxStatus.mockResolvedValue({
       ...full,
       info: { ...full.info, limits: { ...full.info.limits, max_timeout_seconds: 10 } },
     });
-    await recognizeScannedPdf(pdf, [1]);
+    await recognizeScannedPdf(pdf, [2]);
     expect(mocks.runInSandbox.mock.calls[0][0].timeoutSeconds).toBe(10);
+    expect(timeout).toHaveBeenCalledWith(55_000);
   });
 
-  it("asks for the full sandbox instead of running without OCR", async () => {
+  it("uses a shorter run on older Full images that always queue for up to 30 seconds", async () => {
+    mocks.getSandboxStatus.mockResolvedValue({
+      ...full,
+      info: { ...full.info, limits: { ...full.info.limits, max_queue_timeout_seconds: undefined } },
+    });
+    await recognizeScannedPdf(pdf, [2]);
+    expect(mocks.runInSandbox.mock.calls[0][0]).toMatchObject({
+      timeoutSeconds: 18,
+      queueTimeoutSeconds: undefined,
+    });
+  });
+
+  it("does not submit work to older Slim images without Tesseract", async () => {
     mocks.getSandboxStatus.mockResolvedValue({
       ...full,
       info: { ...full.info, tier: "slim", tools: ["pdftoppm"] },
     });
-    await expect(recognizeScannedPdf(pdf, [1])).rejects.toThrow("require the full code sandbox");
+    await expect(recognizeScannedPdf(pdf, [1])).rejects.toThrow("require a code sandbox with OCR support");
     expect(mocks.runInSandbox).not.toHaveBeenCalled();
   });
 
   it.each([
-    ["not installed", { state: "not-installed" }, "require the full code sandbox"],
+    ["not installed", { state: "not-installed" }, "require a code sandbox with OCR support"],
     ["unreachable", { state: "unreachable", error: "fetch failed" }, "unavailable"],
   ])("explains a %s sandbox", async (_name, status, message) => {
     mocks.getSandboxStatus.mockResolvedValue(status);
@@ -119,37 +139,35 @@ describe("scanned PDF recognition", () => {
   it.each([
     ["a timeout", { ...run, files: [], timed_out: true }, "timed out"],
     ["a failed command", { ...run, files: [], exit_code: 1 }, "Could not recognize"],
+    ["a failed page", { ...run, files: [page(2, "2", "render")] }, "Could not recognize"],
     ["no output files at all", { ...run, files: [] }, "No readable text"],
     ["only blank output", { ...run, files: [page(2, "  ")] }, "No readable text"],
   ])("reports %s when nothing could be recognized", async (_name, result, message) => {
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.runInSandbox.mockResolvedValue(result);
     await expect(recognizeScannedPdf(pdf, [2, 5])).rejects.toThrow(message);
-    if (result.timed_out || result.exit_code !== 0) expect(errorSpy).toHaveBeenCalled();
   });
 
-  it("logs the sandbox's stderr when a full run fails so the cause isn't lost", async () => {
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  it("keeps later pages and logs structured diagnostics without sandbox output", async () => {
     mocks.runInSandbox.mockResolvedValue({
       ...run,
-      files: [],
-      exit_code: 1,
-      stderr: "CalledProcessError: pdftoppm exited with 2",
+      files: [page(2, "2", "render"), page(5, "Schöne Grüße"), page(9, "Unexpected page")],
+      stdout: "document contents",
+      stderr: "document contents",
     });
 
-    await expect(recognizeScannedPdf(pdf, [2, 5])).rejects.toThrow("Could not recognize");
-    expect(errorSpy).toHaveBeenCalledWith(
-      "[pdf-ocr] run failed",
-      expect.objectContaining({ stderr: "CalledProcessError: pdftoppm exited with 2" }),
+    expect(await recognizeScannedPdf(pdf, [2, 5])).toEqual(new Map([[5, "Schöne Grüße"]]));
+    expect(console.warn).toHaveBeenCalledWith(
+      "[pdf-ocr] incomplete recognition",
+      expect.objectContaining({ failedPages: [{ page: 2, stage: "render", exitCode: 2 }] }),
     );
+    expect(JSON.stringify(vi.mocked(console.warn).mock.calls)).not.toContain("document contents");
   });
 
   it("keeps the pages it recognized when a later page times out", async () => {
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.runInSandbox.mockResolvedValue({ ...run, files: [page(2, "Quarterly report")], timed_out: true });
 
     expect(await recognizeScannedPdf(pdf, [2, 5])).toEqual(new Map([[2, "Quarterly report"]]));
-    expect(errorSpy).toHaveBeenCalled();
+    expect(console.warn).toHaveBeenCalled();
   });
 
   it("keeps the pages it recognized when the run exits non-zero", async () => {
@@ -157,12 +175,18 @@ describe("scanned PDF recognition", () => {
     expect(await recognizeScannedPdf(pdf, [2, 5])).toEqual(new Map([[2, "Quarterly report"]]));
   });
 
-  it("reports a sandbox that cannot be reached while uploading, logging the real cause", async () => {
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const cause = new Error("fetch failed");
-    mocks.runInSandbox.mockRejectedValue(cause);
+  it("reports a sandbox request failure without logging the response", async () => {
+    mocks.runInSandbox.mockRejectedValue(new Error("document contents"));
 
     await expect(recognizeScannedPdf(pdf, [1])).rejects.toThrow("could not process this upload");
-    expect(errorSpy).toHaveBeenCalledWith("[pdf-ocr]", cause);
+    expect(console.warn).toHaveBeenCalledWith("[pdf-ocr] sandbox request failed", { timedOut: false, status: undefined });
+  });
+
+  it("reports a busy sandbox as a retryable upload failure", async () => {
+    mocks.runInSandbox.mockRejectedValue(new SandboxError("sandbox response", 429));
+    await expect(recognizeScannedPdf(pdf, [1])).rejects.toMatchObject({
+      status: 429,
+      message: "The PDF text recognition service is busy. Try again shortly.",
+    });
   });
 });

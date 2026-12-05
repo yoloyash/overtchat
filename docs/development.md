@@ -380,27 +380,29 @@ Set `ATTACHMENT_READING_LIVE_URL` to include a live tool-calling model, which
 must find a fact beyond the included prefix. On Android and iOS, expand a
 message's activity and check the file read and search steps.
 
-`extract.ts` reads a PDF's text per page. A page with no text goes to the full
-code sandbox when it is running: `lib/sandbox/pdf-ocr.ts` renders just that page
-with `pdf2image`, corrects a page rotated a quarter or half turn with
-`pytesseract`'s orientation detection, then a smaller few-degree tilt with
-OpenCV (`cv2.minAreaRect` over the page's text pixels) — both skipped, not
-fatal, when a page has too little text for the estimate to be reliable — and
-reads it with Tesseract's `tessdata_best` English and German models,
-downloaded at image build time in place of Debian's faster but less accurate
-default data. A document that mixes real text and scanned pages only pays for
-OCR on the pages
-that need it, and a page OCR could not read is marked rather than silently
-dropped. A page written before a later one fails (a bad scan, a timeout) is
-still kept, and a full failure logs the sandbox's `stderr` so the cause isn't
-only a generic message to the user. A document with every page already
-readable never calls the sandbox, and a server without the full sandbox
-answers the existing message that OCR is not supported. The tests use
-`text.pdf`, the two-page image-only `scan.pdf`, and the mixed `mixed.pdf` (one
-text page, one scanned page) under `app/api/uploads/fixtures/`. To run the OCR
-end to end, build the full sandbox (see
-[Code sandbox validation](#code-sandbox-validation)) and set `SANDBOX_URL` for
-the web server.
+PDF uploads use the existing code sandbox only for pages with no extracted
+text. Both tiers render one page at a time with `pdftoppm` and use Debian's
+Tesseract models, with quarter-turn correction when orientation detection
+succeeds. OCR waits up to three seconds for a sandbox slot and uses a
+55-second request deadline, including the health check. An older Full image
+doesn't support the shorter queue wait, so it gets a shorter execution budget.
+Other sandbox callers retain their existing queue behavior. Failures log
+stage and exit status, without document or program
+output. Mixed PDFs retain readable pages, and the extracted text marks any
+pages that could not be read. Callers other than the upload route keep their
+text-only behavior.
+
+To check the real upload path, point `SANDBOX_URL` at a built Slim sandbox (see
+[Code sandbox validation](#code-sandbox-validation)). Upload `scan.pdf` and
+`mixed.pdf` from `apps/web/app/api/uploads/fixtures/` and verify the chat can
+read the text from both pages. Stop the test sandbox and retry `mixed.pdf`:
+the upload should still succeed and the first page should remain readable. To
+exercise the rotation fixture against a real sandbox from the route tests, set
+`PDF_OCR_TEST_SANDBOX_URL` and, if configured, `PDF_OCR_TEST_SANDBOX_TOKEN`.
+
+To check the queue behavior behind a reverse proxy, use a test sandbox with
+`SANDBOX_MAX_RUNS=1` and occupy that slot with a long code run. A pure scan
+should return 429 promptly; a mixed PDF should still return its existing text.
 
 ### Model-created documents validation
 

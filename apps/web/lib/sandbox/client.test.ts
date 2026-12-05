@@ -165,13 +165,22 @@ describe("sandbox client", () => {
     });
   });
 
+  it("passes an explicit queue timeout and preserves a busy response's status", async () => {
+    fetchMock.mockResolvedValueOnce(json({ error: "The sandbox is busy." }, 429));
+    await expect(runInSandbox({ code: "1", files: [], queueTimeoutSeconds: 0 }))
+      .rejects.toMatchObject({ status: 429 });
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toMatchObject({
+      queue_timeout_seconds: 0,
+    });
+  });
+
   it("turns failures into sandbox errors and re-probes after server errors", async () => {
     fetchMock.mockResolvedValueOnce(json(health));
     await getSandboxStatus();
 
     fetchMock.mockResolvedValueOnce(json({ error: "Input files are too large." }, 413));
     await expect(runInSandbox({ code: "1", files: [] })).rejects.toThrow(
-      new SandboxError("Input files are too large."),
+      new SandboxError("Input files are too large.", 413),
     );
     await getSandboxStatus();
     expect(fetchMock).toHaveBeenCalledTimes(2);

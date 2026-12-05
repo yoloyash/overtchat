@@ -938,8 +938,8 @@ spreadsheets, make charts, edit images, and create documents such as Word or
 PDF files. Each run happens in a separate sandbox container without internet
 access and returns the files it writes as downloads. Choose one image:
 
-- Standard (`sandbox`): Python data, chart, image and document libraries, with CJK fonts (about 600 MB).
-- Full (`sandbox-full`): also pandoc, LibreOffice, OCR and ffmpeg (about 2 GB).
+- Standard (`sandbox`): Python data, chart, image and document libraries, with CJK fonts and OCR (about 600 MB).
+- Full (`sandbox-full`): also pandoc, LibreOffice and ffmpeg (about 2 GB).
 
 Guided installations choose this in `overtchat setup`, which also generates the
 token the app and sandbox share; `overtchat update` keeps the sandbox current.
@@ -956,10 +956,13 @@ a fresh unprivileged user. Without them it refuses runs, and models are not
 offered code execution. Web, desktop and mobile clients show each run's code,
 output and returned files.
 
-With the Full sandbox, a PDF page without a text layer also gets local text
-recognition (English and German, up to 15 such pages per upload). Pages that
-already have text use that text; only the pages that need it are recognized,
-so a mostly-text document with a few scanned pages works too.
+Both current sandbox images support local PDF upload OCR in English and German.
+OCR runs only for pages without readable text, up to 15 such pages per upload.
+Mixed PDFs keep their existing text if recognition is unavailable or incomplete.
+Unread pages are marked in the extracted text. A scan with no readable text
+can be retried if the sandbox is busy; split long scans if recognition times out.
+Existing Standard installations need an updated sandbox image as well as an app
+update to enable OCR.
 
 ## Gmail and Google Calendar
 

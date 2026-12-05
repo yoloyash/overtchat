@@ -1,135 +1,145 @@
 import "server-only";
 import { ExtractionError } from "@/lib/extract";
-import { getSandboxStatus, runInSandbox, type SandboxRunResult } from "./client";
+import { getSandboxStatus, runInSandbox, SandboxError, type SandboxRunResult } from "./client";
 
 const MAX_PAGES = 15;
 const MAX_PAGE_EDGE = 2800;
 const RUN_TIMEOUT_SECONDS = 45;
-const REQUEST_TIMEOUT_MS = 50_000;
-const PAGE_FILE = /^outputs\/page-(\d+)\.txt$/;
+const REQUEST_TIMEOUT_SECONDS = 55;
+const QUEUE_TIMEOUT_SECONDS = 3;
+const LEGACY_QUEUE_TIMEOUT_SECONDS = 30;
+const OVERHEAD_SECONDS = 7; // Health check, request transfer and result collection.
+const TIMEOUT_MESSAGE = "Text recognition timed out for this PDF. Try a shorter scan.";
+const PAGE_FILE = /^outputs\/page-([1-9]\d*)\.(txt|render|ocr)$/;
 
-/**
- * Recognizes text for specific pages of a PDF that have no text layer. Pages
- * that already yield text are never passed here, so a document that mixes
- * real text and scanned pages only pays for OCR on the pages that need it.
- */
 export async function recognizeScannedPdf(buffer: Buffer, pages: number[]): Promise<Map<number, string>> {
-  if (pages.length === 0 || pages.length > MAX_PAGES || pages.some((page) => !Number.isInteger(page) || page < 1)) {
+  if (!pages.length || pages.length > MAX_PAGES ||
+      pages.some((page) => !Number.isSafeInteger(page) || page < 1)) {
     throw new ExtractionError(`Scanned PDF uploads can recognize at most ${MAX_PAGES} pages without a text layer.`);
   }
 
+  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_SECONDS * 1000);
   const status = await getSandboxStatus();
   if (status.state === "unreachable") {
+    console.warn("[pdf-ocr] sandbox unavailable");
     throw new ExtractionError("The PDF text recognition service is unavailable. Try again later.");
   }
   if (status.state !== "available" ||
       !status.info.tools.includes("pdftoppm") ||
       !status.info.tools.includes("tesseract")) {
-    throw new ExtractionError("This PDF has pages with no text layer. Scanned PDF uploads require the full code sandbox.");
+    throw new ExtractionError("Scanned PDF uploads require a code sandbox with OCR support.");
   }
 
-  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  const queueLimit = status.info.limits.max_queue_timeout_seconds;
+  const queueTimeoutSeconds = typeof queueLimit === "number" && Number.isInteger(queueLimit) && queueLimit >= 0
+    ? Math.min(QUEUE_TIMEOUT_SECONDS, queueLimit)
+    : undefined;
+  const timeoutSeconds = Math.min(
+    RUN_TIMEOUT_SECONDS,
+    status.info.limits.max_timeout_seconds,
+    REQUEST_TIMEOUT_SECONDS - (queueTimeoutSeconds ?? LEGACY_QUEUE_TIMEOUT_SECONDS) - OVERHEAD_SECONDS,
+  );
   let result: SandboxRunResult;
   try {
     result = await runInSandbox({
-      // Only server-controlled integers go into the program. The PDF travels as a file.
+      // The PDF is a file; only validated page numbers go into the program.
       code: `
 import os
+import re
+import subprocess
 from pathlib import Path
-
-import cv2
-import numpy as np
-import pytesseract
-from pdf2image import convert_from_path
+from PIL import Image
 
 os.environ["OMP_THREAD_LIMIT"] = "1"
-languages = pytesseract.get_languages(config="")
+languages = subprocess.check_output(
+    ["tesseract", "--list-langs"], text=True, stderr=subprocess.DEVNULL,
+).splitlines()
 language = "eng+deu" if "deu" in languages else "eng"
-
-
-def deskew_angle(image):
-    # Otsu picks the text/background split itself; minAreaRect over the text
-    # pixels gives the page's tilt. Too little text makes this unreliable, the
-    # same way it does for OSD below, so it is skipped rather than guessed.
-    gray = np.array(image.convert("L"))
-    _, binary = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
-    coords = cv2.findNonZero(binary)
-    if coords is None or len(coords) < 50:
-        return 0.0
-    angle = cv2.minAreaRect(coords)[-1]
-    if angle < -45:
-        angle += 90
-    elif angle > 45:
-        angle -= 90
-    return angle
-
+image_path = Path("tmp/page.png")
 
 for page in [${pages.join(", ")}]:
-    image = convert_from_path(
-        "uploads/scan.pdf", first_page=page, last_page=page,
-        size=${MAX_PAGE_EDGE}, grayscale=True,
-    )[0]
-    # Phone and flatbed scans are often rotated a quarter or half turn; OSD
-    # detects that before the real pass. Too little text for OSD to work is
-    # common and not fatal — recognition then just runs on the original scan.
-    try:
-        angle = pytesseract.image_to_osd(image, output_type=pytesseract.Output.DICT)["rotate"]
-    except pytesseract.TesseractError:
-        angle = 0
-    if angle:
-        image = image.rotate(-angle, expand=True)
-    # A scan is also often tilted by a few degrees, which OSD does not cover.
-    # A barely-there or implausibly large reading is left alone instead of
-    # risking a bad correction on a page the estimate cannot really judge.
-    skew = deskew_angle(image)
-    if 0.5 <= abs(skew) <= 20:
-        image = image.rotate(skew, expand=True, fillcolor=255)
-    text = pytesseract.image_to_string(image, lang=language)
-    Path(f"outputs/page-{page}.txt").write_text(text.strip(), encoding="utf-8")
+    output = Path(f"outputs/page-{page}")
+    image_path.unlink(missing_ok=True)
+    render = subprocess.run(
+        ["pdftoppm", "-f", str(page), "-l", str(page), "-scale-to", "${MAX_PAGE_EDGE}",
+         "-gray", "-png", "-singlefile", "uploads/scan.pdf", "tmp/page"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    if render.returncode or not image_path.is_file():
+        output.with_suffix(".render").write_text(str(render.returncode) if render.returncode else "")
+        continue
+
+    if "osd" in languages:
+        orientation = subprocess.run(
+            ["tesseract", str(image_path), "stdout", "--psm", "0"],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+        )
+        rotation = re.search(r"^Rotate: (90|180|270)$", orientation.stdout, re.MULTILINE)
+        if orientation.returncode == 0 and rotation:
+            with Image.open(image_path) as image:
+                image.rotate(-int(rotation[1]), expand=True).save(image_path)
+
+    ocr = subprocess.run(
+        ["tesseract", str(image_path), "stdout", "-l", language],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+    )
+    if ocr.returncode:
+        output.with_suffix(".ocr").write_text(str(ocr.returncode))
+        continue
+    text_path = Path("tmp/page.txt")
+    text_path.write_bytes(ocr.stdout)
+    text_path.replace(output.with_suffix(".txt"))
 `,
       files: [{ name: "scan.pdf", data: buffer.toString("base64") }],
-      timeoutSeconds: Math.min(RUN_TIMEOUT_SECONDS, status.info.limits.max_timeout_seconds),
+      timeoutSeconds,
+      queueTimeoutSeconds,
     }, timeout);
-  } catch (err) {
-    if (timeout.aborted) {
-      throw new ExtractionError("Text recognition timed out for this PDF. Try a shorter scan.");
+    if (!Array.isArray(result.files) || !Array.isArray(result.skipped_files)) {
+      throw new Error("Invalid sandbox result.");
     }
-    console.error("[pdf-ocr]", err);
-    throw new ExtractionError("The PDF text recognition service could not process this upload. Try again later.");
+  } catch (error) {
+    const status = error instanceof SandboxError ? error.status : undefined;
+    if (status === 429) {
+      throw new ExtractionError("The PDF text recognition service is busy. Try again shortly.", 429);
+    }
+    console.warn("[pdf-ocr] sandbox request failed", { timedOut: timeout.aborted, status });
+    throw new ExtractionError(timeout.aborted
+      ? TIMEOUT_MESSAGE
+      : "The PDF text recognition service could not process this upload. Try again later.");
   }
 
-  // A page written before a later page failed (a bad scan, a timeout) is
-  // still collected, so one broken page does not discard the rest.
   const recognized = new Map<number, string>();
+  const failedPages: Array<{ page: number; stage: string; exitCode: number | null }> = [];
   for (const file of result.files) {
     const match = PAGE_FILE.exec(file.path);
     if (!match) continue;
+    const page = Number(match[1]);
+    if (!pages.includes(page)) continue;
     const text = Buffer.from(file.data, "base64").toString("utf8").trim();
-    if (text) recognized.set(Number(match[1]), text);
-  }
-
-  if (recognized.size > 0) {
-    if (result.exit_code !== 0 || result.timed_out) {
-      console.error("[pdf-ocr] partial recognition", {
-        exitCode: result.exit_code,
-        timedOut: result.timed_out,
-        recognizedPages: recognized.size,
-        requestedPages: pages.length,
+    if (match[2] !== "txt") {
+      failedPages.push({
+        page,
+        stage: match[2],
+        exitCode: /^-?\d{1,3}$/.test(text) ? Number(text) : null,
       });
+    } else if (text) {
+      recognized.set(page, text);
     }
-    return recognized;
   }
 
-  if (result.timed_out) {
-    console.error("[pdf-ocr] timed out with nothing recognized", { requestedPages: pages.length });
-    throw new ExtractionError("Text recognition timed out for this PDF. Try a shorter scan.");
-  }
-  if (result.exit_code !== 0) {
-    console.error("[pdf-ocr] run failed", {
+  if (failedPages.length || result.timed_out || result.exit_code !== 0 || result.skipped_files.length) {
+    console.warn("[pdf-ocr] incomplete recognition", {
+      failedPages,
       exitCode: result.exit_code,
-      signal: result.signal,
-      stderr: result.stderr,
+      timedOut: result.timed_out,
+      recognizedPages: recognized.size,
+      requestedPages: pages.length,
+      skippedFiles: result.skipped_files.length,
     });
+  }
+  if (recognized.size) return recognized;
+  if (result.timed_out) throw new ExtractionError(TIMEOUT_MESSAGE);
+  if (failedPages.length || result.exit_code !== 0 || result.skipped_files.length) {
     throw new ExtractionError("Could not recognize text in this PDF.");
   }
   throw new ExtractionError("No readable text recognized in this PDF.");

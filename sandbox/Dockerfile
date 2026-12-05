@@ -2,8 +2,8 @@
 
 # Two published tiers share this file:
 #   slim (default): Python data, chart, image and document libraries,
-#                   poppler with its CJK CMaps, and Noto CJK fonts.
-#   full:           slim plus pandoc, LibreOffice, Tesseract OCR, ffmpeg and
+#                   poppler with its CJK CMaps, Noto CJK fonts, and Tesseract OCR.
+#   full:           slim plus pandoc, LibreOffice, ffmpeg and
 #                   scientific libraries.
 ARG PYTHON_IMAGE=python:3.12-slim-bookworm
 
@@ -23,6 +23,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       libseccomp2 poppler-utils poppler-data fonts-noto-cjk \
+      tesseract-ocr tesseract-ocr-eng tesseract-ocr-deu tesseract-ocr-osd \
  && rm -rf /var/lib/apt/lists/*
 
 RUN python -m venv /opt/overtchat/venv
@@ -70,19 +71,8 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       pandoc \
       libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui \
-      tesseract-ocr tesseract-ocr-eng tesseract-ocr-deu ffmpeg \
-      fonts-liberation fonts-dejavu-core ca-certificates curl \
+      ffmpeg fonts-liberation fonts-dejavu-core \
  && rm -rf /var/lib/apt/lists/*
-
-# Debian ships tessdata_fast; tessdata_best trades some speed for materially
-# better recognition, which matters more for one-off scanned-upload OCR than
-# throughput. Overwrites the apt-installed data files in place.
-RUN tessdata=/usr/share/tesseract-ocr/5/tessdata \
- && for lang in eng deu osd; do \
-      curl -fsSL -o "$tessdata/$lang.traineddata" \
-        "https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/main/$lang.traineddata"; \
-    done \
- && apt-get purge -y curl && apt-get autoremove -y
 
 COPY requirements-full.txt /tmp/requirements-full.txt
 RUN /opt/overtchat/venv/bin/python -m ensurepip \
