@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { deleteOpenCodeSession, startOpenCodeRuntime } from "./client";
+import { deleteOpenCodeSession, startOpenCodeRuntime } from "./dispatch";
 import { configureLocalTestProcessSpawner } from "../runtime/local-process.test-helper";
 
 const runIntegration = process.env.RUN_OPENCODE_INTEGRATION === "1";
@@ -39,7 +39,7 @@ describe.runIf(runIntegration)("installed OpenCode server restarts", () => {
       for (let round = 0; round < 3; round++) {
         const cwd = path.join(root, `workspace-${round}`);
         fs.mkdirSync(cwd);
-        const client = startOpenCodeRuntime(target, { executable, cwd });
+        const client = await startOpenCodeRuntime(target, { executable, cwd });
         let sessionId: string;
         try {
           sessionId = (await client.getState()).sessionId as string;

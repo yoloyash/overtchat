@@ -3,8 +3,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createOpencodeClient } from "@opencode-ai/sdk/v2/client";
+import { OpenCode } from "@opencode/client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { listOpenCodeSessions } from "./client";
+import { listOpenCodeSessions } from "./dispatch";
 import { openCodeServerPool, type OpenCodeServerLease } from "./server";
 import { configureLocalTestProcessSpawner } from "../runtime/local-process.test-helper";
 
@@ -29,18 +30,23 @@ describe.runIf(runIntegration)("installed OpenCode session listing", () => {
   >;
 
   async function createSession(directory: string, parentID?: string): Promise<string> {
-    const client = createOpencodeClient({ baseUrl: lease.baseUrl, directory });
+    if (lease.api === 1) {
+      const client = createOpencodeClient({ baseUrl: lease.baseUrl, directory });
+      const created = await client.session.create({ directory, ...(parentID ? { parentID } : {}) });
+      if (!created.data) throw new Error(`OpenCode did not create a session in ${directory}.`);
+      return created.data.id;
+    }
+    const client = OpenCode.make({ baseUrl: lease.baseUrl, headers: lease.headers });
     const created = await client.session.create({
-      directory,
+      location: { directory },
       ...(parentID ? { parentID } : {}),
     });
-    if (!created.data) throw new Error(`OpenCode did not create a session in ${directory}.`);
-    return created.data.id;
+    return created.id;
   }
 
   async function listed(directory: string): Promise<string[]> {
     const sessions = await listOpenCodeSessions(target, executable, directory);
-    return sessions.map((session) => session.id).sort();
+    return sessions.map((session) => session.providerSessionId).sort();
   }
 
   beforeAll(async () => {
@@ -69,7 +75,7 @@ describe.runIf(runIntegration)("installed OpenCode session listing", () => {
     folders.worktree = path.join(root, "worktree");
     git(folders.repo, "worktree", "add", "-q", "-b", "feature", folders.worktree);
     folders.link = path.join(root, "link");
-    fs.symlinkSync(folders.plain, folders.link);
+    fs.symlinkSync(folders.plain, folders.link, "junction");
     lease = await openCodeServerPool.acquire(target, executable);
   }, 60_000);
 
@@ -108,10 +114,10 @@ describe.runIf(runIntegration)("installed OpenCode session listing", () => {
   );
 
   it(
-    "lists every session of a folder with more than OpenCode's default page",
+    "lists every session of a folder across multiple pages",
     async () => {
       const created: string[] = [];
-      for (let index = 0; index < 105; index++) {
+      for (let index = 0; index < 205; index++) {
         created.push(await createSession(folders.empty));
       }
       expect(await listed(folders.empty)).toEqual(created.sort());

@@ -102,7 +102,7 @@ export interface AgentRuntimeClient {
       confirmed?: boolean;
       cancelled?: boolean;
     },
-  ): void;
+  ): void | Promise<void>;
   retryInteractive?(): Promise<unknown>;
   getUsage?(): Promise<AgentUsageSnapshot>;
   rewind?(messageId: string, mode: AgentRewindMode): Promise<void>;
@@ -136,7 +136,7 @@ export interface AgentProviderAdapter {
   startSession(
     target: HostTarget,
     launch: AgentSessionLaunch,
-  ): AgentRuntimeClient;
+  ): AgentRuntimeClient | Promise<AgentRuntimeClient>;
   /**
    * The provider may carry a resumed session on under a new id and file, as
    * one that keeps a single writer per session file does when another process
