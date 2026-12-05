@@ -4,6 +4,7 @@ import { writeText as clipboardWriteText } from "clipboard-polyfill";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Streamdown } from "streamdown";
 import { useMarkdownLabels } from "@/lib/chat/useMarkdownLabels";
+import { LINK_SAFETY } from "@/components/chat/LinkSafetyDialog";
 import { useStickToBottom } from "use-stick-to-bottom";
 import {
   AlertTriangle,
@@ -1090,6 +1091,7 @@ function Markdown({
       allowedTags={AGENT_MARKDOWN_ALLOWED_TAGS}
       components={AGENT_MARKDOWN_COMPONENTS}
       isAnimating={streaming}
+      linkSafety={LINK_SAFETY}
     >
       {children}
     </Streamdown>
