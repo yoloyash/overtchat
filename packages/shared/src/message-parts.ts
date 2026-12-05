@@ -13,6 +13,7 @@ import { isViewSkillToolPart } from "./skills";
 import { isDocumentToolPart, type DocumentToolPart } from "./documents";
 import { isImageToolPart, type ImageToolPart } from "./images";
 import { isOpenUIToolPart, type OpenUIToolPart } from "./openui";
+import { isQuestionToolPart, type QuestionToolPart } from "./chat-questions";
 
 type AnyPart = UIMessage["parts"][number];
 
@@ -63,6 +64,7 @@ export type MessageSegment =
   | { kind: "image"; part: ImageToolPart; index: number }
   | { kind: "document"; part: DocumentToolPart; index: number }
   | { kind: "openui"; part: OpenUIToolPart; index: number }
+  | { kind: "question"; part: QuestionToolPart; index: number }
   | { kind: "gmail-email"; part: GmailToolPart; index: number }
   | { kind: "text"; part: AnyPart; index: number }
   | { kind: "activity"; parts: AnyPart[]; startIndex: number }
@@ -127,6 +129,11 @@ export function groupMessageParts(
     if (isOpenUIToolPart(part)) {
       flush();
       segments.push({ kind: "openui", part, index });
+      return;
+    }
+    if (isQuestionToolPart(part)) {
+      flush();
+      segments.push({ kind: "question", part, index });
       return;
     }
     if (isDocumentToolPart(part)) {

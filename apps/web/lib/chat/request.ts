@@ -42,6 +42,7 @@ const ChatRequestEnvelopeSchema = z.object({
   webSearchEnabled: z.boolean().optional().default(true),
   forceSearch: z.boolean().optional(),
   openuiSupported: z.boolean().optional().default(false),
+  questionsSupported: z.boolean().optional().default(false),
   openuiEnabled: z.boolean().optional().default(false),
   openuiAction: z.unknown().optional(),
   forceOpenUI: z.boolean().optional(),
@@ -91,6 +92,7 @@ export interface ParsedChatRequest {
   webSearchEnabled: boolean;
   forceSearch: boolean;
   openuiSupported?: boolean;
+  questionsSupported?: boolean;
   openuiEnabled?: boolean;
   openuiAction?: OpenUIAction;
   forceOpenUI?: boolean;
@@ -126,6 +128,7 @@ export function chatRequestFingerprint({
   webSearchEnabled,
   forceSearch,
   openuiSupported = false,
+  questionsSupported = false,
   openuiEnabled = false,
   openuiAction,
   forceOpenUI = false,
@@ -152,6 +155,7 @@ export function chatRequestFingerprint({
         webSearchEnabled,
         forceSearch,
         openuiSupported,
+        ...(questionsSupported ? { questionsSupported } : {}),
         openuiEnabled,
         openuiAction,
         forceOpenUI,
@@ -244,6 +248,7 @@ export async function parseChatRequest(
     webSearchEnabled: envelope.data.webSearchEnabled,
     forceSearch: envelope.data.webSearchEnabled && forceSearch,
     openuiSupported: envelope.data.openuiSupported,
+    questionsSupported: envelope.data.questionsSupported,
     openuiEnabled: envelope.data.openuiSupported && envelope.data.openuiEnabled,
     openuiAction,
     forceOpenUI: envelope.data.openuiSupported && Boolean(envelope.data.forceOpenUI),

@@ -593,6 +593,26 @@ E2E_PORT=4791 npm run test:e2e -w apps/web -- settings.spec.ts
 Validate splash behavior with a release build, since Expo development clients
 do not reproduce all native splash properties.
 
+### Chat question validation
+
+For a saved text chat on Web, Desktop, Android, or iOS, use a model with
+tool calling enabled. Ask it to call `ask_question` with a multiple-choice
+question and a second question requesting a file and date range. Go back
+after choosing an answer, verify it is retained, then send all answers.
+Check that the model continues the same reply, can read the uploaded
+document, and that the chat shows a readable summary after reload.
+
+Reload while a question is open to exercise reply recovery. Try skipping,
+stopping the reply, and using a date range whose end precedes its start.
+The wait expires after 15 minutes. A server restart interrupts this reply
+just as it interrupts other active replies. Clients without question
+support, temporary chats, voice, and unattended runs do not offer the tool.
+
+```sh
+npm run test -w apps/web -- lib/chat/question-tools.test.ts app/api/chat/route.test.ts
+E2E_PORT=4791 npm run test:e2e -w apps/web -- reply-reconnect.spec.ts -g 'a question can be rejoined'
+```
+
 ### Interactive UI validation
 
 The `@openuidev/*` packages are pinned exactly because their spec, parser, and
