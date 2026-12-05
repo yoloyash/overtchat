@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   status: "connected",
   sessionError: undefined as string | undefined,
   send: vi.fn(),
+  usage: vi.fn(),
+  usagePending: false,
   reconnect: vi.fn(),
   history: { mutate: vi.fn(), isPending: false, error: null as Error | null },
   replace: vi.fn(),
@@ -538,6 +540,10 @@ vi.mock("@/lib/queries/agents", async () => {
     history: mocks.history,
   }),
   useAgentCommand: () => ({ mutateAsync: mocks.send, isPending: false }),
+  useAgentSessionUsage: () => ({
+    mutateAsync: mocks.usage,
+    isPending: mocks.usagePending,
+  }),
   useMarkAgentSessionSeen: () => {},
   useSetAgentSessionRead: () => ({ mutate: mocks.setRead, isPending: false }),
   useSetAgentSessionPin: () => ({ mutate: mocks.setPin, isPending: false }),
@@ -872,13 +878,30 @@ describe("agent session menu", () => {
     expect(mocks.send).not.toHaveBeenCalled();
     await act(async () => buttons.find((button) => button.text === "Compact")!.onPress!());
     expect(mocks.send).toHaveBeenCalledWith({ type: "compact" });
-    mocks.send.mockResolvedValueOnce({
-      usage: { planType: "Pro", windows: [{ id: "5h", label: "5 hours", usedPercent: 40, resetsAt: null }] },
+    mocks.send.mockClear();
+    mocks.reconnect.mockClear();
+    mocks.usage.mockResolvedValueOnce({
+      planType: "max_5x",
+      windows: [
+        { id: "five_hour", label: "Session", usedPercent: 40, resetsAt: null, windowDurationMins: 300 },
+        { id: "extra_usage", label: "Extra usage", usedPercent: 12.6, resetsAt: null, windowDurationMins: null },
+      ],
+      credits: null,
+      activity: null,
+      unavailableReason: null,
     });
     await click("Session actions");
     await click("Account usage");
-    expect(mocks.send).toHaveBeenCalledWith({ type: "show_usage" });
-    expect(container.textContent).toContain("5 hours · 40% used");
+    expect(mocks.usage).toHaveBeenCalledTimes(1);
+    expect(mocks.send).not.toHaveBeenCalled();
+    expect(mocks.reconnect).not.toHaveBeenCalled();
+    const sheet = container.textContent!;
+    expect(sheet).toContain("Codex usage");
+    expect(sheet).toContain("Max 5x plan");
+    expect(sheet).toContain("Session · 5 hours");
+    expect(sheet).toContain("40% used");
+    expect(sheet).toContain("Extra usage");
+    expect(sheet).toContain("13% used");
     await click("Session actions");
     await click("Copy session ID");
     expect(mocks.copy).toHaveBeenCalledWith("native-session");
@@ -894,6 +917,32 @@ describe("agent session menu", () => {
     });
   });
 
+  it("shows account usage mid-turn, with loading and error states", async () => {
+    listSession();
+    mocks.snapshot!.status = "running";
+    mocks.usagePending = true;
+    mocks.usage.mockReturnValueOnce(new Promise(() => {}));
+    await render();
+    await click("Session actions");
+    expect(rows().find(([label]) => label === "Account usage")).toEqual(["Account usage", true]);
+    mocks.usagePending = false;
+    await render();
+    await click("Session actions");
+    expect(rows().find(([label]) => label === "Compact context")).toEqual(["Compact context", true]);
+    expect(rows().find(([label]) => label === "Account usage")).toEqual(["Account usage", false]);
+    await click("Account usage");
+    mocks.usagePending = true;
+    await render();
+    expect(container.textContent).toContain("Loading account usage…");
+    mocks.usagePending = false;
+    mocks.usage.mockRejectedValueOnce(new Error("Claude Code did not report account usage in time."));
+    await click("Done");
+    await click("Session actions");
+    await click("Account usage");
+    expect(container.textContent).toContain("Claude Code did not report account usage in time.");
+    expect(container.textContent).not.toContain("Loading account usage…");
+  });
+
   it("greys session commands while disconnected, hides renaming where unsupported, and waits for the session to load", async () => {
     listSession();
     mocks.status = "reconnecting";
@@ -902,7 +951,7 @@ describe("agent session menu", () => {
     expect(rows()).toEqual([
       ["Rename", true],
       ["Compact context", true],
-      ["Account usage", true],
+      ["Account usage", false],
       ["Open workspace", false],
       ["Copy session ID", false],
       ["Copy workspace path", false],
