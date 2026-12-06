@@ -41,12 +41,12 @@ export function QuestionCard({ part, streamId, imagesAllowed }: {
     });
     return (
       <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 13, backgroundColor: colors.card, overflow: "hidden" }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors.muted, padding: 10 }}>
-          <Ionicons name="checkmark" size={16} color={colors.primary} />
-          <Text style={{ color: colors.foreground, fontFamily: fonts.sansMedium }}>{t("chat.questions.answered")}</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.muted, paddingHorizontal: 14, paddingVertical: 12 }}>
+          <Ionicons name="checkmark" size={18} color={colors.primary} />
+          <Text style={{ color: colors.foreground, fontFamily: fonts.sansMedium, fontSize: 13 }}>{t("chat.questions.answered")}</Text>
         </View>
-        {rows.map((row) => <View key={row.key} style={{ flexDirection: "row", alignItems: "baseline", gap: 8,
-          borderTopWidth: 1, borderColor: colors.border, paddingVertical: 8, paddingHorizontal: 10 }}>
+        {rows.map((row) => <View key={row.key} style={{ flexDirection: "row", alignItems: "baseline", gap: 10,
+          borderTopWidth: 1, borderColor: colors.border, paddingVertical: 10, paddingHorizontal: 14 }}>
           <Text style={{ flex: 1, color: colors.mutedForeground }}>{row.label}</Text>
           <Text style={{ flex: 2, color: colors.foreground, fontFamily: fonts.sansMedium }} selectable>{row.value}</Text>
         </View>)}
@@ -57,7 +57,7 @@ export function QuestionCard({ part, streamId, imagesAllowed }: {
     return <QuestionEditor key={`${streamId}:${part.toolCallId}`} input={part.input} chat={chat}
       streamId={streamId} toolCallId={part.toolCallId} imagesAllowed={imagesAllowed} />;
   }
-  return <Text style={{ color: colors.mutedForeground, padding: 8 }}>
+  return <Text style={{ color: colors.mutedForeground, padding: 12 }}>
     {t(part.output?.status === "skipped" ? "chat.questions.skipped"
       : part.output?.status === "expired" ? "chat.questions.expired" : "chat.questions.closed")}
   </Text>;
@@ -165,19 +165,20 @@ function QuestionEditor({ input, chat, streamId, toolCallId, imagesAllowed }: {
   }
 
   return (
-    <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 13, backgroundColor: colors.card }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, padding: 10, borderBottomWidth: 1, borderColor: colors.border }}>
-        <Ionicons name="chatbubble-outline" size={16} color={colors.mutedForeground} />
-        <Text style={{ flex: 1, color: colors.foreground, fontFamily: fonts.sansMedium, fontSize: 12 }}>{t("chat.questions.title")}</Text>
-        {input.questions.length > 1 && <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>
+    <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 16, backgroundColor: colors.card }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 12,
+        borderBottomWidth: 1, borderColor: colors.border }}>
+        <Ionicons name="chatbubble-outline" size={18} color={colors.mutedForeground} />
+        <Text style={{ flex: 1, color: colors.foreground, fontFamily: fonts.sansMedium, fontSize: 13 }}>{t("chat.questions.title")}</Text>
+        {input.questions.length > 1 && <Text style={{ color: colors.mutedForeground, fontSize: 13 }}>
           {t("chat.questions.progress", { current: step + 1, total: input.questions.length })}
         </Text>}
       </View>
-      <View style={{ gap: 10, padding: 12 }}>
-        <Text accessibilityRole="header" style={{ color: colors.foreground, fontFamily: fonts.sansSemiBold, fontSize: 17 }}>
+      <View style={{ gap: 14, padding: 16 }}>
+        <Text accessibilityRole="header" style={{ color: colors.foreground, fontFamily: fonts.sansSemiBold, fontSize: 18, lineHeight: 24 }}>
           {question.title}
         </Text>
-        {!!question.description && <Text style={{ color: colors.mutedForeground }}>{question.description}</Text>}
+        {!!question.description && <Text style={{ color: colors.mutedForeground, fontSize: 15, lineHeight: 21 }}>{question.description}</Text>}
         {question.fields.map((field, position) => (
           <QuestionControl key={`${step}-${position}`} field={field} value={draft[step][position]}
             showLabel={question.fields.length > 1 || field.type !== "select" && field.type !== "multiselect" && field.type !== "boolean"}
@@ -191,11 +192,12 @@ function QuestionEditor({ input, chat, streamId, toolCallId, imagesAllowed }: {
           {t(uploading ? "chat.questions.uploading" : "chat.questions.sending")}
         </Text>}
       </View>
-      {(previous || next) && <View style={{ flexDirection: "row", gap: 12, marginHorizontal: 12, paddingVertical: 7, borderTopWidth: 1, borderColor: colors.border }}>
+      {(previous || next) && <View style={{ flexDirection: "row", gap: 18, marginHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderColor: colors.border }}>
         {previous && <Neighbor label={t("chat.questions.previousQuestion")} title={previous.title} />}
         {next && <Neighbor label={t("chat.questions.nextQuestion")} title={next.title} alignRight={Boolean(previous)} />}
       </View>}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 3, paddingHorizontal: 8, paddingBottom: 8 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10,
+        paddingHorizontal: 12, paddingTop: 4, paddingBottom: 12 }}>
         {previous && <Action label={t("chat.questions.back")} disabled={busy} onPress={() => move(step - 1)} />}
         <View style={{ flex: 1 }} />
         <Action label={t("chat.questions.skip")} disabled={busy} onPress={() => void send({ status: "skipped" })} />
@@ -224,9 +226,9 @@ function QuestionControl({ field, value, showLabel, disabled, uploads, existingF
   const { colors, fonts } = useTheme();
   const [showFiles, setShowFiles] = useState(false);
   const label = `${field.label}${field.optional ? ` (${t("chat.questions.optional")})` : ""}`;
-  const inputStyle = { color: colors.foreground, minHeight: 44, padding: 8, borderRadius: 8, borderWidth: 1, borderColor: colors.border };
-  const legend = (showLabel || field.optional) && <Text style={{ color: colors.foreground, fontFamily: fonts.sansMedium }}>{label}</Text>;
-  const description = field.description && <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>{field.description}</Text>;
+  const inputStyle = { color: colors.foreground, minHeight: 48, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: colors.border, fontSize: 15 };
+  const legend = (showLabel || field.optional) && <Text style={{ color: colors.foreground, fontFamily: fonts.sansMedium, fontSize: 15, lineHeight: 20 }}>{label}</Text>;
+  const description = field.description && <Text style={{ color: colors.mutedForeground, fontSize: 13, lineHeight: 18 }}>{field.description}</Text>;
   if (field.type === "select" || field.type === "multiselect" || field.type === "boolean") {
     const selected = value && typeof value === "object" && "choices" in value ? value : null;
     const options = field.type === "boolean"
@@ -234,7 +236,7 @@ function QuestionControl({ field, value, showLabel, disabled, uploads, existingF
       : field.options ?? [];
     const multiple = field.type === "multiselect";
     return (
-      <View style={{ gap: 5 }}>
+      <View style={{ gap: 8 }}>
         {legend}
         {description}
         {options.map((option, index) => <Choice key={index} label={option.label} description={option.description}
@@ -256,14 +258,14 @@ function QuestionControl({ field, value, showLabel, disabled, uploads, existingF
     const available = existingFiles.filter((file) => !selected.includes(file.url));
     const multiple = questionFileLimit(field) > 1;
     return (
-      <View style={{ gap: 5 }}>
+      <View style={{ gap: 8 }}>
         {legend}
         {description}
         <Action label={t(multiple ? "chat.questions.selectFiles" : selected.length ? "chat.questions.replaceFile" : "chat.questions.selectFile")}
           disabled={disabled} onPress={onPick} />
         {!!available.length && (
           <Pressable disabled={disabled} onPress={() => setShowFiles((value) => !value)}
-            accessibilityRole="button" accessibilityState={{ expanded: showFiles }} style={{ minHeight: 44, justifyContent: "center" }}>
+            accessibilityRole="button" accessibilityState={{ expanded: showFiles }} style={{ minHeight: 48, justifyContent: "center", paddingHorizontal: 4 }}>
             <Text style={{ color: colors.mutedForeground }}>{t("chat.questions.fromChat")}</Text>
           </Pressable>
         )}
@@ -287,7 +289,7 @@ function QuestionControl({ field, value, showLabel, disabled, uploads, existingF
   }
   if (field.type === "date") {
     return (
-      <View style={{ gap: 5 }}>
+      <View style={{ gap: 8 }}>
         {description}
         <QuestionDatePicker label={label} value={typeof value === "string" ? value : ""} disabled={disabled} onChange={onChange} />
       </View>
@@ -296,10 +298,10 @@ function QuestionControl({ field, value, showLabel, disabled, uploads, existingF
   if (field.type === "dateRange") {
     const range = value && typeof value === "object" && "start" in value ? value : { start: "", end: "" };
     return (
-      <View style={{ gap: 5 }}>
+      <View style={{ gap: 8 }}>
         {legend}
         {description}
-        <View style={{ flexDirection: "row", gap: 6 }}>
+        <View style={{ flexDirection: "row", gap: 10 }}>
           <QuestionDatePicker label={t("chat.questions.startDate")} value={range.start} disabled={disabled}
             onChange={(start) => onChange({ ...range, start })} />
           <QuestionDatePicker label={t("chat.questions.endDate")} value={range.end} disabled={disabled}
@@ -311,7 +313,7 @@ function QuestionControl({ field, value, showLabel, disabled, uploads, existingF
     );
   }
   return (
-    <View style={{ gap: 5 }}>
+    <View style={{ gap: 8 }}>
       {legend}
       {description}
       {field.type === "text"
@@ -332,12 +334,13 @@ function Choice({ label, description, checked, multiple, disabled, onPress }: {
   return (
     <Pressable accessibilityRole={multiple ? "checkbox" : "radio"} accessibilityState={{ checked, disabled }}
       disabled={disabled} onPress={onPress}
-      style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8, padding: 8, borderRadius: 9,
-        borderWidth: 1, borderColor: checked ? colors.ring : colors.border, backgroundColor: checked ? colors.accent : colors.card }}>
-      <Ionicons name={icon} size={19} color={checked ? colors.primary : colors.mutedForeground} />
-      <View style={{ flex: 1 }}>
-        <Text style={{ color: colors.foreground, fontFamily: fonts.sansMedium }}>{label}</Text>
-        {!!description && <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>{description}</Text>}
+      style={{ minHeight: 52, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 12, paddingVertical: 10,
+        borderRadius: 11, borderWidth: 1, borderColor: checked ? colors.ring : colors.border,
+        backgroundColor: checked ? colors.accent : colors.card }}>
+      <Ionicons name={icon} size={22} color={checked ? colors.primary : colors.mutedForeground} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={{ color: colors.foreground, fontFamily: fonts.sansMedium, fontSize: 15, lineHeight: 20 }}>{label}</Text>
+        {!!description && <Text style={{ color: colors.mutedForeground, fontSize: 13, lineHeight: 18 }}>{description}</Text>}
       </View>
     </Pressable>
   );
@@ -346,9 +349,9 @@ function Choice({ label, description, checked, multiple, disabled, onPress }: {
 function Neighbor({ label, title, alignRight }: { label: string; title: string; alignRight?: boolean }) {
   const { colors } = useTheme();
   const textAlign = alignRight ? "right" : "left";
-  return <View style={{ flex: 1, gap: 2 }}>
-    <Text style={{ textAlign, fontSize: 11, color: colors.mutedForeground }}>{label}</Text>
-    <Text style={{ textAlign, fontSize: 12, color: colors.foreground }}>{title}</Text>
+  return <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+    <Text style={{ textAlign, fontSize: 12, lineHeight: 16, color: colors.mutedForeground }}>{label}</Text>
+    <Text style={{ textAlign, fontSize: 13, lineHeight: 18, color: colors.foreground }}>{title}</Text>
   </View>;
 }
 
@@ -358,9 +361,10 @@ function Action({ label, primary, disabled, onPress }: {
   const { colors, fonts } = useTheme();
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
-      style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 9, borderRadius: 8, opacity: disabled ? 0.55 : 1,
+      style={{ minHeight: 48, minWidth: 76, flexDirection: "row", alignItems: "center", justifyContent: "center",
+        paddingHorizontal: 16, borderRadius: 10, opacity: disabled ? 0.55 : 1,
         backgroundColor: primary ? colors.primary : colors.muted }}>
-      <Text style={{ color: primary ? colors.primaryForeground : colors.foreground, fontFamily: fonts.sansMedium, fontSize: 13 }}>
+      <Text style={{ color: primary ? colors.primaryForeground : colors.foreground, fontFamily: fonts.sansMedium, fontSize: 15 }}>
         {label}
       </Text>
     </Pressable>
