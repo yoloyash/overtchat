@@ -226,8 +226,14 @@ test("a server from before forks offers none", async ({ page }) => {
     await route.fulfill({ response, json: body });
   });
 
+  // The missing fork button only means something once the edited
+  // capabilities have arrived.
+  const capabilities = page.waitForResponse("**/api/capabilities");
   await page.goto("/chat/source-chat");
+  await capabilities;
   const reply = turn(page, "Second answer");
   await expect(reply.getByRole("button", { name: "Regenerate" })).toBeVisible();
   await expect(reply.getByRole("button", { name: FORK_LABEL })).toHaveCount(0);
+  // A capabilities refetch may still be in flight when the test ends.
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
