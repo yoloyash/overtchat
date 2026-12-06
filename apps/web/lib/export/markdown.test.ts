@@ -168,6 +168,76 @@ describe("chatToMarkdown", () => {
     expect(markdown).not.toContain("Not exported.");
   });
 
+  it("lists answered questions in place and leaves out skipped ones", () => {
+    const markdown = chatToMarkdown(
+      chat([
+        message("a", "assistant", [
+          {
+            type: "tool-ask_question",
+            toolCallId: "ask",
+            state: "output-available",
+            input: {
+              questions: [
+                {
+                  title: "Which format suits you?",
+                  shortTitle: "Format",
+                  fields: [
+                    {
+                      type: "select",
+                      label: "Format",
+                      options: [{ label: "PDF" }, { label: "Slides" }],
+                      allowOther: true,
+                    },
+                  ],
+                },
+                {
+                  title: "Anything else?",
+                  fields: [
+                    { type: "boolean", label: "Include *notes*" },
+                    { type: "file", label: "Source" },
+                    { type: "text", label: "Skipped", optional: true },
+                  ],
+                },
+              ],
+            },
+            output: {
+              status: "answered",
+              answers: [
+                [{ choices: [1], other: "Word" }],
+                [true, { uploads: ["/api/uploads/brief"] }, null],
+              ],
+              files: [
+                { url: "/api/uploads/brief", filename: "brief_v1.txt", mediaType: "text/plain" },
+              ],
+            },
+          },
+          {
+            type: "tool-ask_question",
+            toolCallId: "skipped",
+            state: "output-available",
+            input: { questions: [{ title: "Later?", fields: [{ type: "boolean", label: "Later" }] }] },
+            output: { status: "skipped" },
+          },
+          { type: "text", text: "Here is the plan." },
+        ]),
+      ]),
+      options,
+    );
+
+    expect(markdown).toContain(
+      [
+        "*Answered questions*",
+        "",
+        "- Format: Slides, Word",
+        "- Include \\*notes\\*: Yes",
+        "- Source: brief\\_v1.txt",
+        "",
+        "Here is the plan.",
+      ].join("\n"),
+    );
+    expect(markdown).not.toContain("Later");
+  });
+
   it("leaves out system prompts, compaction markers and turns with nothing to read", () => {
     const markdown = chatToMarkdown(
       chat(

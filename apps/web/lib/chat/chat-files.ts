@@ -1,5 +1,6 @@
 import type { UIMessage } from "ai";
 import {
+  answeredQuestion,
   codeExecutionFiles,
   isCodeExecutionPart,
   isGeneratedImage,
@@ -77,8 +78,8 @@ export function listChatFiles(
         for (const file of codeExecutionFiles(part)) {
           add(uploadIdFromUrl(file.url), file.name, file.mediaType, true);
         }
-      } else if (isQuestionToolPart(part) && part.output?.status === "answered") {
-        for (const file of part.output.files) {
+      } else if (isQuestionToolPart(part)) {
+        for (const file of answeredQuestion(part)?.files ?? []) {
           add(uploadIdFromUrl(file.url), file.filename, file.mediaType);
         }
       } else if (
@@ -95,6 +96,29 @@ export function listChatFiles(
     }
   }
   return files;
+}
+
+/**
+ * Appends uploads that arrive during a reply, such as a question's answer, to
+ * the conversation's list in place. The file, document and code tools hold
+ * this list and read it on each call, so they reach the new files in the same
+ * reply. Existing entries keep their names; new ones are numbered after them.
+ */
+export function appendChatFiles(
+  files: ChatFile[],
+  added: readonly { url: string; filename: string; mediaType: string }[],
+): void {
+  const next = listChatFiles(
+    [
+      {
+        id: "appended-files",
+        role: "user",
+        parts: added.map((file) => ({ type: "file", ...file })),
+      },
+    ],
+    files,
+  );
+  files.push(...next.slice(files.length));
 }
 
 export function isDocumentFile(file: Pick<ChatFile, "mediaType">): boolean {

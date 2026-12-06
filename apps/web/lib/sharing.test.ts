@@ -284,6 +284,48 @@ describe("shared content projection", () => {
     ]);
   });
 
+  it("publishes answered questions and points their files at the share snapshot", () => {
+    const question = {
+      type: "tool-ask_question",
+      toolCallId: "ask",
+      state: "output-available",
+      input: {
+        questions: [{
+          title: "Which document?",
+          fields: [{ type: "file", label: "Document" }, { type: "text", label: "Focus" }],
+        }],
+      },
+      output: {
+        status: "answered",
+        answers: [[{ uploads: ["/api/uploads/brief"] }, "Dates"]],
+        files: [{ url: "/api/uploads/brief", filename: "brief.txt", mediaType: "text/plain" }],
+      },
+      callProviderMetadata: { secret: true },
+    };
+    const replaced: string[] = [];
+    const [message] = mapUploadReferences(
+      sharedMessages([{ id: "a", role: "assistant", parts: [question] as UIMessage["parts"] }]),
+      (id) => {
+        replaced.push(id);
+        return `/api/share/token/files/${id}`;
+      },
+    );
+    expect(replaced).toEqual(["brief", "brief"]);
+    expect(message.parts).toEqual([
+      {
+        type: "tool-ask_question",
+        toolCallId: "ask",
+        state: "output-available",
+        input: question.input,
+        output: {
+          status: "answered",
+          answers: [[{ uploads: ["/api/share/token/files/brief"] }, "Dates"]],
+          files: [{ ...question.output.files[0], url: "/api/share/token/files/brief" }],
+        },
+      },
+    ]);
+  });
+
   it("publishes code runs and points their files at the share snapshot", () => {
     const run = {
       type: "tool-run_python",

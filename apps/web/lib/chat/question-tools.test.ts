@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({ getUpload: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db/uploads", () => ({ getUpload: mocks.getUpload, readFetchedImage: vi.fn() }));
 
-import { answerQuestion, createQuestionTools } from "./question-tools";
+import { answerQuestion, createQuestionTools, questionInputSchema } from "./question-tools";
 
 function openQuestion(input: QuestionInput) {
   const scope = { streamId: crypto.randomUUID(), userId: "owner", chatId: "chat", supportsImageInput: false };
@@ -20,18 +20,34 @@ function openQuestion(input: QuestionInput) {
 }
 
 describe("chat questions", () => {
+  it("rejects choice fields without distinct options before asking", () => {
+    const ask = (field: Record<string, unknown>) =>
+      questionInputSchema.safeParse({ questions: [{ title: "Pick", fields: [{ label: "Pick", ...field }] }] }).success;
+    expect(ask({ type: "select" })).toBe(false);
+    expect(ask({ type: "multiselect", options: [{ label: "A" }, { label: "A" }] })).toBe(false);
+    expect(ask({ type: "number" })).toBe(false);
+    expect(ask({ type: "select", options: [{ label: "A" }, { label: "B" }] })).toBe(true);
+    expect(ask({ type: "text" })).toBe(true);
+  });
+
   it("only accepts the active chat owner's valid answer once", async () => {
     const { scope, toolCallId, result } = openQuestion({
-      questions: [{ title: "When?", fields: [{ label: "Dates", type: "dateRange" }] }],
+      questions: [{
+        title: "Which format?",
+        fields: [{ label: "Format", type: "select", options: [{ label: "PDF" }, { label: "Slides" }] }],
+      }],
     });
-    const answer = { status: "answered" as const, answers: [[{ start: "2026-03-01", end: "2026-03-10" }]] };
+    const answer = { status: "answered" as const, answers: [[{ choices: [1] }]] };
     expect(await answerQuestion({ ...scope, userId: "other" }, toolCallId, answer)).toBe("closed");
     expect(await answerQuestion({ ...scope, chatId: "other" }, toolCallId, answer)).toBe("closed");
     expect(await answerQuestion(scope, toolCallId, {
-      status: "answered", answers: [[{ start: "2026-02-29", end: "2026-03-10" }]],
+      status: "answered", answers: [[{ choices: [2] }]],
     })).toBe("invalid");
     expect(await answerQuestion(scope, toolCallId, {
-      status: "answered", answers: [[{ start: "2026-03-11", end: "2026-03-10" }]],
+      status: "answered", answers: [[{ choices: [0, 1] }]],
+    })).toBe("invalid");
+    expect(await answerQuestion(scope, toolCallId, {
+      status: "answered", answers: [[{ choices: [], other: "Word" }]],
     })).toBe("invalid");
     expect(await answerQuestion(scope, toolCallId, answer)).toBe("accepted");
     expect(await result).toEqual({ ...answer, files: [] });

@@ -12,10 +12,14 @@ import {
 import { apiUrl } from "@/lib/api-url";
 import { i18n } from "@overtchat/shared/i18n";
 
+/** Uploads one file for a chat; the composer and question cards share it. */
 export async function uploadChatAttachment(file: File) {
   const form = new FormData();
   form.append("file", file);
-  const res = await fetch(apiUrl("/api/uploads"), { method: "POST", body: form });
+  const res = await fetch(apiUrl("/api/uploads"), {
+    method: "POST",
+    body: form,
+  });
   const json = (await res.json().catch(() => ({}))) as AttachmentMeta & {
     url?: string;
     mediaType?: string;
@@ -24,7 +28,10 @@ export async function uploadChatAttachment(file: File) {
     error?: string;
   };
   if (!res.ok || !json.url || !json.mediaType) {
-    throw new Error(json.error ?? i18n.t("chat.composer.uploadFailedStatus", { status: res.status }));
+    throw new Error(
+      json.error ??
+        i18n.t("chat.composer.uploadFailedStatus", { status: res.status }),
+    );
   }
   return { ...json, url: json.url, mediaType: json.mediaType };
 }

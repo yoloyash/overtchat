@@ -12,6 +12,31 @@ export interface AttachmentMeta {
   localUri?: string;
 }
 
+/** Document types the file picker offers; the server can read each of them. */
+export const DOCUMENT_PICKER_TYPES = [
+  "application/pdf",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.ms-excel",
+  "text/*",
+] as const;
+
+/**
+ * Whether a picked file has one of the picker's types. Some Android pickers
+ * ignore the type filter, so a choice is checked before it is uploaded.
+ */
+export function matchesPickerType(
+  mimeType: string | undefined,
+  types: readonly string[],
+): boolean {
+  if (!mimeType) return false;
+  return types.some((type) =>
+    type.endsWith("/*")
+      ? mimeType.startsWith(type.slice(0, -1))
+      : mimeType === type,
+  );
+}
+
 export function formatSize(bytes: number, t: TFunction): string {
   if (bytes < 1024) return t("chat.files.sizeBytes", { size: bytes });
   if (bytes < 1024 * 1024) {
