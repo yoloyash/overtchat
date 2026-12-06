@@ -5,6 +5,8 @@
 @import "katex/dist/katex.min.css";
 @import "@xterm/xterm/css/xterm.css";
 
+/* npm may install Streamdown in the web workspace instead of hoisting it. */
+@source "../node_modules/streamdown/dist/*.js";
 @source "../../../node_modules/streamdown/dist/*.js";
 @source "../../../node_modules/@streamdown/code/dist/*.js";
 @source "../../../node_modules/@streamdown/math/dist/*.js";

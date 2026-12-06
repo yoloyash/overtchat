@@ -121,7 +121,10 @@ async function setup(page: Page) {
         {
           type: "text",
           text:
-            "## Research result\n\nA useful finding.\n\n```js\nconst answer = 42;\n```\n\n| Item | Value |\n| --- | --- |\n| Answer | 42 |\n\nInline math: $$x^2$$." +
+            "## Research result\n\nA useful finding." +
+            "\n\n1. Review the evidence\n2. Compare the results" +
+            "\n\nSources:\n\n- Primary source\n- Supporting reference" +
+            "\n\n```js\nconst answer = 42;\n```\n\n| Item | Value |\n| --- | --- |\n| Answer | 42 |\n\nInline math: $$x^2$$." +
             `\n\nRead <a href="${document.url}">original notes</a>.`,
         },
         {
@@ -231,6 +234,12 @@ test("creates, previews, updates and revokes a complete chat; anonymous readers 
     await expect(
       reader.getByRole("heading", { name: "Research result", exact: true }),
     ).toBeVisible();
+    await expect(
+      reader.locator("ol").filter({ hasText: "Review the evidence" }),
+    ).toHaveCSS("list-style-type", "decimal");
+    await expect(
+      reader.locator("ul").filter({ hasText: "Supporting reference" }),
+    ).toHaveCSS("list-style-type", "disc");
     await expect(reader.getByRole("table")).toBeVisible();
     await expect(reader.locator(".katex").first()).toBeVisible();
     await expect(
