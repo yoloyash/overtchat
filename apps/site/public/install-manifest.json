@@ -1,7 +1,7 @@
 {
   "format": 1,
   "cliVersion": "0.10.0",
-  "appVersion": "0.38.0",
+  "appVersion": "0.38.1",
   "voiceVersion": "0.1.4",
   "connectorVersion": "0.24.0",
   "sttVersion": "0.1.1",
