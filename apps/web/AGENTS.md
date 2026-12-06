@@ -100,6 +100,14 @@ one reply. Message IDs are unique across chats, so the copies take new ones:
 anything a message stores about another message by ID must be carried over in
 `lib/chat/fork.ts`, as the interface action and the context checkpoint are.
 
+An escalation (`lib/chat/escalate.ts`) turns a chat's messages up to one reply
+into the context of a new agent session. It reuses the agent fork's draft slot
+and `/agents/new`, but passes `escalate=1` so the setup picker stays open: no
+agent or workspace is chosen yet, unlike a fork, which keeps its agent. Only
+administrators can escalate, as agent sessions run commands on the connector's
+machine. A chat loads its history in pages, so the context must be built from
+the complete list, not just the messages already on screen.
+
 A saved chat's reply is published to `lib/streams/reply-events.ts` as it is
 generated, and runs to its end whoever is reading. A send that accepts JSON is
 answered with a receipt naming the reply (`{ streamId }`); the client then reads

@@ -120,6 +120,14 @@ import {
   type RealtimeVoiceSessionHandle,
 } from "./RealtimeVoiceSession";
 import { apiUrl } from "@/lib/api-url";
+import type {
+  AgentConnectionListItem,
+  AgentForkContext,
+} from "@overtchat/agent-bridge";
+import { buildChatEscalationContext } from "@/lib/chat/escalate";
+import { agentConnectionListQuery } from "@/lib/queries/agentConnections";
+import { recentAgentSetups } from "@/lib/agents/setups";
+import { agentForkDraftKey } from "@/lib/agents/sessionDraft";
 
 const MESSAGE_STATS_STORAGE_KEY = "overtchat_stats_for_nerds";
 const REASONING_LEVELS_STORAGE_KEY = "overtchat_reasoning_levels";
@@ -449,42 +457,60 @@ export function ChatArea({
   // already loading, so that load carries on to the end.
   const loadAllOlderMessagesRef = useRef(false);
   const [olderMessagesFailed, setOlderMessagesFailed] = useState(false);
-  const loadOlderPages = useCallback(async (all: boolean) => {
-    if (all) loadAllOlderMessagesRef.current = true;
-    if (!olderMessageCursor || loadingOlderMessagesRef.current) return;
-    loadingOlderMessagesRef.current = true;
-    setOlderMessagesFailed(false);
-    let cursor: string | null = olderMessageCursor;
-    try {
-      do {
-        const page = await loadOlderMessages({
-          cursor,
-          limit: loadAllOlderMessagesRef.current
-            ? CHAT_MESSAGE_MAX_PAGE_SIZE
-            : undefined,
+  /** Resolves with the complete list, so a caller can use it before the state settles. */
+  const loadOlderPages = useCallback(
+    async (all: boolean): Promise<UIMessage[] | null> => {
+      if (all) loadAllOlderMessagesRef.current = true;
+      if (!olderMessageCursor || loadingOlderMessagesRef.current) return null;
+      loadingOlderMessagesRef.current = true;
+      setOlderMessagesFailed(false);
+      const loaded: UIMessage[] = [];
+      let cursor: string | null = olderMessageCursor;
+      try {
+        do {
+          const page = await loadOlderMessages({
+            cursor,
+            limit: loadAllOlderMessagesRef.current
+              ? CHAT_MESSAGE_MAX_PAGE_SIZE
+              : undefined,
+          });
+          addLoadedMessages(page);
+          const known = new Set([...loaded, ...messages].map(({ id }) => id));
+          loaded.unshift(
+            ...page.messages.filter(({ id }) => !known.has(id)),
+          );
+          setMessages((current) => {
+            const currentIds = new Set(current.map(({ id }) => id));
+            return [
+              ...page.messages.filter(({ id }) => !currentIds.has(id)),
+              ...current,
+            ];
+          });
+          setOlderMessageCursor(page.nextCursor);
+          cursor = page.nextCursor;
+        } while (loadAllOlderMessagesRef.current && cursor);
+        return [...loaded, ...messages];
+      } catch {
+        setOlderMessagesFailed(true);
+        toast.error({
+          title: t("chat.errors.loadOlderTitle"),
+          description: t("chat.errors.checkConnection"),
         });
-        addLoadedMessages(page);
-        setMessages((current) => {
-          const currentIds = new Set(current.map(({ id }) => id));
-          return [
-            ...page.messages.filter(({ id }) => !currentIds.has(id)),
-            ...current,
-          ];
-        });
-        setOlderMessageCursor(page.nextCursor);
-        cursor = page.nextCursor;
-      } while (loadAllOlderMessagesRef.current && cursor);
-    } catch {
-      setOlderMessagesFailed(true);
-      toast.error({
-        title: t("chat.errors.loadOlderTitle"),
-        description: t("chat.errors.checkConnection"),
-      });
-    } finally {
-      loadingOlderMessagesRef.current = false;
-      loadAllOlderMessagesRef.current = false;
-    }
-  }, [addLoadedMessages, loadOlderMessages, olderMessageCursor, setMessages, t]);
+        return null;
+      } finally {
+        loadingOlderMessagesRef.current = false;
+        loadAllOlderMessagesRef.current = false;
+      }
+    },
+    [
+      addLoadedMessages,
+      loadOlderMessages,
+      messages,
+      olderMessageCursor,
+      setMessages,
+      t,
+    ],
+  );
   const handleLoadOlderMessages = useCallback(
     () => loadOlderPages(false),
     [loadOlderPages],
@@ -790,6 +816,66 @@ export function ChatArea({
           }),
       },
     );
+  }
+
+  async function handleEscalate(messageId: string) {
+    if (loadingOlderMessagesRef.current) {
+      toast.error({
+        title: t("chat.messages.escalateFailed"),
+        description: t("chat.errors.tryAgain"),
+      });
+      return;
+    }
+    // A cold cache must not read as "no connections".
+    let connections: AgentConnectionListItem[];
+    try {
+      connections = await qc.fetchQuery(agentConnectionListQuery);
+    } catch {
+      toast.error({
+        title: t("chat.messages.escalateFailed"),
+        description: t("chat.errors.tryAgain"),
+      });
+      return;
+    }
+    const target = recentAgentSetups(connections, t)[0];
+    if (!target) {
+      toast.error({
+        title: t("chat.messages.escalateNoAgents"),
+        description: t("chat.messages.escalateNoAgentsHint"),
+      });
+      return;
+    }
+    // A long chat loads its history in pages; the context must hold all of it.
+    const history =
+      olderMessageCursor !== null ? await loadOlderPages(true) : messages;
+    if (!history) return;
+    const chatTitle =
+      chats?.find((chat) => chat.id === chatId)?.title ?? undefined;
+    const context = buildChatEscalationContext(history, messageId, chatTitle);
+    if (!context.ok) {
+      toast.error({
+        title: t("chat.messages.escalateFailed"),
+        description: t(
+          context.reason === "too-large"
+            ? "chat.messages.escalateTooLarge"
+            : "chat.messages.escalateMessageMissing",
+        ),
+      });
+      return;
+    }
+    const draft: AgentForkContext = { text: context.text, launchConfig: {} };
+    const draftId = generateId();
+    window.sessionStorage.setItem(agentForkDraftKey(draftId), JSON.stringify(draft));
+    void navigate({
+      to: "/agents/new",
+      search: {
+        workspaceId: target.workspaceId,
+        provider: target.provider,
+        fork: draftId,
+        chooseWorkspace: "1",
+        escalate: "1",
+      },
+    });
   }
 
   function handleCompact() {
@@ -1135,6 +1221,7 @@ export function ChatArea({
                 ? handleFork
                 : undefined
             }
+            onEscalate={isAdmin ? handleEscalate : undefined}
                 onImageReference={imageAvailable && imageCapability?.supportsEditing !== false ? (file) => {
                   composerRef.current?.addReference(file);
                   setImageOptions({ size: "auto", quality: "auto" });

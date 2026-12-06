@@ -190,6 +190,14 @@ export const chat: Translation["chat"] = {
     continueResponse: "Continuer la réponse",
     forkFromResponse: "Dupliquer à partir de cette réponse",
     forkFailed: "Impossible de dupliquer le chat",
+    escalateToAgent: "Transférer à un agent",
+    escalateFailed: "Impossible de transférer à un agent",
+    escalateTooLarge:
+      "Ce chat est trop long pour être joint. Transférez à partir d’une réponse plus ancienne.",
+    escalateMessageMissing: "Cette réponse n’est plus disponible. Réessayez.",
+    escalateNoAgents: "Aucun espace de travail d’agent disponible",
+    escalateNoAgentsHint:
+      "Configurez d’abord une connexion d’agent avec un dossier, puis réessayez.",
     editMessage: "Modifier le message",
     copyFailedTitle: "Échec de la copie",
     copyFailedDescription:

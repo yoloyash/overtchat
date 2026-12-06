@@ -5,6 +5,8 @@ import {
   projectAgentTranscript,
 } from "./agent-presentation";
 
+export const AGENT_HISTORY_MAX_CHARS = 180_000;
+
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === "object"
     ? (value as Record<string, unknown>)
@@ -122,7 +124,7 @@ export function buildAgentForkContext(
     lines.join("\n"),
     "--- End of prior conversation ---",
   ].join("\n\n");
-  if (text.length > 180_000)
+  if (text.length > AGENT_HISTORY_MAX_CHARS)
     throw new Error(
       "This conversation is too large to attach. Fork from an earlier response.",
     );

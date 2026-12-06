@@ -57,7 +57,9 @@ export function AgentSetupPicker({
   provider,
   lockedProvider = null,
   fork = null,
+  escalate = false,
   focusWorkspace = false,
+  defaultOpenWorkspace = false,
 }: {
   setups: AgentSetup[];
   /** What is already attached, for the dialog that adds a folder. */
@@ -68,8 +70,12 @@ export function AgentSetupPicker({
   lockedProvider?: AgentProviderId | null;
   /** The forked conversation to carry along when the setup changes. */
   fork?: string | null;
+  /** The draft is a chat escalation, whose agent stays open. */
+  escalate?: boolean;
   /** Land on the folder pill, for moving a fork elsewhere. */
   focusWorkspace?: boolean;
+  /** Open the folder list, for choosing where an escalation lands. */
+  defaultOpenWorkspace?: boolean;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -109,6 +115,7 @@ export function AgentSetupPicker({
         workspaceId: agent.workspaceId,
         provider: agent.provider,
         fork: fork ?? undefined,
+        escalate: escalate ? "1" : undefined,
       },
       replace: true,
     });
@@ -168,6 +175,7 @@ export function AgentSetupPicker({
       )}
       <Select
         value={current.workspacePath}
+        defaultOpen={defaultOpenWorkspace}
         // The agent stays if the machine has it; otherwise the folder's last-used agent.
         onValueChange={(path) => {
           if (path === ADD_WORKSPACE) {

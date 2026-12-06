@@ -174,6 +174,14 @@ export const chat = {
     continueResponse: "Continue response",
     forkFromResponse: "Fork from this response",
     forkFailed: "Couldn't fork chat",
+    escalateToAgent: "Escalate to agent",
+    escalateFailed: "Couldn't escalate to agent",
+    escalateTooLarge:
+      "This chat is too long to attach. Escalate from an earlier reply.",
+    escalateMessageMissing: "That reply is no longer available. Try again.",
+    escalateNoAgents: "No agent workspaces available",
+    escalateNoAgentsHint:
+      "Set up an Agent Connection with a folder first, then try again.",
     editMessage: "Edit message",
     copyFailedTitle: "Failed to copy",
     copyFailedDescription: "Clipboard access was denied by the browser.",
