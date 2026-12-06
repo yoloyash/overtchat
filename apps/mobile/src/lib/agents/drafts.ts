@@ -40,6 +40,32 @@ function read() {
   return drafts!;
 }
 
+/** Writes the shared draft file; false when the device storage refused it. */
+function persist(): boolean {
+  try {
+    directory.create({ intermediates: true, idempotent: true });
+    file.write(JSON.stringify(read()));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Stores a draft for a screen that is about to open. The chat screen uses this
+ * to hand an escalation's context to the new agent session before navigating.
+ */
+export function writeAgentDraft(
+  id: string,
+  userId: string | null | undefined,
+  next: AgentDraft,
+): boolean {
+  const key = JSON.stringify([getApiBase(), userId, id]);
+  read()[key] = next;
+  listeners.forEach((listener) => listener());
+  return persist();
+}
+
 export function useAgentDraft(id: string) {
   const { t } = useTranslation();
   const session = getAuthClient().useSession();
@@ -54,13 +80,7 @@ export function useAgentDraft(id: string) {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   function flush() {
     clearTimeout(timer.current);
-    try {
-      directory.create({ intermediates: true, idempotent: true });
-      file.write(JSON.stringify(read()));
-      setHasStorageError(false);
-    } catch {
-      setHasStorageError(true);
-    }
+    setHasStorageError(!persist());
   }
   function setDraft(
     next: AgentDraft | ((draft: AgentDraft) => AgentDraft),

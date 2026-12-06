@@ -13,7 +13,8 @@ export type MessageAction =
   | "edit"
   | "regenerate"
   | "continue"
-  | "fork";
+  | "fork"
+  | "escalate";
 
 const ACTION_META = {
   copy: { labelKey: "common.actions.copy", icon: "copy" },
@@ -21,6 +22,7 @@ const ACTION_META = {
   regenerate: { labelKey: "chat.messages.regenerate", icon: "rotate-ccw" },
   continue: { labelKey: "chat.messages.continueResponse", icon: "play" },
   fork: { labelKey: "chat.messages.forkFromResponse", icon: "git-branch" },
+  escalate: { labelKey: "chat.messages.escalateToAgent", icon: "cpu" },
 } as const satisfies Record<
   MessageAction,
   { labelKey: string; icon: React.ComponentProps<typeof Feather>["name"] }

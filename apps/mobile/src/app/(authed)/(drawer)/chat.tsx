@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useChat } from "@ai-sdk/react";
 import {
   ChatReplyTransport,
+  buildChatEscalationContext,
   hasScheduledTaskChange,
   hasSuccessfulMemoryMutation,
   modelSupportsChatReasoningLevel,
@@ -79,6 +80,9 @@ import { useChatQueue } from "@/lib/chat/useChatQueue";
 import { replyLifecycle } from "@/lib/chat/replyLifecycle";
 import { useChatGeneration } from "@/lib/chat/useChatGeneration";
 import { useChatMessages } from "@/lib/queries/chatMessages";
+import { fetchAgentConnections } from "@/lib/queries/agents";
+import { recentAgentSetups } from "@/lib/agents/setups";
+import { writeAgentDraft } from "@/lib/agents/drafts";
 import { useModelConfigs } from "@/lib/queries/modelConfigs";
 import { useOptionalProject } from "@/lib/queries/projects";
 import type { ChatListItem } from "@/lib/queries/chats";
@@ -219,6 +223,7 @@ function ChatSurface({
   const keyboardVisible = useKeyboardState((state) => state.isVisible);
   const { startNewChat, openChat } = useChatSession();
   const forkChat = useForkChat();
+  const escalating = useRef(false);
   const qc = useQueryClient();
   const baseURL = useMemo(() => getApiBase(), []);
   const session = useAuthSession();
@@ -847,6 +852,84 @@ function ChatSurface({
     );
   }
 
+  function handleEscalate(messageId: string) {
+    if (voice.busy || streaming || !chatPersisted || escalating.current) return;
+    escalating.current = true;
+    void startEscalation(messageId)
+      .catch(() =>
+        toastError(
+          t("chat.messages.escalateFailed"),
+          t("chat.errors.tryAgain"),
+        ),
+      )
+      .finally(() => {
+        escalating.current = false;
+      });
+  }
+
+  async function startEscalation(messageId: string) {
+    let connections: Awaited<ReturnType<typeof fetchAgentConnections>>;
+    try {
+      connections = await qc.fetchQuery({
+        queryKey: queryKeys.agentConnections(baseURL),
+        queryFn: fetchAgentConnections,
+      });
+    } catch {
+      toastError(
+        i18n.t("chat.messages.escalateFailed"),
+        i18n.t("chat.errors.tryAgain"),
+      );
+      return;
+    }
+    const target = recentAgentSetups(connections, t)[0];
+    if (!target) {
+      toastError(
+        t("chat.messages.escalateNoAgents"),
+        t("chat.messages.escalateNoAgentsHint"),
+      );
+      return;
+    }
+    const context = buildChatEscalationContext(
+      messages,
+      messageId,
+      chatItem.title ?? undefined,
+    );
+    if (!context.ok) {
+      toastError(
+        t("chat.messages.escalateFailed"),
+        t(
+          context.reason === "too-large"
+            ? "chat.messages.escalateTooLarge"
+            : "chat.messages.escalateMessageMissing",
+        ),
+      );
+      return;
+    }
+    const draftId = Crypto.randomUUID();
+    const stored = writeAgentDraft(`fork:${draftId}`, session.data?.user.id, {
+      message: "",
+      images: [],
+      forkContext: { text: context.text, launchConfig: {} },
+    });
+    if (!stored) {
+      toastError(
+        t("chat.messages.escalateFailed"),
+        t("chat.errors.tryAgain"),
+      );
+      return;
+    }
+    router.navigate({
+      pathname: "/agents",
+      params: {
+        workspace: target.workspaceId,
+        provider: target.provider,
+        fork: draftId,
+        chooseWorkspace: "1",
+        escalate: "1",
+      },
+    });
+  }
+
   function handleSaveEdit(
     messageId: string,
     text: string,
@@ -899,6 +982,7 @@ function ChatSurface({
   const regenerateMessage = useStableEvent(handleRegenerate);
   const continueMessage = useStableEvent(handleContinue);
   const forkMessage = useStableEvent(handleFork);
+  const escalateMessage = useStableEvent(handleEscalate);
   const submitOpenUIAction = useStableEvent((action: OpenUIAction) =>
     handleSubmit(action.message, [], action),
   );
@@ -1037,6 +1121,9 @@ function ChatSurface({
           onRegenerate={regenerateMessage}
           onContinue={continueMessage}
           onFork={forkingSupported ? forkMessage : undefined}
+          onEscalate={
+            isAdmin && chatPersisted ? escalateMessage : undefined
+          }
           onImageReference={
             !voice.busy && imageAvailable && imageCapability?.supportsEditing !== false
               ? referenceImage
