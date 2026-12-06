@@ -31,7 +31,9 @@ $rows = @(Get-CimInstance Win32_Process | ForEach-Object {
     @{pid=[int]$_.ProcessId;ppid=[int]$_.ParentProcessId;pgid=0;state='R';started=$_.CreationDate.ToUniversalTime().ToString('o');command=[string]$_.CommandLine}
   }
 })
-ConvertTo-Json -InputObject $rows -Compress
+$json = ConvertTo-Json -InputObject $rows -Compress
+# Escape non-ASCII so the console code page cannot corrupt command lines.
+[regex]::Replace($json, '[^\\x00-\\x7F]', { param($m) '\\u{0:x4}' -f [int][char]$m.Value })
 `),
     signal,
   );
