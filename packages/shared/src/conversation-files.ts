@@ -11,7 +11,7 @@ import {
   type DocumentVersion,
 } from "./documents";
 import { isGeneratedImage, isImageToolPart } from "./images";
-import { isQuestionToolPart } from "./chat-questions";
+import { answeredQuestion, isQuestionToolPart } from "./chat-questions";
 
 /** A saved file the file panel can show. Attachments and generated images
  * have no recorded size. */
@@ -46,8 +46,9 @@ export function conversationFiles(
     for (const part of message.parts) {
       if (part.type === "file") {
         addUpload(part.url, part.mediaType, part.filename);
-      } else if (isQuestionToolPart(part) && part.output?.status === "answered") {
-        for (const file of part.output.files) addUpload(file.url, file.mediaType, file.filename);
+      } else if (isQuestionToolPart(part)) {
+        for (const file of answeredQuestion(part)?.files ?? [])
+          addUpload(file.url, file.mediaType, file.filename);
       } else if (isCodeExecutionPart(part)) {
         // A run's file replaces an earlier run's file of the same name and
         // moves up to where it was last saved.

@@ -22,16 +22,19 @@ import { useTranslation } from "react-i18next";
 import {
   MAX_QUESTION_TEXT,
   addQuestionFiles,
+  answeredQuestion,
   questionAnswerError,
   questionAnswerRows,
   questionAttachments,
   questionChoices,
   questionDraftValue,
   questionFileLimit,
+  questionFilesFit,
   questionUploads,
   sameQuestionFiles,
   toggleQuestionChoice,
   validQuestionValue,
+  type PanelFile,
   type QuestionField,
   type QuestionFile,
   type QuestionInput,
@@ -44,6 +47,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { ErrorNotice } from "@/components/ui/error-notice";
 import { apiUrl } from "@/lib/api-url";
 import { isSupportedAttachment } from "@/lib/chat/attachments";
+import {
+  clearQuestionDraft,
+  questionDraftKey,
+  readQuestionDraft,
+  saveQuestionDraft,
+} from "@/lib/chat/question-drafts";
+import { useFilePanel } from "./FilePanelContext";
 import { uploadChatAttachment } from "./useChatAttachments";
 
 type ChatQuestions = { chatId: string; files: readonly QuestionFile[] };
@@ -80,10 +90,22 @@ export function QuestionCard({
 }) {
   const { t } = useTranslation();
   const chat = useContext(ChatQuestionsContext);
+  const filePanel = useFilePanel();
   const { input, output } = part;
+  const draftKey =
+    chat && streamId
+      ? questionDraftKey(chat.chatId, streamId, part.toolCallId)
+      : undefined;
+  useEffect(() => {
+    // A closed question no longer needs its draft. A scrolled-away open card
+    // unmounts without running this, so its draft survives the virtualizer.
+    if (draftKey && part.state !== "input-available")
+      clearQuestionDraft(draftKey);
+  }, [draftKey, part.state]);
   if (part.state === "input-streaming") return null;
-  if (output?.status === "answered" && input) {
-    const rows = questionAnswerRows(input, output, {
+  const answered = answeredQuestion(part);
+  if (answered && input) {
+    const rows = questionAnswerRows(input, answered, {
       yes: t("chat.questions.yes"),
       no: t("chat.questions.no"),
     });
@@ -103,7 +125,21 @@ export function QuestionCard({
               className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-3 py-2 text-sm"
             >
               <dt className="break-words text-muted-foreground">{row.label}</dt>
-              <dd className="break-words font-medium">{row.value}</dd>
+              <dd className="break-words font-medium">
+                {row.files.length ? (
+                  <span className="flex flex-wrap gap-x-2 gap-y-1">
+                    {row.files.map((file) => (
+                      <AnswerFileLink
+                        key={file.url}
+                        file={file}
+                        onOpen={filePanel ? () => filePanel.open(panelFile(file)) : undefined}
+                      />
+                    ))}
+                  </span>
+                ) : (
+                  row.value
+                )}
+              </dd>
             </div>
           ))}
         </dl>
@@ -135,6 +171,39 @@ export function QuestionCard({
   );
 }
 
+function panelFile(file: QuestionFile): PanelFile {
+  return {
+    id: file.url.split("/").at(-1) ?? file.url,
+    url: file.url,
+    name: file.filename,
+    mediaType: file.mediaType,
+  };
+}
+
+function AnswerFileLink({
+  file,
+  onOpen,
+}: {
+  file: QuestionFile;
+  onOpen?: () => void;
+}) {
+  return (
+    <a
+      href={file.url}
+      target="_blank"
+      rel="noreferrer"
+      className="underline underline-offset-2"
+      onClick={(event) => {
+        if (!onOpen) return;
+        event.preventDefault();
+        onOpen();
+      }}
+    >
+      {file.filename}
+    </a>
+  );
+}
+
 function QuestionEditor({
   input,
   chat,
@@ -152,11 +221,18 @@ function QuestionEditor({
   const titleId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
-  const [step, setStep] = useState(0);
-  const [draft, setDraft] = useState<QuestionValue[][]>(() =>
-    input.questions.map(({ fields }) => fields.map(() => null)),
+  const draftKey = questionDraftKey(chat.chatId, streamId, toolCallId);
+  const [step, setStep] = useState(
+    () => readQuestionDraft(draftKey)?.step ?? 0,
   );
-  const [uploads, setUploads] = useState<QuestionFile[]>([]);
+  const [draft, setDraft] = useState<QuestionValue[][]>(
+    () =>
+      readQuestionDraft(draftKey)?.answers ??
+      input.questions.map(({ fields }) => fields.map(() => null)),
+  );
+  const [uploads, setUploads] = useState<QuestionFile[]>(
+    () => readQuestionDraft(draftKey)?.uploads ?? [],
+  );
   const [uploading, setUploading] = useState(false);
   const [sending, setSending] = useState(false);
   const [closed, setClosed] = useState(false);
@@ -176,6 +252,10 @@ function QuestionEditor({
   useEffect(() => {
     if (moved.current) heading.current?.focus();
   }, [step]);
+
+  useEffect(() => {
+    saveQuestionDraft(draftKey, { step, answers: draft, uploads });
+  }, [draftKey, step, draft, uploads]);
 
   function move(index: number) {
     moved.current = true;
@@ -206,8 +286,14 @@ function QuestionEditor({
 
   async function upload(position: number, files: File[]) {
     if (!files.length || busy) return;
-    const limit = questionFileLimit(question.fields[position]);
-    if (files.length > limit) {
+    const limit = questionFilesFit(
+      input,
+      answers,
+      step,
+      position,
+      files.length,
+    );
+    if (limit !== null) {
       setError(t("chat.questions.fileLimit", { count: limit }));
       return;
     }
@@ -257,13 +343,17 @@ function QuestionEditor({
         body: JSON.stringify({ streamId, toolCallId, response }),
       });
       if (result.ok) {
+        clearQuestionDraft(draftKey);
         setClosed(true);
       } else {
         const failure = questionAnswerError(
           result.status,
           await result.json().catch(() => null),
         );
-        if (failure.code === "question_closed") setClosed(true);
+        if (failure.code === "question_closed") {
+          clearQuestionDraft(draftKey);
+          setClosed(true);
+        }
         setError(failure.message);
       }
     } catch {
@@ -531,11 +621,16 @@ function QuestionControl({
     return (
       <fieldset
         className="space-y-2"
-        onDragOver={(event) => event.preventDefault()}
+        onDragOver={(event) => {
+          event.preventDefault();
+          event.dataTransfer.dropEffect = "copy";
+        }}
         onDrop={(event) => {
           event.preventDefault();
-          if (!event.currentTarget.matches(":disabled"))
-            onUpload(Array.from(event.dataTransfer.files));
+          // ChatArea wraps the whole chat surface in its own file drop zone,
+          // which would otherwise also add the same drop to the composer.
+          event.stopPropagation();
+          onUpload(Array.from(event.dataTransfer.files));
         }}
       >
         <legend className="mb-1 text-sm font-medium">{label}</legend>

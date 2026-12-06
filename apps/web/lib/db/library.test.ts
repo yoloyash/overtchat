@@ -78,6 +78,36 @@ describe("library membership", () => {
     expect((await listLibrary("alice")).items.map((item) => item.id)).toEqual(["chart"]);
   });
 
+  it("includes files attached through an answered question", async () => {
+    const brief = upload("brief");
+    const pending = upload("pending");
+    const question = (state: string, files: unknown) => ({
+      type: "tool-ask_question",
+      state,
+      input: {
+        questions: [
+          { title: "Document", fields: [{ type: "file", label: "Document" }] },
+        ],
+      },
+      output: { status: "answered", answers: [], files },
+    });
+    message(
+      "chat-a",
+      [
+        question("output-available", [
+          { url: brief.url },
+          { url: "/api/uploads/theirs" },
+          "malformed",
+        ]),
+        question("input-available", [{ url: pending.url }]),
+      ],
+      "assistant",
+    );
+    expect((await listLibrary("alice")).items.map((item) => item.id)).toEqual([
+      "brief",
+    ]);
+  });
+
   it("lists saved owned file parts once, excluding drafts, tool results and URL mentions", async () => {
     const shared = upload("shared");
     const fetched = upload("fetched");
