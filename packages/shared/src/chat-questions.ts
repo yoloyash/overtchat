@@ -21,6 +21,13 @@ export type QuestionField = {
   maxFiles?: number;
 };
 
+export type QuestionAnswerRow = {
+  key: string;
+  label: string;
+  value: string;
+  files: QuestionFile[];
+};
+
 export type ChatQuestion = {
   title: string;
   shortTitle?: string;
@@ -69,9 +76,13 @@ export function isQuestionToolPart(part: {
 export function answeredQuestion(part: {
   type: string;
 }): QuestionAnswered | null {
-  return isQuestionToolPart(part) && part.output?.status === "answered"
-    ? part.output
-    : null;
+  if (!isQuestionToolPart(part)) return null;
+  const output = part.output;
+  if (output?.status !== "answered" || !Array.isArray(output.answers))
+    return null;
+  // A hand-edited or imported message can carry no files array. Text answers
+  // still read fine, and a file answer simply has no filename to show.
+  return Array.isArray(output.files) ? output : { ...output, files: [] };
 }
 
 export function questionStreamId(message: UIMessage): string | undefined {
@@ -96,7 +107,10 @@ export function questionFileLimit(field: QuestionField): number {
 
 /** The upload URLs a value holds; empty for every other kind of value. */
 export function questionUploads(value: QuestionValue): string[] {
-  return value && typeof value === "object" && "uploads" in value
+  return value &&
+    typeof value === "object" &&
+    "uploads" in value &&
+    Array.isArray(value.uploads)
     ? value.uploads
     : [];
 }
@@ -105,7 +119,10 @@ export function questionUploads(value: QuestionValue): string[] {
 export function questionChoices(
   value: QuestionValue,
 ): { choices: number[]; other?: string } | null {
-  return value && typeof value === "object" && "choices" in value
+  return value &&
+    typeof value === "object" &&
+    "choices" in value &&
+    Array.isArray(value.choices)
     ? value
     : null;
 }
@@ -175,6 +192,37 @@ export function addQuestionFiles(
   return { uploads };
 }
 
+/**
+ * Checks whether `count` more files fit in a field before any of them is
+ * uploaded. Returns the limit that would be exceeded, or null when they fit.
+ */
+export function questionFilesFit(
+  input: QuestionInput,
+  answers: readonly (readonly QuestionValue[])[],
+  step: number,
+  position: number,
+  count: number,
+): number | null {
+  if (count <= 0) return null;
+  // No limit exceeds the field limit plus the total limit, so a larger
+  // selection only needs enough placeholders to cross both.
+  const checked = Math.min(
+    count,
+    questionFileLimit(input.questions[step].fields[position]) +
+      MAX_QUESTION_FILES,
+  );
+  const placeholders: QuestionFile[] = Array.from(
+    { length: checked },
+    (_, index) => ({
+      url: `/api/uploads/check-${index}`,
+      filename: "",
+      mediaType: "",
+    }),
+  );
+  const result = addQuestionFiles(input, answers, step, position, placeholders);
+  return "limit" in result ? result.limit : null;
+}
+
 const UPLOAD_URL = /^\/api\/uploads\/[a-zA-Z0-9_-]{1,200}$/;
 
 export function validQuestionValue(
@@ -230,6 +278,7 @@ export function validQuestionValue(
   }
 }
 
+/** A saved answer as readable text. Tolerant of hand-edited or imported data. */
 export function questionValueText(
   field: QuestionField,
   value: Exclude<QuestionValue, null>,
@@ -239,41 +288,62 @@ export function questionValueText(
   if (typeof value === "boolean") return value ? words.yes : words.no;
   if (typeof value === "string") return value;
   if ("choices" in value) {
+    const choices = Array.isArray(value.choices) ? value.choices : [];
     return [
-      ...value.choices.map((index) => field.options?.[index]?.label),
+      ...choices.map((index) =>
+        typeof index === "number" ? field.options?.[index]?.label : undefined,
+      ),
       value.other,
     ]
       .filter(Boolean)
       .join(", ");
   }
-  return value.uploads
+  const uploads = Array.isArray(value.uploads) ? value.uploads : [];
+  return uploads
     .map((url) => files.find((file) => file.url === url)?.filename)
     .filter(Boolean)
     .join(", ");
 }
 
-/** One label and readable value per answered field, for the answer summary. */
+/**
+ * One label, readable value and linked files per answered field, for the
+ * answer summary. Tolerant of hand-edited or imported data: a malformed
+ * question, field or answer is left out instead of throwing.
+ */
 export function questionAnswerRows(
   input: QuestionInput,
   output: QuestionAnswered,
   words: { yes: string; no: string },
-) {
-  return input.questions.flatMap((question, index) =>
-    question.fields.flatMap((field, position) => {
-      const value = output.answers[index]?.[position];
+): QuestionAnswerRow[] {
+  const questions = Array.isArray(input?.questions) ? input.questions : [];
+  const answers = Array.isArray(output.answers) ? output.answers : [];
+  const files = Array.isArray(output.files) ? output.files : [];
+  return questions.flatMap((question, index) => {
+    if (!question || typeof question !== "object") return [];
+    const fields = Array.isArray(question.fields) ? question.fields : [];
+    return fields.flatMap((field, position) => {
+      if (!field || typeof field !== "object") return [];
+      const row = answers[index];
+      const value = Array.isArray(row) ? row[position] : undefined;
       if (value === undefined || value === null) return [];
+      const linked = questionUploads(value)
+        .map((url) => files.find((file) => file.url === url))
+        .filter((file): file is QuestionFile => Boolean(file));
+      const fieldLabel = typeof field.label === "string" ? field.label : "";
+      const shortTitle =
+        typeof question.shortTitle === "string"
+          ? question.shortTitle
+          : undefined;
       return [
         {
           key: `${index}-${position}`,
-          label:
-            question.fields.length === 1
-              ? (question.shortTitle ?? field.label)
-              : field.label,
-          value: questionValueText(field, value, output.files, words),
+          label: fields.length === 1 ? (shortTitle ?? fieldLabel) : fieldLabel,
+          value: questionValueText(field, value, files, words),
+          files: linked,
         },
       ];
-    }),
-  );
+    });
+  });
 }
 
 /** Uploads already in the chat, which a file question can offer again. */

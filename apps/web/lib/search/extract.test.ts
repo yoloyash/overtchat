@@ -12,6 +12,35 @@ describe("continued answer indexing", () => {
   });
 });
 
+describe("question indexing", () => {
+  it("indexes the question, its labels and the answer", () => {
+    const text = extractSearchText([
+      {
+        type: "tool-ask_question",
+        toolCallId: "ask",
+        state: "output-available",
+        input: {
+          questions: [
+            {
+              title: "Which date?",
+              fields: [{ type: "text", label: "Date" }],
+            },
+          ],
+        },
+        output: {
+          status: "answered",
+          answers: [["2026-12-05"]],
+          files: [],
+        },
+      },
+    ] as never);
+
+    expect(text).toContain("Which date?");
+    expect(text).toContain("Date");
+    expect(text).toContain("2026-12-05");
+  });
+});
+
 describe("document indexing", () => {
   it("indexes each saved document version's title and content", () => {
     expect(

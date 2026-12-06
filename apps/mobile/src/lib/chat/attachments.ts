@@ -22,18 +22,49 @@ export const DOCUMENT_PICKER_TYPES = [
 ] as const;
 
 /**
+ * Extensions a picked file might carry with no usable MIME type. Mirrors the
+ * extensions `apps/web/lib/chat/attachments.ts` offers, plus `txt`, since a
+ * plain-text file is otherwise covered there by its `text/*` MIME type.
+ */
+const READABLE_EXTENSIONS = new Set([
+  "pdf", "docx", "xlsx", "xls",
+  "txt", "md", "csv", "json", "yaml", "yml", "toml",
+  "py", "js", "ts", "tsx", "jsx", "go", "rs", "java", "c", "cpp", "h", "sh", "sql",
+]);
+const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "gif", "webp"]);
+const GENERIC_MIME_TYPES = new Set([
+  "application/octet-stream",
+  "binary/octet-stream",
+]);
+
+function fileExtension(filename: string | undefined): string {
+  const name = filename?.toLowerCase() ?? "";
+  return name.includes(".") ? name.slice(name.lastIndexOf(".") + 1) : "";
+}
+
+/**
  * Whether a picked file has one of the picker's types. Some Android pickers
- * ignore the type filter, so a choice is checked before it is uploaded.
+ * ignore the type filter, and some report no MIME type at all, so a choice is
+ * checked before it is uploaded. A missing or generic MIME type falls back to
+ * the file extension; the server still validates the contents.
  */
 export function matchesPickerType(
   mimeType: string | undefined,
   types: readonly string[],
+  filename?: string,
 ): boolean {
-  if (!mimeType) return false;
+  const normalized = mimeType?.split(";", 1)[0].trim().toLowerCase();
+  if (!normalized || GENERIC_MIME_TYPES.has(normalized)) {
+    const extension = fileExtension(filename);
+    return (
+      READABLE_EXTENSIONS.has(extension) ||
+      (types.includes("image/*") && IMAGE_EXTENSIONS.has(extension))
+    );
+  }
   return types.some((type) =>
     type.endsWith("/*")
-      ? mimeType.startsWith(type.slice(0, -1))
-      : mimeType === type,
+      ? normalized.startsWith(type.slice(0, -1))
+      : normalized === type,
   );
 }
 

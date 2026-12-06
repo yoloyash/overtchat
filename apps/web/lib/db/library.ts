@@ -28,8 +28,8 @@ export async function listLibrary(
       eq(uploads.userId, userId),
       cursor ? sql`(${uploads.createdAt}, ${uploads.id}) < (${cursor.createdAt}, ${cursor.id})` : undefined,
       // Match user attachments, image-generation outputs, files returned by
-      // code runs, and project reference files. Both sides are scoped:
-      // imported references never grant ownership.
+      // code runs or attached through a question, and project reference files.
+      // Both sides are scoped: imported references never grant ownership.
       inArray(sql`'/api/uploads/' || ${uploads.id}`, sql`(
         SELECT json_extract(part.value, '$.url')
         FROM ${messages}
@@ -61,7 +61,7 @@ export async function listLibrary(
         WHERE ${chats.userId} = ${userId}
           AND ${messages.role} = 'assistant'
           AND part.type = 'object' AND file.type = 'object'
-          AND json_extract(part.value, '$.type') = 'tool-run_python'
+          AND json_extract(part.value, '$.type') IN ('tool-run_python', 'tool-ask_question')
           AND json_extract(part.value, '$.state') = 'output-available'
         UNION ALL
         SELECT '/api/uploads/' || ${projectFiles.uploadId}

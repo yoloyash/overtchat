@@ -248,7 +248,23 @@ test("a question can be rejoined and makes a newly attached document readable in
   baseURL,
 }) => {
   const { context, page } = await openChat(browser, baseURL!, false);
+  // Make the transcript long enough that the question row leaves the
+  // virtualized window when the reader scrolls back.
+  for (let index = 0; index < 8; index++) {
+    const count = replies.length;
+    await page.getByPlaceholder("Message…").fill(`Earlier turn ${index}`);
+    await page.getByLabel("Send message").click();
+    await expect.poll(() => replies.length).toBe(count + 1);
+    write(`Earlier reply ${index}.`);
+    finish();
+    await expect(
+      page.getByText(`Earlier reply ${index}.`, { exact: true }),
+    ).toBeVisible();
+  }
+  providerRequests.length = 0;
+  const replyCount = replies.length;
   await send(page, "Review the document for the right date.");
+  await expect.poll(() => replies.length).toBe(replyCount + 1);
   expect(providerRequests[0].tools?.map((tool) => tool.function.name)).toContain("ask_question");
   expect(providerRequests[0].tools?.map((tool) => tool.function.name)).not.toContain("read_file");
   callTool("ask_question", "clarify-1", {
@@ -266,9 +282,57 @@ test("a question can be rejoined and makes a newly attached document readable in
   await page.getByLabel("Date", { exact: true }).fill("2026-12-05");
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect(page.getByText("Previous question", { exact: true })).toBeVisible();
-  await page.getByRole("region", { name: "Which document?" }).locator('input[type="file"]').setInputFiles({
-    name: "brief.txt", mimeType: "text/plain", buffer: Buffer.from("The project code is purple-mountain."),
+  const documentHeading = page.getByRole("heading", {
+    name: "Which document?",
   });
+  await expect(documentHeading).toBeVisible();
+  const transcript = page.locator("[data-chat-transcript-scroll]");
+  await transcript.evaluate((node) => {
+    node.scrollTop = 0;
+  });
+  await expect(documentHeading).not.toBeVisible();
+  await transcript.evaluate((node) => {
+    node.scrollTop = node.scrollHeight;
+  });
+  await expect(documentHeading).toBeVisible();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page.getByLabel("Date", { exact: true })).toHaveValue(
+    "2026-12-05",
+  );
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(documentHeading).toBeVisible();
+  const uploads: string[] = [];
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      new URL(request.url()).pathname === "/api/uploads"
+    )
+      uploads.push(request.url());
+  });
+  const dataTransfer = await page.evaluateHandle(() => {
+    const transfer = new DataTransfer();
+    transfer.items.add(
+      new File(
+        ["The project code is purple-mountain."],
+        "brief.txt",
+        { type: "text/plain" },
+      ),
+    );
+    return transfer;
+  });
+  await page
+    .getByRole("region", { name: "Which document?" })
+    .getByRole("group", { name: "Document" })
+    .dispatchEvent("drop", {
+      bubbles: true,
+      cancelable: true,
+      dataTransfer,
+    });
+  await expect(page.getByText("brief.txt", { exact: true })).toBeVisible();
+  await expect.poll(() => uploads.length).toBe(1);
+  // ChatArea's own file drop zone wraps the whole chat surface and must not
+  // also receive this drop and add it to the composer.
+  expect(uploads).toHaveLength(1);
   await page.getByRole("button", { name: "Send answers" }).click();
   await expect.poll(() => providerRequests.length).toBe(2);
   expect(providerRequests[1].tools?.map((tool) => tool.function.name)).toContain("read_file");

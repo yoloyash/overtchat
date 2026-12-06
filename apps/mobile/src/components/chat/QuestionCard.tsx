@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as DocumentPicker from "expo-document-picker";
@@ -7,12 +7,14 @@ import type { UIMessage } from "ai";
 import {
   MAX_QUESTION_TEXT,
   addQuestionFiles,
+  answeredQuestion,
   questionAnswerError,
   questionAnswerRows,
   questionAttachments,
   questionChoices,
   questionDraftValue,
   questionFileLimit,
+  questionFilesFit,
   questionUploads,
   sameQuestionFiles,
   toggleQuestionChoice,
@@ -29,6 +31,12 @@ import {
   DOCUMENT_PICKER_TYPES,
   matchesPickerType,
 } from "@/lib/chat/attachments";
+import {
+  clearQuestionDraft,
+  questionDraftKey,
+  readQuestionDraft,
+  saveQuestionDraft,
+} from "@/lib/chat/question-drafts";
 import { useTheme } from "@/lib/theme";
 
 type ChatQuestions = { chatId: string; files: readonly QuestionFile[] };
@@ -67,9 +75,20 @@ export function QuestionCard({
   const { colors, fonts } = useTheme();
   const chat = useContext(ChatQuestionsContext);
   const { input, output } = part;
+  const draftKey =
+    chat && streamId
+      ? questionDraftKey(chat.chatId, streamId, part.toolCallId)
+      : undefined;
+  useEffect(() => {
+    // A closed question no longer needs its draft. A recycled open row unmounts
+    // without running this, so its draft survives FlashList recycling.
+    if (draftKey && part.state !== "input-available")
+      clearQuestionDraft(draftKey);
+  }, [draftKey, part.state]);
   if (part.state === "input-streaming") return null;
-  if (output?.status === "answered" && input) {
-    const rows = questionAnswerRows(input, output, {
+  const answered = answeredQuestion(part);
+  if (answered && input) {
+    const rows = questionAnswerRows(input, answered, {
       yes: t("chat.questions.yes"),
       no: t("chat.questions.no"),
     });
@@ -153,11 +172,18 @@ function QuestionEditor({
 }) {
   const { t } = useTranslation();
   const { colors, fonts } = useTheme();
-  const [step, setStep] = useState(0);
-  const [draft, setDraft] = useState<QuestionValue[][]>(() =>
-    input.questions.map(({ fields }) => fields.map(() => null)),
+  const draftKey = questionDraftKey(chat.chatId, streamId, toolCallId);
+  const [step, setStep] = useState(
+    () => readQuestionDraft(draftKey)?.step ?? 0,
   );
-  const [uploads, setUploads] = useState<QuestionFile[]>([]);
+  const [draft, setDraft] = useState<QuestionValue[][]>(
+    () =>
+      readQuestionDraft(draftKey)?.answers ??
+      input.questions.map(({ fields }) => fields.map(() => null)),
+  );
+  const [uploads, setUploads] = useState<QuestionFile[]>(
+    () => readQuestionDraft(draftKey)?.uploads ?? [],
+  );
   const [uploading, setUploading] = useState(false);
   const [sending, setSending] = useState(false);
   const [closed, setClosed] = useState(false);
@@ -177,6 +203,10 @@ function QuestionEditor({
     ...DOCUMENT_PICKER_TYPES,
     ...(imagesAllowed ? ["image/*"] : []),
   ];
+
+  useEffect(() => {
+    saveQuestionDraft(draftKey, { step, answers: draft, uploads });
+  }, [draftKey, step, draft, uploads]);
 
   function change(position: number, value: QuestionValue) {
     setDraft((current) =>
@@ -208,23 +238,31 @@ function QuestionEditor({
   // would make the React Compiler skip this component.
   async function pickFiles(position: number) {
     if (busy) return;
-    const limit = questionFileLimit(question.fields[position]);
+    const fieldLimit = questionFileLimit(question.fields[position]);
     setUploading(true);
     setError(undefined);
     await DocumentPicker.getDocumentAsync({
-      multiple: limit > 1,
+      multiple: fieldLimit > 1,
       copyToCacheDirectory: true,
       type: pickerTypes,
     })
       .then(async (result) => {
         if (result.canceled) return;
-        if (result.assets.length > limit) {
+        const limit = questionFilesFit(
+          input,
+          answers,
+          step,
+          position,
+          result.assets.length,
+        );
+        if (limit !== null) {
           setError(t("chat.questions.fileLimit", { count: limit }));
           return;
         }
         if (
           result.assets.some(
-            (asset) => !matchesPickerType(asset.mimeType, pickerTypes),
+            (asset) =>
+              !matchesPickerType(asset.mimeType, pickerTypes, asset.name),
           )
         ) {
           setError(t("chat.questions.fileType"));
@@ -268,6 +306,7 @@ function QuestionEditor({
     })
       .then(async (result) => {
         if (result.ok) {
+          clearQuestionDraft(draftKey);
           setClosed(true);
           return;
         }
@@ -275,7 +314,10 @@ function QuestionEditor({
           result.status,
           await result.json().catch(() => null),
         );
-        if (failure.code === "question_closed") setClosed(true);
+        if (failure.code === "question_closed") {
+          clearQuestionDraft(draftKey);
+          setClosed(true);
+        }
         setError(failure.message);
       })
       .catch(() => {
