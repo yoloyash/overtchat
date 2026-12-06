@@ -10,8 +10,7 @@ import {
   fetchOpenCodeCatalog,
   listOpenCodeSessions,
   startOpenCodeRuntime,
-} from "@overtchat/agent-runtime/opencode/client";
-import { openCodeSessionMetadata } from "@overtchat/agent-runtime/opencode/protocol";
+} from "@overtchat/agent-runtime/opencode/dispatch";
 import {
   probeOpenCodeConnection,
   probeOpenCodeTarget,
@@ -97,14 +96,7 @@ export const openCodeProviderAdapter: AgentProviderAdapter = {
   },
   probeConnection: probeOpenCodeConnection,
   probeTarget: probeOpenCodeTarget,
-  async listWorkspaceSessions(target, executable, workspacePath) {
-    const sessions = await listOpenCodeSessions(
-      target,
-      executable,
-      workspacePath,
-    );
-    return sessions.map(openCodeSessionMetadata);
-  },
+  listWorkspaceSessions: listOpenCodeSessions,
   fetchCatalog,
   sessionIdentity,
   createEventClassifier: () => new OpenCodeEventClassifier(),

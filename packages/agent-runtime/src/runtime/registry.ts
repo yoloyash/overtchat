@@ -937,7 +937,7 @@ export class AgentSessionRuntime {
         });
       case "interaction_response": {
         const pendingInteraction = this.pendingInteraction;
-        this.client.respondToInteraction(command.id, {
+        return Promise.resolve(this.client.respondToInteraction(command.id, {
           ...(command.value !== undefined ? { value: command.value } : {}),
           ...(command.values !== undefined ? { values: command.values } : {}),
           ...(command.confirmed !== undefined
@@ -946,15 +946,15 @@ export class AgentSessionRuntime {
           ...(command.cancelled !== undefined
             ? { cancelled: command.cancelled }
             : {}),
+        })).then(() => {
+          if (
+            pendingInteraction?.id === command.id &&
+            this.pendingInteraction === pendingInteraction
+          ) {
+            this.clearPendingInteraction();
+            this.publishSnapshot();
+          }
         });
-        if (
-          pendingInteraction?.id === command.id &&
-          this.pendingInteraction === pendingInteraction
-        ) {
-          this.clearPendingInteraction();
-          this.publishSnapshot();
-        }
-        return Promise.resolve();
       }
       case "retry_interactive":
         if (!this.client.retryInteractive) {
@@ -2225,7 +2225,7 @@ export class AgentRuntimeRegistry {
       descriptor,
       requestedConfig,
     );
-    const client = adapter.startSession(descriptor.target, {
+    const client = await adapter.startSession(descriptor.target, {
       executable: descriptor.executable,
       cwd: descriptor.cwd,
       detectedVersion: descriptor.detectedVersion,
@@ -2309,7 +2309,7 @@ export class AgentRuntimeRegistry {
         providerSessionPath: descriptor.providerSessionPath,
       },
     };
-    const client = adapter.startSession(descriptor.target, launch);
+    const client = await adapter.startSession(descriptor.target, launch);
     try {
       const transcript = await this.options.loadTranscript?.(descriptor);
       const pendingSubmissions = this.options.loadQueuedMessages?.(descriptor.sessionId)

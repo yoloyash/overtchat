@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { AGENT_PROVIDER_IDS } from "@overtchat/agent-bridge";
-import { deleteOpenCodeSession } from "../opencode/client";
+import { deleteOpenCodeSession } from "@overtchat/agent-runtime/opencode/dispatch";
 import { openCodeServerPool } from "../opencode/server";
 import { agentProviderAdapter } from "../providers/registry";
 import type { AgentRuntimeClient } from "../providers/types";
@@ -106,7 +106,7 @@ for (const provider of AGENT_PROVIDER_IDS) {
           const adapter = agentProviderAdapter(provider);
           const executable =
             process.env[`${provider.toUpperCase()}_COMMAND`] ?? provider;
-          const client = adapter.startSession(
+          const client = await adapter.startSession(
             { transport: "local" },
             {
               executable,
@@ -179,7 +179,7 @@ for (const provider of AGENT_PROVIDER_IDS) {
             ? { model: process.env[`${provider.toUpperCase()}_REWIND_MODEL`] }
             : {}),
         };
-        let client = adapter.startSession({ transport: "local" }, launch);
+        let client = await adapter.startSession({ transport: "local" }, launch);
         const token = `KEEP_${randomUUID().slice(0, 8)}`;
         let openCodeSessionId: string | undefined;
         try {
@@ -229,7 +229,7 @@ for (const provider of AGENT_PROVIDER_IDS) {
           ).toContain(token);
           const identity = adapter.sessionIdentity(await client.getState());
           await client.stop();
-          client = adapter.startSession(
+          client = await adapter.startSession(
             { transport: "local" },
             { ...launch, resume: identity },
           );

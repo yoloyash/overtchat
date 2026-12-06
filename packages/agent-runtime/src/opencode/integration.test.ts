@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import {
   deleteOpenCodeSession,
   startOpenCodeRuntime,
-} from "./client";
+} from "./dispatch";
 import { probeOpenCodeTarget } from "./probe";
 import { openCodeServerPool } from "./server";
 import { configureLocalTestProcessSpawner } from "../runtime/local-process.test-helper";
@@ -57,8 +57,12 @@ function messageText(value: unknown): string {
 describe.runIf(runIntegration)("installed OpenCode integration", () => {
   it(
     "streams, steers, aborts, and resumes a disposable native session",
-    async () => {
+    async ({ onTestFinished }) => {
       const root = fs.mkdtempSync(path.join(os.tmpdir(), "overtchat-opencode-"));
+      // Report directory cleanup separately so it cannot hide a test failure.
+      onTestFinished(() =>
+        fs.promises.rm(root, { recursive: true, force: true, maxRetries: 5 }),
+      );
       const target = { transport: "local" as const };
       let sessionId: string | undefined;
       const probe = await probeOpenCodeTarget(target, executable);
@@ -67,7 +71,7 @@ describe.runIf(runIntegration)("installed OpenCode integration", () => {
         version: expect.stringMatching(/^\d+\.\d+\.\d+/u),
       });
       expect(probe.models).not.toHaveLength(0);
-      let client = startOpenCodeRuntime(target, {
+      let client = await startOpenCodeRuntime(target, {
         executable,
         cwd: root,
       });
@@ -158,7 +162,7 @@ describe.runIf(runIntegration)("installed OpenCode integration", () => {
         await waitUntil(async () => (await client.getState()).isStreaming === false);
 
         await client.stop();
-        client = startOpenCodeRuntime(target, {
+        client = await startOpenCodeRuntime(target, {
           executable,
           cwd: root,
           resumeSessionId: sessionId,
@@ -181,7 +185,6 @@ describe.runIf(runIntegration)("installed OpenCode integration", () => {
           }
         } finally {
           await server.release();
-          fs.rmSync(root, { recursive: true, force: true });
         }
       }
     },

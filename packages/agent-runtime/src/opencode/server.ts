@@ -8,10 +8,11 @@ import {
   type HostTarget,
 } from "@overtchat/agent-runtime/runtime/process";
 import { isAbsoluteAgentPath } from "@overtchat/agent-bridge";
+import { parseAgentVersion } from "../runtime/discovery";
 
 const STARTUP_TIMEOUT_MS = 30_000;
-const LISTENING_URL =
-  /opencode server listening on http:\/\/127\.0\.0\.1:(\d{1,5})/iu;
+const LISTENING_URL = /server listening on http:\/\/127\.0\.0\.1:(\d{1,5})/iu;
+const SERVER_PASSWORD = /^server password (\S+)\r?\n/imu;
 // Runs on the host: a private working directory for the server, and a port
 // that is free there right now.
 const PREPARE_SERVER = `
@@ -28,6 +29,9 @@ probe.listen(0, "127.0.0.1", () => {
 
 export type OpenCodeServerLease = {
   baseUrl: string;
+  version: string;
+  api: 1 | 2;
+  headers?: Record<string, string>;
   exit: Promise<Error>;
   release(): Promise<void>;
 };
@@ -36,6 +40,9 @@ type StartedServer = {
   process: AgentProcess;
   tunnel: AgentTcpTunnel;
   baseUrl: string;
+  version: string;
+  api: 1 | 2;
+  headers?: Record<string, string>;
   exit: Promise<Error>;
 };
 
@@ -101,6 +108,14 @@ async function startServer(
   target: HostTarget,
   executable: string,
 ): Promise<StartedServer> {
+  const result = await executeOnHost(target, { command: executable, args: ["--version"] });
+  const version = parseAgentVersion(result.stdout);
+  const major = Number(version?.split(".")[0]);
+  if (!version) throw new Error("OpenCode returned an invalid version.");
+  if (major !== 1 && major !== 2) {
+    throw new Error(`OpenCode ${version} is not supported. Install OpenCode 1 or 2.`);
+  }
+  const api = major;
   const { directory: cwd, port } = await prepareServer(target);
   const process = await spawnManagedOnHost(target, {
     command: executable,
@@ -110,20 +125,22 @@ async function startServer(
       "127.0.0.1",
       "--port",
       String(port),
-      "--print-logs",
-      "--log-level",
-      "INFO",
+      ...(api === 1 ? ["--print-logs", "--log-level", "INFO"] : []),
     ],
     cwd,
-    env: { OPENCODE_SERVER_PASSWORD: "" },
+    // An inherited password would turn on OpenCode 1's auth, which its client
+    // doesn't send, and stop OpenCode 2 from printing the one it generates.
+    env: { OPENCODE_PASSWORD: "", OPENCODE_SERVER_PASSWORD: "" },
   });
   process.stdin.end();
   let stdout = "";
   let stderr = "";
+  let ready = false;
   const append = (current: string, chunk: Buffer | string) =>
     (current + chunk.toString()).slice(-16_384);
   process.stdout.on("data", (chunk) => {
-    stdout = append(stdout, chunk);
+    // OpenCode 2 prints its password to stdout; don't keep it in diagnostics.
+    if (api === 1 || !ready) stdout = append(stdout, chunk);
   });
   process.stderr.on("data", (chunk) => {
     stderr = append(stderr, chunk);
@@ -131,21 +148,31 @@ async function startServer(
 
   let tunnel: AgentTcpTunnel | undefined;
   try {
-    const remotePort = await new Promise<number>((resolve, reject) => {
+    const connection = await new Promise<{ port: number; headers?: Record<string, string> }>((resolve, reject) => {
       let settled = false;
-      const finish = (value: number | Error) => {
+      const finish = (value: { port: number; headers?: Record<string, string> } | Error) => {
         if (settled) return;
         settled = true;
         clearTimeout(timeout);
         process.stdout.removeListener("data", inspect);
         process.stderr.removeListener("data", inspect);
+        ready = true;
+        if (api === 2) stdout = "";
         if (value instanceof Error) reject(value);
         else resolve(value);
       };
       const inspect = () => {
-        const match = LISTENING_URL.exec(`${stdout}\n${stderr}`);
-        const port = Number(match?.[1]);
-        if (Number.isInteger(port) && port > 0 && port <= 65_535) finish(port);
+        if (Number(LISTENING_URL.exec(`${stdout}\n${stderr}`)?.[1]) !== port) return;
+        if (api === 1) {
+          finish({ port });
+          return;
+        }
+        // Reading the generated password keeps it out of the process
+        // arguments, which SSH and other users on the host can see.
+        const password = SERVER_PASSWORD.exec(stdout)?.[1];
+        if (password) {
+          finish({ port, headers: { Authorization: `Basic ${Buffer.from(`opencode:${password}`).toString("base64")}` } });
+        }
       };
       process.stdout.on("data", inspect);
       process.stderr.on("data", inspect);
@@ -154,7 +181,7 @@ async function startServer(
           new Error(
             result.error?.message ||
               stderr.trim() ||
-              stdout.trim() ||
+              (api === 1 && stdout.trim()) ||
               `OpenCode server exited before becoming ready (code ${result.code ?? "unknown"}).`,
           ),
         );
@@ -170,7 +197,7 @@ async function startServer(
       }, STARTUP_TIMEOUT_MS);
     });
 
-    tunnel = await openTcpTunnel(target, remotePort);
+    tunnel = await openTcpTunnel(target, connection.port);
     const exit = process.exit.then(
       (result) =>
         result.error ??
@@ -179,7 +206,7 @@ async function startServer(
             `OpenCode server exited (code ${result.code ?? "unknown"}, signal ${result.signal ?? "none"}).`,
         ),
     );
-    return { process, tunnel, baseUrl: tunnel.url, exit };
+    return { process, tunnel, baseUrl: tunnel.url, version, api, headers: connection.headers, exit };
   } catch (error) {
     await terminateAgentProcess(process).catch((cleanupError) => {
       console.error(
@@ -231,6 +258,9 @@ export class OpenCodeServerPool {
     let releasePromise: Promise<void> | null = null;
     return {
       baseUrl: server.baseUrl,
+      version: server.version,
+      api: server.api,
+      headers: server.headers,
       exit: server.exit,
       release: () => {
         if (releasePromise) return releasePromise;

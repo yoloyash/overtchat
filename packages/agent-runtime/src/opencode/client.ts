@@ -47,7 +47,7 @@ const MESSAGE_ID_ALPHABET =
 let lastMessageTimestamp = -1;
 let messageCounter = 0;
 
-type OpenCodeLaunch = {
+export type OpenCodeLaunch = {
   executable: string;
   cwd: string;
   model?: string;
@@ -223,11 +223,12 @@ export class OpenCodeRuntimeClient implements AgentRuntimeClient {
   constructor(
     private readonly target: HostTarget,
     private readonly launch: OpenCodeLaunch,
+    lease?: OpenCodeServerLease,
   ) {
     this.selectedModel = launch.model;
     this.thinkingOptionId = launch.thinkingOptionId;
     this.modeId = launch.modeId;
-    this.readyPromise = this.initialize().catch(async (error) => {
+    this.readyPromise = this.initialize(lease).catch(async (error) => {
       this.stopped = true;
       this.abortEvents.abort();
       const lease = this.lease;
@@ -512,8 +513,8 @@ export class OpenCodeRuntimeClient implements AgentRuntimeClient {
     }
   }
 
-  private async initialize(): Promise<void> {
-    this.lease = await openCodeServerPool.acquire(this.target, this.launch.executable);
+  private async initialize(lease?: OpenCodeServerLease): Promise<void> {
+    this.lease = lease ?? await openCodeServerPool.acquire(this.target, this.launch.executable);
     this.client = createOpencodeClient({
       baseUrl: this.lease.baseUrl,
       directory: this.launch.cwd,
@@ -1150,19 +1151,13 @@ export class OpenCodeRuntimeClient implements AgentRuntimeClient {
   }
 }
 
-export function startOpenCodeRuntime(
-  target: HostTarget,
-  launch: OpenCodeLaunch,
-): OpenCodeRuntimeClient {
-  return new OpenCodeRuntimeClient(target, launch);
-}
-
 export async function fetchOpenCodeCatalog(
   target: HostTarget,
   executable: string,
   cwd?: string,
+  lease?: OpenCodeServerLease,
 ): Promise<{ models: AgentModel[]; modes: AgentMode[]; defaultModeId: string | null }> {
-  const lease = await openCodeServerPool.acquire(target, executable);
+  lease ??= await openCodeServerPool.acquire(target, executable);
   try {
     const client = createOpencodeClient({
       baseUrl: lease.baseUrl,
@@ -1219,8 +1214,9 @@ export async function listOpenCodeSessions(
   target: HostTarget,
   executable: string,
   cwd: string,
+  lease?: OpenCodeServerLease,
 ): Promise<Session[]> {
-  const lease = await openCodeServerPool.acquire(target, executable);
+  lease ??= await openCodeServerPool.acquire(target, executable);
   try {
     const client = createOpencodeClient({ baseUrl: lease.baseUrl, directory: cwd });
     const [location, sessions] = await Promise.all([
@@ -1247,8 +1243,9 @@ export async function deleteOpenCodeSession(
   executable: string,
   cwd: string,
   sessionId: string,
+  lease?: OpenCodeServerLease,
 ): Promise<void> {
-  const lease = await openCodeServerPool.acquire(target, executable);
+  lease ??= await openCodeServerPool.acquire(target, executable);
   try {
     const client = createOpencodeClient({ baseUrl: lease.baseUrl, directory: cwd });
     assertResult(

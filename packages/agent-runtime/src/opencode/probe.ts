@@ -3,36 +3,28 @@ import type {
   AgentReadyConnectionProbe,
   ConnectorShellMode,
 } from "@overtchat/agent-bridge";
-import { fetchOpenCodeCatalog } from "@overtchat/agent-runtime/opencode/client";
+import { fetchOpenCodeCatalog } from "./dispatch";
+import { openCodeServerPool, type OpenCodeServerLease } from "./server";
 import {
-  parseAgentVersion,
   shellModesForTarget,
   targetForConnectionDraft,
   targetWithShellMode,
 } from "@overtchat/agent-runtime/runtime/discovery";
-import {
-  executeOnHost,
-  type HostTarget,
-} from "@overtchat/agent-runtime/runtime/process";
+import type { HostTarget } from "@overtchat/agent-runtime/runtime/process";
 
 export async function probeOpenCodeTarget(
   target: HostTarget,
   executable: string,
 ): Promise<AgentReadyConnectionProbe> {
   let resolved:
-    | { target: HostTarget; shellMode: ConnectorShellMode; version: string }
+    | { target: HostTarget; shellMode: ConnectorShellMode; lease: OpenCodeServerLease }
     | undefined;
   const failures: string[] = [];
   for (const shellMode of shellModesForTarget(target)) {
     try {
       const resolvedTarget = targetWithShellMode(target, shellMode);
-      const result = await executeOnHost(resolvedTarget, {
-        command: executable,
-        args: ["--version"],
-      });
-      const version = parseAgentVersion(result.stdout);
-      if (!version) throw new Error("OpenCode returned an invalid version.");
-      resolved = { target: resolvedTarget, shellMode, version };
+      const lease = await openCodeServerPool.acquire(resolvedTarget, executable);
+      resolved = { target: resolvedTarget, shellMode, lease };
       break;
     } catch (error) {
       failures.push(
@@ -48,13 +40,15 @@ export async function probeOpenCodeTarget(
   const catalog = await fetchOpenCodeCatalog(
     resolved.target,
     executable,
+    undefined,
+    resolved.lease,
   );
   if (!catalog.models.length) {
     throw new Error("OpenCode is installed, but it did not report any usable models.");
   }
   return {
     status: "ready",
-    version: resolved.version,
+    version: resolved.lease.version,
     models: catalog.models,
     shellMode: resolved.shellMode,
   };

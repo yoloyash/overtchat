@@ -10,7 +10,7 @@ import {
   executeOnHost,
   type HostTarget,
 } from "@overtchat/agent-runtime";
-import { deleteOpenCodeSession } from "@overtchat/agent-runtime/opencode/client";
+import { deleteOpenCodeSession } from "@overtchat/agent-runtime/opencode/dispatch";
 import { openCodeServerPool } from "@overtchat/agent-runtime/opencode/server";
 import { agentProviderAdapter } from "@overtchat/agent-runtime/providers/registry";
 import type { AgentRuntimeClient } from "@overtchat/agent-runtime/providers/types";
@@ -101,7 +101,7 @@ for (const alias of aliases.length ? aliases : [""]) {
             command: "git",
             args: ["init", "-q", cwd],
           });
-          client = adapter.startSession(target, launch);
+          client = await adapter.startSession(target, launch);
           const active = client;
           stopApprovals = client.onEvent((event) => {
             if (
@@ -180,7 +180,7 @@ for (const alias of aliases.length ? aliases : [""]) {
           const identity = adapter.sessionIdentity(await client.getState());
           stopApprovals();
           await client.stop();
-          client = adapter.startSession(target, {
+          client = await adapter.startSession(target, {
             ...launch,
             resume: identity,
           });
