@@ -57,8 +57,12 @@ function messageText(value: unknown): string {
 describe.runIf(runIntegration)("installed OpenCode integration", () => {
   it(
     "streams, steers, aborts, and resumes a disposable native session",
-    async () => {
+    async ({ onTestFinished }) => {
       const root = fs.mkdtempSync(path.join(os.tmpdir(), "overtchat-opencode-"));
+      // Report directory cleanup separately so it cannot hide a test failure.
+      onTestFinished(() =>
+        fs.promises.rm(root, { recursive: true, force: true, maxRetries: 5 }),
+      );
       const target = { transport: "local" as const };
       let sessionId: string | undefined;
       const probe = await probeOpenCodeTarget(target, executable);
@@ -181,7 +185,6 @@ describe.runIf(runIntegration)("installed OpenCode integration", () => {
           }
         } finally {
           await server.release();
-          fs.rmSync(root, { recursive: true, force: true });
         }
       }
     },
