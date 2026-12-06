@@ -16,6 +16,7 @@ export function QuestionDatePicker({ label, value, disabled, onChange }: {
   const locale = i18n.resolvedLanguage;
   const [month, setMonth] = useState<Date | null>(null);
   const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });
+  const monthFormat = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" });
   const display = isQuestionDate(value) ? dateFormat.format(new Date(value)) : t("chat.questions.chooseDate");
 
   function show() {
@@ -45,7 +46,7 @@ export function QuestionDatePicker({ label, value, disabled, onChange }: {
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
               <MonthButton direction={-1} month={month} onChange={setMonth} />
               <Text accessibilityRole="header" style={{ fontFamily: fonts.sansSemiBold, color: colors.foreground }}>
-                {new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" }).format(month)}
+                {monthFormat.format(month)}
               </Text>
               <MonthButton direction={1} month={month} onChange={setMonth} />
             </View>
