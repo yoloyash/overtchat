@@ -155,6 +155,8 @@ export function chatRequestFingerprint({
         webSearchEnabled,
         forceSearch,
         openuiSupported,
+        // Only when set, so a retried send from a client without question
+        // support keeps the fingerprint it had before this option existed.
         ...(questionsSupported ? { questionsSupported } : {}),
         openuiEnabled,
         openuiAction,

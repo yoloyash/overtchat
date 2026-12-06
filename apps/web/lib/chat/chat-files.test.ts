@@ -4,6 +4,7 @@ import { compactCount, readFileRangeLabel } from "@overtchat/shared";
 import { i18n } from "@overtchat/shared/i18n";
 import {
   allocateTokenBudget,
+  appendChatFiles,
   attachmentTokenBudget,
   findChatFile,
   isDocumentFile,
@@ -53,6 +54,32 @@ describe("conversation files", () => {
     ]);
     // Names do not depend on which chat the project file is read from.
     expect(listChatFiles([], project)).toEqual(project);
+  });
+
+  it("appends files from a question answer in place without renaming earlier ones", () => {
+    const files = listChatFiles([
+      user("m1", [file("spec", "spec.pdf")]),
+      assistant("m2", [{
+        type: "tool-ask_question",
+        toolCallId: "ask",
+        state: "output-available",
+        input: { questions: [] },
+        output: {
+          status: "answered",
+          answers: [],
+          files: [{ url: "/api/uploads/brief", filename: "brief.txt", mediaType: "text/plain" }],
+        },
+      }]),
+    ]);
+    appendChatFiles(files, [
+      { url: "/api/uploads/spec", filename: "spec.pdf", mediaType: "application/pdf" },
+      { url: "/api/uploads/other", filename: "spec.pdf", mediaType: "application/pdf" },
+    ]);
+    expect(files).toEqual([
+      { uploadId: "spec", name: "spec.pdf", mediaType: "application/pdf" },
+      { uploadId: "brief", name: "brief.txt", mediaType: "text/plain" },
+      { uploadId: "other", name: "spec (2).pdf", mediaType: "application/pdf" },
+    ]);
   });
 
   it("names uploads uniquely in order of first attachment", () => {

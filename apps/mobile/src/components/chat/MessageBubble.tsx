@@ -11,6 +11,8 @@ import type { FileUIPart, UIMessage } from "ai";
 import {
   groupMessageParts,
   isToolSettled,
+  questionImagesAllowed,
+  questionStreamId,
   splitQuotedMessage,
 } from "@overtchat/shared";
 import * as Clipboard from "expo-clipboard";
@@ -37,7 +39,6 @@ import { GmailEmailCard } from "./GmailEmailCard";
 import { MemoryArtifact } from "./MemoryArtifact";
 import { OpenUICard } from "./OpenUICard";
 import { QuestionCard } from "./QuestionCard";
-import { questionImagesAllowed, questionStreamId } from "@overtchat/shared";
 import { MessageActions } from "./MessageActions";
 import { type MessageAction, MessageMenu } from "./MessageMenu";
 import { Sources } from "./Sources";
@@ -294,9 +295,16 @@ function MessageBubbleView({
             );
           }
           if (seg.kind === "question") {
-            return <QuestionCard key={seg.part.toolCallId} part={seg.part}
-              streamId={streaming && !readOnly ? questionStreamId(message) : undefined}
-              imagesAllowed={questionImagesAllowed(message)} />;
+            return (
+              <QuestionCard
+                key={seg.part.toolCallId}
+                part={seg.part}
+                streamId={
+                  streaming && !readOnly ? questionStreamId(message) : undefined
+                }
+                imagesAllowed={questionImagesAllowed(message)}
+              />
+            );
           }
           if (seg.kind === "memory") {
             return (

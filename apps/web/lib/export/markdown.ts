@@ -1,13 +1,16 @@
 import type { UIMessage } from "ai";
 import {
   STANDALONE_PATTERN,
+  answeredQuestion,
   buildWebCitationIndex,
   isDocumentOutput,
   isDocumentToolPart,
   isImageToolPart,
   isManualCompactionMessage,
   isOpenUIToolPart,
+  isQuestionToolPart,
   openUIFallbackText,
+  questionAnswerRows,
   stripCitationMarkers,
   type CitationRefType,
   type WebCitationIndex,
@@ -84,8 +87,8 @@ function linkCitations(text: string, citations: WebCitationIndex): string {
 
 /**
  * A message's readable content as Markdown blocks. Text is kept as written.
- * Attachments, generated images and documents become one-line notes, and
- * reasoning and tool activity are left out.
+ * Attachments, generated images and documents become one-line notes, answered
+ * questions a short list, and reasoning and tool activity are left out.
  */
 function messageBlocks(message: ExportedMessage): string[] {
   const parts = Array.isArray(message.parts)
@@ -120,6 +123,21 @@ function messageBlocks(message: ExportedMessage): string[] {
     } else if (isImageToolPart(part)) {
       if (part.state === "output-available" && part.output) {
         blocks.push(`*Generated image: ${inline(part.output.prompt)}*`);
+      }
+    } else if (isQuestionToolPart(part)) {
+      const answered = answeredQuestion(part);
+      const rows =
+        answered && part.input
+          ? questionAnswerRows(part.input, answered, { yes: "Yes", no: "No" })
+          : [];
+      if (rows.length) {
+        blocks.push(
+          [
+            "*Answered questions*",
+            "",
+            ...rows.map((row) => `- ${inline(row.label)}: ${inline(row.value)}`),
+          ].join("\n"),
+        );
       }
     }
   }

@@ -253,7 +253,7 @@ test("a question can be rejoined and makes a newly attached document readable in
   expect(providerRequests[0].tools?.map((tool) => tool.function.name)).not.toContain("read_file");
   callTool("ask_question", "clarify-1", {
     questions: [
-      { title: "Which date?", fields: [{ type: "date", label: "Date" }] },
+      { title: "Which date?", fields: [{ type: "text", label: "Date" }] },
       { title: "Which document?", fields: [{ type: "file", label: "Document" }] },
     ],
   });

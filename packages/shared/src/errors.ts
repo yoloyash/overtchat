@@ -87,6 +87,23 @@ export function speechErrorMessage(
   }
 }
 
+export type QuestionAnswerErrorCode =
+  | "question_closed"
+  | "invalid_question_answer";
+
+/**
+ * A failed answer to a chat question. `question_closed` means the question can
+ * no longer be answered; other codes leave it open to try again.
+ */
+export function questionAnswerError(status: number, body: unknown): ApiError {
+  const error = apiError(status, body, i18n.t("chat.questions.failed"));
+  if (error.code === "question_closed")
+    return new ApiError(i18n.t("chat.questions.closed"), status, error.code);
+  if (error.code === "invalid_question_answer")
+    return new ApiError(i18n.t("chat.questions.invalid"), status, error.code);
+  return error;
+}
+
 /** Only normalized API errors carry a message intended for display. */
 export function getErrorMessage(
   error: unknown,

@@ -8,6 +8,7 @@ import {
   isImageToolPart,
   isOpenUIToolPart,
   isMemoryToolPart,
+  isQuestionToolPart,
   isManualCompactionMessage,
   isGeneratedImage,
   type GeneratedImage,
@@ -74,7 +75,9 @@ export function sharedMessages(messages: UIMessage[]): UIMessage[] {
               isImageToolPart(part) ||
               isDocumentToolPart(part) ||
               isOpenUIToolPart(part) ||
-              isMemoryToolPart(part),
+              isMemoryToolPart(part) ||
+              // The user's own answers, like their messages and attachments.
+              isQuestionToolPart(part),
           )
           .map(
             (part) =>

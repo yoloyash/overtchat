@@ -14,6 +14,7 @@ import {
   type TextStreamPart,
   type ToolSet,
   type PrepareStepFunction,
+  type StopCondition,
 } from "ai";
 import { ChatContextManager } from "@/lib/chat/compaction";
 import {
@@ -46,6 +47,7 @@ import {
   isGeneratedImage,
   modelSupportsChatReasoningLevel,
   ASK_QUESTION_TOOL_NAME,
+  answeredQuestion,
   isQuestionToolPart,
 } from "@overtchat/shared";
 import type { MessageStats } from "@/lib/chat/stats";
@@ -111,10 +113,12 @@ import {
 } from "@/lib/db/chatTurns";
 import { inlineUploads } from "@/lib/db/uploads";
 import {
+  appendChatFiles,
   attachmentTokenBudget,
   isDocumentFile,
   listChatFiles,
   readChunkTokens,
+  uploadIdFromUrl,
 } from "@/lib/chat/chat-files";
 import { createFileTools, FILE_TOOL_ORDER } from "@/lib/chat/file-tools";
 import { createQuestionTools, QUESTION_SYSTEM_PROMPT } from "@/lib/chat/question-tools";
@@ -316,9 +320,16 @@ export async function runChat(
   }
 
   const toolCallingEnabled = modelConfig.toolCallingEnabled !== false;
-  const questionsOffered = parsedRequest.questionsSupported === true && toolCallingEnabled &&
-    !temporary && !options.unattended && !options.voiceSessionId &&
-    !manualCompaction && parsedRequest.responseStyle !== "voice";
+  // A question needs someone to answer it in a saved chat: clients that can
+  // show it, and neither voice, temporary chats nor unattended runs.
+  const questionsOffered =
+    parsedRequest.questionsSupported === true &&
+    toolCallingEnabled &&
+    !temporary &&
+    !options.unattended &&
+    !options.voiceSessionId &&
+    !manualCompaction &&
+    parsedRequest.responseStyle !== "voice";
   // Clients advertise a renderer for interactive UI; voice answers stay spoken.
   const interactiveUiOffered =
     parsedRequest.openuiSupported === true &&
@@ -555,11 +566,17 @@ export async function runChat(
   const contextUploadIds = new Set(
     listChatFiles(restoredContext.messages).map((file) => file.uploadId),
   );
-  const questionUploadUrls = new Set(messages.flatMap(({ parts }) => parts.flatMap((part) =>
-    isQuestionToolPart(part) && part.output?.status === "answered"
-      ? part.output.files.map(({ url }) => url)
-      : [],
-  )));
+  // Files answered to a question live in its tool result, which is never
+  // inlined, so only the file tools can read them.
+  const questionUploadIds = new Set(
+    messages.flatMap(({ parts }) =>
+      parts.flatMap((part) =>
+        (answeredQuestion(part)?.files ?? []).map(({ url }) =>
+          uploadIdFromUrl(url),
+        ),
+      ),
+    ),
+  );
   const fileToolsEnabled =
     toolCallingEnabled &&
     chatFiles.some(
@@ -567,7 +584,7 @@ export async function runChat(
         isDocumentFile(file) &&
         (partialUploadIds.has(file.uploadId) ||
           !contextUploadIds.has(file.uploadId) ||
-          questionUploadUrls.has(`/api/uploads/${file.uploadId}`)),
+          questionUploadIds.has(file.uploadId)),
     );
   const fileTools = createFileTools({
     userId,
@@ -575,15 +592,14 @@ export async function runChat(
     chunkTokens: readChunkTokens(contextBudget?.inputTokens),
   });
   const streamId = crypto.randomUUID();
+  // Set once an answer attaches a document, which turns on the file tools for
+  // the rest of this reply.
   let questionAddedDocument = false;
   const questionTools = createQuestionTools({
     scope: { userId, chatId, streamId, supportsImageInput },
     onFiles(files) {
       questionAddedDocument ||= files.some(isDocumentFile);
-      const withNewFiles = listChatFiles([{
-        id: streamId, role: "user", parts: files.map((file) => ({ type: "file", ...file })),
-      }], chatFiles);
-      chatFiles.push(...withNewFiles.slice(chatFiles.length));
+      appendChatFiles(chatFiles, files);
     },
   });
   // Clients advertise a document renderer; voice answers stay spoken.
@@ -906,9 +922,20 @@ export async function runChat(
           : stepMessages,
         conversationSkills,
       );
-      const hideFileTools = questionsOffered && !fileToolsEnabled && !questionAddedDocument;
-      const hideOpenUI = interactiveUiOffered && steps.flatMap((step) => step.toolCalls)
-        .filter((call) => call.toolName === OPENUI_PRESENT_TOOL_NAME).length >= 2;
+      const hideOpenUI =
+        interactiveUiOffered &&
+        steps
+          .flatMap((step) => step.toolCalls)
+          .filter((call) => call.toolName === OPENUI_PRESENT_TOOL_NAME)
+          .length >= 2;
+      // Questions register the file tools so an answered document can be read
+      // in the same reply; they stay hidden until an answer brings one.
+      const hiddenTools = new Set<string>([
+        ...(questionsOffered && !fileToolsEnabled && !questionAddedDocument
+          ? FILE_TOOL_ORDER
+          : []),
+        ...(hideOpenUI ? [OPENUI_PRESENT_TOOL_NAME] : []),
+      ]);
       const useSearch = forceSearch && webToolsEnabled && stepNumber === 0;
       return {
         // Subsequent tool-loop steps must start a fresh assistant turn. Never
@@ -930,11 +957,10 @@ export async function runChat(
             : prepared,
         ...(useSearch
           ? { activeTools: WEB_TOOL_NAMES, toolChoice: "required" as const }
-          : hideFileTools || hideOpenUI
+          : hiddenTools.size > 0
             ? {
-                activeTools: agentToolNames.filter((name) =>
-                  !(hideFileTools && (FILE_TOOL_ORDER as readonly string[]).includes(name)) &&
-                  !(hideOpenUI && name === OPENUI_PRESENT_TOOL_NAME),
+                activeTools: agentToolNames.filter(
+                  (name) => !hiddenTools.has(name),
                 ),
               }
             : {}),
@@ -945,6 +971,13 @@ export async function runChat(
           : {}),
       };
     };
+    // A displayed interface ends the reply, unless the same step asked a
+    // question: the model still has to use its answer.
+    const openUIFinished: StopCondition<ToolSet> = (event) =>
+      hasSuccessfulOpenUI(event) &&
+      !event.steps
+        .at(-1)
+        ?.toolCalls.some((call) => call.toolName === ASK_QUESTION_TOOL_NAME);
     const result = manualCompaction
       ? {
           stream: new ReadableStream<TextStreamPart<ToolSet>>({
@@ -989,8 +1022,7 @@ export async function runChat(
             tools: agentTools,
             toolOrder,
             stopWhen: interactiveUiOffered
-               ? [isStepCount(50), (event) => hasSuccessfulOpenUI(event) &&
-                   !event.steps.at(-1)?.toolCalls.some((call) => call.toolName === ASK_QUESTION_TOOL_NAME)]
+              ? [isStepCount(50), openUIFinished]
               : isStepCount(50),
             toolChoice: "auto",
             prepareStep,
@@ -1081,7 +1113,13 @@ export async function runChat(
         if (part.type === "start" && (imageGeneration || questionsOffered))
           return {
             ...(imageGeneration ? { imageGeneration } : {}),
-            ...(questionsOffered ? { questionStreamId: streamId, questionImagesAllowed: supportsImageInput } : {}),
+            // Clients answer a question by naming the reply that asked it.
+            ...(questionsOffered
+              ? {
+                  questionStreamId: streamId,
+                  questionImagesAllowed: supportsImageInput,
+                }
+              : {}),
           };
         if (part.type !== "finish") return undefined;
 
