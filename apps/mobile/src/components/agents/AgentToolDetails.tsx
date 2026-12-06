@@ -11,6 +11,7 @@ import {
 } from "@overtchat/shared/agent-presentation";
 import { useFormatLocale } from "@/components/I18nProvider";
 import { toolDetails, type ToolSection } from "@/lib/agents/tool-details";
+import { questionSummary, type SummaryQuestion } from "@/lib/agents/question-summary";
 import { useTheme } from "@/lib/theme";
 import { toastError } from "@/lib/toast";
 import { AgentButton, AgentText } from "./AgentPrimitives";
@@ -153,7 +154,8 @@ export function AgentToolDetails({
 }) {
   const { t } = useTranslation();
   const status = agentToolStatus(tool, active);
-  const details = toolDetails(tool, t);
+  const summary = status === "completed" ? questionSummary(tool) : null;
+  const details = summary ? null : toolDetails(tool, t);
   return (
     <View style={{ gap: 12 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -172,14 +174,56 @@ export function AgentToolDetails({
                   : t("agents.mobile.toolDetails.statusStopped")}
         </AgentText>
       </View>
-      <AgentDetailSections sections={details.sections} />
-      {!details.sections.length && (
+      {summary && summary.questions.map((question, index) => (
+        <QuestionBlock key={`${tool.id}:${index}`} question={question}
+          answer={summary.answers?.[index]} divider={index > 0} />
+      ))}
+      {summary && !summary.answers && !!tool.output && <AgentText>{tool.output}</AgentText>}
+      {details && <AgentDetailSections sections={details.sections} />}
+      {details && !details.sections.length && (
         <AgentText muted>
           {status === "running"
             ? t("agents.mobile.toolDetails.waitingForOutput")
             : t("agents.mobile.toolDetails.noDetails")}
         </AgentText>
       )}
+    </View>
+  );
+}
+
+function QuestionBlock({ question, answer, divider }: {
+  question: SummaryQuestion;
+  answer?: string;
+  divider: boolean;
+}) {
+  const { t } = useTranslation();
+  const { colors } = useTheme();
+  const [expanded, setExpanded] = useState(false);
+  const selected = answer && question.multiple === true &&
+    !question.options.some(option => option.label === answer)
+    ? answer.split(", ")
+    : [answer];
+  return (
+    <View style={{ gap: 6, borderTopWidth: divider ? 1 : 0, borderColor: colors.border, paddingTop: divider ? 12 : 0 }}>
+      {!!question.header && <AgentText title>{question.header}</AgentText>}
+      <AgentText>{question.question}</AgentText>
+      {answer !== undefined && <AgentText>{t("agents.questions.yourAnswer", { answer })}</AgentText>}
+      {question.options.length > 0 && (
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
+          onPress={() => setExpanded(!expanded)}
+          style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={16} color={colors.mutedForeground} />
+          <Text style={{ color: colors.mutedForeground }}>
+            {t("agents.questions.optionsCount", { count: question.options.length })}
+          </Text>
+        </Pressable>
+      )}
+      {expanded && question.options.map((option, index) => (
+        <View key={index} style={{ gap: 2, paddingLeft: 10 }}>
+          <AgentText>{selected.includes(option.label) ? `✓ ${option.label}` : option.label}</AgentText>
+          {!!option.description && <AgentText muted>{option.description}</AgentText>}
+        </View>
+      ))}
     </View>
   );
 }

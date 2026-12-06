@@ -44,6 +44,8 @@ export const agents: Translation["agents"] = {
     tabsLabel: "问题列表",
     tabLabel: "第 {{index}} 个问题，共 {{total}} 个：{{label}}",
     answered: "已回答",
+    yourAnswer: "你的回答：{{answer}}",
+    optionsCount: "选项（{{count}}）",
     noFields: "智能体未提供任何回答字段。",
     otherPlaceholder: "其他（输入你的回答）",
     answerPlaceholder: "输入你的回答",
