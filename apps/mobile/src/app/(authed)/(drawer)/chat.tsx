@@ -232,10 +232,20 @@ function ChatSurface({
     isPending: modelsPending,
     error: modelsError,
   } = useModelConfigs();
+  const [hasSavedHistory, setHasSavedHistory] = useState(!isNew);
   const {
+    data: savedHistory,
     refreshing: refreshingMessages,
     refresh: refreshMessages,
-  } = useChatMessages(isNew ? null : chatId);
+  } = useChatMessages(hasSavedHistory ? chatId : null);
+  // A reply that finishes here is stamped with the clock so its time shows at
+  // once; the saved time replaces the stamp when the history reloads.
+  const [finishedTimes, setFinishedTimes] = useState<Record<string, number>>({});
+  const savedTimes = savedHistory?.messageTimes;
+  const messageTimes = useMemo(
+    () => ({ ...finishedTimes, ...savedTimes }),
+    [finishedTimes, savedTimes],
+  );
 
   const { data: project } = useOptionalProject(projectId);
   const [selectedId, setSelectedId] = useSelectedModel(
@@ -330,7 +340,7 @@ function ChatSurface({
         ),
       );
     },
-    onFinish: ({ message, isAbort }) => {
+    onFinish: ({ message, isAbort, isError, isDisconnect }) => {
       setMessages((current) =>
         current.filter(
           (m) =>
@@ -346,6 +356,10 @@ function ChatSurface({
         void qc.invalidateQueries({ queryKey: queryKeys.personalization() });
       }
       if (isAbort) return;
+      if (!isError && !isDisconnect) {
+        setHasSavedHistory(true);
+        setFinishedTimes((times) => ({ ...times, [message.id]: Date.now() }));
+      }
       setChatPersisted(true);
       void qc.invalidateQueries({ queryKey: queryKeys.chats() });
       void qc.invalidateQueries({ queryKey: queryKeys.chatMessages(chatId) });
@@ -354,6 +368,7 @@ function ChatSurface({
   });
 
   const handleGenerationSettled = useCallback(() => {
+    setHasSavedHistory(true);
     setChatPersisted(true);
     void qc.invalidateQueries({ queryKey: queryKeys.chats() });
     void qc.invalidateQueries({ queryKey: queryKeys.chatMessages(chatId) });
@@ -1001,6 +1016,7 @@ function ChatSurface({
         <MessageList
           contextStatus={contextStatus}
           messages={messages}
+          messageTimes={messageTimes}
           streaming={streaming}
           status={status}
           error={error}

@@ -8,6 +8,7 @@ import type { AgentRewindMode } from "@overtchat/agent-bridge";
 import type { AgentRewindCapabilities } from "@overtchat/shared/agent-presentation";
 import { useMeasuredPopoverAnchor } from "@/components/ui/useMeasuredPopoverAnchor";
 import { record, text } from "@/lib/agents/model";
+import { formatMessageTime } from "@/lib/messageTime";
 import { useTheme } from "@/lib/theme";
 import { AgentImage } from "./AgentImage";
 import { AgentMenu } from "./AgentMenu";
@@ -37,21 +38,6 @@ export function agentUserMessageParts(
           (part.data ? `data:${text(part.mimeType)};base64,${text(part.data)}` : ""),
       })),
   };
-}
-
-export function formatAgentMessageTime(
-  timestamp: number,
-  locale: string,
-  now = Date.now(),
-) {
-  const date = new Date(timestamp);
-  const time = date.toLocaleTimeString(locale, {
-    hour: "numeric",
-    minute: "2-digit",
-  });
-  return new Date(now).toDateString() === date.toDateString()
-    ? time
-    : `${date.toLocaleDateString(locale, { month: "short", day: "numeric" })}, ${time}`;
 }
 
 export function AgentUserMessage({
@@ -170,7 +156,7 @@ export function AgentUserMessage({
           >
             {sending
               ? t("common.states.sending")
-              : formatAgentMessageTime(timestamp!, locale)}
+              : formatMessageTime(timestamp!, locale)}
           </Text>
         )}
         {rewindable && (

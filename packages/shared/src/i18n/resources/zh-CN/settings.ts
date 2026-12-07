@@ -147,7 +147,7 @@ export const settings: Translation["settings"] = {
     chat: {
       messagesDescription: "此设备的显示偏好设置。",
       expandActivityDetail: "自动展开每条回复的思考过程和工具步骤，无需轻点。",
-      messageStatsDetail: "在回复下方显示 token 数量和生成速度。",
+      messageStatsDetail: "在回复下方显示日期和时间、token 数量和生成速度。",
       contextMeterDetail: "在对话顶栏显示上下文窗口环形指示器。",
       sessionCostDetail: "在有定价信息时，在用量详情中显示已记录费用。",
     },

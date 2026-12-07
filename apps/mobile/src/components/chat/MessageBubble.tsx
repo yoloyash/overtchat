@@ -23,6 +23,7 @@ import { useFormatLocale } from "@/components/I18nProvider";
 import { useMeasuredPopoverAnchor } from "@/components/ui/useMeasuredPopoverAnchor";
 import { buildSourceLookup } from "@/lib/chat/citations";
 import { textOf } from "@/lib/chat/text";
+import { formatMessageTime } from "@/lib/messageTime";
 import { useTheme } from "@/lib/theme";
 import type { useSpeech } from "@/lib/useSpeech";
 import { useStableEvent } from "@/lib/useStableEvent";
@@ -45,6 +46,7 @@ export type MessageSpeech = Pick<ReturnType<typeof useSpeech>, "activeId" | "sta
 
 function MessageBubbleView({
   message,
+  sentAt = null,
   streaming,
   editing,
   speech,
@@ -63,6 +65,8 @@ function MessageBubbleView({
   readOnly = false,
 }: {
   message: UIMessage;
+  /** When the message was saved, in epoch ms; null until the server reports it. */
+  sentAt?: number | null;
   streaming: boolean;
   editing: boolean;
   speech: MessageSpeech;
@@ -88,6 +92,10 @@ function MessageBubbleView({
   const locale = useFormatLocale();
   const preferences = useChatPreferences();
   const stats = preferences.messageStats ? readMessageStats(message) : null;
+  const sentTime =
+    preferences.messageStats && sentAt !== null
+      ? formatMessageTime(sentAt, locale)
+      : undefined;
   const [copied, setCopied] = useState(false);
   // Taken apart here: the React Compiler treats an object that carries a ref as
   // a ref itself, and reading one while rendering leaves the component unoptimized.
@@ -322,7 +330,7 @@ function MessageBubbleView({
           );
         })}
         {!streaming ? <Sources message={message} /> : null}
-        {!streaming && stats && (
+        {!streaming && (stats || sentTime) && (
           <Text
             style={{
               color: colors.mutedForeground,
@@ -331,16 +339,17 @@ function MessageBubbleView({
             }}
           >
             {[
-              stats.totalTokens !== undefined
+              sentTime,
+              stats?.totalTokens !== undefined
                 ? t("chat.usage.tokensCount", { count: stats.totalTokens.toLocaleString(locale) })
                 : undefined,
-              stats.responseTokens !== undefined
+              stats?.responseTokens !== undefined
                 ? t("chat.mobile.stats.outputTokens", { count: stats.responseTokens.toLocaleString(locale) })
                 : undefined,
-              stats.tps !== undefined
+              stats?.tps !== undefined
                 ? t("chat.stats.tpsValue", { value: stats.tps.toFixed(1) })
                 : undefined,
-              stats.ttftMs !== undefined
+              stats?.ttftMs !== undefined
                 ? t("chat.mobile.stats.ttft", { seconds: (stats.ttftMs / 1000).toFixed(2) })
                 : undefined,
             ]

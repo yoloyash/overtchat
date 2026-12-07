@@ -150,7 +150,7 @@ export const settings = {
     chat: {
       messagesDescription: "Display preferences for this device.",
       expandActivityDetail: "Open each reply's thinking and tool steps without a tap.",
-      messageStatsDetail: "Token counts and generation speed below responses.",
+      messageStatsDetail: "Date and time, token counts and generation speed below responses.",
       contextMeterDetail: "Context-window ring in the chat header.",
       sessionCostDetail: "Recorded cost in the usage details, when pricing is available.",
     },
