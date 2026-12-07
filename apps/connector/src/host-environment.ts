@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { HostEnvironment, HostTarget } from "@overtchat/agent-runtime";
 import { sshCommandArgs } from "./ssh.js";
-import { powershellCommand, powershellLiteral } from "./powershell.js";
+import { powershellJsonCommand, powershellLiteral } from "./powershell.js";
 export { powershellCommand, powershellLiteral } from "./powershell.js";
 
 const execFileAsync = promisify(execFile);
@@ -37,6 +37,16 @@ export async function runHostControl(
     },
   );
   return result.stdout;
+}
+
+/** Runs a PowerShell script that writes its result with `ConvertTo-AsciiJson`. */
+export async function runPowershellJson(
+  target: HostTarget,
+  script: string,
+  signal?: AbortSignal,
+  run = runHostControl,
+): Promise<unknown> {
+  return JSON.parse(await run(target, powershellJsonCommand(script), signal));
 }
 
 /** Only successful probes are cached. Expiry lets refreshed discovery see PATH changes. */
@@ -144,12 +154,15 @@ if (-not $node) {
 }
 if ($node -and -not (Test-Path -LiteralPath $node -PathType Leaf)) { $node=$null }
 $version = if ($node) { & $node --version } else { $null }
-@{platform='win32';node=$node;version=$version} | ConvertTo-Json -Compress
+ConvertTo-AsciiJson @{platform='win32';node=$node;version=$version}
 `;
     try {
-      const result = JSON.parse(
-        (await this.run(target, powershellCommand(script), signal)).trim(),
-      ) as { platform?: unknown; node?: unknown; version?: unknown };
+      const result = (await runPowershellJson(
+        target,
+        script,
+        signal,
+        this.run,
+      )) as { platform?: unknown; node?: unknown; version?: unknown };
       if (result.platform !== "win32")
         throw new Error("Invalid Windows host probe.");
       return {

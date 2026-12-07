@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { HostEnvironments } from "./host-environment.js";
+import { HostEnvironments, runPowershellJson } from "./host-environment.js";
 
 const target = { transport: "ssh", alias: "pc" } as const;
 describe("SSH environment detection", () => {
@@ -56,3 +56,17 @@ it("runs local Windows helpers with the connector's own Node runtime", async () 
     platform.mockRestore();
   }
 });
+
+it.runIf(process.platform === "win32")(
+  "returns text the console code page cannot represent",
+  async () => {
+    const value = "C:\\Users\\Jos\u00e9 \u2193\u96ea\\node.exe";
+    expect(
+      await runPowershellJson(
+        { transport: "local" },
+        `ConvertTo-AsciiJson @{value='${value}';list=@('${value}')}`,
+      ),
+    ).toEqual({ value, list: [value] });
+  },
+  20_000,
+);
