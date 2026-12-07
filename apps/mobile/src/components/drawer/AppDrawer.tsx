@@ -61,7 +61,10 @@ type ListEntry =
   | { kind: "date-header"; key: string; label: string }
   | { kind: "chat-row"; key: string; chat: ChatListItem; isActive: boolean };
 
-export function AppDrawer(props: DrawerContentComponentProps) {
+export function AppDrawer({
+  pinned = false,
+  ...props
+}: DrawerContentComponentProps & { pinned?: boolean }) {
   const { colors, radii, fonts } = useTheme();
   const { t } = useTranslation();
   const {
@@ -88,9 +91,10 @@ export function AppDrawer(props: DrawerContentComponentProps) {
   // Each account on each server returns to its own screens.
   const sidebarMode = useSidebarMode(user ? `${getApiBase()}:${user.id}` : null);
   const mode: SidebarMode = isAdmin ? sidebarMode : "chat";
-  // The list is only read while the drawer is open, where the toggle's count
-  // and the Agents half show it.
-  const open = useDrawerStatus() === "open";
+  // The list is only read while the drawer is visible: open on phones, always
+  // on tablets where it is a permanent sidebar.
+  const drawerStatus = useDrawerStatus();
+  const open = pinned || drawerStatus === "open";
   const agentConnections = useAgentConnections({ enabled: isAdmin && open });
   const agentCounts = useMemo(
     () => agentAttentionCounts(agentConnections.data ?? []),

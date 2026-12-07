@@ -183,7 +183,7 @@ export function SidebarAgentWorkspaces({
       group.sessions.some(
         ({ session }) =>
           location.pathname === `/agents/${session.id}` &&
-          !agentSessionIsPinned(session),
+          session.archivedAt == null && !agentSessionIsPinned(session),
       ),
     );
     if (!activeGroup) {
@@ -404,7 +404,7 @@ function WorkspaceNode({
   const [worktreeOpen, setWorktreeOpen] = useState(false);
   // Pinned sessions are listed above the workspaces instead.
   const sessions = group.sessions.filter(
-    ({ session }) => !agentSessionIsPinned(session),
+    ({ session }) => session.archivedAt == null && !agentSessionIsPinned(session),
   );
   const hasActiveSession = sessions.some(
     ({ session }) => pathname === `/agents/${session.id}`,
@@ -412,7 +412,7 @@ function WorkspaceNode({
   const hasActiveWorktreeSession = worktrees.some((worktree) =>
     worktree.sessions.some(
       ({ session }) =>
-        pathname === `/agents/${session.id}` && !agentSessionIsPinned(session),
+        pathname === `/agents/${session.id}` && session.archivedAt == null && !agentSessionIsPinned(session),
     ),
   );
   const open = expanded ?? (hasActiveSession || hasActiveWorktreeSession);
@@ -440,7 +440,7 @@ function WorkspaceNode({
     : sessions;
   // A workspace whose sessions are all pinned lists none, but is not empty.
   const hasSessions = group.sessions.some(
-    ({ provider }) => !providerFilter || provider === providerFilter,
+    ({ provider, session }) => session.archivedAt == null && (!providerFilter || provider === providerFilter),
   );
   const urgentState = mostUrgentAgentSessionState(
     filteredSessions.map(({ session }) => session),

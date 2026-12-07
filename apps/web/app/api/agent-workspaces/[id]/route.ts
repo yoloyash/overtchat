@@ -48,7 +48,7 @@ export async function POST(
       sessions.map(parseProviderSessionMetadata),
     );
     return Response.json({
-      sessions: rows.map((row) =>
+      sessions: rows.filter((row) => row.archivedAt === null).map((row) =>
         withConnectorSessionState(toSessionListItem(row)),
       ),
     });

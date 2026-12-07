@@ -93,6 +93,10 @@ export function SidebarAgentStatusList({
     pinned.length === 0 &&
     Object.values(sections).every((items) => items.length === 0)
   ) {
+    const hasArchive = groups.some(group => group.sessions.some(
+      ({ session, provider }) => session.archivedAt != null && (!providerFilter || provider === providerFilter),
+    ));
+    if (hasArchive) return null;
     return (
       <p className="px-2 py-1.5 text-xs text-muted-foreground">
         {t("sidebar.agents.noSessionsYet")}

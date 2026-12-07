@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Menu } from "@base-ui/react/menu";
 import {
   Activity,
+  Archive,
   CalendarClock,
   Check,
   CheckCheck,
@@ -32,6 +33,11 @@ import {
   SidebarProjects,
   CreateProjectDialog,
 } from "@/components/SidebarProjects";
+import { archivedAgentSessions } from "@overtchat/shared/agent-attention";
+import { AgentSessionGroup } from "@/components/agents/AgentSessionGroup";
+import { AgentSessionRow } from "@/components/agents/AgentSessionRow";
+import { useLocalStorage } from "@/lib/useLocalStorage";
+import { useNow } from "@/lib/useNow";
 import { SidebarAgentWorkspaces } from "@/components/SidebarAgentWorkspaces";
 import { SidebarAgentStatusList } from "@/components/SidebarAgentStatusList";
 import {
@@ -436,13 +442,20 @@ function AgentSessionList({
       ? providerFilter
       : null;
   const setRead = useSetAgentSessionRead();
+  const groups = useMemo(() => groupAgentWorkspaces(connections), [connections]);
+  const archived = useMemo(
+    () => archivedAgentSessions(groups, activeProviderFilter),
+    [groups, activeProviderFilter],
+  );
+  const [archiveOpen, setArchiveOpen] = useLocalStorage("overtchat:agent-archive-open", false);
+  const now = useNow(30_000);
   const readySessionIds = useMemo(
     () =>
       agentAttentionSections(
-        groupAgentWorkspaces(connections),
+        groups,
         activeProviderFilter,
       ).ready.map(({ item }) => item.session.id),
-    [connections, activeProviderFilter],
+    [groups, activeProviderFilter],
   );
 
   if (!hasWorkspaces) {
@@ -695,6 +708,19 @@ function AgentSessionList({
           connections={connections}
           providerFilter={activeProviderFilter}
         />
+      )}
+      {archived.length > 0 && (
+        <AgentSessionGroup
+          label={t("agents.session.archiveCount", { count: archived.length })}
+          className="mt-3"
+          icon={<Archive aria-hidden="true" className="size-3.5" />}
+          collapsed={!archiveOpen}
+          onToggle={() => setArchiveOpen(!archiveOpen)}
+        >
+          {archived.map((entry) => (
+            <AgentSessionRow key={entry.item.session.id} entry={entry} now={now} context="all" />
+          ))}
+        </AgentSessionGroup>
       )}
     </>
   );

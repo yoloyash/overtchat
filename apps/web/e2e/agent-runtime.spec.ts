@@ -949,7 +949,7 @@ test("shows durable turn activity without changing completed tool status", async
       });
     },
   );
-  await page.route("**/api/agent-connections", async (route) => {
+  await page.route((url) => url.pathname === "/api/agent-connections", async (route) => {
     const response = await route.fetch();
     const body = (await response.json()) as {
       connections: AgentConnectionListItem[];
