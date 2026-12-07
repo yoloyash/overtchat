@@ -1,12 +1,171 @@
 ---
 name: presentations
-description: Create and edit PowerPoint (.pptx) decks with python-pptx.
+description: Create and edit designed, editable PowerPoint (.pptx) decks with the bundled deckkit.
 ---
 
 # Presentations
 
-- Create: `Presentation()`; use layout 0 for the title slide and layout 1 for title and content. Keep about six bullet points per slide.
-- Edit: open the upload, change text in each `shape.text_frame` while keeping its runs' formatting, and save to `/mnt/data/outputs/` under a new name.
-- Images and charts: save the chart as PNG first, then `slide.shapes.add_picture(path, left, top, width=Inches(8))`.
-- Tables: `slide.shapes.add_table(rows, cols, left, top, width, height).table`.
-- On the full image, check the result by converting it: `soffice --headless --convert-to pdf --outdir /mnt/data/tmp deck.pptx`, then render pages with `pdftoppm`.
+Use this for any request to create, rewrite, extend or restyle a deck. The
+`deckkit` module owns the grid, type scale and fitting; you supply the story and
+the content. Read this whole file before writing code.
+
+## Non-negotiables
+
+- 16:9. One message per slide. Action titles, not labels: "Revenue grew 18%"
+  beats "Revenue".
+- At most six bullets and roughly 45 words per content slide. Split the slide
+  instead of shrinking text below 12 pt.
+- Never write raw `python-pptx` layout code for new slides. Use `deckkit`; raw
+  coordinates are how decks end up with overlaps and 4:3 pages.
+- Always save with `preview=True`, look at `preview.png`, and fix every warning
+  or issue before you link the deck.
+- Invent no facts, numbers, quotes or customer names. Use a clearly marked
+  placeholder such as `[Kennzahl einsetzen]` when the source is missing.
+- Put `Quelle: …` on every slide with data, and keep the user's language and
+  address form.
+
+## Workflow
+
+1. **Brief.** Identify audience, goal, slide count, language, brand/template and
+   source files. If one of these is genuinely blocking, ask one short question.
+   Otherwise choose a sensible default and state it in the reply.
+2. **Outline.** Write one line per slide: action title plus archetype. Aim for
+   6–12 slides. A deck is an argument, not a list of topics.
+3. **Build.** Pick a theme and call the archetypes. Keep the code short.
+4. **Look.** `save()` renders a contact sheet. Inspect it. Fix crowding,
+   overflow, weak titles and inconsistent emphasis; render again.
+5. **Deliver.** Link the `.pptx` and `preview.png`, and name any assumptions.
+
+## Themes
+
+| Theme | Use for |
+| --- | --- |
+| `editorial` | warm, calm, strategy and narrative decks (default for German business) |
+| `swiss` | neutral, precise, board and consulting material |
+| `midnight` | product launches, keynotes, dark rooms |
+| `forest` | sustainability, long-term, premium |
+| `cobalt` | corporate, technical, trustworthy |
+| `signal` | minimal, high-contrast, one accent color |
+
+## Archetypes
+
+| Method | Use for |
+| --- | --- |
+| `title_slide(title, subtitle, kicker)` | cover; title is the thesis |
+| `section(number, title, subtitle)` | chapter break |
+| `statement(text, kicker, source)` | one strong claim, no bullets |
+| `bullets(title, items, takeaway)` | 3–6 points with one takeaway |
+| `cards(title, cards, columns)` | 3–4 parallel ideas or options |
+| `metrics(title, metrics)` | 3–4 KPIs, one number each |
+| `compare(title, left, right)` | before/after, us/them, option A/B |
+| `timeline(title, steps)` | 3–5 phases or a roadmap |
+| `quote(text, author, role)` | testimonial or anchoring quote |
+| `image(path, title, body, side)` | photo-led page; `side="full"` for a hero |
+| `table(title, headers, rows)` | at most 6 rows × 4 columns |
+| `chart(title, categories, series, kind)` | native column, bar, line, area, pie, doughnut |
+| `closing(title, subtitle, contact)` | thank-you / next step |
+
+## Build a deck
+
+```python
+from deckkit import Deck
+
+deck = Deck(theme="editorial", footer="Acme · Q3 2026")
+
+deck.title_slide(
+    "Revenue grew 18% while retention held at 94%",
+    kicker="Quarterly review",
+    subtitle="Leadership offsite · October 2026",
+)
+deck.metrics("Three numbers tell the quarter", [
+    {"value": "18%", "label": "Revenue growth", "detail": "Year over year"},
+    {"value": "94%", "label": "Customer retention", "detail": "Two points above target"},
+    {"value": "42 min", "label": "Support response", "detail": "Down 31% from Q2"},
+])
+deck.chart(
+    "Enterprise drove most of the growth",
+    ["Q1", "Q2", "Q3", "Q4"],
+    {"Enterprise": [12, 18, 24, 31], "SMB": [8, 9, 11, 12]},
+    note="Source: Finance, October 2026",
+)
+deck.bullets("What we will do next", [
+    "Move the enterprise onboarding playbook into the product",
+    "Cut infrastructure cost per account by 10%",
+    "Keep support response under one hour as volume grows",
+], takeaway="Three moves, one owner each, reviewed every two weeks.")
+deck.closing("Danke", subtitle="Questions and next steps", contact="team@acme.example")
+
+deck.save("outputs/q3-review.pptx", preview=True)
+```
+
+`note=` on any archetype writes speaker notes. `deck.warnings` lists fitting
+problems; `save()` also prints a JSON report with warnings, issues and the
+preview path.
+
+## Charts and tables
+
+- One or two series per chart. More belongs in a table or on another slide.
+- Use `kind="column"` for comparison, `"line"` for trend, `"bar"` for long
+  category names, `"pie"`/`"doughnut"` only for parts of a whole.
+- No 3-D, no dual axes. Round numbers and put units in the title or note.
+- A waterfall, Gantt or funnel is not a native chart in `deckkit`; build it
+  with cards/timeline, or explain the limitation.
+
+## Images
+
+- Only use image files that exist in the chat uploads. There is no network.
+- `side="right"` (or `"left"`) gives a half-page image with text beside it;
+  `side="full"` gives a hero image with a text panel.
+- Check the caption and the crop in the preview.
+
+## Edit an existing deck
+
+Read the map first; do not guess shape names:
+
+```python
+import json
+from pptx import Presentation
+from deckkit import inventory, replace_text
+
+prs = Presentation("uploads/brand-deck.pptx")
+print(json.dumps(inventory(prs), indent=2, ensure_ascii=False)[:8000])
+replace_text(prs.slides[2], "Draft title", "Approved title", expected=1)
+prs.save("outputs/brand-deck-updated.pptx")
+```
+
+`replace_text` keeps run formatting and fails safely when the expected match is
+missing. For structural changes, rebuild the deck instead of patching it.
+
+Append new pages in the existing brand while keeping every original slide:
+
+```python
+deck = Deck(template="uploads/brand-deck.pptx", append=True, footer="Acme")
+deck.bullets("The next step", ["...", "..."])
+deck.save("outputs/brand-deck-extended.pptx")
+```
+
+`append=True` requires a 16:9 deck. Existing animations, SmartArt and layouts
+are preserved on untouched slides; new slides are native shapes in the deck's
+colors and fonts. For a full redesign, use `Deck(template=...)` without
+`append` and rebuild the story.
+
+## Quality gate
+
+Before delivering, confirm:
+
+- `save()` reports no `warnings` and no `issues`.
+- You actually looked at `preview.png`; titles are readable, nothing overlaps,
+  no slide is a wall of text.
+- Every data slide has a source; every placeholder is marked.
+- The deck has a clear first slide, a clear last slide, and no orphan section.
+
+If a problem cannot be fixed without inventing content, say so in the reply
+instead of shipping a broken slide.
+
+## Limits
+
+- New slides have no animations or transitions. Existing ones survive edits.
+- SmartArt is preserved but not created.
+- The sandbox has no network, so no stock photos or web fonts at build time.
+- A 4:3 source deck cannot be extended with `append=True`; rebuild it with
+  `Deck(template=...)`.

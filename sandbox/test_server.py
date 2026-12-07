@@ -11,6 +11,7 @@ import base64
 import io
 import json
 import os
+import shutil
 import sys
 import threading
 import time
@@ -339,6 +340,88 @@ class SandboxTests(unittest.TestCase):
         for skill in server.skills():
             self.assertTrue(skill["description"])
             self.assertTrue(Path(skill["path"]).is_file())
+        presentations = next(skill for skill in server.skills() if skill["name"] == "presentations")
+        self.assertIn("deckkit", presentations["description"])
+
+
+class DeckKitTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        server.RUNS_DIR.mkdir(mode=0o711, exist_ok=True)
+        error = server.self_test()
+        if error:
+            raise RuntimeError(f"self-test failed: {error}")
+
+    def test_builds_an_editable_deck_and_preview(self):
+        result = run(
+            "from deckkit import Deck, check, inventory\n"
+            "deck = Deck(theme='swiss', footer='Test deck')\n"
+            "deck.title_slide('A clear action title', subtitle='A subtitle')\n"
+            "deck.metrics('Three numbers', ["
+            "{'value': '1', 'label': 'One'}, "
+            "{'value': '2', 'label': 'Two'}, "
+            "{'value': '3', 'label': 'Three'}])\n"
+            "deck.bullets('Next steps', ['First move', 'Second move'])\n"
+            "report = deck.save('outputs/deck.pptx', preview=True)\n"
+            "print('slides', report['slides'])\n"
+            "print('preview', bool(report.get('preview')))\n"
+            "print('inventory', len(inventory(deck.prs)))\n"
+            "print('issues', len(check(deck.prs)))\n"
+        )
+        self.assertEqual(result["exit_code"], 0, result["stderr"])
+        self.assertIn("slides 3", result["stdout"])
+        self.assertIn("inventory 3", result["stdout"])
+        self.assertIn("issues 0", result["stdout"])
+        files = outputs(result)
+        self.assertIn("outputs/deck.pptx", files)
+        with zipfile.ZipFile(io.BytesIO(files["outputs/deck.pptx"])) as archive:
+            names = archive.namelist()
+            self.assertIn("ppt/presentation.xml", names)
+            self.assertIn("ppt/slides/slide1.xml", names)
+        if shutil.which("soffice") and shutil.which("pdftoppm"):
+            self.assertIn("preview True", result["stdout"])
+            self.assertIn("outputs/preview.png", files)
+        else:
+            self.assertIn("preview False", result["stdout"])
+
+    def test_appends_to_a_brand_deck(self):
+        result = run(
+            "from deckkit import Deck\n"
+            "base = Deck(theme='cobalt', footer='Brand')\n"
+            "base.title_slide('Base deck')\n"
+            "base.save('outputs/base.pptx', preview=False)\n"
+            "deck = Deck(template='outputs/base.pptx', append=True, footer='Brand')\n"
+            "deck.bullets('More', ['One move', 'Two move'])\n"
+            "print('slides', len(deck.prs.slides))\n"
+            "deck.save('outputs/extended.pptx', preview=False)\n"
+        )
+        self.assertEqual(result["exit_code"], 0, result["stderr"])
+        self.assertIn("slides 2", result["stdout"])
+        self.assertIn("outputs/extended.pptx", outputs(result))
+
+    def test_inventory_and_preconditioned_replacement(self):
+        result = run(
+            "from pptx import Presentation\n"
+            "from deckkit import Deck, inventory, replace_text\n"
+            "deck = Deck(theme='editorial')\n"
+            "deck.title_slide('Old title')\n"
+            "deck.save('outputs/base.pptx', preview=False)\n"
+            "prs = Presentation('outputs/base.pptx')\n"
+            "print('slides', len(inventory(prs)))\n"
+            "print('replaced', replace_text(prs.slides[0], 'Old title', "
+            "'New title', expected=1))\n"
+            "prs.save('outputs/edited.pptx')\n"
+            "try:\n"
+            "    replace_text(prs.slides[0], 'missing', 'x', expected=1)\n"
+            "except ValueError:\n"
+            "    print('precondition ok')\n"
+        )
+        self.assertEqual(result["exit_code"], 0, result["stderr"])
+        self.assertIn("slides 1", result["stdout"])
+        self.assertIn("replaced 1", result["stdout"])
+        self.assertIn("precondition ok", result["stdout"])
+        files = outputs(result)
+        self.assertIn("outputs/edited.pptx", files)
 
 
 class HttpTests(unittest.TestCase):

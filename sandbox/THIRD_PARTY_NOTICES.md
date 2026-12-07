@@ -25,7 +25,7 @@ Debian packages carry their full copyright and license texts under
 | LibreOffice | full | MPL-2.0 |
 | Tesseract OCR and its English data | full | Apache-2.0 |
 | ffmpeg (Debian build) | full | GPL-2.0-or-later |
-| Liberation and DejaVu fonts | full | OFL-1.1 and permissive font licenses |
+| Liberation, DejaVu, Carlito, Caladea and Noto Color Emoji fonts | full | OFL-1.1 and permissive font licenses |
 | SciPy, scikit-learn, statsmodels | full | BSD-3-Clause |
 | seaborn | full | BSD-3-Clause |
 | OpenCV (opencv-python-headless) | full | Apache-2.0 (bundled components under their own licenses) |

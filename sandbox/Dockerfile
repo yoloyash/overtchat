@@ -72,6 +72,7 @@ RUN apt-get update \
       libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui \
       tesseract-ocr tesseract-ocr-eng ffmpeg \
       fonts-liberation fonts-dejavu-core \
+      fonts-crosextra-carlito fonts-crosextra-caladea fonts-noto-color-emoji \
  && rm -rf /var/lib/apt/lists/*
 
 COPY requirements-full.txt /tmp/requirements-full.txt
