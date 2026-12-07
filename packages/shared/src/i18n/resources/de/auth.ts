@@ -83,13 +83,13 @@ export const auth = {
       title: "Zwei-Faktor-Authentifizierung",
       totpDescription: "Gib den 6-stelligen Code aus deiner Authenticator-App ein.",
       backupDescription:
-        "Gib einen der Backup-Codes ein, die du beim Einrichten von Zwei-Faktor gespeichert hast.",
+        "Gib einen der Backup-Codes ein, die du bei der Einrichtung der Zwei-Faktor-Authentifizierung gespeichert hast.",
       totpLabel: "Authentifizierungscode",
       backupLabel: "Backup-Code",
       verify: "Bestätigen",
       verifying: "Wird bestätigt…",
       lostHelp:
-        "Authenticator und Backup-Codes verloren? Bitte einen Serveradministrator, Zwei-Faktor für dich zurückzusetzen.",
+        "Authenticator-App und Backup-Codes verloren? Bitte einen Serveradministrator, deine Zwei-Faktor-Authentifizierung zurückzusetzen.",
     },
     approval: {
       title: "Diese Anmeldung genehmigen",
@@ -135,7 +135,7 @@ export const auth = {
       title: "Schütze dein Konto",
       description:
         "Aktiviere die Zwei-Faktor-Authentifizierung, damit ein gestohlenes Passwort allein nicht ausreicht. Bei der Anmeldung wird zusätzlich ein Code aus einer Authenticator-App auf deinem Telefon verlangt. Es dauert etwa eine Minute.",
-      setup: "Zwei-Faktor einrichten",
+      setup: "Zwei-Faktor-Schutz einrichten",
       settingsHint: "Du findest dies jederzeit unter Einstellungen → Sicherheit.",
     },
     setup: {
@@ -148,9 +148,9 @@ export const auth = {
       manualKey:
         "Kannst du ihn nicht scannen? Gib stattdessen diesen Schlüssel ein: <key>{{key}}</key>",
       verifyStep: "2. Gib den angezeigten 6-stelligen Code ein",
-      turnOn: "Zwei-Faktor aktivieren",
+      turnOn: "Zwei-Faktor-Schutz aktivieren",
       backupCodesIntro:
-        "Zwei-Faktor ist aktiviert. Bewahre diese Backup-Codes an einem sicheren Ort auf. Jeder davon meldet dich einmal an, falls du deinen Authenticator verlierst.",
+        "Der Zwei-Faktor-Schutz ist aktiv. Bewahre diese Backup-Codes sicher auf. Falls du keinen Zugriff mehr auf deine Authenticator-App hast, kannst du dich mit jedem Code einmal anmelden.",
     },
     backupCodes: {
       listLabel: "Backup-Codes",
@@ -171,14 +171,14 @@ export const auth = {
     },
     requiredTwoFactor: {
       description:
-        "Dieser Server verlangt von Administratoren, sich zusätzlich zum Passwort mit einem Code aus einer Authenticator-App anzumelden. Richte ihn im Web ein und komm dann zurück.",
+        "Auf diesem Server benötigen Administratoren zusätzlich zum Passwort einen Code aus einer Authenticator-App. Richte den Zwei-Faktor-Schutz im Browser ein und kehre dann zur App zurück.",
       setupOnWeb: "Im Web einrichten",
-      doneSetup: "Ich habe ihn eingerichtet",
+      doneSetup: "Einrichtung abgeschlossen",
     },
     signInRequest: {
       screenTitle: "Anmeldeanfrage",
       expiredBody:
-        "Diese Anmeldeanfrage wird nicht mehr erwartet. Sie wurde beantwortet oder ist abgelaufen.",
+        "Diese Anmeldeanfrage wurde bereits beantwortet oder ist abgelaufen.",
       footnote:
         "Wenn du nicht gerade versucht hast, dich anzumelden, kennt möglicherweise jemand dein Passwort.",
       loadError: "Anmeldeanfragen konnten nicht geladen werden.",

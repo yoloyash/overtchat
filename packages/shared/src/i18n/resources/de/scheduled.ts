@@ -2,7 +2,7 @@ export const scheduled = {
   page: {
     title: "Geplant",
     description:
-      "Aufgaben laufen zu den von dir festgelegten Zeiten von selbst. Jeder Lauf öffnet einen neuen Chat.",
+      "Aufgaben werden zu den eingestellten Zeiten automatisch ausgeführt. Bei jeder Ausführung entsteht ein neuer Chat.",
     loading: "Aufgaben werden geladen…",
     loadError: "Deine geplanten Aufgaben konnten nicht geladen werden.",
     listLabel: "Geplante Aufgaben",
@@ -10,7 +10,7 @@ export const scheduled = {
   empty: {
     title: "Noch keine geplanten Aufgaben",
     description:
-      "Erstelle hier eine oder frage in einem Chat: „Jeden Werktag um 8 Uhr schick mir eine Nachrichtenzusammenfassung.“",
+      "Erstelle hier eine Aufgabe oder bitte in einem Chat darum: „Schick mir montags bis freitags um 8 Uhr einen Nachrichtenüberblick.“",
   },
   actions: {
     newTask: "Neue Aufgabe",
@@ -78,7 +78,7 @@ export const scheduled = {
     once: "Einmalig",
     hourly: "Stündlich",
     daily: "Täglich",
-    weekdays: "Werktags",
+    weekdays: "Montag bis Freitag",
     weekly: "Wöchentlich",
     monthly: "Monatlich",
   },
@@ -92,26 +92,26 @@ export const scheduled = {
     saturday: "Samstag",
   },
   daysShort: {
-    sunday: "S",
-    monday: "M",
-    tuesday: "D",
-    wednesday: "M",
-    thursday: "D",
-    friday: "F",
-    saturday: "S",
+    sunday: "So",
+    monday: "Mo",
+    tuesday: "Di",
+    wednesday: "Mi",
+    thursday: "Do",
+    friday: "Fr",
+    saturday: "Sa",
   },
   form: {
     newTitle: "Neue geplante Aufgabe",
     editTitle: "Aufgabe bearbeiten",
     description:
-      "Die Anweisungen laufen zu den von dir gewählten Zeiten von selbst. Jeder Lauf öffnet einen neuen Chat.",
+      "OvertChat führt die Aufgabe zu den eingestellten Zeiten automatisch aus und öffnet dafür jedes Mal einen neuen Chat.",
     name: "Name",
-    namePlaceholder: "Morgen-Nachrichtenzusammenfassung",
+    namePlaceholder: "Nachrichtenüberblick am Morgen",
     instructions: "Anweisungen",
     instructionsPlaceholder:
-      "Suche die wichtigsten Technologienachrichten von heute und fasse die fünf wichtigsten Geschichten zusammen.",
+      "Suche nach aktuellen Techniknachrichten und fasse die fünf wichtigsten Meldungen zusammen.",
     instructionsHint:
-      "Jeder Lauf startet neu, daher sollte alles Nötige darin stehen.",
+      "Jede Ausführung startet ohne bisherigen Chatverlauf. Gib hier alle nötigen Informationen an.",
     repeats: "Wiederholung",
     minutePastHour: "Minute nach der vollen Stunde",
     time: "Uhrzeit",
@@ -146,8 +146,8 @@ export const scheduled = {
     everyHourAt: "Jede Stunde um :{{minute}}",
     once: "Einmalig am {{date}} um {{time}}",
     daily: "Jeden Tag um {{time}}",
-    weekdays: "Werktags um {{time}}",
-    weekly: "Jeden {{days}} um {{time}}",
+    weekdays: "Mo.–Fr. um {{time}}",
+    weekly: "Wöchentlich: {{days}} um {{time}}",
     dayListSep: ", ",
     dayListAnd: "{{list}} und {{last}}",
     monthly: {
@@ -177,7 +177,7 @@ export const scheduled = {
   },
   mobile: {
     emptyDescription:
-      "Füge hier eine hinzu oder frage in einem Chat: „Jeden Werktag um 8 Uhr schick mir eine Nachrichtenzusammenfassung.“",
+      "Erstelle hier eine Aufgabe oder bitte in einem Chat darum: „Schick mir montags bis freitags um 8 Uhr einen Nachrichtenüberblick.“",
     runOnScheduleLabel: "{{name}} nach Zeitplan ausführen",
     notFound: "Diese Aufgabe existiert nicht mehr.",
     whenSection: "Wann",

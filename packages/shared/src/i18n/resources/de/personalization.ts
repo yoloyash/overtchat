@@ -1,7 +1,7 @@
 export const personalization = {
   title: "Personalisierung",
   description:
-    "Erzähle OvertChat etwas über dich und verwalte, was es sich zwischen Chats merkt.",
+    "Sag OvertChat, was es über dich wissen soll, und verwalte, was es sich für künftige Chats merkt.",
   loading: "Personalisierung wird geladen…",
   loadError: "Personalisierung konnte nicht geladen werden.",
   profile: {
@@ -38,10 +38,10 @@ export const personalization = {
     clearedToast: "Erinnerungen gelöscht",
     add: "Erinnerung hinzufügen",
     searchPlaceholder: "Erinnerungen durchsuchen",
-    emptyTitle: "Noch nichts gemerkt",
+    emptyTitle: "Noch keine Erinnerungen gespeichert",
     emptyDescription:
-      "Bitte OvertChat, sich etwas zu merken, oder füge es manuell hinzu.",
-    noMatches: "Keine Erinnerungen entsprechen <query>{{query}}</query>.",
+      "Bitte OvertChat, sich etwas zu merken, oder lege selbst eine Erinnerung an.",
+    noMatches: "Keine Erinnerungen zu <query>{{query}}</query> gefunden.",
     updated: "Aktualisiert am {{date}}",
     editAriaLabel: "{{key}} bearbeiten",
     editTitle: "Erinnerung bearbeiten",
@@ -97,7 +97,7 @@ export const personalization = {
         "{{percent}} % verwendet, {{bytes}} von {{limit}} Kontextbytes, {{entries}} von {{entryLimit}} Erinnerungen",
       usageDetail: "{{bytes}} von {{limit}} Bytes · {{entries}} von {{entryLimit}} Erinnerungen",
       clearAllLabel: "Alle Erinnerungen löschen",
-      noMatches: "Keine Erinnerungen entsprechen „{{query}}“.",
+      noMatches: "Keine Erinnerungen zu „{{query}}“ gefunden.",
       saveError: "Erinnerung konnte nicht gespeichert werden.",
       keyHint:
         "Beginne mit einem Buchstaben und verwende Kleinbuchstaben, Zahlen oder Unterstriche.",

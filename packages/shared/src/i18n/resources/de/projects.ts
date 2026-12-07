@@ -29,7 +29,7 @@ export const projects = {
     empty: {
       title: "Noch keine Chats",
       description:
-        "Starte oben eine Unterhaltung. Chats hier teilen die Anweisungen und das Standardmodell dieses Projekts.",
+        "Starte oben einen Chat. Alle Chats hier verwenden die Anweisungen und das Standardmodell dieses Projekts.",
       noMatches: "Keine Chats entsprechen <query>{{query}}</query>.",
     },
     renameInputLabel: "Chat-Titel",
@@ -56,7 +56,7 @@ export const projects = {
   files: {
     sectionLabel: "Projektdateien",
     title: "Dateien",
-    description: "Referenzmaterial, das das Modell in jedem Chat hier lesen kann.",
+    description: "Das Modell kann diese Dateien in jedem Chat dieses Projekts lesen.",
     addFiles: "Dateien hinzufügen",
     inputLabel: "Hinzuzufügende Projektdateien",
     loadError: "Die Projektdateien konnten nicht geladen werden.",
@@ -71,7 +71,7 @@ export const projects = {
       limitTitle_one: "Ein Projekt fasst bis zu {{count}} Datei",
       limitTitle_other: "Ein Projekt fasst bis zu {{count}} Dateien",
       limitPartial_one:
-        "Nur die erste der {{count}} ausgewählten Dateien wurde hinzugefügt.",
+        "Aus deiner Auswahl wurde nur {{count}} Datei hinzugefügt: die erste.",
       limitPartial_other:
         "Nur die ersten {{count}} ausgewählten Dateien wurden hinzugefügt.",
       limitFull: "Entferne eine Datei, um eine weitere hinzuzufügen.",
@@ -156,7 +156,7 @@ export const projects = {
     chatsHeading: "CHATS",
     chatsHeadingCount: "CHATS · {{count}}",
     emptyChatsDescription:
-      "Chats hier teilen die Anweisungen, Dateien und das Standardmodell dieses Projekts.",
+        "Alle Chats hier verwenden die Anweisungen, Dateien und das Standardmodell dieses Projekts.",
     deleteDialogMessage:
       "{{name}} wird gelöscht. Chats darin werden in deine Hauptliste verschoben.",
     instructions: {
@@ -178,7 +178,7 @@ export const projects = {
       metaFromUnnamedChat: " · aus <chatLink>einem Chat</chatLink>",
       uploadingLabel: "{{name}} wird hochgeladen",
       addFilesHint:
-        "Referenzmaterial, das das Modell in jedem Chat hier lesen kann",
+        "Dateien, die das Modell in jedem Chat dieses Projekts lesen kann",
       addFilesExistingDetail:
         "Das Modell liest und durchsucht sie, wenn eine Frage es erfordert.",
       removeConfirmTitle: "Aus Projekt entfernen?",

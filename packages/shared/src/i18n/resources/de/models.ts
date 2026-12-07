@@ -2,7 +2,7 @@ export const models = {
   page: {
     title: "Modelle",
     description:
-      "Verwalte Chat-, Bild- und Hintergrundaufgaben-Modelle. Es kann jeweils ein Bildmodell aktiviert sein.",
+      "Verwalte Modelle für Chats, Bilder und Hintergrundaufgaben. Es kann immer nur ein Bildmodell aktiv sein.",
     addModel: "Modell hinzufügen",
     searchPlaceholder: "Modelle durchsuchen",
     configuredCount: "{{count}} konfiguriert",
@@ -15,7 +15,7 @@ export const models = {
   },
   backgroundTasks: {
     title: "Hintergrundaufgaben",
-    description: "Wähle, wie leichte Modellarbeit auf diesem Server ausgeführt wird.",
+    description: "Lege fest, welches Modell einfache Hintergrundaufgaben auf diesem Server übernimmt.",
     taskModelTitle: "Aufgabenmodell",
     taskModelDescription:
       "Wird zum Erzeugen von Chat-Titeln verwendet. Ein schnelles, günstiges Modell ohne Reasoning eignet sich am besten.",
@@ -75,7 +75,7 @@ export const models = {
     testConnection: "Verbindung testen",
     connected: "Verbunden",
     elapsedMs: "{{elapsedMs}} ms",
-    elapsedMsWithTokens: "{{elapsedMs}} ms · {{inputTokens}} rein / {{outputTokens}} raus",
+    elapsedMsWithTokens: "{{elapsedMs}} ms · {{inputTokens}} Eingabe- / {{outputTokens}} Ausgabe-Token",
   },
   editor: {
     editTitle: "Modell bearbeiten",
@@ -102,7 +102,7 @@ export const models = {
     toolCallingUnsupported:
       "Dieses Modell oder dieser Endpunkt meldet keine Werkzeugunterstützung. Überschreibe dies nur, wenn die bereitgestellte Konfiguration sie hinzufügt.",
     toolCallingUnknown:
-      "Erlaube Werkzeuge wie die Websuche. Eigene Server melden dies selten zuverlässig, daher solltest du mit Verbindung testen die bereitgestellte Vorlage und den Parser prüfen.",
+      "Erlaube Werkzeuge wie die Websuche. Eigene Server melden die Werkzeugunterstützung selten zuverlässig. Wähle „Verbindung testen“, um die Vorlage und den Parser zu prüfen.",
     toolCallingDisableLabel: "Werkzeugaufrufe deaktivieren",
     toolCallingEnableLabel: "Werkzeugaufrufe aktivieren",
     testConnectionWithTools:
@@ -120,7 +120,7 @@ export const models = {
     displayNamePlaceholder: "Wird in der Auswahl angezeigt",
     credentialsTitle: "Anmeldedaten",
     credentialsUserDescription:
-      "Jede Person kann eigenen Schlüssel und Endpunkt unter Personen festlegen. Wer keinen hat, verwendet die obige Verbindung.",
+      "Jede Person kann unter „Personen“ einen eigenen Schlüssel und Endpunkt hinterlegen. Ohne eigene Angaben gilt die oben konfigurierte Verbindung.",
     credentialsSharedDescription: "Alle chatten mit der obigen Verbindung.",
     credentialsShared: "Gemeinsam",
     credentialsUser: "Eigene pro Person",
@@ -136,7 +136,7 @@ export const models = {
     usageCostOpenRouter:
       "Die Chat-Nutzung erfasst jedes Bild mit der von OpenRouter gemeldeten Gebühr.",
     usageCostCustom:
-      "Schätzt die Bildkosten aus der Token-Nutzung, die das Backend mit jedem Bild meldet. Bilder bleiben ohne Preis, wenn keine gemeldet wird.",
+      "Schätzt die Bildkosten anhand des Token-Verbrauchs, den das Backend für jedes Bild meldet. Ohne Verbrauchsdaten werden keine Bildkosten berechnet.",
     usageCostDefault:
       "Schätzt die Bildkosten in der Chat-Nutzung. Anbieter berechnen Bilder als Ausgabe-Token, daher sind Größe und Qualität bereits in jeder Zählung enthalten.",
     usageCostOpenRouterNotice:
@@ -189,7 +189,7 @@ export const models = {
     endpointDescription: "Basis-URL für die Modell-API.",
     apiKeyTitle: "API-Schlüssel",
     apiKeyOptionalDescription:
-      "Wird von allen ohne eigenen Schlüssel unter Personen verwendet. Leer lassen, wenn jede Person einen eigenen mitbringen muss.",
+      "Dieser Schlüssel gilt für alle, die unter „Personen“ keinen eigenen Schlüssel hinterlegt haben. Lass das Feld leer, wenn alle einen eigenen Schlüssel verwenden müssen.",
     apiKeyRequiredFor: "Erforderlich für {{provider}}.",
     apiKeyOptionalLocalDescription: "Optional für lokale oder eigene Endpunkte.",
     apiKeyUnknownProvider:
@@ -270,7 +270,7 @@ export const models = {
     show: "Anzeigen",
     contextWindowTitle: "Kontextfenster",
     contextWindowDescription:
-      "Maximale Token, die dieses Modell halten kann. Ältere Unterhaltungen werden automatisch zusammengefasst, um Platz für Antworten zu lassen. Leer lassen, um den erkannten oder Katalogwert zu verwenden.",
+      "Maximale Anzahl an Token im Kontext dieses Modells. Ältere Teile des Chats werden automatisch zusammengefasst, um Platz für Antworten zu schaffen. Lass das Feld leer, um den erkannten Wert oder den Katalogwert zu verwenden.",
     contextWindowPlaceholder: "Automatisch erkannt",
     systemPromptTitle: "System-Prompt",
     systemPromptDescription: "Optionale Anweisungen, die vor jedem Chat gesendet werden.",
@@ -302,16 +302,16 @@ export const models = {
     },
   },
   thinking: {
-    title: "Denken",
+    title: "Reasoning",
     description:
-      "Denkstufen, die im Chat angeboten werden, und die Anfragefelder, die jede Stufe sendet.",
+      "Lege fest, welche Reasoning-Stufen im Chat zur Auswahl stehen und welche Felder bei jeder Stufe mitgesendet werden.",
     levelsTitle: "Stufen",
     levelsCustomDescription: "Eigene Stufen ersetzen Katalog- und erkannte Werte.",
     levelsKnownDescription: "Bekannte Stufen: {{levels}} (Standard {{defaultLevel}}).",
     levelsUnknownDescription:
-      "Für dieses Modell sind keine Denkstufen bekannt. Wähle Eigene, um sie zu konfigurieren.",
+      "Für dieses Modell sind keine Reasoning-Stufen bekannt. Wähle „Benutzerdefiniert“, um sie festzulegen.",
     modeAutomatic: "Automatisch",
-    modeCustom: "Eigene",
+    modeCustom: "Benutzerdefiniert",
     presetsTitle: "Voreinstellungen",
     presetsDescription: "Ersetze die Anfragefelder durch eine gängige Konvention.",
     presetNone: "Keine",
@@ -319,17 +319,17 @@ export const models = {
       enable_thinking: "An/Aus über chat_template_kwargs.enable_thinking",
       thinking: "An/Aus über chat_template_kwargs.thinking",
       reasoning_effort: "Niedrig, mittel und hoch über reasoning_effort",
-      None: "Denkauswahl ausblenden",
+      None: "Auswahl der Reasoning-Stufe ausblenden",
     },
     requestFieldsTitle: "Anfragefelder",
     requestFieldsDescription:
-      "Ein Eintrag pro Stufe: on, off, minimal, low, medium, high, xhigh oder max. Jeder Eintrag wird in den Anfragekörper eingefügt; null entfernt ein Feld. Ein leeres Objekt blendet die Denkauswahl aus.",
-    requestFieldsAriaLabel: "JSON der Denk-Anfragefelder",
+      "Gib pro Stufe einen Eintrag an: on, off, minimal, low, medium, high, xhigh oder max. Die Felder des Eintrags werden in die Anfrage übernommen. Mit null entfernst du ein Feld. Ein leeres Objekt blendet die Auswahl der Reasoning-Stufe aus.",
+    requestFieldsAriaLabel: "JSON-Anfragefelder für Reasoning",
     requestFieldsMustBeObject:
       "Muss ein JSON-Objekt sein, dessen Werte Objekte sind.",
     defaultLevelTitle: "Standardstufe",
     defaultLevelDescription:
-      "Was der Server tut, wenn kein Denkfeld gesendet wird. Der Chat markiert sie als Standard.",
+      "Diese Stufe gilt, wenn die Anfrage kein Reasoning-Feld enthält. Im Chat ist sie als Standard gekennzeichnet.",
     chooseLevel: "Stufe auswählen",
     checkTitle: "Prüfen",
     checkDescription:
@@ -341,7 +341,7 @@ export const models = {
     checkRejected: "Der Server hat die Felder für {{levels}} abgelehnt.",
     checkIdentical: "{{levels}} rendern denselben Prompt.",
     checkDistinct: "Jede Stufe rendert einen eigenen Prompt.",
-    checkMatchesDefault: "Ohne Denkfelder rendert der Server wie {{level}}.",
+    checkMatchesDefault: "Ohne Reasoning-Felder erzeugt der Server denselben Prompt wie für {{level}}.",
     levels: {
       on: "An",
       off: "Aus",
@@ -352,14 +352,14 @@ export const models = {
       xhigh: "Sehr hoch",
       max: "Maximal",
     },
-    unknownLevel: "Unbekannte Denkstufe „{{level}}“. Verwende {{levels}}.",
+    unknownLevel: "Unbekannte Reasoning-Stufe „{{level}}“. Verwende {{levels}}.",
     missingOnOffOrEffort:
-      "Konfiguriere sowohl on als auch off oder mindestens eine Aufwandsstufe.",
-    missingDefaultLevel: "Wähle die Standard-Denkstufe des Servers.",
+      "Konfiguriere entweder on und off oder mindestens eine Reasoning-Stufe.",
+    missingDefaultLevel: "Wähle die Standardstufe für Reasoning auf diesem Server.",
     defaultLevelNotConfigured:
-      "Die Standard-Denkstufe muss eine der konfigurierten Stufen sein.",
+      "Wähle als Standard eine der konfigurierten Reasoning-Stufen.",
     onOnlyDefaultWithEfforts:
-      "Wenn Aufwandsstufen konfiguriert sind, wird „on“ nur als Standardstufe angeboten.",
+      "Wenn du Reasoning-Stufen konfigurierst, steht „on“ nur als Standardstufe zur Auswahl.",
     checking: "Wird geprüft…",
   },
   userCredentials: {

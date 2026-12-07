@@ -20,7 +20,7 @@ export const tools = {
       "Unterstützte Modelle stellen mit OpenUI interaktive Diagramme, Tabellen, Formulare und Karten dar. Werkzeugzugriff auf Anfrage wird empfohlen.",
     toolAccessTitle: "Werkzeugzugriff",
     toolAccessDescription:
-      "Auf Anfrage lädt die OpenUI-Anweisungen, wenn eine Nachricht eine Oberfläche erfordert oder du eine über das +-Menü oder /openui anforderst. Immer verfügbar fügt jeder Anfrage etwa 6.800 Token hinzu.",
+      "Mit „Auf Anfrage“ werden die OpenUI-Anweisungen nur geladen, wenn eine Nachricht eine Oberfläche erfordert oder du sie über das Plus-Menü oder /openui anforderst. Mit „Immer verfügbar“ enthält jede Anfrage etwa 6.800 zusätzliche Token.",
     toolAccessLabel: "Werkzeugzugriff für interaktive Oberfläche",
   },
   accessChoice: {
@@ -61,13 +61,13 @@ export const tools = {
         description:
           "Erlaube Modellen, deine E-Mails zu durchsuchen, zu lesen und zu organisieren sowie E-Mails zum Senden zu verfassen.",
         toolAccess:
-          "Auf Anfrage lädt den Mail-Skill, wenn eine Nachricht deine E-Mails benötigt oder du /gmail eingibst. Immer verfügbar fügt jeder Anfrage etwa 1.100 Token hinzu.",
+          "Mit „Auf Anfrage“ wird der Mail-Skill nur geladen, wenn eine Nachricht Zugriff auf deine E-Mails erfordert oder du /gmail eingibst. Mit „Immer verfügbar“ enthält jede Anfrage etwa 1.100 zusätzliche Token.",
       },
       calendar: {
         description:
           "Erlaube Modellen, deinen Zeitplan zu prüfen und Termine hinzuzufügen, zu ändern oder zu löschen.",
         toolAccess:
-          "Auf Anfrage lädt den Kalender-Skill, wenn eine Nachricht deinen Zeitplan benötigt oder du /calendar eingibst. Immer verfügbar fügt jeder Anfrage etwa 900 Token hinzu.",
+          "Mit „Auf Anfrage“ wird der Kalender-Skill nur geladen, wenn eine Nachricht Zugriff auf deinen Kalender erfordert oder du /calendar eingibst. Mit „Immer verfügbar“ enthält jede Anfrage etwa 900 zusätzliche Token.",
       },
     },
     row: {
@@ -85,7 +85,7 @@ export const tools = {
     },
     connectGoogle: {
       title: "Google verbinden",
-      description: "Melde dich mit Google an und bringe das Ergebnis dann hierher zurück.",
+      description: "Melde dich mit Google an und füge anschließend die Adresse aus dem Browser hier ein.",
       connectedTitle: "{{services}} verbunden",
       partialDescription:
         "{{services}} wurde auf der Google-Seite nicht erlaubt. Ändere den Zugriff, um es hinzuzufügen.",
@@ -99,7 +99,7 @@ export const tools = {
       openSignIn: "Google-Anmeldung öffnen",
       copyAddressTitle: "Kopiere die Adresse der Seite, auf der du landest",
       copyAddressDescription:
-        "Dein Browser zeigt eine Seite, die nicht erreichbar ist. Das ist erwartet. Kopiere die vollständige Adresse, die mit <url>{{prefix}}</url> beginnt.",
+        "Der Browser zeigt an, dass die Seite nicht erreichbar ist. Das ist bei diesem Schritt normal. Kopiere die vollständige Adresse, die mit <url>{{prefix}}</url> beginnt.",
       pasteTitle: "Hier einfügen",
       pasteLabel: "Adresse aus deinem Browser",
       startAgain: "Neu starten",
@@ -230,7 +230,7 @@ export const tools = {
     interactiveUiDescription:
       "Unterstützte Modelle stellen mit OpenUI interaktive Diagramme, Tabellen, Formulare und Karten dar. Werkzeugzugriff auf Anfrage wird empfohlen. Auf diesem Gerät gespeichert.",
     interactiveUiToolAccessDetail:
-      "Auf Anfrage lädt die OpenUI-Anweisungen, wenn eine Nachricht eine Oberfläche erfordert oder du eine über das +-Menü anforderst. Immer verfügbar fügt jeder Anfrage etwa 6.800 Token hinzu.",
+      "Mit „Auf Anfrage“ werden die OpenUI-Anweisungen nur geladen, wenn eine Nachricht eine Oberfläche erfordert oder du sie über das Plus-Menü anforderst. Mit „Immer verfügbar“ enthält jede Anfrage etwa 6.800 zusätzliche Token.",
     connectedToolsTitle: "Verbundene Werkzeuge",
     connectedToolsDescription: "Deine Auswahl gilt für dein Konto auf diesem Server.",
     manageMcpDetail:

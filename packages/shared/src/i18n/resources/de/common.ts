@@ -121,7 +121,7 @@ export const common = {
     sheet: {
       backdropLabel: "Schließen",
       backdropHint: "Zum Schließen tippen",
-      handleLabel: "Sheet-Griff",
+      handleLabel: "Griff zum Ändern der Panelgröße",
       handleHint: "Zum Ändern der Größe nach oben oder unten ziehen",
     },
     errors: {
@@ -129,7 +129,7 @@ export const common = {
       sharePreviewFailed: "Vorschau dieses Chats konnte nicht geladen werden.",
       loadChats: "Chats konnten nicht geladen werden ({{status}})",
       renameFailed: "Umbenennen fehlgeschlagen ({{status}})",
-      updatePinFailed: "Anheften konnte nicht aktualisiert werden ({{status}})",
+      updatePinFailed: "Chat konnte nicht angeheftet oder gelöst werden ({{status}})",
       deleteFailed: "Löschen fehlgeschlagen ({{status}})",
       moveFailed: "Verschieben fehlgeschlagen ({{status}})",
       forkFailed: "Forken fehlgeschlagen ({{status}})",

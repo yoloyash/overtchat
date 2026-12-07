@@ -4,7 +4,7 @@ export const accent = {
   teal: "Türkis",
   blue: "Blau",
   violet: "Violett",
-  rose: "Rosé",
+  rose: "Rosa",
   amber: "Bernstein",
   neutral: "Neutral",
 } as const;

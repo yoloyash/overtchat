@@ -9,7 +9,7 @@ export const services = {
   capabilities: {
     search: {
       title: "Websuche",
-      description: "Wähle den ersten Anbieter, den OvertChat versucht.",
+      description: "Wähle, welchen Anbieter OvertChat zuerst abfragt.",
       providerLabel: "Websuche-Anbieter",
       updatedTitle: "Websuche aktualisiert",
       updateErrorTitle: "Websuche konnte nicht aktualisiert werden",
@@ -56,12 +56,12 @@ export const services = {
     apiKeyConfiguredDescription:
       "Ein Schlüssel ist konfiguriert. Lass dieses Feld leer, um ihn beizubehalten.",
     keenableKeyConfiguredDescription:
-      "Ein Schlüssel ist konfiguriert. Lass dieses Feld leer, um ihn beizubehalten. Gemäß ihrer standardmäßigen Datenrichtlinie protokolliert Keenable Abfrage, Ergebnisse, Server-IP und User-Agent, mit oder ohne Schlüssel, und legt keinen festen Aufbewahrungszeitraum fest.",
+      "Ein Schlüssel ist hinterlegt. Lass das Feld leer, um ihn beizubehalten. Nach der standardmäßigen Datenrichtlinie von Keenable werden Suchanfragen, Ergebnisse, Server-IP-Adresse und User-Agent mit und ohne Schlüssel protokolliert. Eine feste Aufbewahrungsfrist gibt es nicht.",
     keenableKeyOptionalDescription:
-      "Optional. Ohne einen keen_-Schlüssel verwendet OvertChat den schlüssellosen Endpunkt von Keenable, der einer Ratenbegrenzung unterliegt. Gemäß ihrer standardmäßigen Datenrichtlinie protokolliert Keenable Abfrage, Ergebnisse, Server-IP und User-Agent, mit oder ohne Schlüssel, und legt keinen festen Aufbewahrungszeitraum fest.",
+      "Optional. Ohne einen Schlüssel mit dem Präfix keen_ nutzt OvertChat den Keenable-Endpunkt ohne Schlüssel. Dort ist die Anzahl der Anfragen begrenzt. Nach der standardmäßigen Datenrichtlinie von Keenable werden Suchanfragen, Ergebnisse, Server-IP-Adresse und User-Agent mit und ohne Schlüssel protokolliert. Eine feste Aufbewahrungsfrist gibt es nicht.",
     searchOrderTitle: "Suchreihenfolge",
     searchOrderDescription:
-      "Wenn dein primärer Anbieter fehlschlägt, versucht OvertChat kostenlose Suchanbieter.",
+      "Wenn der bevorzugte Suchanbieter ausfällt, weicht OvertChat auf kostenlose Suchanbieter aus.",
     modelTitle: "Modell",
     defaultVoiceTitle: "Standardstimme",
   },
@@ -120,7 +120,7 @@ export const services = {
         "Ein Schlüssel ist gespeichert. Leer lassen, um ihn beizubehalten.",
       apiKeyEmptyHint: "Gib deinen Anbieterschlüssel ein.",
       searchFallbackNote:
-        "Wenn der primäre Suchanbieter fehlschlägt, versucht OvertChat kostenlose Suchanbieter.",
+        "Wenn der bevorzugte Suchanbieter ausfällt, weicht OvertChat auf kostenlose Suchanbieter aus.",
       save: "Dienst speichern",
       saved: "Dienst gespeichert",
     },

@@ -21,7 +21,7 @@ export const users = {
     twoFactorOff: "Aus",
     currentUser: "Aktueller Benutzer",
     resetPassword: "Passwort zurücksetzen",
-    resetTwoFactor: "Zwei-Faktor zurücksetzen",
+    resetTwoFactor: "Zwei-Faktor-Schutz zurücksetzen",
   },
   roles: {
     user: "Benutzer",
@@ -37,7 +37,7 @@ export const users = {
     createErrorFallback: "Benutzer konnte nicht erstellt werden",
     passwordResetTitle: "Passwort zurückgesetzt",
     passwordResetDescription: "{{email}} wurde auf allen Geräten abgemeldet.",
-    twoFactorResetTitle: "Zwei-Faktor zurückgesetzt",
+    twoFactorResetTitle: "Zwei-Faktor-Schutz zurückgesetzt",
     twoFactorResetDescription:
       "{{email}} kann sich mit dem Passwort anmelden und ihn erneut einrichten.",
   },
@@ -82,12 +82,12 @@ export const users = {
   },
   resetTwoFactorDialog: {
     description:
-      "Entferne den Authenticator und die Backup-Codes von {{email}}, zum Beispiel wenn das Telefon verloren geht. Die Person wird auf allen Geräten abgemeldet und kann Zwei-Faktor in den Sicherheitseinstellungen erneut einrichten.",
-    errorFallback: "Zwei-Faktor konnte nicht zurückgesetzt werden.",
+      "Entferne die Verknüpfung zur Authenticator-App und die Backup-Codes von {{email}}, etwa wenn das Smartphone verloren gegangen ist. Die Person wird auf allen Geräten abgemeldet und kann den Zwei-Faktor-Schutz in den Sicherheitseinstellungen erneut einrichten.",
+    errorFallback: "Der Zwei-Faktor-Schutz konnte nicht zurückgesetzt werden.",
     networkError:
-      "Zwei-Faktor konnte nicht zurückgesetzt werden. Prüfe deine Verbindung und versuche es erneut.",
-    title: "Zwei-Faktor zurücksetzen",
-    submit: "Zwei-Faktor zurücksetzen",
+      "Der Zwei-Faktor-Schutz konnte nicht zurückgesetzt werden. Prüfe deine Verbindung und versuche es erneut.",
+    title: "Zwei-Faktor-Schutz zurücksetzen",
+    submit: "Zwei-Faktor-Schutz zurücksetzen",
     currentPasswordLabel: "Dein aktuelles Passwort",
     resetting: "Wird zurückgesetzt…",
   },

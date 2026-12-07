@@ -1,6 +1,6 @@
 export const profile = {
   title: "Profil",
-  description: "Lege fest, wie du anderen Personen auf diesem Server erscheinst.",
+  description: "Lege fest, wie dein Profil anderen Personen auf diesem Server angezeigt wird.",
   viewActivity: "Aktivitätsprofil ansehen",
   identity: {
     title: "Identität",
@@ -14,7 +14,7 @@ export const profile = {
   },
   displayName: {
     title: "Anzeigename",
-    description: "Verwende den Namen, unter dem dich andere kennen.",
+    description: "Wähle einen Namen, an dem dich andere erkennen.",
   },
   avatarUrl: {
     title: "Avatar-URL",

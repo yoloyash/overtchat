@@ -18,7 +18,7 @@ export const connections = {
     removeConnector: "Host-Connector entfernen",
     uninstalledTitle: "OvertChat-Host",
     uninstalledDescription:
-      "Nicht installiert. Führe overtchat setup auf diesem Server aus oder koppel einen Connector auf einem anderen Computer.",
+      "Nicht installiert. Führe overtchat setup auf diesem Server aus oder kopple einen Connector auf einem anderen Rechner.",
     pairConnector: "Connector koppeln",
     pairingErrorFallback: "Kopplungscode konnte nicht erstellt werden.",
     upgradeAvailable: "Host-Connector {{version}} ist verfügbar",
@@ -32,7 +32,7 @@ export const connections = {
       "Du kannst das Update auch in einem Terminal auf {{name}} ausführen:",
     updateDialogTitle: "{{name}} aktualisieren?",
     updateDialogDescription:
-      "Dies aktualisiert den Host-Connector auf <name>{{name}}</name> auf {{version}} und startet ihn neu. Agenten, die dort laufen, werden unterbrochen.",
+      "Der Host-Connector auf <name>{{name}}</name> wird auf Version {{version}} aktualisiert und neu gestartet. Laufende Agenten werden dabei unterbrochen.",
     updateErrorFallback: "Das Update konnte nicht gestartet werden.",
     installTitle: "Host-Connector installieren",
     installDescription:
@@ -193,7 +193,7 @@ export const connections = {
       noAgentsDetail: "Füge einen Agenten und Arbeitsbereich über die Web-Einrichtung hinzu.",
       emptyTitle: "Verbinde deinen Computer",
       emptyDetail:
-        "Koppel einen Host-Connector, um die auf deinem Computer installierten Coding-Agenten zu verwenden.",
+        "Kopple einen Host-Connector, um die auf deinem Rechner installierten Coding-Agenten zu verwenden.",
     },
     setup: {
       title: "Einrichtung",
@@ -216,7 +216,7 @@ export const connections = {
       detail: "Auf der Maschine laufende Agenten werden unterbrochen.",
       updatingDetail: "Der Connector startet neu, wenn er fertig ist.",
       confirmMessage:
-        "Dies aktualisiert den Host-Connector auf {{name}} auf {{version}} und startet ihn neu. Dort laufende Agenten werden unterbrochen.",
+        "Der Host-Connector auf {{name}} wird auf Version {{version}} aktualisiert und neu gestartet. Laufende Agenten werden dabei unterbrochen.",
     },
     pairing: {
       title: "Kopplungsbefehl",

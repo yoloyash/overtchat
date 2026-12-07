@@ -16,7 +16,7 @@ export const chat = {
     scheduledLabel: "Geplante Aufgabe: {{name}}",
   },
   composer: {
-    resumeVoicePlaceholder: "Sprache fortsetzen, um weiterzumachen",
+    resumeVoicePlaceholder: "Sprachunterhaltung fortsetzen",
     replyPlaceholder: "Antworten…",
     messagePlaceholderWithProject:
       "Nachricht… / für Befehle, # für Projektdateien",
@@ -30,7 +30,7 @@ export const chat = {
     reuseFilesFromChats: "Dateien aus deinen Chats wiederverwenden",
     createImage: "Bild erstellen",
     webSearch: "Websuche",
-    alwaysSearchForMessage: "Für diese Nachricht immer suchen",
+    alwaysSearchForMessage: "Für diese Nachricht eine Websuche erzwingen",
     interactiveUI: "Interaktive Oberfläche",
     renderInteractiveOpenUI: "Interaktive OpenUI-Komponenten darstellen",
     removeWebSearch: "Websuche aus dieser Nachricht entfernen",
@@ -61,20 +61,20 @@ export const chat = {
       searchDisabled: "Die Websuche ist unter Einstellungen → Werkzeuge deaktiviert",
       searchModel: "Die Websuche ist für dieses Modell nicht verfügbar",
       searchVoice:
-        "Beende Sprache, um eine Websuche anzufordern. Sprache kann weiterhin automatisch suchen.",
+        "Beende die Sprachunterhaltung, um eine Websuche ausdrücklich anzufordern. Automatische Websuchen sind auch während der Sprachunterhaltung möglich.",
       openuiModel: "Die interaktive Oberfläche ist für dieses Modell nicht verfügbar",
-      openuiVoice: "Beende Sprache, um eine interaktive Oberfläche anzufordern.",
+      openuiVoice: "Beende die Sprachunterhaltung, um eine interaktive Oberfläche anzufordern.",
       connectorReconnect:
         "Verbinde {{connector}} unter Einstellungen → Werkzeuge → Konnektoren erneut",
       connectorModel: "{{connector}} ist für dieses Modell nicht verfügbar",
       connectorAlwaysAvailable: "Immer verfügbar",
       connectorOnForChat: "Für diesen Chat aktiviert",
       configureModelBeforeVoice:
-        "Konfiguriere ein Modell, bevor du Sprache startest",
+        "Konfiguriere zuerst ein Modell für die Sprachunterhaltung",
       sttDisabled: "Sprache-zu-Text ist deaktiviert",
       ttsDisabled: "Text-zu-Sprache ist deaktiviert",
       voiceAuthNotConfigured: "Die Sprachauthentifizierung ist nicht konfiguriert",
-      voiceUnavailable: "Echtzeit-Sprache ist nicht verfügbar",
+      voiceUnavailable: "Sprachunterhaltungen sind nicht verfügbar",
       waitForResponse: "Warte, bis die Antwort abgeschlossen ist",
       configureModelFirst: "Konfiguriere zuerst ein Modell",
       startConversationFirst: "Starte zuerst eine Unterhaltung",
@@ -117,7 +117,7 @@ export const chat = {
         description: "Chatten, ohne im Verlauf zu speichern",
       },
       compact: {
-        title: "Unterhaltung verdichten",
+        title: "Kontext verdichten",
         description: "Älteren Kontext jetzt zusammenfassen",
       },
       model: {
@@ -140,7 +140,7 @@ export const chat = {
   },
   queue: {
     queuedMessages: "Eingereihte Nachrichten",
-    pausedStatus: "Warteschlange pausiert – verwende Jetzt senden, um fortzufahren",
+    pausedStatus: "Warteschlange pausiert. Wähle „Jetzt senden“, um fortzufahren.",
     attachmentFallback: "Anhang",
     sendNow: "Jetzt senden",
     sendNowTitle: "Antwort stoppen und jetzt senden",
@@ -150,7 +150,7 @@ export const chat = {
     saveMessage: "Eingereihte Nachricht speichern",
     cancelEdit: "Bearbeiten abbrechen",
     stopFailed:
-      "Die Antwort konnte nicht gestoppt werden. Deine eingereihte Nachricht ist noch hier; versuche Jetzt senden erneut.",
+      "Die Antwort konnte nicht gestoppt werden. Deine Nachricht bleibt in der Warteschlange. Wähle erneut „Jetzt senden“.",
     sendFailed:
       "Die eingereihte Nachricht konnte nicht gesendet werden. Prüfe deine Verbindung und versuche es erneut.",
   },
@@ -251,10 +251,10 @@ export const chat = {
     pageFetchFailed: "Seitenabruf fehlgeschlagen",
     viewedImage: "Bild angesehen",
     pageFetchIncomplete: "Seitenabruf wurde nicht abgeschlossen",
-    fileReadFailed: "Dateilesen fehlgeschlagen",
+    fileReadFailed: "Datei konnte nicht gelesen werden",
     readFile: "Datei gelesen",
     readNamedFile: "{{file}} gelesen",
-    fileReadIncomplete: "Dateilesen wurde nicht abgeschlossen",
+    fileReadIncomplete: "Die Datei wurde nicht vollständig gelesen",
     fileSearchFailed: "Dateisuche fehlgeschlagen",
     searchedFiles: "Dateien durchsucht",
     fileSearchIncomplete: "Dateisuche wurde nicht abgeschlossen",
@@ -297,7 +297,7 @@ export const chat = {
       loadedNamed: "{{name}}-Skill geladen",
       loadedUnknown: "Ein Skill wurde geladen",
       failed: "Skill konnte nicht geladen werden",
-      incomplete: "Skill-Laden wurde nicht abgeschlossen",
+      incomplete: "Das Laden des Skills wurde nicht abgeschlossen",
       unavailable: "Skill nicht verfügbar",
     },
   },
@@ -408,7 +408,7 @@ export const chat = {
     mermaidError: "Mermaid-Fehler: {{error}}",
     showCode: "Code anzeigen",
     fullscreenInstructions:
-      "Ziehen zum Verschieben. Scrollen oder mit zwei Fingern zoomen. Verwende Einpassen, um das gesamte Diagramm anzuzeigen.",
+      "Ziehe das Diagramm, um den Ausschnitt zu verschieben. Zoome mit dem Mausrad oder mit zwei Fingern. Wähle „Diagramm einpassen“, um das ganze Diagramm zu sehen.",
     noDimensions: "Das Diagramm hat keine nutzbaren Abmessungen.",
   },
   codePreview: {
@@ -545,21 +545,21 @@ export const chat = {
     startFailed: "Die Sprachsitzung konnte nicht gestartet werden.",
     endFailed: "Die Sprachsitzung konnte nicht beendet werden.",
     finishFailed:
-      "Die Sprachsitzung konnte nicht abgeschlossen werden. Versuche erneut Beenden.",
-    stillStopping: "Die Antwort wird noch gestoppt. Versuche erneut Beenden.",
-    startRequestFailed: "Sprache konnte nicht gestartet werden.",
-    historyConnectFailed: "Der Sprachverlauf konnte nicht verbunden werden.",
+      "Die Sprachunterhaltung konnte nicht abgeschlossen werden. Wähle erneut „Beenden“.",
+    stillStopping: "Die Antwort wird noch gestoppt. Wähle erneut „Beenden“.",
+    startRequestFailed: "Die Sprachunterhaltung konnte nicht gestartet werden.",
+    historyConnectFailed: "Der Verlauf der Sprachunterhaltung konnte nicht geladen werden.",
     connectionEnded:
-      "Die Sprachverbindung wurde beendet. Beende Sprache und verbinde dich erneut.",
+      "Die Sprachverbindung wurde getrennt. Beende die Sprachunterhaltung und starte sie neu.",
     notConfirmedSent:
       "Senden nicht bestätigt. Prüfe die Unterhaltung, bevor du erneut sendest.",
     endAndRetry: "Beende die Sitzung und versuche es erneut",
     subtitleMuted: "{{model}} · Mikrofon stummgeschaltet",
-    subtitleActive: "{{model}} · Echtzeit-Sprache",
+    subtitleActive: "{{model}} · Sprachunterhaltung",
     muteMicrophone: "Mikrofon stummschalten",
     unmuteMicrophone: "Mikrofon aktivieren",
     stopAssistant: "Assistent stoppen",
-    endVoiceFailedTitle: "Sprache konnte nicht beendet werden",
+    endVoiceFailedTitle: "Die Sprachunterhaltung konnte nicht beendet werden",
   },
   dictation: {
     stop: "Diktat stoppen",
@@ -819,7 +819,7 @@ export const chat = {
       title: "Zum Chat hinzufügen",
       camera: "Kamera",
       photos: "Fotos",
-      searchThisMessage: "Diese Nachricht durchsuchen",
+      searchThisMessage: "Für diese Nachricht im Web suchen",
       renderInteractiveUI:
         "Interaktive Oberfläche für diese Nachricht darstellen",
       files: "Dateien",
@@ -834,7 +834,7 @@ export const chat = {
         "Zum Chat hinzufügen; Websuche für dieses Modell nicht verfügbar",
       turnOffSearch: "Suche für diese Nachricht deaktivieren",
       turnOffOpenUI: "Interaktive Oberfläche für diese Nachricht deaktivieren",
-      modelAndThinking: "Modell und Denken: {{model}}, {{thinking}}",
+      modelAndThinking: "Modell und Reasoning-Stufe: {{model}}, {{thinking}}",
       modelLabel: "Modell: {{model}}",
     },
     dictation: {
@@ -850,36 +850,36 @@ export const chat = {
       play: "Abspielen",
     },
     voice: {
-      requiresUpdate: "Live-Sprache erfordert eine aktualisierte mobile App",
+      requiresUpdate: "Sprachunterhaltungen erfordern ein App-Update",
       requiresUpdateSentence:
-        "Live-Sprache erfordert eine aktualisierte mobile App.",
+        "Aktualisiere die App, um Sprachunterhaltungen zu nutzen.",
       endBeforePlayback:
-        "Beende Live-Sprache, bevor du eine Nachricht abspielst.",
-      keepOpen: "Halte OvertChat geöffnet, um Live-Sprache zu verwenden.",
+        "Beende die Sprachunterhaltung, bevor du eine Nachricht abspielst.",
+      keepOpen: "Lass OvertChat während der Sprachunterhaltung geöffnet.",
       allowMicrophone:
-        "Erlaube den Mikrofonzugriff in den Einstellungen, um Live-Sprache zu starten.",
+        "Erlaube den Mikrofonzugriff in den Einstellungen, um eine Sprachunterhaltung zu starten.",
       audioInterrupted:
-        "Sprache wurde beendet, weil das Audio unterbrochen wurde. Starte Sprache erneut, wenn du bereit bist.",
-      initAudioFailed: "Sprachaudio konnte nicht initialisiert werden.",
+        "Die Audioverbindung wurde unterbrochen und die Sprachunterhaltung beendet. Du kannst sie neu starten, sobald du bereit bist.",
+      initAudioFailed: "Das Audiosystem für die Sprachunterhaltung konnte nicht gestartet werden.",
       microphoneInUse:
-        "Das Mikrofon wird verwendet. Versuche es erneut, wenn anderes Audio beendet ist.",
+        "Das Mikrofon wird gerade verwendet. Versuche es erneut, sobald es wieder frei ist.",
       ending: "Wird beendet",
       endingError:
-        "Beenden der Sprache konnte nicht abgeschlossen werden. Prüfe deine Verbindung und tippe erneut auf Beenden.",
+        "Die Sprachunterhaltung konnte nicht beendet werden. Prüfe deine Verbindung und tippe erneut auf „Beenden“.",
       startFailed:
-        "Sprache konnte nicht gestartet werden. Prüfe deine Verbindung und die Sprachdienste und versuche es dann erneut.",
+        "Die Sprachunterhaltung konnte nicht gestartet werden. Prüfe deine Verbindung und die Sprachdienste und versuche es erneut.",
       conflict:
-        "Dieser Chat hat bereits eine aktive Antwort oder einen Sprachanruf. Schließe ihn ab, bevor du Sprache startest.",
+        "In diesem Chat läuft bereits eine Antwort oder eine Sprachunterhaltung. Warte, bis sie beendet ist, bevor du eine neue Sprachunterhaltung startest.",
       disconnected:
-        "Sprache getrennt oder Audio unterbrochen. Starte Sprache erneut, wenn du bereit bist.",
+        "Die Sprach- oder Audioverbindung wurde unterbrochen. Starte die Sprachunterhaltung neu, sobald du bereit bist.",
       lostConnection:
-        "Die Sprachverbindung wurde verloren. Starte Sprache erneut, wenn du verbunden bist.",
+        "Die Sprachverbindung wurde unterbrochen. Starte die Sprachunterhaltung neu, sobald du wieder verbunden bist.",
       responseFailed:
         "Die Sprachantwort ist fehlgeschlagen. Bitte versuche erneut zu sprechen.",
       messageNotConfirmed:
         "Deine Nachricht wurde nicht bestätigt. Prüfe die Unterhaltung, bevor du es erneut versuchst.",
       subtitleMutedNoModel: "Mikrofon stummgeschaltet",
-      subtitleActiveNoModel: "Echtzeit-Sprache",
+      subtitleActiveNoModel: "Sprachunterhaltung",
     },
     activity: {
       inputHeader: "EINGABE",
@@ -920,7 +920,7 @@ export const chat = {
       readAloud: "Vorlesen",
     },
     stats: {
-      outputTokens: "{{count}} Ausgabe",
+      outputTokens: "{{count}} Ausgabe-Token",
       ttft: "{{seconds}} s bis zum ersten Token",
     },
     queue: {
@@ -928,7 +928,7 @@ export const chat = {
     },
     modelPicker: {
       setAsDefaultHint: "{{model}} für neue Chats auf allen deinen Geräten verwenden",
-      thinkingLevel: "Denkstufe: {{level}}",
+      thinkingLevel: "Reasoning-Stufe: {{level}}",
       clearSearch: "Modellsuche löschen",
       loading: "Modelle werden geladen…",
       noModelsHint:

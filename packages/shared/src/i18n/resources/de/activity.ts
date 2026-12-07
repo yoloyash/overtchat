@@ -15,7 +15,7 @@ export const activity = {
   leaderboard: {
     title: "Rangliste",
     trackingSince: "Erfasst seit {{date}}",
-    waitingForTracking: "Warten auf die erste erfasste Antwort",
+    waitingForTracking: "Noch keine Antwort erfasst",
     periodLabel: "Zeitraum der Rangliste",
     people: "Personen",
     rankedByChatTokens: "Nach Chat-Token sortiert",
@@ -39,7 +39,7 @@ export const activity = {
     pastYear: "Letzte 365 Tage",
     models: {
       title: "Modelle",
-      description: "Anteil aller Antworten nach Modell",
+      description: "Anteil jedes Modells an allen Antworten",
       used_one: "{{count}} verwendet",
       used_other: "{{count}} verwendet",
       empty: "Noch keine Modellaktivität.",

@@ -42,11 +42,11 @@ export const sidebar = {
   searchPalette: {
     placeholder: "Chats durchsuchen…",
     results: "Ergebnisse",
-    noMatches: "Keine Chats entsprechen „{{query}}“",
+    noMatches: "Keine Chats zu „{{query}}“ gefunden",
   },
   agentPalette: {
     placeholder: "Sitzungen durchsuchen…",
-    noMatches: "Keine Sitzungen entsprechen „{{query}}“",
+    noMatches: "Keine Sitzungen zu „{{query}}“ gefunden",
   },
   chat: {
     newResult: "Neues Ergebnis",
@@ -54,9 +54,9 @@ export const sidebar = {
     generatingFor: "Antwort wird für {{title}} generiert",
     actionsLabel: "Chat-Aktionen",
     pin: "Anheften",
-    unpin: "Nicht mehr anheften",
+    unpin: "Anheftung lösen",
     pinChat: "Chat anheften",
-    unpinChat: "Chat nicht mehr anheften",
+    unpinChat: "Angehefteten Chat lösen",
     moveTo: "Verschieben nach",
     noProject: "Kein Projekt",
     export: "Export",
@@ -189,7 +189,7 @@ export const sidebar = {
       tooShort: "Gib noch ein paar Zeichen ein.",
       prompt: "Durchsuche deine Chats nach Inhalt oder Titel.",
       failed: "Suche fehlgeschlagen",
-      noMatches: "Keine Chats entsprechen „{{query}}“.",
+      noMatches: "Keine Chats zu „{{query}}“ gefunden.",
     },
   },
 } as const;

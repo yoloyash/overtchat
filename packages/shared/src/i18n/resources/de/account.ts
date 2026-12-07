@@ -24,14 +24,14 @@ export const account = {
     descriptionRequired:
       "Administratoren auf diesem Server müssen die Zwei-Faktor-Authentifizierung verwenden.",
     descriptionRecommended:
-      "Empfohlen. Nach deinem Passwort wird bei der Anmeldung zusätzlich ein Code aus einer Authenticator-App verlangt.",
+      "Empfohlen. Bei der Anmeldung brauchst du zusätzlich zum Passwort einen Code aus einer Authenticator-App.",
     statusTitle: "Status",
     loadError: "Zwei-Faktor-Status konnte nicht geladen werden.",
     backupCodesIntro:
-      "Deine alten Backup-Codes funktionieren nicht mehr. Bewahre diese an einem sicheren Ort auf.",
+      "Deine alten Backup-Codes funktionieren nicht mehr. Bewahre die neuen Codes sicher auf.",
     authenticatorTitle: "Authenticator-App",
     enabledDescription:
-      "Aktiviert. Wenn du dich an einem neuen Ort anmeldest, kannst du die Anmeldung auch von einem Gerät genehmigen, an dem du bereits angemeldet bist. Bewahre deine Backup-Codes an einem sicheren Ort auf, falls du dein Gerät verlierst.",
+      "Aktiv. Du kannst eine neue Anmeldung auch auf einem Gerät bestätigen, auf dem du bereits angemeldet bist. Bewahre deine Backup-Codes sicher auf, falls du dein Gerät verlierst.",
     newBackupCodes: "Neue Backup-Codes",
     turnOff: "Deaktivieren",
     enabledToast: "Zwei-Faktor-Authentifizierung ist aktiviert",
@@ -48,9 +48,9 @@ export const account = {
         error: "Backup-Codes konnten nicht erstellt werden.",
       },
       disable: {
-        title: "Zwei-Faktor deaktivieren",
+        title: "Zwei-Faktor-Schutz deaktivieren",
         description:
-          "Bei der Anmeldung wird nur noch dein Passwort benötigt. Dein Authenticator-Eintrag und deine Backup-Codes funktionieren nicht mehr.",
+          "Du brauchst für die Anmeldung nur noch dein Passwort. Der Eintrag in deiner Authenticator-App und deine Backup-Codes werden ungültig.",
         submit: "Deaktivieren",
         pending: "Wird deaktiviert…",
         error: "Zwei-Faktor-Authentifizierung konnte nicht deaktiviert werden.",
@@ -75,7 +75,7 @@ export const account = {
     },
     twoFactor: {
       on: "An",
-      manageTitle: "Zwei-Faktor verwalten",
+      manageTitle: "Zwei-Faktor-Schutz verwalten",
       manageDetail:
         "Richte eine Authenticator-App in deinem Browser ein oder deaktiviere sie.",
     },

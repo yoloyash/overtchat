@@ -11,8 +11,8 @@ export const library = {
     emptyTitle: "Deine Bibliothek ist leer",
     emptySearchDescription: "Versuche einen anderen Dateinamen.",
     emptyDescription:
-      "Dateien, die du an gespeicherte Chats anhängst, erscheinen hier und können wiederverwendet werden.",
-    filesLabel: "Bibliotheksdateien",
+      "Hier findest du Anhänge aus deinen gespeicherten Chats und kannst sie erneut verwenden.",
+    filesLabel: "Dateien in der Bibliothek",
     alreadyAttached: "Bereits angehängt",
     openFile: "{{filename}} öffnen",
     loadMore: "Mehr laden",

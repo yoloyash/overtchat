@@ -6,8 +6,8 @@ export const settings = {
       title: "Nachrichten",
       description: "Wähle, welche Details in deinen Unterhaltungen erscheinen.",
       expandActivity: {
-        title: "Denken und Werkzeuge ausklappen",
-        description: "Öffne die Denk- und Werkzeugschritte jeder Antwort ohne Klick.",
+        title: "Reasoning und Werkzeugaufrufe ausklappen",
+        description: "Zeige bei jeder Antwort automatisch das Reasoning und die Werkzeugaufrufe an.",
       },
       messageStats: {
         title: "Nachrichtenstatistik",
@@ -29,7 +29,7 @@ export const settings = {
   },
   appearance: {
     title: "Darstellung",
-    description: "Wähle, wie OvertChat aussieht und sich liest.",
+    description: "Passe das Design, die Schrift und die Sprache von OvertChat an.",
     display: {
       title: "Anzeige",
       description: "Auf diesem Gerät gespeichert.",
@@ -43,7 +43,7 @@ export const settings = {
     },
     accent: {
       title: "Akzentfarbe",
-      description: "Färbe die Oberfläche auf diesem Gerät. Oliv ist die Standardfarbe.",
+      description: "Wähle eine Akzentfarbe für dieses Gerät. Die Standardfarbe ist Oliv.",
     },
     font: {
       title: "Schriftart der Oberfläche",
@@ -61,12 +61,12 @@ export const settings = {
     description:
       "Wenn eine Chat-Antwort im Hintergrund fertig ist. Nur auf diesem Gerät und nur, solange OvertChat geöffnet ist.",
     descriptionWithAgents:
-      "Wenn eine Chat-Antwort im Hintergrund fertig ist und wenn ein Agent dich braucht, fertig wird oder fehlschlägt. Nur auf diesem Gerät und nur, solange OvertChat geöffnet ist; andernfalls wird dein Telefon benachrichtigt.",
+      "Du erhältst einen Hinweis, wenn im Hintergrund eine Chat-Antwort fertig ist oder ein Agent deine Eingabe braucht, fertig ist oder einen Fehler meldet. Der Hinweis erscheint auf diesem Gerät, solange OvertChat geöffnet ist. Andernfalls erhältst du ihn auf deinem Smartphone.",
     sound: {
       title: "Ton abspielen",
       description: "Ein kurzer Ton, wenn eine Antwort fertig ist.",
       descriptionWithAgents:
-        "Ein kurzer Ton: aufsteigend, wenn ein Agent dich braucht, absteigend, wenn er oder eine Antwort fertig ist.",
+        "Ein kurzer Ton: aufsteigend, wenn ein Agent deine Eingabe braucht, und absteigend, wenn ein Agent oder eine Antwort fertig ist.",
     },
     system: {
       title: "Systembenachrichtigungen",
@@ -155,7 +155,7 @@ export const settings = {
     chat: {
       messagesDescription: "Anzeigeeinstellungen für dieses Gerät.",
       expandActivityDetail:
-        "Öffne die Denk- und Werkzeugschritte jeder Antwort ohne Tippen.",
+        "Zeige bei jeder Antwort automatisch das Reasoning und die Werkzeugaufrufe an.",
       messageStatsDetail:
         "Datum und Uhrzeit, Token-Zahlen und Generierungsgeschwindigkeit unter Antworten.",
       contextMeterDetail: "Ring für das Kontextfenster in der Chat-Kopfzeile.",

@@ -316,8 +316,8 @@ export const app = {
   modelPicker: {
     selectModel: "Modell auswählen",
     noModels: "Keine Modelle konfiguriert",
-    triggerWithThinking: "{{label}}, Denken {{level}}",
-    thinking: "Denken",
+    triggerWithThinking: "{{label}}, Reasoning-Stufe: {{level}}",
+    thinking: "Reasoning",
     reasoningLevel: {
       off: "aus",
       on: "an",
