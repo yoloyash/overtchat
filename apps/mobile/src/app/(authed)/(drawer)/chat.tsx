@@ -51,7 +51,6 @@ import {
 } from "@/components/chat/ChatUsageSheet";
 import { ErrorNotice } from "@/components/ErrorNotice";
 import { VoiceControls } from "@/components/chat/VoiceControls";
-import { CHAT_CONTENT_MAX_WIDTH } from "@/lib/layout";
 import { useMobileVoice } from "@/lib/voice/useMobileVoice";
 import { Composer } from "@/components/chat/Composer";
 import { ChatHeaderMenu } from "@/components/chat/ChatHeaderMenu";
@@ -1214,9 +1213,6 @@ const styles = StyleSheet.create({
   gateRetryText: { fontSize: 14 },
   empty: {
     flex: 1,
-    width: "100%",
-    maxWidth: CHAT_CONTENT_MAX_WIDTH,
-    alignSelf: "center",
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 32,
@@ -1229,9 +1225,6 @@ const styles = StyleSheet.create({
   emptyTitle: { fontSize: 24, textAlign: "center" },
   emptySub: { fontSize: 14, textAlign: "center" },
   composerWrap: {
-    width: "100%",
-    maxWidth: CHAT_CONTENT_MAX_WIDTH,
-    alignSelf: "center",
     paddingHorizontal: 12,
     paddingTop: 8,
     gap: 8,

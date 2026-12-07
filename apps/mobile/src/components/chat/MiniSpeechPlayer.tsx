@@ -3,7 +3,6 @@ import { Feather } from "@expo/vector-icons";
 import Slider from "@react-native-community/slider";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
-import { CHAT_CONTENT_MAX_WIDTH } from "@/lib/layout";
 import { useTheme } from "@/lib/theme";
 import type { useSpeech } from "@/lib/useSpeech";
 
@@ -137,9 +136,6 @@ function formatTime(seconds: number): string {
 
 const styles = StyleSheet.create({
   wrap: {
-    width: "100%",
-    maxWidth: CHAT_CONTENT_MAX_WIDTH,
-    alignSelf: "center",
     paddingHorizontal: 12,
     paddingTop: 8,
   },
