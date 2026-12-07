@@ -32,7 +32,9 @@ export function windowsServiceLauncher(invocation: string[], environment: NodeJS
     "OVERTCHAT_CONNECTOR_TIMELINES", "OVERTCHAT_CONNECTOR_LOCK",
     "OVERTCHAT_SSH_NODE_PATHS",
   ].filter((key) => environment[key]).map((key) => `$env:${key} = ${literal(environment[key]!)}`);
-  return `$ErrorActionPreference = 'Stop'
+  // Windows PowerShell reads a script without a byte-order mark in the legacy
+  // code page, which alters paths outside it. The mark declares UTF-8.
+  return `\ufeff$ErrorActionPreference = 'Stop'
 ${variables.join("\n")}
 # Read current user/machine paths at every login; retain custom launch paths too.
 $env:PATH = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User') + ';' + ${literal(environment.PATH || environment.Path || "")}

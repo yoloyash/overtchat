@@ -2,7 +2,9 @@ param([Parameter(Mandatory=$true)][string]$Package)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $Package = (Resolve-Path -LiteralPath $Package).Path
-$root = Join-Path $env:TEMP ('OvertChat service ' + [Guid]::NewGuid().ToString())
+# Characters outside the console and legacy code pages, as in a profile folder.
+# Built from code points: Windows PowerShell reads this file in the legacy code page.
+$root = Join-Path $env:TEMP ('OvertChat service ' + [char]0xE9 + [char]0x96EA + ' ' + [Guid]::NewGuid().ToString())
 $runtime = Join-Path $root 'package\overtchat-connector\bin\node.exe'
 $entry = Join-Path $root 'package\overtchat-connector\app\connector.mjs'
 $oldConfig = $env:OVERTCHAT_CONNECTOR_CONFIG
@@ -25,7 +27,10 @@ function Wait-Running {
 
 try {
   New-Item -ItemType Directory -Path (Join-Path $root 'package') | Out-Null
-  & (Join-Path $env:SystemRoot 'System32\tar.exe') -xzf $Package -C (Join-Path $root 'package')
+  # tar.exe takes its arguments in the legacy code page, so it cannot be given this folder by name.
+  Push-Location -LiteralPath (Join-Path $root 'package')
+  try { & (Join-Path $env:SystemRoot 'System32\tar.exe') -xzf $Package }
+  finally { Pop-Location }
   if ($LASTEXITCODE -ne 0) { throw 'Connector package extraction failed' }
   $env:OVERTCHAT_CONNECTOR_CONFIG = Join-Path $root 'connector.json'
   $env:OVERTCHAT_CONNECTOR_STATE = $null
@@ -78,7 +83,7 @@ try {
   Invoke-Connector 'service-uninstall'
   if (Get-ScheduledTask -TaskName $task.TaskName -ErrorAction SilentlyContinue) { throw 'Uninstall left the scheduled task' }
   if (!(Test-Path -LiteralPath $env:OVERTCHAT_CONNECTOR_CONFIG)) { throw 'Service uninstall removed credentials' }
-  Write-Output 'PASS: Windows connector install/start/crash-restart/graceful-stop/journal-reopen/restart/uninstall; limited interactive identity; paths with spaces.'
+  Write-Output 'PASS: Windows connector install/start/crash-restart/graceful-stop/journal-reopen/restart/uninstall; limited interactive identity; paths with spaces and non-ASCII characters.'
 } finally {
   if (Test-Path -LiteralPath (Join-Path $root 'windows-service')) {
     & $runtime $entry service-uninstall
