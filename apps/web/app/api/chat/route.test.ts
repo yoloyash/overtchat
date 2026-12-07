@@ -200,6 +200,7 @@ vi.mock("@/lib/db/chatTurns", () => ({
 vi.mock("@/lib/db/uploads", () => ({ inlineUploads: mocks.inlineUploads }));
 vi.mock("@/lib/sandbox/client", () => ({
   getSandboxStatus: mocks.getSandboxStatus,
+  readSandboxGuide: vi.fn(),
   runInSandbox: vi.fn(),
 }));
 vi.mock("@/lib/db/modelConfigs", () => ({

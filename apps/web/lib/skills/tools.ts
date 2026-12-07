@@ -25,9 +25,11 @@ export interface CreateSkillToolsOptions {
   fits: (skill: ChatSkill) => boolean;
   /**
    * Guides that live in the code sandbox. They are not chat skills, but a
-   * model that confuses the two should learn how to read one.
+   * model that asks for one should get its text.
    */
   sandboxGuides?: readonly { name: string; path: string }[];
+  /** Read one sandbox guide by name, or null when it cannot be read. */
+  loadSandboxGuide?: (name: string) => Promise<string | null>;
 }
 
 /**
@@ -39,13 +41,14 @@ export function createSkillTools({
   skills,
   fits,
   sandboxGuides = [],
+  loadSandboxGuide,
 }: CreateSkillToolsOptions): ToolSet {
   const tools = toolsOfSkills(skills);
   const guides = new Map(sandboxGuides.map((guide) => [guide.name, guide.path]));
   return Object.freeze({
     [VIEW_SKILL_TOOL_NAME]: tool({
       description:
-        "Read a skill's instructions and the definitions of its tools. Call it when a request needs a skill listed in <available_skills>.",
+        "Read a skill's instructions and the definitions of its tools. Call it when a request needs a skill listed in <available_skills>, or a sandbox file guide named in the code-execution instructions.",
       inputSchema: z.object({
         id: z.string().trim().describe("Skill id from <available_skills>."),
       }),
@@ -54,6 +57,10 @@ export function createSkillTools({
         if (!skill) {
           const guide = guides.get(id);
           if (guide) {
+            const content = await loadSandboxGuide?.(id);
+            if (content) {
+              return `<skill id="${id}" name="${id}">\n${content}\n</skill>`;
+            }
             return `Error: "${id}" is a sandbox file guide, not a chat skill. Read it with run_python: print(open("${guide}").read()).`;
           }
           return `Error: Skill "${id}" not found. Use an id from <available_skills>.`;

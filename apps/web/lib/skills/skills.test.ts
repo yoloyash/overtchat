@@ -132,6 +132,26 @@ describe("view_skill and call_tool", () => {
     );
   });
 
+  it("loads a sandbox guide when the app can read it", async () => {
+    const guided = createSkillTools({
+      skills: [gmailSkill()],
+      fits: () => true,
+      sandboxGuides: [
+        {
+          name: "presentations",
+          path: "/opt/overtchat/skills/presentations/SKILL.md",
+        },
+      ],
+      loadSandboxGuide: async (name) =>
+        name === "presentations" ? "# Presentations\n\nUse deckkit." : null,
+    });
+    expect(
+      await guided.view_skill.execute!({ id: "presentations" }, options),
+    ).toBe(
+      '<skill id="presentations" name="presentations">\n# Presentations\n\nUse deckkit.\n</skill>',
+    );
+  });
+
   it("runs a skill's tool with its own validation, and refuses the rest", async () => {
     search.mockClear();
     expect(await call({ tool_name: "gmail_search", params: { query: "invoice" } }, options)).toEqual({

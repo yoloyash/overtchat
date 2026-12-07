@@ -401,7 +401,7 @@ describe("run_python", () => {
       "spreadsheets (/opt/skills/spreadsheets/SKILL.md): Read and write Excel files.",
     );
     expect(codeExecutionPrompt(info)).toContain(
-      "sandbox file guides, not chat skills",
+      "Load one with view_skill by name",
     );
     expect(codeExecutionPrompt({ ...info, skills: [] })).not.toContain("guide");
     // Saved files reach the reply only through links the model writes.

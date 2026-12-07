@@ -120,7 +120,7 @@ import {
   DOCUMENT_TOOL_ORDER,
   DOCUMENT_TOOL_PROMPT,
 } from "@/lib/documents/tools";
-import { getSandboxStatus } from "@/lib/sandbox/client";
+import { getSandboxStatus, readSandboxGuide } from "@/lib/sandbox/client";
 import {
   CODE_EXECUTION_TOOL_ORDER,
   codeExecutionPrompt,
@@ -533,6 +533,7 @@ export async function runChat(
         skills,
         fits: skillFits,
         sandboxGuides: sandboxInfo?.skills,
+        ...(sandboxInfo ? { loadSandboxGuide: readSandboxGuide } : {}),
       })
     : {};
   const inlined = await inlineUploads(

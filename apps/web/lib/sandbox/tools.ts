@@ -76,7 +76,7 @@ export function codeExecutionPrompt(info: SandboxInfo): string {
   return `Code execution:
 Use run_python to compute exact numbers, analyze data files, edit images, and create or convert files such as charts, spreadsheets, Word documents, PDFs and presentations. Report results from the code's output instead of estimating. The user sees a file in your reply only when you link it by name, such as ![Chart](chart.png) to show an image or [Report](report.docx) to offer a download; write spaces as %20. Link only finished files a run returned, not intermediate ones.${
     skills
-      ? `\nThe entries below are sandbox file guides, not chat skills. Do not load them with view_skill. Before working with one of these file types, read its guide with run_python, for example print(open(path).read()):\n${skills}`
+      ? `\nThe entries below are sandbox file guides. Load one with view_skill by name, or read it with run_python at its path. Before working with one of these file types, read its guide:\n${skills}`
       : ""
   }`;
 }
