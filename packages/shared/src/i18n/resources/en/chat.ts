@@ -319,6 +319,7 @@ export const chat = {
     attachProjectFile: "Attach a project file",
     pages_one: "{{count}} page",
     pages_other: "{{count}} pages",
+    slideOf: "Slide {{current}} of {{total}}",
     thisFile: "This file",
     unsupportedAttachment: "{{label}} is not a supported attachment type.",
     sizeBytes: "{{size}} B",

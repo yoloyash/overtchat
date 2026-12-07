@@ -348,6 +348,7 @@ export const chat: Translation["chat"] = {
     pages_one: "{{count}} page",
     pages_many: "{{count}} pages",
     pages_other: "{{count}} pages",
+    slideOf: "Diapositive {{current}} sur {{total}}",
     thisFile: "Ce fichier",
     unsupportedAttachment:
       "{{label}} n’est pas un type de pièce jointe pris en charge.",
