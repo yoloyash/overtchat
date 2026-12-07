@@ -217,7 +217,7 @@ export const tools = {
       "On demand loads the OpenUI instructions when a message calls for an interface, or when you ask for one from the + menu. Always available adds about 6,800 tokens to every request.",
     connectedToolsTitle: "Connected tools",
     connectedToolsDescription:
-      "Choose which MCP servers are on in your chats. Your choices apply to your account on this server.",
+      "Choose which MCP servers are on in your chats. You can switch one for a single chat from Add to chat.",
     manageMcpDetail: "Add or configure tool servers in your browser.",
     emptyTitle: "No connected tools",
     emptyDetail: "An administrator can add tool servers on web.",

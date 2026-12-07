@@ -13,6 +13,8 @@ export type ChatMessagesResponse = {
   projectId: string | null;
   kind: ChatKind;
   modelConfigId?: string | null;
+  /** The MCP servers the user chose for this chat, once they have. */
+  mcpServerIds?: string[];
 };
 
 export function useChatMessages(chatId: string | null) {

@@ -76,6 +76,7 @@ export const chat: Translation["chat"] = {
         "Reconnectez {{connector}} dans Paramètres → Outils → Connecteurs",
       connectorModel: "{{connector}} n’est pas disponible pour ce modèle",
       mcpModel: "Les serveurs MCP ne sont pas disponibles pour ce modèle",
+      mcpVoice: "Arrêtez la voix pour changer les serveurs MCP.",
       connectorAlwaysAvailable: "Toujours disponible",
       connectorOnForChat: "Activé pour ce chat",
       configureModelBeforeVoice:
