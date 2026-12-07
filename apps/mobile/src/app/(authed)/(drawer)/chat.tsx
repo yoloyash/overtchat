@@ -238,6 +238,14 @@ function ChatSurface({
     refreshing: refreshingMessages,
     refresh: refreshMessages,
   } = useChatMessages(hasSavedHistory ? chatId : null);
+  // A reply that finishes here is stamped with the clock so its time shows at
+  // once; the saved time replaces the stamp when the history reloads.
+  const [finishedTimes, setFinishedTimes] = useState<Record<string, number>>({});
+  const savedTimes = savedHistory?.messageTimes;
+  const messageTimes = useMemo(
+    () => ({ ...finishedTimes, ...savedTimes }),
+    [finishedTimes, savedTimes],
+  );
 
   const { data: project } = useOptionalProject(projectId);
   const [selectedId, setSelectedId] = useSelectedModel(
@@ -348,7 +356,10 @@ function ChatSurface({
         void qc.invalidateQueries({ queryKey: queryKeys.personalization() });
       }
       if (isAbort) return;
-      if (!isError && !isDisconnect) setHasSavedHistory(true);
+      if (!isError && !isDisconnect) {
+        setHasSavedHistory(true);
+        setFinishedTimes((times) => ({ ...times, [message.id]: Date.now() }));
+      }
       setChatPersisted(true);
       void qc.invalidateQueries({ queryKey: queryKeys.chats() });
       void qc.invalidateQueries({ queryKey: queryKeys.chatMessages(chatId) });
@@ -1005,7 +1016,7 @@ function ChatSurface({
         <MessageList
           contextStatus={contextStatus}
           messages={messages}
-          messageTimes={savedHistory?.messageTimes}
+          messageTimes={messageTimes}
           streaming={streaming}
           status={status}
           error={error}

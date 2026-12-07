@@ -163,7 +163,7 @@ export const settings: Translation["settings"] = {
       expandActivityDetail:
         "Ouvre sans toucher la réflexion et les étapes d’outils de chaque réponse.",
       messageStatsDetail:
-        "Nombre de tokens et vitesse de génération sous les réponses.",
+        "Date et heure, nombre de tokens et vitesse de génération sous les réponses.",
       contextMeterDetail:
         "Anneau de la fenêtre de contexte dans l’en-tête du chat.",
       sessionCostDetail:

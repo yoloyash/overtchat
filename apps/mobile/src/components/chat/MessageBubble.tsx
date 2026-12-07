@@ -94,11 +94,8 @@ function MessageBubbleView({
   const sentTime =
     preferences.messageStats && sentAt !== null
       ? new Date(sentAt).toLocaleString(locale, {
-          day: "numeric",
-          month: "short",
-          year: "numeric",
-          hour: "numeric",
-          minute: "2-digit",
+          dateStyle: "medium",
+          timeStyle: "short",
         })
       : undefined;
   const [copied, setCopied] = useState(false);
