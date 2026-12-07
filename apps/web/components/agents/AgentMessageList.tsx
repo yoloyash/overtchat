@@ -836,7 +836,7 @@ function AgentErrorNotice({ error }: { error: AgentErrorPresentation }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   return (
-    <div className="overflow-hidden rounded-lg border border-destructive/30 bg-destructive/5 text-sm">
+    <div className="overflow-hidden rounded-lg bg-destructive/10 text-sm">
       <div className="flex items-start gap-2.5 px-3 py-2.5" role="alert">
         <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" />
         <p className="min-w-0 flex-1 break-words">{error.summary}</p>

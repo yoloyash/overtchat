@@ -28,7 +28,7 @@ export function ErrorNotice({
     <div
       role="alert"
       className={cn(
-        "flex items-start gap-2.5 rounded-lg border border-destructive/25 bg-destructive/5 p-3 text-sm",
+        "flex items-start gap-2.5 rounded-lg bg-destructive/10 p-3 text-sm",
         className,
       )}
     >
