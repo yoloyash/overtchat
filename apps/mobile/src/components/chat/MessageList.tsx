@@ -25,7 +25,9 @@ import {
 import { createEndFollower } from "@/lib/chat/endFollower";
 import { sameMap, sameSet, useStable } from "@/lib/equal";
 import { useTheme } from "@/lib/theme";
+import { ResponsePending } from "./ChainOfThought";
 import { MessageBubble, type MessageSpeech } from "./MessageBubble";
+import { ResponseStatusContext, useResponseStartedAt } from "./ResponseTimer";
 import {
   contextStatusLabel,
   isManualCompactionMessage,
@@ -130,9 +132,16 @@ export function MessageList({
   const [follower] = useState(createEndFollower);
   const replyInFlight = status === "submitted" || status === "streaming";
   const lastIsUser = latestMessageRole === "user";
+  const liveContextStatus = streaming && !error && !reconnecting ? contextStatus : null;
+  const startedAt = useResponseStartedAt(replyInFlight || reconnecting);
+  const showResponseStatus = !error && !reconnecting && !contextStatus;
+  const responseStatus = useMemo(
+    () => ({ startedAt, visible: showResponseStatus }),
+    [startedAt, showResponseStatus],
+  );
   const listExtraData = useMemo(
     () => ({
-      contextStatus,
+      liveContextStatus,
       editingId,
       forkable: onFork !== undefined,
       language: i18n.language,
@@ -143,7 +152,7 @@ export function MessageList({
       streaming,
     }),
     [
-      contextStatus,
+      liveContextStatus,
       editingId,
       onFork,
       i18n.language,
@@ -203,24 +212,15 @@ export function MessageList({
           </Text>
         </View>
       )}
-      {!error && !reconnecting && !contextStatus && status === "submitted" && lastIsUser && (
-        <Text
-          accessibilityLabel={t("chat.messages.assistantResponding")}
-          accessibilityLiveRegion="polite"
-          style={[
-            styles.pending,
-            { color: colors.mutedForeground, fontFamily: fonts.sansRegular },
-          ]}
-        >
-          …
-        </Text>
+      {showResponseStatus && replyInFlight && lastIsUser && (
+        <ResponsePending />
       )}
       {error && <ErrorNotice message={error} fallback={t("chat.errors.responseFailed")} action={onReconnect ? { label: t("chat.messages.reconnect"), onPress: onReconnect } : undefined} />}
 
     </>
   );
 
-  return (
+  const content = (
     <View
       style={styles.root}
       onLayout={(event) => follower.viewportResized(event.nativeEvent.layout.height)}
@@ -258,8 +258,8 @@ export function MessageList({
             message.metadata as Record<string, unknown> | undefined
           )?.contextStatus;
           const visibleContextStatus =
-            message.id === latestMessageId && streaming && contextStatus
-              ? contextStatus
+            message.id === latestMessageId && liveContextStatus
+              ? liveContextStatus
               : isContextStatus(savedContextStatus) &&
                   savedContextStatus !== "compacting" &&
                   savedContextStatus !== "manual-compacting"
@@ -343,6 +343,7 @@ export function MessageList({
       )}
     </View>
   );
+  return <ResponseStatusContext.Provider value={responseStatus}>{content}</ResponseStatusContext.Provider>;
 }
 
 const styles = StyleSheet.create({
@@ -356,7 +357,6 @@ const styles = StyleSheet.create({
     gap: 8,
     marginVertical: 8,
   },
-  pending: { fontSize: 18, paddingVertical: 4 },
   reconnecting: { fontSize: 12 },
   scrollToBottomContainer: {
     position: "absolute",

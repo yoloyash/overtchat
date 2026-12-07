@@ -203,6 +203,13 @@ export const chat = {
     thought: "Thought",
     thoughts: "Thoughts",
     thoughtForSeconds: "Thought for {{duration}}s",
+    elapsed: {
+      seconds: "{{seconds}}s",
+      minutes: "{{minutes}}m",
+      minutesSeconds: "{{minutes}}m {{seconds}}s",
+      hours: "{{hours}}h",
+      hoursMinutes: "{{hours}}h {{minutes}}m",
+    },
     running: "Running",
     failed: "Failed",
     done: "Done",
