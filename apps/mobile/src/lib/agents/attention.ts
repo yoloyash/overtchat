@@ -252,8 +252,12 @@ function workspaceEntries(
       collapsed,
     });
     if (collapsed) continue;
-    // A folder whose sessions are all pinned or archived has nothing left to list.
-    if (items.length === 0) {
+    // A folder whose only sessions are pinned lists none; one whose sessions
+    // are all archived has nothing left to list.
+    const hasSessions = group.sessions.some(
+      ({ session }) => session.archivedAt == null,
+    );
+    if (!hasSessions) {
       entries.push({
         kind: "empty",
         key: `${group.key}:empty`,
