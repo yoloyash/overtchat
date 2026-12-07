@@ -796,19 +796,23 @@ export class AgentSessionRuntime {
         return Promise.reject(
           new Error("Session history changes must go through the runtime registry."),
         );
-      case "fork_message":
+      case "fork_message": {
+        const title =
+          typeof this.state.sessionName === "string"
+            ? this.state.sessionName.trim().slice(0, 120).trim()
+            : "";
         return Promise.resolve({
           forkContext: {
             text: buildAgentForkContext(
               this.messages,
               command.messageId,
-              typeof this.state.sessionName === "string"
-                ? this.state.sessionName
-                : undefined,
+              title || undefined,
             ),
             launchConfig: this.launchConfig,
+            ...(title ? { title } : {}),
           },
         });
+      }
       case "prompt":
         return this.submitPrompt(
           command.message,

@@ -863,7 +863,11 @@ export function ChatArea({
       });
       return;
     }
-    const draft: AgentForkContext = { text: context.text, launchConfig: {} };
+    const draft: AgentForkContext = {
+      text: context.text,
+      launchConfig: {},
+      ...(context.title ? { title: context.title } : {}),
+    };
     const draftId = generateId();
     window.sessionStorage.setItem(agentForkDraftKey(draftId), JSON.stringify(draft));
     void navigate({

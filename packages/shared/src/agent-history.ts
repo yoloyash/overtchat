@@ -118,8 +118,9 @@ export function buildAgentForkContext(
     }
   }
   const text = [
-    "# Conversation context",
-    ...(title?.trim() ? [`Session: ${title.trim()}`] : []),
+    title?.trim()
+      ? `# Context from session: ${title.trim()}`
+      : "# Context from a previous session",
     "The following messages precede this fork.",
     lines.join("\n"),
     "--- End of prior conversation ---",

@@ -111,7 +111,13 @@ export function NewAgentSessionView({
           const config = agentSessionLaunchConfigSchema.parse(
             context.launchConfig,
           );
-          setForkContext({ text: context.text, launchConfig: config });
+          setForkContext({
+            text: context.text,
+            launchConfig: config,
+            ...(typeof context.title === "string" && context.title.trim()
+              ? { title: context.title.trim().slice(0, 120) }
+              : {}),
+          });
           setModelId(config.model ?? "");
           setThinkingOptionId(config.thinkingOptionId ?? "");
           setModeId(config.modeId ?? "");
@@ -244,6 +250,14 @@ export function NewAgentSessionView({
     }
 
     setSendingFirstPrompt(true);
+    // Name the session before its first prompt, or the agent titles it from
+    // the attached history. A failed rename must not block the conversation.
+    if (forkContext?.title) {
+      await sendAgentSessionCommand(sessionId, {
+        type: "set_session_name",
+        name: forkContext.title,
+      }).catch(() => undefined);
+    }
     try {
       await sendAgentSessionCommand(sessionId, {
         type: "prompt",

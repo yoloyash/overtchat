@@ -283,6 +283,15 @@ function NewAgent({
         pending: { fingerprint: JSON.stringify({ message, images }), command },
       };
       saveDraftToSession(sessionId, submittedDraft);
+      // Name the session before its first prompt, or the agent titles it from
+      // the attached history. A failed rename must not block the conversation.
+      if (draft.forkContext?.title) {
+        await agentJson(
+          `/api/agent-sessions/${encodeURIComponent(sessionId)}`,
+          { type: "set_session_name", name: draft.forkContext.title },
+          controller.signal,
+        ).catch(() => undefined);
+      }
       await agentJson(
         `/api/agent-sessions/${encodeURIComponent(sessionId)}`,
         command,

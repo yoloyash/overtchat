@@ -2,6 +2,8 @@ import type { AgentSessionLaunchConfig } from "./agents";
 
 export type AgentForkContext = {
   text: string;
+  /** Name for the new session, so the agent does not title it from the history. */
+  title?: string;
   launchConfig: AgentSessionLaunchConfig;
 };
 

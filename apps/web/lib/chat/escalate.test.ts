@@ -36,7 +36,19 @@ describe("buildChatEscalationContext", () => {
     const context = textOf(
       buildChatEscalationContext([assistantMessage("a1", "Reply")], "a1", "Login bug"),
     );
-    expect(context).toContain("Session: Login bug");
+    expect(context).toContain("# Context from chat: Login bug");
+    expect(context).not.toContain("# Conversation context");
+  });
+
+  it("returns the chat title for naming the agent session", () => {
+    const messages = [assistantMessage("a1", "Reply")];
+    expect(buildChatEscalationContext(messages, "a1", "  Login bug ")).toMatchObject({
+      ok: true,
+      title: "Login bug",
+    });
+    expect(buildChatEscalationContext(messages, "a1")).not.toHaveProperty("title");
+    const long = buildChatEscalationContext(messages, "a1", "x".repeat(300));
+    expect(long.ok && long.title?.length).toBe(120);
   });
 
   it("reports a missing or non-assistant message", () => {

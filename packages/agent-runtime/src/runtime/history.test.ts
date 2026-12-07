@@ -236,6 +236,18 @@ describe("fork conversation history", () => {
       "no longer available",
     );
   });
+  it("titles the context after the source session instead of a generic header", () => {
+    const messages = [
+      { role: "user", content: "Hi" },
+      { id: "answer", role: "assistant", content: [{ type: "text", text: "Hello" }] },
+    ];
+    const named = buildAgentForkContext(messages, "answer", "Parser cleanup");
+    expect(named.startsWith("# Context from session: Parser cleanup")).toBe(true);
+    expect(buildAgentForkContext(messages, "answer")).toContain(
+      "# Context from a previous session",
+    );
+    expect(named).not.toContain("# Conversation context");
+  });
   it("shares the same history boundary for ID-less providers and grouped turns", () => {
     const assistant = {
       role: "assistant",
