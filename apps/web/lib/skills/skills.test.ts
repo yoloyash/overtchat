@@ -114,6 +114,24 @@ describe("view_skill and call_tool", () => {
     );
   });
 
+  it("points a sandbox guide to run_python instead of a chat skill", async () => {
+    const guided = createSkillTools({
+      skills: [gmailSkill()],
+      fits: () => true,
+      sandboxGuides: [
+        {
+          name: "presentations",
+          path: "/opt/overtchat/skills/presentations/SKILL.md",
+        },
+      ],
+    });
+    expect(
+      await guided.view_skill.execute!({ id: "presentations" }, options),
+    ).toBe(
+      'Error: "presentations" is a sandbox file guide, not a chat skill. Read it with run_python: print(open("/opt/overtchat/skills/presentations/SKILL.md").read()).',
+    );
+  });
+
   it("runs a skill's tool with its own validation, and refuses the rest", async () => {
     search.mockClear();
     expect(await call({ tool_name: "gmail_search", params: { query: "invoice" } }, options)).toEqual({

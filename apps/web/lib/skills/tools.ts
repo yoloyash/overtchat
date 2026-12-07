@@ -23,6 +23,11 @@ export interface CreateSkillToolsOptions {
   skills: readonly ChatSkill[];
   /** Whether a skill's text leaves room in the model's context. */
   fits: (skill: ChatSkill) => boolean;
+  /**
+   * Guides that live in the code sandbox. They are not chat skills, but a
+   * model that confuses the two should learn how to read one.
+   */
+  sandboxGuides?: readonly { name: string; path: string }[];
 }
 
 /**
@@ -33,8 +38,10 @@ export interface CreateSkillToolsOptions {
 export function createSkillTools({
   skills,
   fits,
+  sandboxGuides = [],
 }: CreateSkillToolsOptions): ToolSet {
   const tools = toolsOfSkills(skills);
+  const guides = new Map(sandboxGuides.map((guide) => [guide.name, guide.path]));
   return Object.freeze({
     [VIEW_SKILL_TOOL_NAME]: tool({
       description:
@@ -45,6 +52,10 @@ export function createSkillTools({
       execute: async ({ id }) => {
         const skill = skills.find((candidate) => candidate.id === id);
         if (!skill) {
+          const guide = guides.get(id);
+          if (guide) {
+            return `Error: "${id}" is a sandbox file guide, not a chat skill. Read it with run_python: print(open("${guide}").read()).`;
+          }
           return `Error: Skill "${id}" not found. Use an id from <available_skills>.`;
         }
         if (!fits(skill)) {

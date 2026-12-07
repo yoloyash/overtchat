@@ -500,9 +500,6 @@ export async function runChat(
   }
   // History decoding is independent of whether this turn offers the tool.
   const openuiTools = createOpenUITools();
-  const skillTools = skills.length
-    ? createSkillTools({ skills, fits: skillFits })
-    : {};
   // A model runs these through call_tool; the chat and the store see them
   // by their own names.
   const bridgedToolNames = new Set(Object.keys(toolsOfSkills(skills)));
@@ -531,6 +528,13 @@ export async function runChat(
   const sandboxInfo =
     sandboxStatus?.state === "available" ? sandboxStatus.info : undefined;
   const codeExecutionEnabled = sandboxInfo !== undefined;
+  const skillTools = skills.length
+    ? createSkillTools({
+        skills,
+        fits: skillFits,
+        sandboxGuides: sandboxInfo?.skills,
+      })
+    : {};
   const inlined = await inlineUploads(
     imageToolsEnabled
       ? withImageReferences(restoredContext.messages, supportsImageInput)
