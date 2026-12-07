@@ -118,6 +118,38 @@ describe("server capability update", () => {
     });
   });
 
+  it("requires a SpecStream key instead of reusing the Brave key", async () => {
+    const response = await PUT(
+      request({ ...searchInput, provider: "specstream" }),
+      { params: Promise.resolve({ id: "search" }) },
+    );
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      error: "Enter a SpecStream API key.",
+    });
+    expect(mocks.updateCapability).not.toHaveBeenCalled();
+  });
+
+  it("saves SpecStream with its own key", async () => {
+    const response = await PUT(
+      request({
+        ...searchInput,
+        provider: "specstream",
+        apiKey: "specstream-key",
+      }),
+      { params: Promise.resolve({ id: "search" }) },
+    );
+
+    expect(response.status).toBe(200);
+    expect(mocks.updateCapability).toHaveBeenCalledWith({
+      ...searchInput,
+      provider: "specstream",
+      id: "search",
+      apiKey: "specstream-key",
+    });
+  });
+
   it("does not activate a bundled service absent from this server", async () => {
     const response = await PUT(
       request({ ...searchInput, provider: "bundled" }),

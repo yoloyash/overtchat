@@ -8,6 +8,7 @@ export const searchProviderSchema = z.enum([
   "brave",
   "keenable",
   "searxng",
+  "specstream",
   "disabled",
 ]);
 export const ttsProviderSchema = z.enum([

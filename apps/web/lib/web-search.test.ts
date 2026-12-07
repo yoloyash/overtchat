@@ -286,6 +286,159 @@ describe("configured web search provider", () => {
     ).toEqual(["searxng", "api.keenable.ai", "searxng"]);
   });
 
+  it("reads SpecStream results from the data envelope", async () => {
+    mocks.getCapability.mockReturnValue({
+      provider: "specstream",
+      apiKey: "specstream-key",
+      bundledInstalled: false,
+    });
+    const fetchMock = vi.fn().mockResolvedValue(
+      Response.json({
+        data: {
+          sources: [
+            {
+              url: "https://example.com/specstream",
+              title: "SpecStream result",
+              snippet: "Snippet text",
+              published: "2026-11-01",
+              highlights: [],
+            },
+            {
+              url: "https://example.com/highlights",
+              title: "Highlights only",
+              snippet: null,
+              published: null,
+              highlights: ["First part.", "Second part."],
+            },
+            { title: "No URL", snippet: "Skipped" },
+          ],
+        },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(searchWeb("query", 3)).resolves.toEqual({
+      provider: "specstream",
+      sources: [
+        {
+          url: "https://example.com/specstream",
+          title: "SpecStream result",
+          snippet: "Snippet text",
+          publishedDate: "2026-11-01",
+        },
+        {
+          url: "https://example.com/highlights",
+          title: "Highlights only",
+          snippet: "First part. Second part.",
+        },
+      ],
+    });
+    const [input, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const url = new URL(input);
+    expect(url.origin + url.pathname).toBe(
+      "https://api.specstream.ai/v1/web-search",
+    );
+    expect(url.searchParams.get("q")).toBe("query");
+    expect(url.searchParams.get("num")).toBe("3");
+    expect(url.searchParams.get("speed")).toBe("fast");
+    expect(init.headers).toMatchObject({
+      Authorization: "Bearer specstream-key",
+    });
+  });
+
+  it("does not read SpecStream sources outside the data envelope", async () => {
+    mocks.getCapability.mockReturnValue({
+      provider: "specstream",
+      apiKey: "specstream-key",
+      bundledInstalled: true,
+    });
+    const fetchMock = vi.fn(async (input: string | URL | Request) => {
+      if (new URL(String(input)).hostname === "api.specstream.ai") {
+        return Response.json({
+          sources: [{ url: "https://example.com/top-level", title: "Top" }],
+        });
+      }
+      return Response.json({
+        results: [
+          {
+            url: "https://example.com/searxng",
+            title: "SearXNG",
+            content: "SearXNG answered",
+          },
+        ],
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(searchWeb("envelope query", 1)).resolves.toMatchObject({
+      provider: "searxng",
+      sources: [{ url: "https://example.com/searxng" }],
+    });
+  });
+
+  it("falls back from SpecStream to configured SearXNG on 402", async () => {
+    mocks.getCapability.mockReturnValue({
+      provider: "specstream",
+      apiKey: "specstream-key",
+      bundledInstalled: true,
+    });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fetchMock = vi.fn(async (input: string | URL | Request) => {
+      if (new URL(String(input)).hostname === "api.specstream.ai") {
+        return Response.json(
+          {
+            error: {
+              code: "insufficient_credit",
+              message: "Add credit to keep searching.",
+              details: {},
+            },
+          },
+          { status: 402 },
+        );
+      }
+      return Response.json({
+        results: [
+          {
+            url: "https://example.com/searxng-fallback",
+            title: "SearXNG fallback",
+            content: "Fallback after SpecStream",
+          },
+        ],
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(searchWeb("specstream fallback query", 1)).resolves.toEqual({
+      provider: "searxng",
+      sources: [
+        {
+          url: "https://example.com/searxng-fallback",
+          title: "SearXNG fallback",
+          snippet: "Fallback after SpecStream",
+        },
+      ],
+    });
+    expect(
+      fetchMock.mock.calls.map(([input]) => new URL(String(input)).hostname),
+    ).toEqual(["api.specstream.ai", "searxng"]);
+    expect(warn).toHaveBeenCalledWith(
+      "SpecStream search failed: Add credit to keep searching.",
+    );
+    warn.mockRestore();
+  });
+
+  it("fails clearly when SpecStream has no API key", async () => {
+    mocks.getCapability.mockReturnValue({
+      provider: "specstream",
+      apiKey: null,
+      bundledInstalled: false,
+    });
+
+    await expect(searchWeb("query")).rejects.toThrow(
+      "The SpecStream API key is not configured.",
+    );
+  });
+
   it("falls back from Brave to configured SearXNG", async () => {
     mocks.getCapability.mockReturnValue({
       provider: "brave",

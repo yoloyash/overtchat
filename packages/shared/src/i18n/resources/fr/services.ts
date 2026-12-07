@@ -20,6 +20,7 @@ export const services: Translation["services"] = {
         brave: "API Brave Search",
         keenable: "API Keenable Search",
         searxng: "API SearXNG",
+        specstream: "API SpecStream Search",
         disabled: "Désactivé",
       },
     },
