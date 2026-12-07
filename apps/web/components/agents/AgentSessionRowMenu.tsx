@@ -10,6 +10,7 @@ import { writeText as clipboardWriteText } from "clipboard-polyfill";
 import { ContextMenu } from "@base-ui/react/context-menu";
 import { useRouter } from "@tanstack/react-router";
 import {
+  Archive,
   Check,
   CircleDot,
   Copy,
@@ -38,6 +39,8 @@ import {
 import { agentSessionDisplayTitle } from "@/lib/agents/sidebar";
 import { desktopBridge } from "@/lib/desktop";
 import { motionClasses } from "@/lib/motion";
+import { agentSessionBusyForArchive } from "@overtchat/shared/agent-attention";
+import { useSetAgentSessionArchive } from "@/lib/queries/agentSessionArchive";
 import { useSetAgentSessionPin } from "@/lib/queries/agentSessionPin";
 import { useSetAgentSessionRead } from "@/lib/queries/agentSessionRead";
 import { useAgentSessionCommand } from "@/lib/queries/agentSessions";
@@ -107,6 +110,7 @@ function MenuItems({ entry }: { entry: AgentAttentionItem }) {
   const router = useRouter();
   const { closeMobile } = useSidebar();
   const setRead = useSetAgentSessionRead();
+  const archive = useSetAgentSessionArchive();
   const setPin = useSetAgentSessionPin();
   const { item, group, state } = entry;
   const { session, provider } = item;
@@ -128,6 +132,14 @@ function MenuItems({ entry }: { entry: AgentAttentionItem }) {
 
   return (
     <>
+      {session.archivedAt !== undefined && (
+        <ContextMenu.Item className={itemClass}
+          disabled={archive.isPending || (session.archivedAt === null && agentSessionBusyForArchive(session))}
+          onClick={() => archive.mutate({ id: session.id, archived: session.archivedAt == null })}>
+          <Archive aria-hidden="true" className={iconClass} />
+          {t(session.archivedAt == null ? "agents.session.archive" : "agents.session.restore")}
+        </ContextMenu.Item>
+      )}
       {agentSessionCanToggleRead(session, state) && (
         <ContextMenu.Item
           onClick={() => setRead.mutate({ sessionId: session.id, read: unseen })}

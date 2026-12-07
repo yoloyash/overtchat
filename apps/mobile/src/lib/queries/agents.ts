@@ -33,6 +33,7 @@ import {
   type AgentSessionPinChange,
 } from "@overtchat/shared/agent-attention";
 import { i18n } from "@overtchat/shared/i18n";
+import { toastError } from "@/lib/toast";
 import { getApiBase } from "@/lib/api";
 import { agentFetch, agentJson } from "@/lib/agents/api";
 import { AgentSessionStream, type StreamStatus } from "@/lib/agents/stream";
@@ -83,6 +84,22 @@ export function useSetAgentSessionRead() {
     },
     onSuccess: (_result, change) => apply(change),
     onError: () => queryClient.invalidateQueries({ queryKey: key }),
+  });
+}
+
+export function useSetAgentSessionArchive() {
+  const client = useQueryClient();
+  const key = queryKeys.agentConnections(getApiBase());
+  return useMutation({
+    mutationFn: ({ id, archived }: { id: string; archived: boolean }) =>
+      agentFetch(`/api/agent-sessions/${encodeURIComponent(id)}/archive`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ archived }),
+      }),
+    retry: false,
+    onError: (error) => toastError(i18n.t("agents.session.archiveFailed"), error),
+    onSettled: () => client.invalidateQueries({ queryKey: key }),
   });
 }
 
@@ -172,7 +189,7 @@ export function useSyncAgentWorkspaces() {
 async function fetchAgentConnections({ signal }: { signal: AbortSignal }) {
   return (
     await agentJson<{ connections: AgentConnectionListItem[] }>(
-      "/api/agent-connections",
+      "/api/agent-connections?includeArchived=1",
       undefined,
       signal,
     )

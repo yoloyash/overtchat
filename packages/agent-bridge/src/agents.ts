@@ -183,6 +183,8 @@ export type AgentSessionListItem = {
    * null when it is not pinned. Absent from servers that predate pinning.
    */
   pinOrder?: number | null;
+  /** Absent on servers without session archiving. */
+  archivedAt?: number | null;
 };
 
 export type AgentProviderSessionMetadata = {

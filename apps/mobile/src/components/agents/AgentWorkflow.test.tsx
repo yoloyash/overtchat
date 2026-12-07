@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => ({
   navigation: { setParams: (params: object) => mocks.setParams(params) },
   setRead: vi.fn(),
   setPin: vi.fn(),
+  setArchive: vi.fn(),
   sync: vi.fn(),
   pathname: "/chat",
   canGoBack: false,
@@ -546,6 +547,7 @@ vi.mock("@/lib/queries/agents", async () => {
   }),
   useMarkAgentSessionSeen: () => {},
   useSetAgentSessionRead: () => ({ mutate: mocks.setRead, isPending: false }),
+  useSetAgentSessionArchive: () => ({ mutate: mocks.setArchive }),
   useSetAgentSessionPin: () => ({ mutate: mocks.setPin, isPending: false }),
   useSyncAgentWorkspaces: () => ({ mutate: mocks.sync, isPending: false }),
   useAgentConnections: () => ({
@@ -2095,6 +2097,18 @@ describe("agents drawer and navigation", () => {
     await click("Agent list options");
     await click("Refresh sessions");
     expect(mocks.sync).toHaveBeenCalledTimes(1);
+  });
+
+  it("restores an archived session from the folded drawer group", async () => {
+    setupSessions();
+    const sessions = mocks.connections.flatMap(connection => connection.workspaces.flatMap(workspace => workspace.sessions));
+    sessions.find(session => session.id === "Done 3")!.archivedAt = 123;
+    await renderAgentsDrawer();
+    expect(rowLabels().some(label => label?.startsWith("Done 3"))).toBe(false);
+    await click("Expand Archived (1)");
+    await longPress("Done 3 · Archived, Codex, Project · My computer");
+    await click("Restore session");
+    expect(mocks.setArchive).toHaveBeenCalledWith({ id: "Done 3", archived: false });
   });
 
   it("lists pinned sessions first in either grouping and pins from a row", async () => {

@@ -73,6 +73,15 @@ const entry = (id, query = "") =>
     (candidate) => candidate.item.session.id === id,
   );
 
+test("archived sessions appear only in explicit searches", () => {
+  const archived = [group("app", local, "codex", [session("old", { name: "Old project", archivedAt: 123 })])];
+  for (const query of ["", "Old"]) {
+    const expected = query ? ["old"] : [];
+    assert.deepEqual(searchAgentSessions(archived, { ...all, query }, t).map(entry => entry.item.session.id), expected);
+    assert.deepEqual(rankAgentSessions(archived, query, t).map(entry => entry.item.session.id), expected);
+  }
+});
+
 test("sessions stay in date order, searched or not", () => {
   assert.deepEqual(ids({}), ["docs", "flaky", "pagination"]);
   assert.deepEqual(ids({ sort: "created" }), ["pagination", "flaky", "docs"]);

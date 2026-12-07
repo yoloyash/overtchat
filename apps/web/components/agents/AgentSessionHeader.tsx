@@ -3,6 +3,7 @@
 import { writeText as clipboardWriteText } from "clipboard-polyfill";
 import { Menu } from "@base-ui/react/menu";
 import {
+  Archive,
   ChartNoAxesColumnIncreasing,
   Copy,
   FileDiff,
@@ -18,6 +19,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useSetAgentSessionArchive } from "@/lib/queries/agentSessionArchive";
 import { Button } from "@/components/ui/button";
 import { AgentBranchPicker } from "@/components/agents/AgentBranchPicker";
 import { SidebarToggle } from "@/components/SidebarToggle";
@@ -43,6 +45,9 @@ export function AgentSessionHeader({
   running,
   commandPending,
   readOnly,
+  sessionId,
+  archivedAt,
+  awaitingInput,
   pinned,
   onSetPinned,
   onRename,
@@ -65,6 +70,9 @@ export function AgentSessionHeader({
   commandPending: boolean;
   readOnly: boolean;
   /** Whether the session is pinned; undefined when it cannot be. */
+  sessionId: string;
+  archivedAt?: number | null;
+  awaitingInput: boolean;
   pinned: boolean | undefined;
   onSetPinned: (pinned: boolean) => void;
   onRename: () => void;
@@ -80,6 +88,7 @@ export function AgentSessionHeader({
   onToggleTerminal: () => void;
 }) {
   const { t } = useTranslation();
+  const archive = useSetAgentSessionArchive();
   const providerMetadata = agentProviderMetadata(provider);
   const providerVisual = AGENT_PROVIDER_VISUALS[provider];
   const gitStatus = useAgentWorkspaceGitStatus(workspaceId, {
@@ -239,6 +248,14 @@ export function AgentSessionHeader({
                   <ChartNoAxesColumnIncreasing className="size-3.5 text-muted-foreground" />
                   {t("agents.session.sessionUsage")}
                 </Menu.Item>
+                {archivedAt !== undefined && (
+                  <Menu.Item disabled={archive.isPending || (archivedAt === null && (running || awaitingInput || commandPending))}
+                    onClick={() => archive.mutate({ id: sessionId, archived: archivedAt === null })}
+                    className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2.5 outline-none data-[disabled]:opacity-50 data-[highlighted]:bg-accent">
+                    <Archive className="size-3.5 text-muted-foreground" />
+                    {t(archivedAt === null ? "agents.session.archive" : "agents.session.restore")}
+                  </Menu.Item>
+                )}
                 {pinned !== undefined && (
                   <Menu.Item
                     onClick={() => onSetPinned(!pinned)}

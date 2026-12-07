@@ -241,6 +241,7 @@ export function searchAgentSessions<G extends AgentSearchGroup>(
     if (search.workspace && group.name !== search.workspace) continue;
     const folder = words.length > 0 ? groupTexts(group, t) : null;
     for (const item of group.sessions) {
+      if (item.session.archivedAt != null && !words.length) continue;
       if (search.provider && item.provider !== search.provider) continue;
       if (folder && !sessionMatch(item, folder, words)) continue;
       results.push({
@@ -282,6 +283,7 @@ export function rankAgentSessions<G extends AgentSearchGroup>(
   for (const group of groups) {
     const folder = groupTexts(group, t);
     for (const item of group.sessions) {
+      if (item.session.archivedAt != null && !words.length) continue;
       const match = sessionMatch(item, folder, words);
       if (!match) continue;
       results.push({

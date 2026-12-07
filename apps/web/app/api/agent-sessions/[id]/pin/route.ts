@@ -31,8 +31,12 @@ export async function PUT(
     return Response.json({ error: "Invalid pin." }, { status: 400 });
   }
   const { id } = await params;
-  if (!(await getOwnedAgentSession(id, session.user.id))) {
+  const owned = await getOwnedAgentSession(id, session.user.id);
+  if (!owned) {
     return new Response("Not found", { status: 404 });
+  }
+  if (parsed.data.pinned && owned.agentSession.archivedAt != null) {
+    return Response.json({ error: "Restore the session before pinning it." }, { status: 409 });
   }
   setAgentSessionPin(session.user.id, id, parsed.data);
   return new Response(null, { status: 204 });

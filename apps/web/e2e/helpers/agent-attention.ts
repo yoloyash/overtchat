@@ -183,7 +183,7 @@ export async function setupAgentAttention(
   const reads: Array<{ sessionId: string; read: boolean }> = [];
   const pins: Array<{ sessionId: string; change: AgentSessionPinChange }> = [];
   const presence: AgentPresenceHeartbeat[] = [];
-  await page.context().route("**/api/agent-connections", (route) =>
+  await page.context().route((url) => url.pathname === "/api/agent-connections", (route) =>
     route.fulfill({ json: { connections } }),
   );
   await page.context().route("**/api/agent-connections/events*", (route) =>

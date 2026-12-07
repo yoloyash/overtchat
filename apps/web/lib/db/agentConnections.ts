@@ -103,11 +103,13 @@ export function toSessionListItem(row: AgentSessionRow): AgentSessionListItem {
     lastTurn: row.lastTurn ?? null,
     readTurnEndedAt: row.readTurnEndedAt,
     pinOrder: row.pinOrder,
+    archivedAt: row.archivedAt?.getTime() ?? null,
   };
 }
 
 export async function listAgentConnections(
   userId: string,
+  includeArchived = false,
 ): Promise<AgentConnectionListItem[]> {
   const connectionRows = await db
     .select({ host: agentHosts, connection: agentConnections })
@@ -131,7 +133,10 @@ export async function listAgentConnections(
       : await db
           .select()
           .from(agentSessions)
-          .where(inArray(agentSessions.workspaceId, workspaceIds))
+          .where(and(
+            inArray(agentSessions.workspaceId, workspaceIds),
+            includeArchived ? undefined : isNull(agentSessions.archivedAt),
+          ))
           .orderBy(desc(agentSessions.providerModifiedAt));
 
   const sessionsByWorkspace = new Map<string, AgentSessionListItem[]>();
@@ -648,13 +653,6 @@ function syncAgentWorkspaceSessionsInTransaction(
 ): AgentSessionRow[] {
   const now = new Date();
   const paths = sessions.map((session) => session.providerSessionPath);
-  if (paths.length === 0) {
-    tx.delete(agentSessions)
-      .where(eq(agentSessions.workspaceId, workspaceId))
-      .run();
-    return [];
-  }
-
   for (const session of sessions) {
     const initialTitle = resolveInitialAgentSessionTitle(session);
     tx.insert(agentSessions)
@@ -710,10 +708,13 @@ function syncAgentWorkspaceSessionsInTransaction(
       .run();
   }
 
+  // Provider lists can be truncated. Keep the archive and its identity even
+  // if this refresh does not reach an older conversation.
   tx.delete(agentSessions)
     .where(
       and(
         eq(agentSessions.workspaceId, workspaceId),
+        isNull(agentSessions.archivedAt),
         notInArray(agentSessions.providerSessionPath, paths),
       ),
     )
@@ -978,10 +979,22 @@ export function setAgentSessionPin(
     order.forEach((sessionId, pinOrder) => {
       tx.update(agentSessions)
         .set({ pinOrder })
-        .where(eq(agentSessions.id, sessionId))
+        .where(and(eq(agentSessions.id, sessionId), isNull(agentSessions.archivedAt)))
         .run();
     });
   });
+}
+
+/** The caller has authorized the workspace; repeated archives keep their date. */
+export function setAgentSessionArchived(owned: OwnedAgentSession, archived: boolean) {
+  db.update(agentSessions)
+    .set(archived ? { archivedAt: new Date(), pinOrder: null } : { archivedAt: null })
+    .where(and(
+      eq(agentSessions.id, owned.agentSession.id),
+      eq(agentSessions.workspaceId, owned.workspace.id),
+      archived ? isNull(agentSessions.archivedAt) : undefined,
+    ))
+    .run();
 }
 
 export async function renameAgentSession(
