@@ -11,7 +11,7 @@ import {
   isSlashCommandAvailable,
   type SlashCommand,
 } from "@/lib/chat/slash-commands";
-import type { ComposerMcpServer } from "@/lib/chat/mcp-selection";
+import type { ChatMcpServer } from "@overtchat/shared";
 import type { PublicModelConfig } from "@/lib/model-config/schema";
 
 // Rows are flat so the active index is a single number shared by keyboard
@@ -19,7 +19,7 @@ import type { PublicModelConfig } from "@/lib/model-config/schema";
 export type SlashCommandRow =
   | { kind: "command"; command: SlashCommand }
   | { kind: "model"; model: PublicModelConfig }
-  | { kind: "mcp"; server: ComposerMcpServer };
+  | { kind: "mcp"; server: ChatMcpServer };
 
 export function toSlashCommandRows(
   commands: readonly SlashCommand[],
@@ -34,7 +34,7 @@ export function toSlashCommandModelRows(
 }
 
 export function toSlashCommandMcpRows(
-  servers: readonly ComposerMcpServer[],
+  servers: readonly ChatMcpServer[],
 ): SlashCommandRow[] {
   return servers.map((server) => ({ kind: "mcp", server }));
 }
@@ -48,7 +48,7 @@ interface Props {
   /** Non-null while the `/model` submenu is open. */
   models: readonly PublicModelConfig[] | null;
   /** Non-null while the `/mcp` submenu is open. */
-  mcpServers: readonly ComposerMcpServer[] | null;
+  mcpServers: readonly ChatMcpServer[] | null;
   selectedModelId: string;
   activeIndex: number;
   /** Typed command name, for the empty state. */
