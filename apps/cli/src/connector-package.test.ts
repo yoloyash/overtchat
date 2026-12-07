@@ -74,10 +74,10 @@ posix("prunes only runtimes that no launcher references, including quoted paths"
   expect(await readdir(path.dirname(payloadDirectory))).toEqual([]);
 });
 
-windows("stages a Windows runtime whose batch launcher survives cmd.exe path syntax", async () => {
+windows("stages a Windows runtime whose batch launcher survives cmd.exe path syntax and non-ASCII paths", async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), "connector-package-test-"));
   directories.push(directory);
-  vi.stubEnv("OVERTCHAT_BIN_DIR", path.join(directory, "100% & (more)", "bin"));
+  vi.stubEnv("OVERTCHAT_BIN_DIR", path.join(directory, "100% & (more) \u00e9\u96ea", "bin"));
   const root = path.join(directory, "overtchat-connector");
   await mkdir(path.join(root, "bin"), { recursive: true });
   await mkdir(path.join(root, "app"));
@@ -90,7 +90,7 @@ windows("stages a Windows runtime whose batch launcher survives cmd.exe path syn
   await mkdir(staged);
   try {
     const { binary, payloadDirectory } = await stageConnectorPackage(archive, staged, "1.2.3");
-    expect(payloadDirectory.startsWith(path.join(directory, "100% & (more)", "connector"))).toBe(true);
+    expect(payloadDirectory.startsWith(path.join(directory, "100% & (more) \u00e9\u96ea", "connector"))).toBe(true);
     const result = spawnSync(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", `""${binary}" service-stop run"`], {
       encoding: "utf8", windowsVerbatimArguments: true,
     });

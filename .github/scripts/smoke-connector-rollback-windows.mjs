@@ -12,7 +12,8 @@ import { promisify } from "node:util";
 assert.equal(process.platform, "win32");
 const archive = path.resolve(process.argv[2]);
 const exec = promisify(execFile);
-const root = await fs.mkdtemp(path.join(os.tmpdir(), "OvertChat rollback "));
+// Characters outside the console and legacy code pages, as in a profile folder.
+const root = await fs.mkdtemp(path.join(os.tmpdir(), "OvertChat rollback \u00e9\u96ea "));
 const installed = path.join(root, "bin", "overtchat-connector.cmd");
 const runtimes = path.join(root, "connector");
 const extracted = path.join(root, "package");
@@ -51,7 +52,8 @@ async function waitForInstance(previousNonce) {
 }
 try {
   await fs.mkdir(extracted);
-  await exec(path.join(process.env.SystemRoot, "System32", "tar.exe"), ["-xzf", archive, "-C", extracted]);
+  // tar.exe takes its arguments in the legacy code page, so it cannot be given this folder by name.
+  await exec(path.join(process.env.SystemRoot, "System32", "tar.exe"), ["-xzf", archive], { cwd: extracted });
   const version = (await exec(node, [entry, "version"])).stdout.trim();
   await fs.mkdir(path.dirname(config), { recursive: true });
   await fs.writeFile(config, JSON.stringify({

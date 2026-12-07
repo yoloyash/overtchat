@@ -14,7 +14,7 @@ export type CommandResult = {
 export type RunOptions = {
   cwd?: string;
   environment?: NodeJS.ProcessEnv;
-  input?: string;
+  input?: string | Uint8Array;
   inherit?: boolean;
   timeoutMs?: number;
   windowsVerbatimArguments?: boolean;

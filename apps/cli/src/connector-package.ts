@@ -33,7 +33,10 @@ export function connectorRuntimeCommand(root: string): { command: string; args: 
 
 function windowsLauncher(root: string): string {
   const { command, args } = connectorRuntimeCommand(root);
-  return `@${[command, ...args].map((value) => `"${launcherText(value)}"`).join(" ")} %*\r\n`;
+  const line = `@${[command, ...args].map((value) => `"${launcherText(value)}"`).join(" ")} %*\r\n`;
+  // cmd.exe reads a batch file in the console code page. This file is UTF-8,
+  // so a path outside ASCII has to switch the console to UTF-8 first.
+  return /[^\p{ASCII}]/u.test(line) ? `@"%SystemRoot%\\System32\\chcp.com" 65001 >nul\r\n${line}` : line;
 }
 
 /** Stage an immutable runtime and return a launcher that can be atomically promoted. */
@@ -43,12 +46,16 @@ export async function stageConnectorPackage(
   version: string,
 ): Promise<{ binary: string; payloadDirectory: string }> {
   if (!/^\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$/.test(version)) throw new Error("Invalid connector version.");
-  const listing = await requireSuccessful(tar(), ["-tzf", archive], { timeoutMs: 30_000 });
+  // Windows tar.exe takes its arguments in the legacy code page and cannot be
+  // given a path outside it. The archive goes in on stdin and the destination
+  // is the working directory, so no path is passed at all.
+  const input = await readFile(archive);
+  const listing = await requireSuccessful(tar(), ["-tzf", "-"], { input, timeoutMs: 30_000 });
   const members = listing.stdout.trim().split(/\r?\n/u);
   if (members.some((name) => !/^overtchat-connector(?:\/|$)/.test(name) || name.split("/").includes(".."))) {
     throw new Error("The connector archive contains an invalid path.");
   }
-  const details = await requireSuccessful(tar(), ["-tvzf", archive], { timeoutMs: 30_000 });
+  const details = await requireSuccessful(tar(), ["-tvzf", "-"], { input, timeoutMs: 30_000 });
   if (details.stdout.trim().split(/\r?\n/u).some((line) => !/^[-d]/.test(line))) {
     throw new Error("The connector archive contains unsupported links or special files.");
   }
@@ -56,7 +63,7 @@ export async function stageConnectorPackage(
   await mkdir(parent, { recursive: true, mode: 0o700 });
   const payloadDirectory = await mkdtemp(path.join(parent, `${version}.`));
   try {
-    await requireSuccessful(tar(), ["-xzf", archive, "-C", payloadDirectory], { timeoutMs: 120_000 });
+    await requireSuccessful(tar(), ["-xzf", "-"], { input, cwd: payloadDirectory, timeoutMs: 120_000 });
     const root = path.join(payloadDirectory, "overtchat-connector");
     const runtime = connectorRuntimeCommand(root);
     const checked = await requireSuccessful(runtime.command, [...runtime.args, "version"], { timeoutMs: 10_000 });
