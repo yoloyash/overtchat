@@ -231,9 +231,37 @@ export const AddToChatSheet = forwardRef<
             thumbColor={colors.background}
           />
         </View>
-        {imageAvailable && <Pressable accessibilityRole="button" onPress={onCreateImage} style={{ padding: 12, opacity: imageAvailable ? 1 : 0.5 }}>
-          <Text style={{ color: colors.popoverForeground, fontFamily: fonts.sansMedium }}>{t("chat.composer.createImage")}</Text>
-        </Pressable>}
+        {imageAvailable ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={onCreateImage}
+            style={({ pressed }) => [
+              styles.toggleRow,
+              {
+                backgroundColor: colors.muted,
+                borderRadius: radii.lg,
+                opacity: pressed ? 0.85 : 1,
+              },
+            ]}
+          >
+            <Ionicons
+              name="image-outline"
+              size={18}
+              color={colors.popoverForeground}
+            />
+            <Text
+              style={[
+                styles.toggleLabel,
+                {
+                  color: colors.popoverForeground,
+                  fontFamily: fonts.sansMedium,
+                },
+              ]}
+            >
+              {t("chat.composer.createImage")}
+            </Text>
+          </Pressable>
+        ) : null}
       </BottomSheetView>
     </BottomSheetModal>
   );
@@ -255,6 +283,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
+    minHeight: 52,
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
