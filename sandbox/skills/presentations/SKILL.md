@@ -1,6 +1,6 @@
 ---
 name: presentations
-description: Create and edit designed, editable PowerPoint (.pptx) decks with the bundled deckkit.
+description: Create, edit and reconstruct designed, editable PowerPoint (.pptx) decks with the bundled deckkit.
 ---
 
 # Presentations
@@ -16,7 +16,8 @@ the content. Read this whole file before writing code.
 - At most six bullets and roughly 45 words per content slide. Split the slide
   instead of shrinking text below 12 pt.
 - Never write raw `python-pptx` layout code for new slides. Use `deckkit`; raw
-  coordinates are how decks end up with overlaps and 4:3 pages.
+  coordinates are how decks end up with overlaps and 4:3 pages. The exception is
+  a 1:1 reconstruction from supplied screenshots (see below).
 - Always save with `preview=True`, look at `preview.png`, and fix every warning
   or issue before you link the deck.
 - Invent no facts, numbers, quotes or customer names. Use a clearly marked
@@ -148,6 +149,48 @@ deck.save("outputs/brand-deck-extended.pptx")
 are preserved on untouched slides; new slides are native shapes in the deck's
 colors and fonts. For a full redesign, use `Deck(template=...)` without
 `append` and rebuild the story.
+
+## Reconstruct from screenshots
+
+When the user supplies images of slides and asks for a 1:1 rebuild, the
+screenshot is the layout source and raw `python-pptx` placement is allowed.
+
+1. Read each image with PIL. Sample the dominant colors and measure the margins,
+   the title baseline and the logo box in pixels, then convert to inches.
+2. Crop the logo and other raster ornaments from the screenshot and keep them as
+   images. Do not redraw a logo as text unless the user asks for it.
+3. Rebuild text and shapes natively at the measured positions. Use `deckkit` for
+   pages that fit an archetype and raw placement for the rest.
+4. Render with `save(preview=True)` and compare the contact sheet with the
+   source images. Fix the largest visual difference first.
+5. Keep the source screenshots out of the final deck unless the user explicitly
+   wants a non-editable facsimile.
+
+If the brand is not one of the themes, start from the closest one and replace
+its tokens:
+
+```python
+from dataclasses import replace
+from deckkit import Deck, THEMES
+from deckkit.theme import apply_to, rgb
+
+brand = replace(
+    THEMES["midnight"],
+    name="brand",
+    background=rgb("0B3A5B"),
+    deep=rgb("0B3A5B"),
+    surface=rgb("103A5C"),
+    accent=rgb("D97706"),
+    text=rgb("FFFFFF"),
+    primary=rgb("FFFFFF"),
+    on_deep=rgb("FFFFFF"),
+    muted=rgb("B8C7D9"),
+    line=rgb("2A4A63"),
+)
+deck = Deck(theme="midnight")
+deck.theme = brand
+apply_to(deck.prs, brand)
+```
 
 ## Quality gate
 
