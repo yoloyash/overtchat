@@ -1,7 +1,9 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
 import { watchWindowsServiceStop, windowsServiceDirectory, windowsServiceLauncher, windowsTaskName } from "./windows-service.js";
 
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); vi.useRealTimers(); });
@@ -50,3 +52,21 @@ it("ignores stale stop requests and stops only the current service instance", as
     await expect(readFile(path.join(service, "running.json"))).rejects.toMatchObject({ code: "ENOENT" });
   } finally { await cleanup(); await rm(directory, { recursive: true, force: true }); }
 });
+
+it.runIf(process.platform === "win32")("runs from a launcher file whose paths are outside the legacy code page", async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "connector \u00e9\u96ea "));
+  try {
+    const config = path.join(directory, "connector.json");
+    const launcher = path.join(directory, "connector.ps1");
+    await writeFile(launcher, windowsServiceLauncher(
+      [process.execPath, "-e", "process.stdout.write(process.env.OVERTCHAT_CONNECTOR_CONFIG)"],
+      { OVERTCHAT_CONNECTOR_CONFIG: config },
+    ));
+    const { stdout } = await promisify(execFile)("powershell.exe", [
+      "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", launcher,
+    ], { windowsHide: true });
+    expect(stdout).toBe(config);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}, 30_000);
