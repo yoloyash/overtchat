@@ -105,6 +105,11 @@ describe("provider catalog", () => {
     "custom-step-model",
     "renovation-model",
     "multistep-model",
+    "google/text-embedding-005",
+    "LLM360/K2-Think",
+    "k2-think",
+    "faster-whisper-large-v3",
+    "kblab/kb-whisper-large",
     "darling-7b",
     "tuxedo-sonarqube",
   ])(

@@ -227,7 +227,7 @@ export function modelIconForModel(model: string): ModelBrandIconId | null {
   if (
     normalized.includes("kimi") ||
     normalized.includes("moonshot") ||
-    /^(?:[\w.-]+\/)?k[23](?:[-.:]|$)/.test(normalized)
+    /^(?:[\w.-]+\/)?k3(?:[-.:]|$)/.test(normalized)
   ) {
     return "kimi";
   }
@@ -325,8 +325,8 @@ export function modelIconForModel(model: string): ModelBrandIconId | null {
   if (
     /\bgpt[-\d]/.test(normalized) ||
     normalized.includes("chatgpt") ||
-    /\btext-embedding-/.test(normalized) ||
-    /\bwhisper-/.test(normalized) ||
+    /\btext-embedding-(?:3|ada)/.test(normalized) ||
+    /^(?:openai\/)?whisper-/.test(normalized) ||
     /\bdall-e/.test(normalized) ||
     /\bo[1345](?:-|$)/.test(normalized)
   ) {
