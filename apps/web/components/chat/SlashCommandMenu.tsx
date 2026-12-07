@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef } from "react";
-import { Check } from "lucide-react";
+import { Check, Server } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ModelBrandIcon } from "@/components/ModelBrandIcon";
 import { cn } from "@/lib/utils";
@@ -11,13 +11,15 @@ import {
   isSlashCommandAvailable,
   type SlashCommand,
 } from "@/lib/chat/slash-commands";
+import type { ComposerMcpServer } from "@/lib/chat/mcp-selection";
 import type { PublicModelConfig } from "@/lib/model-config/schema";
 
 // Rows are flat so the active index is a single number shared by keyboard
 // navigation, `aria-activedescendant`, and scroll-into-view.
 export type SlashCommandRow =
   | { kind: "command"; command: SlashCommand }
-  | { kind: "model"; model: PublicModelConfig };
+  | { kind: "model"; model: PublicModelConfig }
+  | { kind: "mcp"; server: ComposerMcpServer };
 
 export function toSlashCommandRows(
   commands: readonly SlashCommand[],
@@ -31,14 +33,22 @@ export function toSlashCommandModelRows(
   return models.map((model) => ({ kind: "model", model }));
 }
 
+export function toSlashCommandMcpRows(
+  servers: readonly ComposerMcpServer[],
+): SlashCommandRow[] {
+  return servers.map((server) => ({ kind: "mcp", server }));
+}
+
 interface Props {
   id: string;
   /** Owned by the composer, which points `aria-activedescendant` at a row. */
   optionIdPrefix: string;
-  /** Already filtered. Ignored while `models` is set. */
+  /** Already filtered. Ignored while a submenu is open. */
   commands: readonly SlashCommand[];
   /** Non-null while the `/model` submenu is open. */
   models: readonly PublicModelConfig[] | null;
+  /** Non-null while the `/mcp` submenu is open. */
+  mcpServers: readonly ComposerMcpServer[] | null;
   selectedModelId: string;
   activeIndex: number;
   /** Typed command name, for the empty state. */
@@ -52,6 +62,7 @@ export function SlashCommandMenu({
   optionIdPrefix,
   commands,
   models,
+  mcpServers,
   selectedModelId,
   activeIndex,
   query,
@@ -62,8 +73,8 @@ export function SlashCommandMenu({
   const listRef = useRef<HTMLDivElement>(null);
 
   const groups = useMemo(
-    () => (models ? [] : groupSlashCommands(commands, t)),
-    [commands, models, t],
+    () => (models || mcpServers ? [] : groupSlashCommands(commands, t)),
+    [commands, models, mcpServers, t],
   );
 
   // Indexed in render order so `data-index` matches the composer's cursor.
@@ -72,6 +83,8 @@ export function SlashCommandMenu({
     let index = 0;
     if (models) {
       for (const model of models) map.set(`model:${model.id}`, index++);
+    } else if (mcpServers) {
+      for (const server of mcpServers) map.set(`mcp:${server.id}`, index++);
     } else {
       for (const group of groups) {
         for (const command of group.commands) {
@@ -80,7 +93,7 @@ export function SlashCommandMenu({
       }
     }
     return map;
-  }, [groups, models]);
+  }, [groups, models, mcpServers]);
 
   useEffect(() => {
     const row = listRef.current?.querySelector<HTMLElement>(
@@ -89,7 +102,11 @@ export function SlashCommandMenu({
     row?.scrollIntoView({ block: "nearest" });
   }, [activeIndex]);
 
-  const isEmpty = models ? models.length === 0 : commands.length === 0;
+  const isEmpty = models
+    ? models.length === 0
+    : mcpServers
+      ? mcpServers.length === 0
+      : commands.length === 0;
 
   return (
     <div
@@ -102,14 +119,22 @@ export function SlashCommandMenu({
         ref={listRef}
         id={id}
         role="listbox"
-        aria-label={models ? t("chat.commands.selectModel") : t("chat.commands.commands")}
+        aria-label={
+          models
+            ? t("chat.commands.selectModel")
+            : mcpServers
+              ? t("chat.commands.selectMcpServers")
+              : t("chat.commands.commands")
+        }
         className="max-h-72 overflow-y-auto p-1.5"
       >
         {isEmpty && (
           <p className="px-2.5 py-4 text-center text-xs text-muted-foreground">
             {models
               ? t("chat.commands.noModelsMatch")
-              : query
+              : mcpServers
+                ? t("chat.commands.noMcpServersMatch")
+                : query
                 ? t("chat.commands.noCommandsMatchQuery", { query })
                 : t("chat.commands.noCommandsMatch")}
           </p>
@@ -138,6 +163,29 @@ export function SlashCommandMenu({
                 ) : null
               }
               onActivate={() => onSelect({ kind: "model", model })}
+              onHover={() => onActiveIndexChange(index)}
+            />
+          );
+        })}
+
+        {mcpServers?.map((server) => {
+          const index = rowIndexes.get(`mcp:${server.id}`) ?? 0;
+          return (
+            <MenuRow
+              key={server.id}
+              id={`${optionIdPrefix}-${index}`}
+              index={index}
+              active={index === activeIndex}
+              disabled={false}
+              icon={<Server className="size-4" />}
+              title={server.name}
+              trailing={
+                server.active ? (
+                  <Check className="size-3.5 text-muted-foreground" />
+                ) : null
+              }
+              selected={server.active}
+              onActivate={() => onSelect({ kind: "mcp", server })}
               onHover={() => onActiveIndexChange(index)}
             />
           );

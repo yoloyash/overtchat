@@ -68,13 +68,21 @@ export async function listAvailableMcpServers(
   }));
 }
 
-export async function listEffectiveMcpServers(
+/**
+ * The servers one chat turn is given. A chat the user chose servers for gets
+ * exactly those it may still use; any other chat gets the ones the user has
+ * on in their settings.
+ */
+export async function listChatMcpServers(
   userId: string,
   role: string | null | undefined,
+  selection: readonly string[] | null,
 ): Promise<McpServerRow[]> {
   const rows = await listAuthorizedMcpServers(userId, role);
   return rows
-    .filter(({ preferenceEnabled }) => preferenceEnabled !== false)
+    .filter(({ server, preferenceEnabled }) =>
+      selection ? selection.includes(server.id) : preferenceEnabled !== false,
+    )
     .map(({ server }) => server);
 }
 

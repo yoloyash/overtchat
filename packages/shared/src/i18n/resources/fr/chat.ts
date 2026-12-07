@@ -36,6 +36,8 @@ export const chat: Translation["chat"] = {
     alwaysSearchForMessage: "Toujours rechercher pour ce message",
     interactiveUI: "Interface interactive",
     renderInteractiveOpenUI: "Afficher des composants OpenUI interactifs",
+    mcpServers: "Serveurs MCP",
+    mcpServersOn: "{{active}} sur {{total}} activés dans ce chat",
     removeWebSearch: "Retirer la recherche web de ce message",
     removeInteractiveUI: "Retirer l’interface interactive de ce message",
     connectorOn: "{{connector}} est activé pour ce chat",
@@ -73,6 +75,7 @@ export const chat: Translation["chat"] = {
       connectorReconnect:
         "Reconnectez {{connector}} dans Paramètres → Outils → Connecteurs",
       connectorModel: "{{connector}} n’est pas disponible pour ce modèle",
+      mcpModel: "Les serveurs MCP ne sont pas disponibles pour ce modèle",
       connectorAlwaysAvailable: "Toujours disponible",
       connectorOnForChat: "Activé pour ce chat",
       configureModelBeforeVoice:
@@ -94,6 +97,8 @@ export const chat: Translation["chat"] = {
     selectModel: "Sélectionner un modèle",
     commands: "Commandes",
     noModelsMatch: "Aucun modèle ne correspond à cette recherche.",
+    selectMcpServers: "Serveurs MCP",
+    noMcpServersMatch: "Aucun serveur MCP ne correspond à cette recherche.",
     noCommandsMatchQuery: "Aucune commande ne correspond à « /{{query}} ».",
     noCommandsMatch: "Aucune commande ne correspond à votre recherche.",
     groups: {
@@ -109,6 +114,10 @@ export const chat: Translation["chat"] = {
         title: "Interface interactive",
         description:
           "Afficher une interface OpenUI interactive pour ce message",
+      },
+      mcp: {
+        title: "Serveurs MCP",
+        description: "Activer ou désactiver des serveurs MCP pour ce chat",
       },
       attach: {
         title: "Ajouter des photos et des fichiers",

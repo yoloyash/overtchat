@@ -497,6 +497,9 @@ export const chats = sqliteTable(
     // text so the chat still says where it came from once the task, or the
     // record of that run, is gone.
     scheduledTaskName: text("scheduled_task_name"),
+    // The MCP servers the user chose for this chat. Null until they choose,
+    // and the chat then follows the servers they have on in their settings.
+    mcpServerIds: text("mcp_server_ids", { mode: "json" }).$type<string[]>(),
     kind: text("kind", { enum: CHAT_KINDS })
       .$type<ChatKind>()
       .default("text")

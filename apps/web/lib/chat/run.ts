@@ -144,7 +144,7 @@ import {
   withSkillDocuments,
   withSkillRequests,
 } from "@/lib/skills/context";
-import { listEffectiveMcpServers } from "@/lib/db/mcpServers";
+import { listChatMcpServers } from "@/lib/db/mcpServers";
 import { acquireMcpBinding } from "@/lib/mcp/manager";
 import { ensureChatTitle } from "@/lib/title";
 import { getProvider, modelIconForModel } from "@/lib/providers/catalog";
@@ -663,8 +663,16 @@ export async function runChat(
         )
       : { role: "system" as const, content: system }
     : undefined;
+  // The servers the user has on in this chat: what this request says, else
+  // what the chat was last told, else the ones on in their settings.
+  const mcpSelection =
+    parsedRequest.mcpServerIds ?? existingChat?.mcpServerIds ?? null;
   const mcpServers = toolCallingEnabled
-    ? await listEffectiveMcpServers(userId, principal.role ?? undefined)
+    ? await listChatMcpServers(
+        userId,
+        principal.role ?? undefined,
+        mcpSelection,
+      )
     : [];
   const mcpBinding =
     mcpServers.length > 0
@@ -691,6 +699,7 @@ export async function runChat(
         staleStreamId,
         voiceSessionId: options.voiceSessionId,
         truncateFromMessageId,
+        mcpServerIds: parsedRequest.mcpServerIds,
         ...(options.unattended
           ? {
               title: options.unattended.title,

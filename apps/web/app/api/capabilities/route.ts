@@ -23,6 +23,7 @@ export async function GET(request: Request) {
       chatPinning: true,
       chatMarkdownExport: true,
       chatForking: true,
+      chatMcpServers: true,
       scheduledTasks: true,
       images: getImageCapability(),
       voice: getVoiceCapability(),

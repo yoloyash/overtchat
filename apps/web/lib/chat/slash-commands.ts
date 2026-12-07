@@ -28,7 +28,7 @@ export interface SlashCommand {
    * Set when the command opens a nested picker instead of running immediately.
    * The trailing argument becomes the picker's query.
    */
-  submenu?: "model";
+  submenu?: "model" | "mcp";
   toggle?: SlashCommandToggleState;
   shortcut?: readonly string[];
   /** Handled by the composer, which owns the file input and recorder. */

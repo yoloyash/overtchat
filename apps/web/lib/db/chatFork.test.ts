@@ -38,6 +38,7 @@ raw.exec(`
     title TEXT,
     pinned INTEGER NOT NULL DEFAULT 0,
     scheduled_task_name TEXT,
+    mcp_server_ids TEXT,
     kind TEXT DEFAULT 'text' NOT NULL,
     active_stream_id TEXT,
     created_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)),
@@ -94,10 +95,10 @@ function seedChat() {
     .prepare(
       `INSERT INTO chats (
          id, user_id, project_id, title, pinned, scheduled_task_name, kind,
-         model_config_id, created_at, updated_at
+         model_config_id, mcp_server_ids, created_at, updated_at
        ) VALUES (
          'chat', 'owner', 'project', 'Trip plan', 1, 'Morning brief', 'voice',
-         'model', 1000, 1000
+         'model', '["home"]', 1000, 1000
        )`,
     )
     .run();
@@ -177,6 +178,7 @@ describe("forking a chat", () => {
       title: "Trip plan (fork)",
       project_id: "project",
       model_config_id: "model",
+      mcp_server_ids: '["home"]',
       kind: "voice",
       pinned: 0,
       scheduled_task_name: null,

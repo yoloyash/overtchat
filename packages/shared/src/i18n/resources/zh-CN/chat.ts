@@ -33,6 +33,8 @@ export const chat: Translation["chat"] = {
     alwaysSearchForMessage: "此消息始终联网搜索",
     interactiveUI: "交互式界面",
     renderInteractiveOpenUI: "渲染交互式 OpenUI 组件",
+    mcpServers: "MCP 服务器",
+    mcpServersOn: "此对话中已开启 {{active}}/{{total}} 个",
     removeWebSearch: "从此消息移除联网搜索",
     removeInteractiveUI: "从此消息移除交互式界面",
     connectorOn: "{{connector}} 已在此对话中开启",
@@ -64,6 +66,7 @@ export const chat: Translation["chat"] = {
       openuiVoice: "请先结束语音以请求交互式界面。",
       connectorReconnect: "请在“设置 → 工具 → 连接器”中重新连接 {{connector}}",
       connectorModel: "此模型不支持 {{connector}}",
+      mcpModel: "此模型无法使用 MCP 服务器",
       connectorAlwaysAvailable: "始终可用",
       connectorOnForChat: "已在此对话中开启",
       configureModelBeforeVoice: "请先配置模型再开始语音",
@@ -84,6 +87,8 @@ export const chat: Translation["chat"] = {
     selectModel: "选择模型",
     commands: "命令",
     noModelsMatch: "没有匹配的模型。",
+    selectMcpServers: "MCP 服务器",
+    noMcpServersMatch: "没有匹配的 MCP 服务器。",
     noCommandsMatchQuery: "没有与“/{{query}}”匹配的命令。",
     noCommandsMatch: "没有匹配的命令。",
     groups: {
@@ -98,6 +103,10 @@ export const chat: Translation["chat"] = {
       openui: {
         title: "交互式界面",
         description: "为此消息渲染交互式 OpenUI 界面",
+      },
+      mcp: {
+        title: "MCP 服务器",
+        description: "为此对话开启或关闭 MCP 服务器",
       },
       attach: {
         title: "添加照片和文件",

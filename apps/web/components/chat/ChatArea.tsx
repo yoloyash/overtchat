@@ -112,6 +112,11 @@ import { DocumentPanelProvider } from "./DocumentPanelContext";
 import { FilePanel } from "./FilePanel";
 import { FilePanelProvider } from "./FilePanelContext";
 import { CHAT_CONNECTORS } from "./chat-connectors";
+import {
+  chatMcpServers,
+  toggleChatMcpServer,
+} from "@/lib/chat/mcp-selection";
+import { useAvailableMcpServers } from "@/lib/queries/mcpServers";
 import { Composer, type ComposerHandle } from "./Composer";
 import { MessageList } from "./MessageList";
 import { MiniSpeechPlayer } from "./MiniSpeechPlayer";
@@ -145,6 +150,8 @@ interface Props {
   initialMessageTimes?: Record<string, number>;
   initialMessageCursor?: string | null;
   initialModelId?: string | null;
+  /** The MCP servers the user chose for this chat, once they have. */
+  initialMcpServerIds?: string[];
   isNew?: boolean;
   projectId?: string | null;
   /** The scheduled task whose run started this chat, when one did. */
@@ -165,6 +172,7 @@ export function ChatArea({
   initialMessageTimes,
   initialMessageCursor,
   initialModelId,
+  initialMcpServerIds,
   isNew,
   projectId,
   scheduledTaskName,
@@ -550,6 +558,24 @@ export function ChatArea({
   const connectorRequested = (id: IntegrationId) =>
     connectors.some((connector) => connector.id === id && connector.requested);
 
+  // A chat follows the MCP servers the user has on in their settings until
+  // they switch one here. The chat then keeps its own list, which the next
+  // message saves with it.
+  const { data: availableMcpServers } = useAvailableMcpServers();
+  const [mcpChoice, setMcpChoice] = useState<readonly string[] | null>(
+    initialMcpServerIds ?? null,
+  );
+  // A server from before this would ignore the choice, so none is offered.
+  const mcpChoiceSupported =
+    capabilitiesData?.capabilities.chatMcpServers === true;
+  const mcpServers = useMemo(
+    () =>
+      mcpChoiceSupported
+        ? chatMcpServers(availableMcpServers ?? [], mcpChoice)
+        : [],
+    [availableMcpServers, mcpChoice, mcpChoiceSupported],
+  );
+
   const requestBody = (
     action: ChatRequestAction,
     forceSearch = false,
@@ -569,6 +595,8 @@ export function ChatArea({
     forceOpenUI: openuiAvailable && forceOpenUI,
     gmailEnabled: connectorRequested("gmail"),
     calendarEnabled: connectorRequested("calendar"),
+    // Sent once the user has chosen for this chat, which then keeps it.
+    ...(mcpChoice ? { mcpServerIds: mcpChoice } : {}),
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     chatId,
     clientRequestId: generateId(),
@@ -1025,6 +1053,15 @@ export function ChatArea({
             : [...requested, id],
         );
       }}
+      mcpServers={mcpServers}
+      mcpUnavailableReason={
+        modelSupportsSearch
+          ? undefined
+          : t("chat.composer.unavailable.mcpModel")
+      }
+      onToggleMcpServer={(id) =>
+        setMcpChoice(toggleChatMcpServer(mcpServers, id))
+      }
       chatQueue={chatQueue}
       onSubmit={handleSubmit}
       onStop={handleStop}

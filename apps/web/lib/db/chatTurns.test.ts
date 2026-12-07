@@ -39,6 +39,7 @@ raw.exec(`
     title TEXT,
     pinned INTEGER NOT NULL DEFAULT 0,
     scheduled_task_name TEXT,
+    mcp_server_ids TEXT,
     kind TEXT DEFAULT 'text' NOT NULL,
     active_stream_id TEXT,
     created_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)),
@@ -246,6 +247,25 @@ describe("transactional chat turns", () => {
     // The owner's reply in the same chat is an ordinary turn and changes nothing.
     expect(chatTurns.commitChatTurn({ ...turn, streamId: "next", clientRequestId: "next", staleStreamId: "stream" })).toBe("committed");
     expect((await chatDb.getChat("chat", "user"))?.scheduledTaskName).toBe("Morning news");
+  });
+
+  it("keeps the MCP servers chosen for a chat until a turn chooses again", async () => {
+    const turn = {
+      chatId: "chat", userId: "user", projectId: null,
+      streamId: "stream", clientRequestId: "request", requestFingerprint: "fingerprint",
+      staleStreamId: null,
+    };
+    const chosen = async () => (await chatDb.getChat("chat", "user"))?.mcpServerIds;
+    expect(chatTurns.commitChatTurn(turn)).toBe("committed");
+    expect(await chosen()).toBeNull();
+    expect(chatTurns.commitChatTurn({ ...turn, streamId: "second", clientRequestId: "second", staleStreamId: "stream", mcpServerIds: ["home"] })).toBe("committed");
+    expect(await chosen()).toEqual(["home"]);
+    // A client without the picker says nothing, and the chat keeps its servers.
+    expect(chatTurns.commitChatTurn({ ...turn, streamId: "third", clientRequestId: "third", staleStreamId: "second" })).toBe("committed");
+    expect(await chosen()).toEqual(["home"]);
+    // Turning every server off is a choice too.
+    expect(chatTurns.commitChatTurn({ ...turn, streamId: "fourth", clientRequestId: "fourth", staleStreamId: "third", mcpServerIds: [] })).toBe("committed");
+    expect(await chosen()).toEqual([]);
   });
 
   it("records the model only when the turn is committed and leaves it unchanged on rejected turns", async () => {

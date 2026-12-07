@@ -429,6 +429,7 @@ it("migrates an existing database without changing chats, messages or uploads", 
       (before[0] as Record<string, unknown>[]).map((chat) => ({
         ...chat,
         scheduled_task_name: null,
+        mcp_server_ids: null,
       })),
       before[1],
       before[2],

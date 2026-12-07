@@ -121,6 +121,8 @@ export type ChatMessagesPage = {
   modelConfigId: string | null;
   /** The scheduled task whose run started this chat, when one did. */
   scheduledTaskName?: string;
+  /** The MCP servers the user chose for this chat, once they have. */
+  mcpServerIds?: string[];
 };
 
 /** Fetches one page of a chat's history, newest first. Null when the chat does not exist. */

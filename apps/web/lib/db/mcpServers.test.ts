@@ -172,12 +172,43 @@ describe("MCP server visibility and preferences", () => {
       { id: "reference", name: "Reference", enabled: false },
     ]);
     await expect(
-      repository.listEffectiveMcpServers("user", "user"),
+      repository.listChatMcpServers("user", "user", null),
     ).resolves.toEqual([]);
     expect(mocks.invalidateUserMcpServer).toHaveBeenCalledWith(
       "user",
       "reference",
     );
+  });
+
+  it("gives a chat the servers chosen for it, whatever the settings say", async () => {
+    await repository.setMcpServerPreference(
+      "admin",
+      "admin",
+      "reference",
+      false,
+    );
+    const ids = async (selection: string[] | null) =>
+      (await repository.listChatMcpServers("admin", "admin", selection)).map(
+        (server) => server.id,
+      );
+
+    // No choice: the ones on in settings.
+    await expect(ids(null)).resolves.toEqual(["admin-reference"]);
+    // A choice turns on a server that is off in settings, and leaves out one
+    // that is on.
+    await expect(ids(["reference"])).resolves.toEqual(["reference"]);
+    await expect(ids([])).resolves.toEqual([]);
+  });
+
+  it("never gives a chat a server its user may not use", async () => {
+    await expect(
+      repository.listChatMcpServers("user", "user", [
+        "reference",
+        "admin-reference",
+        "disabled-reference",
+        "deleted",
+      ]),
+    ).resolves.toMatchObject([{ id: "reference" }]);
   });
 
   it("does not let a user create a preference for an unauthorized server", async () => {
