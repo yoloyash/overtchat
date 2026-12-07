@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import {
   agentAttentionSections,
+  agentSessionBusyForArchive,
   agentSessionCanPin,
   agentSessionCanToggleRead,
   agentSessionHasUnseenTurn,
@@ -42,6 +43,7 @@ import {
 } from "@/lib/agents/workspaces";
 import {
   useAgentConnections,
+  useSetAgentSessionArchive,
   useSetAgentSessionPin,
   useSetAgentSessionRead,
   useSyncAgentWorkspaces,
@@ -95,6 +97,8 @@ export function AgentsDrawer({
   const { t } = useTranslation();
   const [grouping, setGroupingState] = useState<AgentDrawerGrouping>(readGrouping);
   const [collapsed, setCollapsedState] = useState<string[]>(readCollapsed);
+  const [archiveOpen, setArchiveOpen] = useState(() => SecureStore.getItem("overtchat.drawer.archiveOpen") === "1");
+  const archive = useSetAgentSessionArchive();
   const [showAllDone, setShowAllDone] = useState(false);
   const activeSessionId = agentSessionIdForPath(pathname);
   const groups = useMemo(
@@ -106,6 +110,7 @@ export function AgentsDrawer({
       agentDrawerEntries(
         groups,
         {
+          archiveOpen,
           grouping,
           collapsed,
           showAllDone,
@@ -113,7 +118,7 @@ export function AgentsDrawer({
         },
         t,
       ),
-    [groups, grouping, collapsed, showAllDone, activeSessionId, t],
+    [groups, archiveOpen, grouping, collapsed, showAllDone, activeSessionId, t],
   );
   const sections = useMemo(() => agentAttentionSections(groups), [groups]);
   const working = useMemo(
@@ -322,6 +327,18 @@ export function AgentsDrawer({
           }
           renderItem={({ item: entry }) => {
             switch (entry.kind) {
+              case "archive":
+                return (
+                  <GroupHeader
+                    label={entry.label}
+                    archive
+                    collapsed={entry.collapsed}
+                    onToggle={() => {
+                      SecureStore.setItem("overtchat.drawer.archiveOpen", archiveOpen ? "0" : "1");
+                      setArchiveOpen(!archiveOpen);
+                    }}
+                  />
+                );
               case "pinned":
                 return (
                   <GroupHeader
@@ -359,6 +376,7 @@ export function AgentsDrawer({
                     selected={entry.entry.item.session.id === activeSessionId}
                     onOpen={() => openSession(entry.entry)}
                     onOpenWorkspace={() => openWorkspace(entry.entry.group)}
+                    onArchive={() => archive.mutate({ id: entry.entry.item.session.id, archived: entry.entry.item.session.archivedAt == null })}
                     onSetRead={(read) =>
                       setRead.mutate({ sessionId: entry.entry.item.session.id, read })
                     }
@@ -487,12 +505,14 @@ function ListLabel({
  * the Pinned group, whose rows are in any state, wears a pin.
  */
 function GroupHeader({
+  archive = false,
   label,
   state,
   collapsed,
   onToggle,
 }: {
   label: string;
+  archive?: boolean;
   state?: AgentSessionState;
   collapsed: boolean;
   onToggle: () => void;
@@ -523,7 +543,7 @@ function GroupHeader({
         ) : state ? (
           <AgentSessionStatusIcon state={state} />
         ) : (
-          <Ionicons name="pin-outline" size={13} color={colors.mutedForeground} />
+          <Ionicons name={archive ? "archive-outline" : "pin-outline"} size={13} color={colors.mutedForeground} />
         )}
       </View>
       <Text
@@ -648,6 +668,7 @@ function SessionRow({
   selected,
   onOpen,
   onOpenWorkspace,
+  onArchive,
   onSetRead,
   onSetPinned,
 }: {
@@ -657,6 +678,7 @@ function SessionRow({
   selected: boolean;
   onOpen: () => void;
   onOpenWorkspace: () => void;
+  onArchive: () => void;
   onSetRead: (read: boolean) => void;
   onSetPinned: (pinned: boolean) => void;
 }) {
@@ -665,6 +687,15 @@ function SessionRow({
   const { session } = entry.item;
   const unseen = agentSessionHasUnseenTurn(session);
   const items: AgentMenuItem[] = [];
+  if (session.archivedAt !== undefined) {
+    items.push({
+      key: "archive",
+      label: t(session.archivedAt === null ? "agents.session.archive" : "agents.session.restore"),
+      icon: "archive-outline",
+      disabled: session.archivedAt === null && agentSessionBusyForArchive(session),
+      onSelect: onArchive,
+    });
+  }
   if (agentSessionCanToggleRead(session, entry.state)) {
     items.push({
       key: "read",

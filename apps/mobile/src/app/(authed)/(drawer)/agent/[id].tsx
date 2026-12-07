@@ -56,6 +56,7 @@ import {
   useAgentSessionListing,
   useAgentSessionUsage,
   useMarkAgentSessionSeen,
+  useSetAgentSessionArchive,
   useSetAgentSessionPin,
 } from "@/lib/queries/agents";
 import { ErrorNotice } from "@/components/ErrorNotice";
@@ -104,6 +105,7 @@ function AgentSession({
   useFocusEffect(useCallback(() => () => stopSpeech(), [stopSpeech]));
   const snapshot = session.snapshot;
   useMarkAgentSessionSeen(id, snapshot?.status);
+  const archive = useSetAgentSessionArchive();
   const setPin = useSetAgentSessionPin();
   const mutation = useAgentCommand(id);
   const { draft, setDraft, storageError, saveDraftToSession } =
@@ -355,6 +357,9 @@ function AgentSession({
               usageSupported={snapshot?.capabilities.usage === true}
               usagePending={usageCommand.isPending}
               workspaceKnown={!!workspace}
+              archivedAt={listing?.item.session.archivedAt}
+              awaitingInput={Boolean(snapshot?.pendingInteraction || listing?.item.session.attention)}
+              onArchive={() => archive.mutate({ id, archived: listing?.item.session.archivedAt == null })}
               pinned={
                 listing && agentSessionCanPin(listing.item.session)
                   ? agentSessionIsPinned(listing.item.session)

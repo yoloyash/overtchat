@@ -36,7 +36,7 @@ async function setup(
 ) {
   if (grouping === "workspace") await groupAgentsByWorkspace(page);
   let names = [...workspaceNames];
-  await page.context().route("**/api/agent-connections", (route) => {
+  await page.context().route((url) => url.pathname === "/api/agent-connections", (route) => {
     const items = fixture ?? connections(names);
     if (running) {
       items[0].workspaces[0].sessions.push({
@@ -658,7 +658,7 @@ for (const mobile of [false, true]) {
     if (mobile) await page.setViewportSize({ width: 390, height: 844 });
     await setup(page);
     const deleted: string[] = [];
-    await page.context().route("**/api/agent-connections", (route) =>
+    await page.context().route((url) => url.pathname === "/api/agent-connections", (route) =>
       route.fulfill({
         json: {
           connections: connections().map((connection) => ({
@@ -715,7 +715,7 @@ test("removing the last workspace retries a partial failure using only workspace
   await page.reload();
   const deleted: string[] = [];
   let fail = true;
-  await page.context().route("**/api/agent-connections", (route) =>
+  await page.context().route((url) => url.pathname === "/api/agent-connections", (route) =>
     route.fulfill({
       json: {
         connections: connections(["Gamma"]).filter(
@@ -781,7 +781,7 @@ test("a workspace added while confirmation is open survives removal", async ({
     "Delta",
   );
   const deleted: string[] = [];
-  await page.context().route("**/api/agent-connections", (route) =>
+  await page.context().route((url) => url.pathname === "/api/agent-connections", (route) =>
     route.fulfill({
       json: {
         connections: connections(["Gamma", "Delta"]).map((connection) => ({

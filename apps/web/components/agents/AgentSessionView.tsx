@@ -671,6 +671,9 @@ export function AgentSessionView({
             running={running}
             commandPending={command.isPending}
             readOnly={Boolean(readOnly)}
+            sessionId={sessionId}
+            archivedAt={listed?.archivedAt}
+            awaitingInput={Boolean(snapshot.pendingInteraction || listed?.attention)}
             pinned={
               listed && agentSessionCanPin(listed)
                 ? agentSessionIsPinned(listed)

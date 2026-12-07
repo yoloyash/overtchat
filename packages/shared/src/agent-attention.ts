@@ -173,6 +173,7 @@ export function agentAttentionSections<G extends AgentAttentionGroup>(
   for (const group of groups) {
     for (const item of group.sessions) {
       if (providerFilter && item.provider !== providerFilter) continue;
+      if (item.session.archivedAt != null) continue;
       if (withoutPinned && agentSessionIsPinned(item.session)) continue;
       const entry = attentionEntry(group, item);
       const { state } = entry;
@@ -189,6 +190,24 @@ export function agentAttentionSections<G extends AgentAttentionGroup>(
   return sections;
 }
 
+export function archivedAgentSessions<G extends AgentAttentionGroup>(
+  groups: readonly G[], providerFilter: AgentProviderId | null = null,
+): AgentAttentionEntry<G>[] {
+  const archived: AgentAttentionEntry<G>[] = [];
+  for (const group of groups) {
+    for (const item of group.sessions) {
+      if (item.session.archivedAt != null && (!providerFilter || item.provider === providerFilter)) {
+        archived.push(attentionEntry(group, item));
+      }
+    }
+  }
+  return archived.sort((a, b) => b.item.session.archivedAt! - a.item.session.archivedAt!);
+}
+
+export function agentSessionBusyForArchive(session: Pick<AgentSessionListItem, "runtimeStatus" | "attention">) {
+  return session.runtimeStatus === "running" || Boolean(session.attention);
+}
+
 type PinFields = Pick<AgentSessionListItem, "id" | "pinOrder">;
 
 export function agentSessionIsPinned(
@@ -199,9 +218,9 @@ export function agentSessionIsPinned(
 
 /** Whether the server can pin sessions; one that predates pinning omits the field. */
 export function agentSessionCanPin(
-  session: Pick<AgentSessionListItem, "pinOrder">,
+  session: Pick<AgentSessionListItem, "pinOrder" | "archivedAt">,
 ): boolean {
-  return session.pinOrder !== undefined;
+  return session.archivedAt == null && session.pinOrder !== undefined;
 }
 
 function comparePinned(left: PinFields, right: PinFields): number {
@@ -220,7 +239,7 @@ export function pinnedAgentSessions<G extends AgentAttentionGroup>(
   for (const group of groups) {
     for (const item of group.sessions) {
       if (providerFilter && item.provider !== providerFilter) continue;
-      if (agentSessionIsPinned(item.session)) pinned.push(attentionEntry(group, item));
+      if (item.session.archivedAt == null && agentSessionIsPinned(item.session)) pinned.push(attentionEntry(group, item));
     }
   }
   return pinned.sort((left, right) =>
@@ -267,6 +286,7 @@ export function agentAttentionCounts(
   for (const connection of connections) {
     for (const workspace of connection.workspaces) {
       for (const session of workspace.sessions) {
+        if (session.archivedAt != null) continue;
         const state = agentSessionState(session);
         if (agentSessionNeedsOwner(state)) counts.needsYou += 1;
         else if (state === "unread") counts.unread += 1;
@@ -298,10 +318,11 @@ export function mostUrgentAgentSessionState(
 
 /** Whether a session has a finished turn its owner can mark read or unread. */
 export function agentSessionCanToggleRead(
-  session: Pick<AgentSessionListItem, "lastTurn">,
+  session: Pick<AgentSessionListItem, "lastTurn" | "archivedAt">,
   state: AgentSessionState,
 ): boolean {
   return (
+    session.archivedAt == null &&
     session.lastTurn != null &&
     state !== "working" &&
     state !== "approval" &&

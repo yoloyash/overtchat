@@ -83,6 +83,7 @@ raw.exec(`
     last_turn TEXT,
     read_turn_ended_at INTEGER,
     pin_order INTEGER,
+    archived_at INTEGER,
     last_synced_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)),
     created_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)),
     updated_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)),
@@ -477,6 +478,23 @@ describe("agent connection persistence", () => {
       thinkingOptionId: "high",
       modeId: "full",
     });
+  });
+
+  it("keeps the archive across refreshes and restores the original session unpinned", async () => {
+    const connection = createAliceConnection();
+    const workspace = await repository.createAgentWorkspace(connection.connection.id, "alice", { path: "/work/app", name: "app" });
+    const listed = { providerSessionId: "native", providerSessionPath: "native", name: "Original", firstMessage: null, messageCount: 0, createdAt: null, modifiedAt: null };
+    const row = await repository.upsertAgentSession(workspace!.id, listed);
+    const owned = (await repository.getOwnedAgentSession(row.id, "alice"))!;
+    const sessions = async (includeArchived = false) => (await repository.listAgentConnections("alice", includeArchived))[0]!.workspaces[0]!.sessions;
+    repository.setAgentSessionPin("alice", row.id, { pinned: true });
+    repository.setAgentSessionArchived(owned, true);
+    repository.syncAgentWorkspaceSessions(workspace!.id, []);
+    repository.syncAgentWorkspaceSessions(workspace!.id, [listed]);
+    await expect(sessions()).resolves.toEqual([]);
+    await expect(sessions(true)).resolves.toMatchObject([{ id: row.id, archivedAt: expect.any(Number), pinOrder: null }]);
+    repository.setAgentSessionArchived(owned, false);
+    await expect(sessions()).resolves.toMatchObject([{ id: row.id, archivedAt: null, pinOrder: null }]);
   });
 
   it("keeps a recorded first prompt when the provider's list has none", async () => {
