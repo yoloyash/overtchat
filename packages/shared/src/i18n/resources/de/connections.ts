@@ -2,7 +2,7 @@ export const connections = {
   page: {
     title: "Agenten",
     description:
-      "Führe Coding-Agenten in Projektordnern auf diesem Server, auf deinen anderen Maschinen oder über SSH aus.",
+      "Führe Coding-Agenten in Projektordnern auf diesem Server, auf deinen anderen Computern oder über SSH aus.",
     supportedAgentsLabel: "Unterstützte Agenten: {{providers}}.",
     addWorkspace: "Arbeitsbereich hinzufügen",
   },
@@ -18,7 +18,7 @@ export const connections = {
     removeConnector: "Host-Connector entfernen",
     uninstalledTitle: "OvertChat-Host",
     uninstalledDescription:
-      "Nicht installiert. Führe overtchat setup auf diesem Server aus oder kopple einen Connector auf einem anderen Rechner.",
+      "Nicht installiert. Führe overtchat setup auf diesem Server aus oder kopple einen Connector auf einem anderen Computer.",
     pairConnector: "Connector koppeln",
     pairingErrorFallback: "Kopplungscode konnte nicht erstellt werden.",
     upgradeAvailable: "Host-Connector {{version}} ist verfügbar",
@@ -47,24 +47,24 @@ export const connections = {
     viewInstallerSource: "Installationsquelle anzeigen",
   },
   machines: {
-    title: "Maschinen",
-    summary_one: "{{count}} Maschine · {{online}} online",
-    summary_other: "{{count}} Maschinen · {{online}} online",
+    title: "Computer",
+    summary_one: "{{count}} Computer · {{online}} online",
+    summary_other: "{{count}} Computer · {{online}} online",
     managed: "Von overtchat setup eingerichtet",
     overSsh: "Über SSH von {{name}}",
     windowsUnsupported: "Der Host-Connector ist unter Windows noch nicht verfügbar",
-    addMachine: "Maschine hinzufügen",
+    addMachine: "Computer hinzufügen",
     installConnector: "Connector installieren",
     addWorkspaceOn: "Arbeitsbereich auf {{name}} hinzufügen",
     pairAgainDescription:
       "Führe diesen Befehl in einem Terminal auf {{name}} aus, um die Verbindung erneut herzustellen. Arbeitsbereiche und Chats bleiben erhalten.",
     installOnMachineTitle: "Host-Connector auf {{name}} installieren",
     installOnMachineDescription:
-      "Führe diesen Befehl in einem Terminal auf {{name}} (Linux oder macOS) aus. Agenten laufen dort dann auf der Maschine selbst statt über SSH, mit den Anmeldungen und Werkzeugen deiner eigenen Sitzung. Arbeitsbereiche und Chats bleiben erhalten; alles, was dort noch über SSH läuft, wird gestoppt.",
+      "Führe diesen Befehl in einem Terminal auf {{name}} (Linux oder macOS) aus. Agenten laufen dann direkt auf dem Computer statt über SSH, mit den Anmeldungen und Werkzeugen deiner eigenen Sitzung. Arbeitsbereiche und Chats bleiben erhalten; alles, was dort noch über SSH läuft, wird gestoppt.",
     connected: "{{name}} verbunden",
-    installingTitle: "Host-Connector auf {{name}} installieren",
+    installingTitle: "Host-Connector wird auf {{name}} installiert",
     installingDescription:
-      "Das Installationsprogramm läuft auf {{name}} über SSH. Dies kann einige Minuten dauern, und du kannst diese Seite verlassen. Agenten laufen dort dann auf der Maschine selbst, mit den Anmeldungen und Werkzeugen deiner eigenen Sitzung. Arbeitsbereiche und Chats bleiben erhalten; alles, was dort noch über SSH läuft, wird gestoppt.",
+      "Das Installationsprogramm läuft auf {{name}} über SSH. Das kann einige Minuten dauern. Du kannst diese Seite verlassen. Agenten laufen danach direkt auf dem Computer, mit den Anmeldungen und Werkzeugen deiner eigenen Sitzung. Arbeitsbereiche und Chats bleiben erhalten; alles, was dort noch über SSH läuft, wird gestoppt.",
     installing: "Wird installiert…",
     installFailedManual:
       "Du kannst den Installationsbefehl auch in einem Terminal auf {{name}} (Linux oder macOS) ausführen:",
@@ -114,21 +114,21 @@ export const connections = {
     removeWorkspaceTitle: "Arbeitsbereich entfernen?",
     removeConnectorTitle: "Host-Connector entfernen?",
     connectorDescription:
-      "<name>{{name}}</name> und jeder Agent, der ihn verwendet, werden aus OvertChat entfernt. Dateien und native Agentensitzungen bleiben auf ihren Maschinen.",
+      "<name>{{name}}</name> und jeder Agent, der ihn verwendet, werden aus OvertChat entfernt. Dateien und native Agentensitzungen bleiben auf den jeweiligen Computern.",
     linkedConnectorDescription:
-      "<name>{{name}}</name> und jeder Agent, der ihn verwendet, werden aus OvertChat entfernt, und der Host-Connector wird von der Maschine deinstalliert. Dateien und native Agentensitzungen bleiben dort.",
+      "<name>{{name}}</name> und jeder Agent, der ihn verwendet, werden aus OvertChat entfernt. Der Host-Connector wird auf dem Computer deinstalliert. Dateien und native Agentensitzungen bleiben dort.",
     workspaceDescription:
       "<name>{{name}}</name> und die zugehörigen Agenten-Chats werden aus OvertChat entfernt. Dateien und native Agentensitzungen bleiben auf dem Host.",
   },
   dialog: {
     description:
       "Wähle ein Projektverzeichnis. Verfügbare Agenten und ihre Chats werden automatisch erkannt.",
-    machineTitle: "Maschine",
+    machineTitle: "Computer",
     machineDescription: "Wo sich das Projekt befindet",
-    machineGroupLabel: "Maschine des Arbeitsbereichs",
+    machineGroupLabel: "Computer des Arbeitsbereichs",
     settingUpTitle: "{{name}} wird eingerichtet",
     settingUpDescription:
-      "Der Host-Connector wird auf {{name}} über SSH installiert, damit Agenten auf der Maschine selbst mit den Anmeldungen und Werkzeugen deiner eigenen Sitzung laufen. Dies kann einige Minuten dauern.",
+      "Der Host-Connector wird über SSH auf {{name}} installiert, damit Agenten direkt auf dem Computer mit den Anmeldungen und Werkzeugen deiner eigenen Sitzung laufen. Das kann einige Minuten dauern.",
     continueOverSsh: "Weiter über SSH",
     retrySetup: "Erneut versuchen",
     sshConfigBack: "SSH-Konfiguration",
@@ -150,7 +150,7 @@ export const connections = {
     chooseFolderPrompt: "Projektordner auswählen",
     validation: {
       invalidSshAlias: "Gib einen gültigen SSH-Host-Alias ein.",
-      missingMachine: "Wähle zuerst eine Maschine.",
+      missingMachine: "Wähle zuerst einen Computer aus.",
       missingFolder: "Wähle einen Projektordner.",
       nonAbsolutePath: "Gib einen absoluten Verzeichnispfad ein.",
       addFailed: "Der Agenten-Arbeitsbereich konnte nicht hinzugefügt werden.",
@@ -159,9 +159,9 @@ export const connections = {
   directoryPicker: {
     pathLabel: "Verzeichnispfad",
     openParent: "Übergeordnetes Verzeichnis öffnen",
-    chooseMachineFirst: "Wähle zuerst eine Maschine",
+    chooseMachineFirst: "Wähle zuerst einen Computer aus",
     loading: "Verzeichnis wird geladen",
-    chooseMachineToBrowse: "Wähle eine Maschine, um ihre Ordner zu durchsuchen",
+    chooseMachineToBrowse: "Wähle einen Computer aus, um seine Ordner zu durchsuchen",
     noSubdirectories: "Keine Unterverzeichnisse",
     browseFolders: "Ordner durchsuchen",
     enterPath: "Pfad eingeben",
@@ -193,7 +193,7 @@ export const connections = {
       noAgentsDetail: "Füge einen Agenten und Arbeitsbereich über die Web-Einrichtung hinzu.",
       emptyTitle: "Verbinde deinen Computer",
       emptyDetail:
-        "Kopple einen Host-Connector, um die auf deinem Rechner installierten Coding-Agenten zu verwenden.",
+        "Kopple einen Host-Connector, um die auf deinem Computer installierten Coding-Agenten zu verwenden.",
     },
     setup: {
       title: "Einrichtung",
@@ -203,7 +203,7 @@ export const connections = {
         "Erstelle einen Befehl, den du auf dem Computer ausführst, den du verbinden möchtest.",
       installConnector: "Connector auf {{name}} installieren",
       installConnectorDetail:
-        "Agenten laufen dann auf der Maschine selbst, mit deinen dortigen Anmeldungen. Arbeitsbereiche und Chats bleiben erhalten.",
+        "Agenten laufen dann direkt auf dem Computer, mit deinen dortigen Anmeldungen. Arbeitsbereiche und Chats bleiben erhalten.",
       installing: "Wird auf {{name}} installiert…",
       installingDetail:
         "Dies kann einige Minuten dauern. Du kannst diesen Bildschirm verlassen.",
@@ -213,16 +213,16 @@ export const connections = {
     },
     update: {
       title: "Host-Connector auf {{version}} aktualisieren",
-      detail: "Auf der Maschine laufende Agenten werden unterbrochen.",
+      detail: "Agenten, die auf dem Computer laufen, werden unterbrochen.",
       updatingDetail: "Der Connector startet neu, wenn er fertig ist.",
       confirmMessage:
         "Der Host-Connector auf {{name}} wird auf Version {{version}} aktualisiert und neu gestartet. Laufende Agenten werden dabei unterbrochen.",
     },
     pairing: {
       title: "Kopplungsbefehl",
-      description: "Führe dies auf deinem Computer aus. Läuft ab {{time}}.",
+      description: "Führe den Befehl auf deinem Computer aus. Gültig bis {{time}}.",
       machineDescription:
-        "Führe dies auf {{name}} (Linux oder macOS) aus, um den Connector zu installieren. Läuft ab {{time}}.",
+        "Führe den Befehl auf {{name}} (Linux oder macOS) aus, um den Connector zu installieren. Gültig bis {{time}}.",
       copy: "Kopplungsbefehl kopieren",
       copied: "Befehl kopiert",
     },

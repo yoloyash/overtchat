@@ -91,7 +91,7 @@ export const common = {
         timeout:
           "Der Transkriptionsdienst hat zu lange für die Antwort gebraucht. Versuche es erneut.",
         providerAuth:
-          "Der Transkriptionsdienst hat die Anmeldedaten des Servers abgelehnt. Bitte einen Administrator, die Spracheinstellungen zu prüfen.",
+          "Der Transkriptionsdienst hat die Anmeldedaten des Servers abgelehnt. Bitte einen Administrator, die Einstellungen der Sprachdienste zu prüfen.",
         rateLimited:
           "Der Transkriptionsdienst ist ausgelastet. Versuche es gleich noch einmal.",
         invalidResponse:
@@ -107,7 +107,7 @@ export const common = {
         timeout:
           "Der Sprachwiedergabedienst hat zu lange für die Antwort gebraucht. Versuche es erneut.",
         providerAuth:
-          "Der Sprachwiedergabedienst hat die Anmeldedaten des Servers abgelehnt. Bitte einen Administrator, die Spracheinstellungen zu prüfen.",
+          "Der Sprachausgabedienst hat die Anmeldedaten des Servers abgelehnt. Bitte einen Administrator, die Einstellungen der Sprachdienste zu prüfen.",
         rateLimited:
           "Der Sprachwiedergabedienst ist ausgelastet. Versuche es gleich noch einmal.",
         invalidResponse:

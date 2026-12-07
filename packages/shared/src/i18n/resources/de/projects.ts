@@ -86,7 +86,7 @@ export const projects = {
   },
   instructions: {
     title: "Anweisungen",
-    description: "Wird jedem Chat in diesem Projekt hinzugefügt.",
+    description: "Werden jedem Chat in diesem Projekt hinzugefügt.",
     edit: "Anweisungen bearbeiten",
     add: "Anweisungen hinzufügen",
     dialogTitle: "Projektanweisungen",
@@ -162,7 +162,7 @@ export const projects = {
     instructions: {
       saveError: "Anweisungen konnten nicht gespeichert werden",
       sheetSubtitle:
-        "Wird jedem Chat in {{name}} hinzugefügt: Kontext, Ton oder Vorlieben, die das Modell immer befolgen soll.",
+        "Werden jedem Chat in {{name}} hinzugefügt: Kontext, Ton oder Vorlieben, die das Modell immer berücksichtigen soll.",
       saveLabel: "Anweisungen speichern",
     },
     files: {

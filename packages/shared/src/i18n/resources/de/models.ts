@@ -142,7 +142,7 @@ export const models = {
     usageCostOpenRouterNotice:
       "Für OpenRouter-Bildmodelle sind keine Tarife erforderlich.",
     perUserSaveFirst:
-      "Speichere dieses Modell und lege dann unter Personen den eigenen Schlüssel oder Endpunkt jeder Person fest.",
+      "Speichere dieses Modell und hinterlege anschließend unter „Personen“ die individuellen Schlüssel oder Endpunkte.",
     addModels_one: "{{count}} Modell hinzufügen",
     addModels_other: "{{count}} Modelle hinzufügen",
     errors: {
@@ -173,7 +173,7 @@ export const models = {
     providerTitle: "Anbieter",
     providerDescription:
       "Legt Modellerkennung, Authentifizierung und Laufzeitverhalten fest.",
-    customOpenAiCompatible: "Eigene (OpenAI-kompatibel)",
+    customOpenAiCompatible: "Benutzerdefiniert (OpenAI-kompatibel)",
     apiFormatTitle: "API-Format",
     apiFormatAutoDescription: "Wähle das Protokoll, das dieser Endpunkt bereitstellt.",
     apiFormatAutomatic: "Automatisch",
@@ -229,9 +229,9 @@ export const models = {
     repeatedModelsNotice:
       "Bereits hinzugefügt: {{models}}. Erneutes Hinzufügen erzeugt eine zweite Kopie.",
     severalModelsNotice_one:
-      "{{count}} Modell wird mit Standardname, Werkzeugaufrufen, Denken, Kontextfenster und Preisgestaltung hinzugefügt. Bearbeite ein Modell danach, um diese zu ändern.",
+      "{{count}} Modell wird mit den Standardeinstellungen für Name, Werkzeugaufrufe, Reasoning, Kontextfenster und Preise hinzugefügt. Du kannst diese Angaben anschließend bearbeiten.",
     severalModelsNotice_other:
-      "{{count}} Modelle werden mit Standardname, Werkzeugaufrufen, Denken, Kontextfenster und Preisgestaltung hinzugefügt. Bearbeite ein Modell danach, um diese zu ändern.",
+      "{{count}} Modelle werden mit den Standardeinstellungen für Name, Werkzeugaufrufe, Reasoning, Kontextfenster und Preise hinzugefügt. Du kannst diese Angaben anschließend pro Modell bearbeiten.",
     searchModelsPlaceholder: "Modelle durchsuchen",
     searchModelsLabel: "Modelle durchsuchen",
   },
@@ -306,7 +306,7 @@ export const models = {
     description:
       "Lege fest, welche Reasoning-Stufen im Chat zur Auswahl stehen und welche Felder bei jeder Stufe mitgesendet werden.",
     levelsTitle: "Stufen",
-    levelsCustomDescription: "Eigene Stufen ersetzen Katalog- und erkannte Werte.",
+    levelsCustomDescription: "Eigene Stufen ersetzen die Katalogwerte und die automatisch erkannten Werte.",
     levelsKnownDescription: "Bekannte Stufen: {{levels}} (Standard {{defaultLevel}}).",
     levelsUnknownDescription:
       "Für dieses Modell sind keine Reasoning-Stufen bekannt. Wähle „Benutzerdefiniert“, um sie festzulegen.",
@@ -417,7 +417,7 @@ export const models = {
       emptyDetail: "Füge dein erstes Chat- oder Bildmodell hinzu.",
       backgroundTasksDescription:
         "Das Aufgabenmodell erzeugt Chat-Titel für alle auf diesem Server.",
-      searchTaskModel: "Aufgabenmodell durchsuchen",
+      searchTaskModel: "Aufgabenmodell suchen",
       emptyTitle: "Keine Modelle konfiguriert",
     },
     editor: {
@@ -431,7 +431,7 @@ export const models = {
       discoverModels: "Modelle ermitteln",
       noModelsDiscovered: "Keine Modelle gefunden. Gib eine Modell-ID manuell ein.",
       discoveredModels: "Ermittelte Modelle",
-      searchProvider: "Anbieter durchsuchen",
+      searchProvider: "Anbieter suchen",
       searchDiscoveredModels: "Ermittelte Modelle durchsuchen",
       modelIdLabel: "Modell-ID",
       hideAdvanced: "Erweiterte Einstellungen ausblenden",
@@ -463,6 +463,6 @@ export const models = {
     saveDefaultFailed: "Standardmodell konnte nicht gespeichert werden",
   },
   providers: {
-    custom: "Eigene",
+    custom: "Benutzerdefiniert",
   },
 } as const;

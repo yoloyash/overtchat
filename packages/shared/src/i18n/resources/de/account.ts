@@ -48,7 +48,7 @@ export const account = {
         error: "Backup-Codes konnten nicht erstellt werden.",
       },
       disable: {
-        title: "Zwei-Faktor-Schutz deaktivieren",
+        title: "Zwei-Faktor-Authentifizierung deaktivieren",
         description:
           "Du brauchst für die Anmeldung nur noch dein Passwort. Der Eintrag in deiner Authenticator-App und deine Backup-Codes werden ungültig.",
         submit: "Deaktivieren",
@@ -75,7 +75,7 @@ export const account = {
     },
     twoFactor: {
       on: "An",
-      manageTitle: "Zwei-Faktor-Schutz verwalten",
+      manageTitle: "Zwei-Faktor-Authentifizierung verwalten",
       manageDetail:
         "Richte eine Authenticator-App in deinem Browser ein oder deaktiviere sie.",
     },

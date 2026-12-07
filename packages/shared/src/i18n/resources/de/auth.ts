@@ -22,7 +22,7 @@ export const auth = {
     ssoContinue: "Weiter mit {{provider}}",
     ssoWaiting: "Warten auf {{provider}}…",
     ssoInBrowser:
-      "Schließe die Anmeldung in deinem Browser ab. Um neu zu beginnen, wähle Weiter mit {{provider}}.",
+      "Schließe die Anmeldung im Browser ab. Um neu zu beginnen, wähle „Weiter mit {{provider}}“.",
     forgotPassword: "Passwort vergessen?",
     recoveryAdmin:
       "Wende dich an deinen Serveradministrator, um dein Passwort zurückzusetzen. Ein anderer Administrator kann ebenfalls helfen, wenn du Administrator bist.",
@@ -94,7 +94,7 @@ export const auth = {
     approval: {
       title: "Diese Anmeldung genehmigen",
       description:
-        "Öffne OvertChat auf einem Telefon oder Computer, an dem du angemeldet bist, und wähle diese Zahl.",
+        "Öffne OvertChat auf einem Smartphone oder Computer, auf dem du bereits angemeldet bist, und wähle diese Zahl.",
       sendNewRequest: "Neue Anfrage senden",
       sendingLabel: "Anfrage wird gesendet",
       numberLabel: "Zahl {{number}}",
@@ -134,8 +134,8 @@ export const auth = {
     prompt: {
       title: "Schütze dein Konto",
       description:
-        "Aktiviere die Zwei-Faktor-Authentifizierung, damit ein gestohlenes Passwort allein nicht ausreicht. Bei der Anmeldung wird zusätzlich ein Code aus einer Authenticator-App auf deinem Telefon verlangt. Es dauert etwa eine Minute.",
-      setup: "Zwei-Faktor-Schutz einrichten",
+        "Aktiviere die Zwei-Faktor-Authentifizierung, damit ein gestohlenes Passwort allein nicht ausreicht. Bei der Anmeldung brauchst du zusätzlich einen Code aus einer Authenticator-App auf deinem Smartphone. Die Einrichtung dauert etwa eine Minute.",
+      setup: "Zwei-Faktor-Authentifizierung einrichten",
       settingsHint: "Du findest dies jederzeit unter Einstellungen → Sicherheit.",
     },
     setup: {
@@ -148,9 +148,9 @@ export const auth = {
       manualKey:
         "Kannst du ihn nicht scannen? Gib stattdessen diesen Schlüssel ein: <key>{{key}}</key>",
       verifyStep: "2. Gib den angezeigten 6-stelligen Code ein",
-      turnOn: "Zwei-Faktor-Schutz aktivieren",
+      turnOn: "Zwei-Faktor-Authentifizierung aktivieren",
       backupCodesIntro:
-        "Der Zwei-Faktor-Schutz ist aktiv. Bewahre diese Backup-Codes sicher auf. Falls du keinen Zugriff mehr auf deine Authenticator-App hast, kannst du dich mit jedem Code einmal anmelden.",
+        "Die Zwei-Faktor-Authentifizierung ist aktiv. Bewahre diese Backup-Codes sicher auf. Falls du keinen Zugriff mehr auf deine Authenticator-App hast, kannst du dich mit jedem Code einmal anmelden.",
     },
     backupCodes: {
       listLabel: "Backup-Codes",
@@ -171,7 +171,7 @@ export const auth = {
     },
     requiredTwoFactor: {
       description:
-        "Auf diesem Server benötigen Administratoren zusätzlich zum Passwort einen Code aus einer Authenticator-App. Richte den Zwei-Faktor-Schutz im Browser ein und kehre dann zur App zurück.",
+        "Auf diesem Server benötigen Administratoren zusätzlich zum Passwort einen Code aus einer Authenticator-App. Richte die Zwei-Faktor-Authentifizierung im Browser ein und kehre dann zur App zurück.",
       setupOnWeb: "Im Web einrichten",
       doneSetup: "Einrichtung abgeschlossen",
     },

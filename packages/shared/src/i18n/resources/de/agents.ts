@@ -139,7 +139,7 @@ export const agents = {
     both: "Unterhaltung und Dateien zurückspulen",
   },
   setup: {
-    machine: "Maschine",
+    machine: "Computer",
     workspace: "Arbeitsbereich",
     addWorkspace: "Arbeitsbereich hinzufügen…",
     agent: "Agent",
@@ -166,7 +166,7 @@ export const agents = {
   history: {
     title: "Verlauf",
     searchPlaceholder: "Sitzungen durchsuchen",
-    allMachines: "Alle Maschinen",
+    allMachines: "Alle Computer",
     allWorkspaces: "Alle Arbeitsbereiche",
     allAgents: "Alle Agenten",
     sortBy: "Sortieren nach",
@@ -177,7 +177,7 @@ export const agents = {
     sessionCount_other: "{{count}} Sitzungen",
     emptyTitle: "Noch keine Agentensitzungen",
     emptyDescription:
-      "Sitzungen, die du startest oder auf deinen Maschinen ausführst, werden hier aufgelistet.",
+      "Hier findest du Sitzungen, die du startest oder auf deinen Computern ausführst.",
     newAgent: "Neuer Agent",
     noMatches: "Keine passenden Sitzungen.",
     clearFilters: "Filter löschen",
@@ -189,7 +189,7 @@ export const agents = {
     actions: "Sitzungsaktionen",
     rename: "Sitzung umbenennen",
     pin: "Sitzung anheften",
-    unpin: "Sitzung nicht mehr anheften",
+    unpin: "Anheftung der Sitzung lösen",
     newSessionIn: "Neue Sitzung in {{workspace}}",
     copyWorkspacePath: "Arbeitsbereichspfad kopieren",
     copyBranchName: "Branchname kopieren",
@@ -354,7 +354,7 @@ export const agents = {
     permissionsSelected: "Berechtigungen: {{mode}}",
     enableModeTitle: "{{mode}} aktivieren?",
     enableModeFallback:
-      "{{provider}} kann Befehle ausführen und Dateien ändern, ohne Sandbox-Einschränkungen oder Genehmigungsanfragen.",
+      "{{provider}} kann ohne Sandbox-Einschränkungen oder Rückfrage Befehle ausführen und Dateien ändern.",
     enableModeConfirm: "{{mode}} aktivieren",
     modelAndEffortSelected: "Modell und Reasoning-Stufe: {{model}}, {{effort}}",
     modelSelected: "Modell: {{model}}",
@@ -511,7 +511,7 @@ export const agents = {
     label: "In Sitzung suchen",
     olderSearchFailed: "Ältere Nachrichten konnten nicht durchsucht werden.",
     olderNotSearched:
-      "Nur geladene Nachrichten werden durchsucht. Aktualisiere den Host-Connector auf dieser Maschine, um die gesamte Sitzung zu durchsuchen.",
+      "Nur geladene Nachrichten werden durchsucht. Aktualisiere den Host-Connector auf diesem Computer, um die gesamte Sitzung zu durchsuchen.",
     olderTruncated:
       "Diese Sitzung hat mehr Treffer, als die Suche auflisten kann. Die ältesten werden ausgelassen.",
   },
@@ -522,7 +522,7 @@ export const agents = {
     worked: "Gearbeitet",
     plan: "Plan",
     implementPlan: "Plan umsetzen",
-    cancelLoadingSpeech: "Laden der Sprache abbrechen",
+    cancelLoadingSpeech: "Laden der Sprachausgabe abbrechen",
     stopReading: "Vorlesen stoppen",
     readAloudLimit: "Vorlesen unterstützt bis zu 5.000 Zeichen",
     readAloud: "Vorlesen",
@@ -668,7 +668,7 @@ export const agents = {
     filePathLabel: "Dateipfad: {{path}}",
     showChanges: "Änderungen anzeigen",
     showPreview: "Vorschau anzeigen",
-    showSource: "Quelle anzeigen",
+    showSource: "Quelltext anzeigen",
     wrapLongLines: "Lange Zeilen umbrechen",
     copyPath: "Pfad kopieren",
     copyContents: "Inhalt kopieren",
@@ -686,7 +686,7 @@ export const agents = {
     diffTruncated:
       "Dieser Diff ist lang; es werden nur die ersten 512 KB angezeigt.",
     svgRenderError:
-      "Dieses SVG konnte nicht dargestellt werden. Seine Quelle ist weiterhin verfügbar.",
+      "Dieses SVG konnte nicht dargestellt werden. Der Quelltext ist weiterhin verfügbar.",
     loadingImage: "Bild wird geladen…",
     fileFallback: "Arbeitsbereichsdatei",
     gitStatus: {
@@ -718,7 +718,7 @@ export const agents = {
       workspaceUnavailableDrawer:
         "Dieser Arbeitsbereich ist nicht mehr verfügbar. Wähle in der Seitenleiste einen anderen aus.",
       workspaceUnavailableSync:
-        "Dieser Arbeitsbereich ist nicht mehr verfügbar. Kehre zu Agentenverbindungen zurück und synchronisiere.",
+        "Dieser Arbeitsbereich ist nicht mehr verfügbar. Kehre zu „Agentenverbindungen“ zurück und synchronisiere die Arbeitsbereiche.",
       startSessionFailed: "Die Sitzung konnte nicht gestartet werden.",
       startSessionFailedHint:
         "{{message}} Wenn die Verbindung verloren ging, prüfe die Sitzungsliste, bevor du es erneut versuchst.",
@@ -786,7 +786,7 @@ export const agents = {
     },
     controls: {
       enableModeFallback:
-        "Der Agent kann Befehle ausführen und Dateien ändern, ohne Sandbox-Einschränkungen oder Genehmigungsanfragen.",
+        "Der Agent kann ohne Sandbox-Einschränkungen oder Rückfrage Befehle ausführen und Dateien ändern.",
       enable: "Aktivieren",
       chooseModel: "Modell auswählen",
       reasoningEffort: "Reasoning-Stufe",
@@ -860,12 +860,12 @@ export const agents = {
       usageCredits: "Guthaben: {{value}}",
     },
     setup: {
-      machineLabel: "Maschine: {{machine}}",
+      machineLabel: "Computer: {{machine}}",
       workspaceLabel: "Arbeitsbereich: {{workspace}}",
       agentLabel: "Agent: {{agent}}",
-      searchMachine: "Maschine durchsuchen",
-      searchWorkspace: "Arbeitsbereich durchsuchen",
-      searchAgent: "Agent durchsuchen",
+      searchMachine: "Computer suchen",
+      searchWorkspace: "Arbeitsbereich suchen",
+      searchAgent: "Agenten suchen",
     },
     toolDetails: {
       toolRunning: "Werkzeug läuft",
@@ -917,14 +917,14 @@ export const agents = {
       loadingOlder: "Ältere Nachrichten werden geladen",
       emptyTitle: "Woran möchtest du arbeiten?",
       emptyDescription:
-        "Der Agent verarbeitet deine Nachrichten in diesem Arbeitsbereich auf dem verbundenen Rechner.",
+        "Der Agent verarbeitet deine Nachrichten in diesem Arbeitsbereich auf dem verbundenen Computer.",
       jumpToLatest: "Zum Neuesten springen",
       hideErrorDetails: "Fehlerdetails ausblenden",
       showErrorDetails: "Fehlerdetails anzeigen",
       agentWorking: "Agent arbeitet",
     },
     history: {
-      filterByMachine: "Nach Maschine filtern",
+      filterByMachine: "Nach Computer filtern",
       allFolders: "Alle Ordner",
       filterByFolder: "Nach Ordner filtern",
       sortSessions: "Sitzungen sortieren",
@@ -934,8 +934,8 @@ export const agents = {
       noSessionsDescription:
         "Sitzungen, die du mit einem Agenten startest, werden hier aufgelistet.",
       folder: "Ordner",
-      searchFolder: "Ordner durchsuchen",
-      searchSortBy: "Sortierung durchsuchen",
+      searchFolder: "Ordner suchen",
+      searchSortBy: "Sortieroption suchen",
       filterByAgent: "Nach Agent filtern",
     },
     newSession: {
@@ -960,7 +960,7 @@ export const agents = {
       startFirstSession: "Starte deine erste Sitzung",
       tryAnotherSearch: "Versuche eine andere Suche.",
       startFirstSessionHint:
-        "Verwende Neue Sitzung; der Agent kann vor dem Senden geändert werden.",
+        "Wähle „Neue Sitzung“. Du kannst den Agenten vor dem Senden noch wechseln.",
     },
   },
   files: {

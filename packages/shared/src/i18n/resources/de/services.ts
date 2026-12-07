@@ -22,11 +22,11 @@ export const services = {
       },
     },
     tts: {
-      title: "Text-zu-Sprache",
+      title: "Sprachausgabe",
       description: "Wähle den Anbieter, den alle auf diesem Server verwenden.",
-      providerLabel: "Text-zu-Sprache-Anbieter",
-      updatedTitle: "Text-zu-Sprache aktualisiert",
-      updateErrorTitle: "Text-zu-Sprache konnte nicht aktualisiert werden",
+      providerLabel: "Anbieter für Sprachausgabe",
+      updatedTitle: "Sprachausgabe aktualisiert",
+      updateErrorTitle: "Sprachausgabe konnte nicht aktualisiert werden",
       providers: {
         bundled: "Mitgeliefertes Kokoro",
         "openai-compatible": "OpenAI-kompatible API",
@@ -34,11 +34,11 @@ export const services = {
       },
     },
     stt: {
-      title: "Sprache-zu-Text",
+      title: "Spracherkennung",
       description: "Wähle den Anbieter, den alle auf diesem Server verwenden.",
-      providerLabel: "Sprache-zu-Text-Anbieter",
-      updatedTitle: "Sprache-zu-Text aktualisiert",
-      updateErrorTitle: "Sprache-zu-Text konnte nicht aktualisiert werden",
+      providerLabel: "Anbieter für Spracherkennung",
+      updatedTitle: "Spracherkennung aktualisiert",
+      updateErrorTitle: "Spracherkennung konnte nicht aktualisiert werden",
       providers: {
         bundled: "Mitgeliefertes Parakeet",
         "openai-compatible": "OpenAI-kompatible API",
@@ -76,23 +76,23 @@ export const services = {
     serviceRequestFailed: "Dienstanfrage konnte nicht abgeschlossen werden.",
   },
   voice: {
-    title: "Echtzeit-Sprache",
+    title: "Sprachunterhaltungen",
     description:
       "Live-Unterhaltungen mit Unterbrechungsmöglichkeit über die oben genannten Sprachdienste und das ausgewählte Chat-Modell.",
     statusTitle: "Status",
     configuredLabel: "Konfiguriert",
     configuredDescription:
-      "Echtzeit-Sprachunterhaltungen sind auf diesem Server verfügbar.",
+      "Sprachunterhaltungen sind auf diesem Server verfügbar.",
     notInstalledLabel: "Nicht installiert",
     notInstalledDescription:
-      "Führe overtchat setup aus und aktiviere Echtzeit-Sprachunterhaltungen.",
-    needsSttLabel: "Benötigt Sprache-zu-Text",
-    needsSttDescription: "Wähle oben einen Sprache-zu-Text-Anbieter.",
-    needsTtsLabel: "Benötigt Text-zu-Sprache",
-    needsTtsDescription: "Wähle oben einen Text-zu-Sprache-Anbieter.",
+      "Führe overtchat setup aus und aktiviere Sprachunterhaltungen.",
+    needsSttLabel: "Spracherkennung erforderlich",
+    needsSttDescription: "Wähle oben einen Anbieter für Spracherkennung aus.",
+    needsTtsLabel: "Sprachausgabe erforderlich",
+    needsTtsDescription: "Wähle oben einen Anbieter für Sprachausgabe aus.",
     incompleteSetupLabel: "Unvollständige Einrichtung",
     incompleteSetupDescription:
-      "Führe overtchat setup aus, um die Echtzeit-Sprachkonfiguration zu reparieren.",
+      "Führe overtchat setup aus, um die Konfiguration für Sprachunterhaltungen zu reparieren.",
   },
   mobile: {
     list: {
@@ -106,9 +106,9 @@ export const services = {
     },
     voice: {
       rowTitle: "Sprachunterhaltungen",
-      readyDetail: "Bereit für Live-Sprachunterhaltungen.",
+      readyDetail: "Bereit für Sprachunterhaltungen.",
       unavailableDetail:
-        "Erfordert installierte Echtzeit-Sprache und konfigurierte Sprachdienste. Führe overtchat setup auf dem Host aus, um sie zu installieren oder zu reparieren.",
+        "Sprachunterhaltungen müssen installiert und die Sprachdienste eingerichtet sein. Führe overtchat setup auf dem Host aus, um die Funktion einzurichten oder zu reparieren.",
     },
     detail: {
       fallbackTitle: "Dienst",

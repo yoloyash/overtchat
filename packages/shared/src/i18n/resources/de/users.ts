@@ -21,7 +21,7 @@ export const users = {
     twoFactorOff: "Aus",
     currentUser: "Aktueller Benutzer",
     resetPassword: "Passwort zurücksetzen",
-    resetTwoFactor: "Zwei-Faktor-Schutz zurücksetzen",
+    resetTwoFactor: "Zwei-Faktor-Authentifizierung zurücksetzen",
   },
   roles: {
     user: "Benutzer",
@@ -37,17 +37,17 @@ export const users = {
     createErrorFallback: "Benutzer konnte nicht erstellt werden",
     passwordResetTitle: "Passwort zurückgesetzt",
     passwordResetDescription: "{{email}} wurde auf allen Geräten abgemeldet.",
-    twoFactorResetTitle: "Zwei-Faktor-Schutz zurückgesetzt",
+    twoFactorResetTitle: "Zwei-Faktor-Authentifizierung zurückgesetzt",
     twoFactorResetDescription:
-      "{{email}} kann sich mit dem Passwort anmelden und ihn erneut einrichten.",
+      "{{email}} kann sich mit dem Passwort anmelden und die Zwei-Faktor-Authentifizierung erneut einrichten.",
   },
   roleDialog: {
     grantTitle: "Administratorzugriff gewähren?",
     removeTitle: "Administratorzugriff entziehen?",
     grantDescription:
-      "<email>{{email}}</email> kann Benutzer, Modelle und Agenten-Arbeitsbereiche verwalten, einschließlich Codeausführung und SSH-Verbindungen von diesem Server. Wird auf allen Geräten abgemeldet.",
+      "<email>{{email}}</email> kann Benutzer, Modelle und Agenten-Arbeitsbereiche verwalten, auf diesem Server Code ausführen und von dort SSH-Verbindungen öffnen. Die Person wird auf allen Geräten abgemeldet.",
     removeDescription:
-      "<email>{{email}}</email> verliert die Administratorfunktionen. Aktive Agentenläufe werden beendet. Wird auf allen Geräten abgemeldet.",
+      "<email>{{email}}</email> verliert die Administratorfunktionen. Aktive Agentenläufe werden beendet. Die Person wird auf allen Geräten abgemeldet.",
     makeAdmin: "Zum Administrator machen",
     makeUser: "Zum Benutzer machen",
   },
@@ -82,12 +82,12 @@ export const users = {
   },
   resetTwoFactorDialog: {
     description:
-      "Entferne die Verknüpfung zur Authenticator-App und die Backup-Codes von {{email}}, etwa wenn das Smartphone verloren gegangen ist. Die Person wird auf allen Geräten abgemeldet und kann den Zwei-Faktor-Schutz in den Sicherheitseinstellungen erneut einrichten.",
-    errorFallback: "Der Zwei-Faktor-Schutz konnte nicht zurückgesetzt werden.",
+      "Entferne die Verknüpfung zur Authenticator-App und die Backup-Codes von {{email}}, etwa wenn das Smartphone verloren gegangen ist. Die Person wird auf allen Geräten abgemeldet und kann die Zwei-Faktor-Authentifizierung in den Sicherheitseinstellungen erneut einrichten.",
+    errorFallback: "Die Zwei-Faktor-Authentifizierung konnte nicht zurückgesetzt werden.",
     networkError:
-      "Der Zwei-Faktor-Schutz konnte nicht zurückgesetzt werden. Prüfe deine Verbindung und versuche es erneut.",
-    title: "Zwei-Faktor-Schutz zurücksetzen",
-    submit: "Zwei-Faktor-Schutz zurücksetzen",
+      "Die Zwei-Faktor-Authentifizierung konnte nicht zurückgesetzt werden. Prüfe deine Verbindung und versuche es erneut.",
+    title: "Zwei-Faktor-Authentifizierung zurücksetzen",
+    submit: "Zwei-Faktor-Authentifizierung zurücksetzen",
     currentPasswordLabel: "Dein aktuelles Passwort",
     resetting: "Wird zurückgesetzt…",
   },
@@ -126,7 +126,7 @@ export const users = {
     },
     roleDialog: {
       grantMessage:
-        "{{email}} kann diesen Server, Benutzer und Coding-Agenten verwalten. Wird auf allen Geräten abgemeldet.",
+        "{{email}} kann diesen Server, Benutzer und Coding-Agenten verwalten. Die Person wird auf allen Geräten abgemeldet.",
       removeMessage:
         "{{email}} verliert die Administratorfunktionen, aktive Agentenläufe werden beendet, und die Person wird auf allen Geräten abgemeldet.",
       confirm: "Rolle ändern",

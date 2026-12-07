@@ -5,7 +5,7 @@ export const data = {
     title: "Import",
     description:
       "Unterstützt Exporte von ChatGPT, Claude.ai, OpenWebUI und OvertChat.",
-    fileTitle: "Datei importieren",
+    fileTitle: "Importdatei",
     fileDescription:
       "Wähle eine heruntergeladene JSON- oder ZIP-Datei. Sichtbare Chattexte und Reasoning werden übernommen. Anhänge, Bilder und Chat-Verzweigungen werden nicht importiert.",
     importing: "Wird importiert…",
@@ -24,7 +24,7 @@ export const data = {
   export: {
     title: "Export",
     description: "Lade alle Chats als eine einzige OvertChat-JSON-Datei herunter.",
-    fileTitle: "Datei exportieren",
+    fileTitle: "Exportdatei",
     fileDescription:
       "Verwende diese Datei für ein Backup oder einen verlustfreien erneuten Import.",
     download: "Export herunterladen",

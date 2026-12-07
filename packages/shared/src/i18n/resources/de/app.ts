@@ -98,7 +98,7 @@ export const app = {
   desktopUpdate: {
     checking: "Wird geprüft…",
     available: "Desktop-App-Update verfügbar",
-    downloading: "{{percent}} % werden heruntergeladen",
+    downloading: "Wird heruntergeladen: {{percent}} %",
     ready: "Desktop-Update bereit",
     installing: "Neustart…",
     error: "Desktop-Update erneut versuchen",
@@ -163,26 +163,26 @@ export const app = {
       redirected:
         "{{host}} hat auf eine andere Adresse weitergeleitet. Gib die endgültige URL des Servers direkt ein.",
       serverOutdatedVersion:
-        "{{host}} führt OvertChat {{version}} aus. Aktualisiere den Server, um die Desktop-App zu verwenden.",
+        "Auf {{host}} läuft OvertChat {{version}}. Aktualisiere den Server, um die Desktop-App zu verwenden.",
       serverOutdatedUnknown:
-        "{{host}} führt ein älteres OvertChat aus. Aktualisiere den Server, um die Desktop-App zu verwenden.",
+        "Auf {{host}} läuft eine ältere OvertChat-Version. Aktualisiere den Server, um die Desktop-App zu verwenden.",
       appOutdatedVersion:
-        "{{host}} führt OvertChat {{version}} aus, das neuer ist als diese App. Aktualisiere die Desktop-App.",
+        "Auf {{host}} läuft OvertChat {{version}}. Diese Version ist neuer als die Desktop-App. Aktualisiere die App.",
       appOutdatedUnknown:
-        "{{host}} führt ein OvertChat aus, das neuer ist als diese App. Aktualisiere die Desktop-App.",
+        "Auf {{host}} läuft eine OvertChat-Version, die neuer ist als die Desktop-App. Aktualisiere die App.",
     },
     problem: {
       unreachableTitle: "{{host}} ist nicht erreichbar",
       serverOutdatedTitle: "{{host}} benötigt ein Update",
       serverOutdatedVersion:
-        "Es führt OvertChat {{version}} aus, das diese App nicht verwenden kann. Aktualisiere den Server und versuche es dann erneut.",
+        "Auf dem Server läuft OvertChat {{version}}. Diese App unterstützt die Version nicht. Aktualisiere den Server und versuche es erneut.",
       serverOutdatedUnknown:
-        "Es führt ein älteres OvertChat aus, das diese App nicht verwenden kann. Aktualisiere den Server und versuche es dann erneut.",
+        "Auf dem Server läuft eine ältere OvertChat-Version, die diese App nicht unterstützt. Aktualisiere den Server und versuche es erneut.",
       appOutdatedTitle: "Diese App benötigt ein Update",
       appOutdatedVersion:
-        "{{host}} führt OvertChat {{version}} aus, das neuer ist, als diese App unterstützt. Aktualisiere die Desktop-App.",
+        "Auf {{host}} läuft OvertChat {{version}}. Diese App unterstützt die neuere Version noch nicht. Aktualisiere die Desktop-App.",
       appOutdatedUnknown:
-        "{{host}} führt ein neueres OvertChat aus, als diese App unterstützt. Aktualisiere die Desktop-App.",
+        "Auf {{host}} läuft eine neuere OvertChat-Version, die diese App noch nicht unterstützt. Aktualisiere die Desktop-App.",
       checkFailed:
         "Der Server konnte nicht geprüft werden. Versuche es erneut oder ändere die Adresse.",
       checking: "Wird geprüft…",
@@ -269,23 +269,23 @@ export const app = {
     aboutTagline: "Selbst gehosteter Chat für lokale und gehostete Modelle.",
   },
   mobileAppDialog: {
-    title: "OvertChat auf deinem Telefon",
-    description: "Hol dir die App oder melde dich auf deinem Telefon an.",
+    title: "OvertChat auf deinem Smartphone",
+    description: "Hol dir die App oder melde dich auf deinem Smartphone an.",
     closeLabel: "Dialog für die mobile App schließen",
     tabsLabel: "Mobile App",
     getAppTab: "App holen",
-    connectTab: "Telefon verbinden",
-    platformLabel: "Telefonplattform",
+    connectTab: "Smartphone verbinden",
+    platformLabel: "Smartphone-Plattform",
     downloadQrLabel: "QR-Code zum Herunterladen von {{store}}",
     getItOn: "Hol es dir bei {{store}}",
-    scanWithCamera: "Scanne mit der Kamera deines Telefons.",
+    scanWithCamera: "Scanne mit der Kamera deines Smartphones.",
     serverAddress: "Serveradresse",
     copyServerAddress: "Serveradresse kopieren",
     serverAddressCopied: "Serveradresse kopiert",
     copyErrorTitle: "Adresse konnte nicht kopiert werden",
     copyErrorDescription: "Wähle die Serveradresse aus und kopiere sie manuell.",
     localOnlyHint:
-      "Um OvertChat auf anderen Geräten zu verwenden, führe <code>overtchat setup</code> aus und wähle <emphasis>In meinem Heimnetzwerk</emphasis>. Öffne dann die angezeigte Netzwerkadresse.",
+      "Um OvertChat auf anderen Geräten zu verwenden, führe <code>overtchat setup</code> aus und wähle <emphasis>On my home network</emphasis>. Öffne dann die angezeigte Netzwerkadresse.",
     serverQrLabel: "QR-Code für die Serververbindung",
     scanWithApp: "Scanne mit OvertChat.",
   },
@@ -368,7 +368,7 @@ export const app = {
     qrScanner: {
       title: "Server-QR-Code scannen",
       instructions:
-        "Öffne im Web dein Kontomenü → Mobile App holen → Telefon verbinden.",
+        "Öffne im Web dein Kontomenü → „Mobile App holen“ → „Smartphone verbinden“.",
       footer: "Scannen, um dich zu verbinden und anzumelden.",
       checkingPermission: "Kameraberechtigung wird geprüft…",
       permissionPrompt:
@@ -379,9 +379,9 @@ export const app = {
         checkPermission:
           "Die Kameraberechtigung konnte nicht geprüft werden. Versuche es erneut oder gib die Serveradresse manuell ein.",
         notServerAddress:
-          "Dieser Code ist keine Serveradresse. Öffne Telefon verbinden im mobilen Dialog der Web-App und scanne diesen Code.",
+          "Dieser Code ist keine Serveradresse. Wähle im Dialog für die mobile App „Smartphone verbinden“ und scanne den dort angezeigten Code.",
         localOnly:
-          "Diese Adresse funktioniert nur auf dem Server. Führe overtchat setup aus, wähle „In meinem Heimnetzwerk“ und öffne dann die Netzwerkadresse, um erneut zu scannen.",
+          "Diese Adresse funktioniert nur auf dem Server. Führe overtchat setup aus, wähle „On my home network“ und öffne dann die Netzwerkadresse, um den Code erneut zu scannen.",
         cameraMount:
           "Die Kamera konnte nicht gestartet werden. Versuche es erneut oder gib die Serveradresse manuell ein.",
         openPermissions:
@@ -411,7 +411,7 @@ export const app = {
         signInRequests: "Anmeldeanfragen",
       },
       permissionDisabled:
-        "Benachrichtigungen sind in den Einstellungen deines Telefons deaktiviert. Aktiviere sie dort und versuche es dann erneut.",
+        "Benachrichtigungen sind in den Einstellungen deines Smartphones deaktiviert. Aktiviere sie dort und versuche es erneut.",
       notConfigured:
         "Dieser App-Build ist nicht für Push-Benachrichtigungen konfiguriert.",
       registerFailed:

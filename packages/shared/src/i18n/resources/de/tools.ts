@@ -10,7 +10,7 @@ export const tools = {
     webSearch: {
       title: "Websuche",
       description:
-        "Erlaube unterstützten Modellen, das Web zu durchsuchen und Seiten abzurufen. Wenn du dies deaktivierst, wird auch die Aktion Suche im Chat deaktiviert.",
+        "Erlaube unterstützten Modellen, das Web zu durchsuchen und Seiten abzurufen. Wenn du die Websuche deaktivierst, steht sie auch im Chat nicht mehr zur Verfügung.",
       toggleLabel: "Websuche aktivieren",
     },
   },
@@ -119,8 +119,8 @@ export const tools = {
       clientIdLabel: "Client-ID",
       clientIdChangeWarning:
         "Eine andere Client-ID trennt alle, bis sie sich erneut anmelden.",
-      clientSecretLabel: "Client-Geheimnis",
-      clientSecretPlaceholder: "Leer lassen, um das gespeicherte Geheimnis beizubehalten",
+      clientSecretLabel: "Client-Secret",
+      clientSecretPlaceholder: "Leer lassen, um das gespeicherte Client-Secret beizubehalten",
     },
   },
   mcp: {
