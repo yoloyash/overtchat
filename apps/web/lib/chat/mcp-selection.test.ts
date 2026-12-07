@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  chatMcpServers,
-  filterMcpServers,
-  toggleChatMcpServer,
-} from "./mcp-selection";
+import { chatMcpServers, toggleChatMcpServer } from "@overtchat/shared";
+import { filterMcpServers } from "./mcp-selection";
 
 const available = [
   { id: "files", name: "Files", enabled: true },

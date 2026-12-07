@@ -16,6 +16,7 @@ import { useChat } from "@ai-sdk/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { generateId, type FileUIPart, type UIMessage } from "ai";
 import {
+  chatMcpServers,
   conversationFiles,
   documentIdOf,
   findDocumentPart,
@@ -25,6 +26,7 @@ import {
   isDocumentToolPart,
   modelSupportsChatReasoningLevel,
   modelSupportsToolCalling,
+  toggleChatMcpServer,
   imageOptionsFromMetadata,
   ChatReplyTransport,
   type ImageGenerationOptions,
@@ -112,10 +114,6 @@ import { DocumentPanelProvider } from "./DocumentPanelContext";
 import { FilePanel } from "./FilePanel";
 import { FilePanelProvider } from "./FilePanelContext";
 import { CHAT_CONNECTORS } from "./chat-connectors";
-import {
-  chatMcpServers,
-  toggleChatMcpServer,
-} from "@/lib/chat/mcp-selection";
 import { useAvailableMcpServers } from "@/lib/queries/mcpServers";
 import { Composer, type ComposerHandle } from "./Composer";
 import { MessageList } from "./MessageList";

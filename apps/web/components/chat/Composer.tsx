@@ -13,6 +13,7 @@ import {
 import { useTranslation } from "react-i18next";
 import type { FileUIPart } from "ai";
 import type {
+  ChatMcpServer,
   ImageGenerationOptions,
   ChatReasoningLevel,
   ModelReasoningControls,
@@ -50,10 +51,7 @@ import { LibraryPicker } from "@/components/library/LibraryPicker";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import type { ComposerConnector } from "./chat-connectors";
-import {
-  filterMcpServers,
-  type ComposerMcpServer,
-} from "@/lib/chat/mcp-selection";
+import { filterMcpServers } from "@/lib/chat/mcp-selection";
 import {
   ATTACH_ACCEPT,
   formatSize,
@@ -115,7 +113,7 @@ export interface ComposerCommandActions {
 }
 
 const NO_CONNECTORS: readonly ComposerConnector[] = [];
-const NO_MCP_SERVERS: readonly ComposerMcpServer[] = [];
+const NO_MCP_SERVERS: readonly ChatMcpServer[] = [];
 const NO_PROJECT_FILES: readonly ProjectFileItem[] = [];
 
 interface ComposerProps {
@@ -132,7 +130,7 @@ interface ComposerProps {
   connectors?: readonly ComposerConnector[];
   onToggleConnector?: (id: ComposerConnector["id"]) => void;
   /** The MCP servers the user may use, as this chat has them on or off. */
-  mcpServers?: readonly ComposerMcpServer[];
+  mcpServers?: readonly ChatMcpServer[];
   /** Why this chat cannot use MCP servers, when it cannot. */
   mcpUnavailableReason?: string;
   onToggleMcpServer?: (id: string) => void;
