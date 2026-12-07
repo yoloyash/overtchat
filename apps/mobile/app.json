@@ -3,7 +3,7 @@
     "name": "OvertChat",
     "slug": "overtchat",
     "version": "1.30.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "scheme": "overtchat",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/icon.png",
