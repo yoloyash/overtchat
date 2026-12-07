@@ -23,6 +23,7 @@ import { useFormatLocale } from "@/components/I18nProvider";
 import { useMeasuredPopoverAnchor } from "@/components/ui/useMeasuredPopoverAnchor";
 import { buildSourceLookup } from "@/lib/chat/citations";
 import { textOf } from "@/lib/chat/text";
+import { formatMessageTime } from "@/lib/messageTime";
 import { useTheme } from "@/lib/theme";
 import type { useSpeech } from "@/lib/useSpeech";
 import { useStableEvent } from "@/lib/useStableEvent";
@@ -93,10 +94,7 @@ function MessageBubbleView({
   const stats = preferences.messageStats ? readMessageStats(message) : null;
   const sentTime =
     preferences.messageStats && sentAt !== null
-      ? new Date(sentAt).toLocaleString(locale, {
-          dateStyle: "medium",
-          timeStyle: "short",
-        })
+      ? formatMessageTime(sentAt, locale)
       : undefined;
   const [copied, setCopied] = useState(false);
   // Taken apart here: the React Compiler treats an object that carries a ref as
