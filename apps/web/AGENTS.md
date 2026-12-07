@@ -171,7 +171,8 @@ bindings after generation and preserve invalidation, idle-close, and
 chat-deletion cleanup. A turn is given the servers its chat chose
 (`chats.mcp_server_ids`, set by a request's `mcpServerIds`); a chat without a
 choice follows the user's own settings. A client that sends none leaves the
-chat's choice alone.
+chat's choice alone. Tools an administrator switched off
+(`mcp_servers.disabled_tools`) are never bound, for anyone.
 
 ## Agent Connections
 

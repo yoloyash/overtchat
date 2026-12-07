@@ -997,6 +997,9 @@ export const mcpServers = sqliteTable("mcp_servers", {
     .default("everyone")
     .notNull(),
   config: text("config", { mode: "json" }).$type<McpServerConfig>().notNull(),
+  // Tools of the server an administrator switched off, by the names the
+  // server gives them. Nobody's chats are given these.
+  disabledTools: text("disabled_tools", { mode: "json" }).$type<string[]>(),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
     .notNull(),
