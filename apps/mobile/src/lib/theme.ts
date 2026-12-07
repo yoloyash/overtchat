@@ -7,8 +7,14 @@ import { useThemePref } from "@/lib/appearance";
 import { useFontPref } from "@/lib/fontPref";
 import { FONT_SANS } from "@/lib/fonts";
 
+/** The shared palette plus the tints mobile derives from it. */
+export type ThemeColors = ColorTokens & {
+  /** `destructive` at 10% opacity: the fill of an error box. */
+  destructiveTint: string;
+};
+
 export type Theme = {
-  colors: ColorTokens;
+  colors: ThemeColors;
   radii: typeof radii;
   // Same semantic keys as mobileFonts, but the sans slots are swapped at runtime
   // by the per-device font picker, so the values widen to plain font-family strings.
@@ -22,7 +28,15 @@ export function useTheme(): Theme {
   const accentId = useAccentPref();
   const system = useColorScheme() === "dark" ? "dark" : "light";
   const scheme = pref === "system" ? system : pref;
-  const colors = accentPalettesRgb[accentId][scheme];
+  const palette = accentPalettesRgb[accentId][scheme];
+  // Generated colours are `#rrggbbaa`; `1a` is 10%.
+  const colors = useMemo(
+    () => ({
+      ...palette,
+      destructiveTint: `${palette.destructive.slice(0, 7)}1a`,
+    }),
+    [palette],
+  );
   const fonts = useMemo(
     () => ({ ...mobileFonts, ...FONT_SANS[fontId] }),
     [fontId],
