@@ -75,11 +75,39 @@ describe("provider catalog", () => {
     ["meta/muse-spark-1.1", "meta"],
     ["sambanova/llama-3.3-70b", "meta"],
     ["gpt-4o-mini", "openai"],
+    ["text-embedding-3-small", "openai"],
+    ["openai/whisper-large-v3", "openai"],
+    ["o3-deep-research", "openai"],
+    ["google/lyria-3-pro-preview", "gemini"],
+    ["deep-research-preview-04-2026", "gemini"],
+    ["glm5.3-flash", "zai"],
+    ["k3.1-pro-highspeed", "kimi"],
+    ["step-3.7-flash:free", "stepfun"],
+    ["hy4-flash", "hunyuan"],
+    ["amazon/ergo-1.0", "nova"],
+    ["ministral-14b-latest", "mistral"],
+    ["devstral-2512", "mistral"],
+    ["muse-spark-1.2-contributor", "meta"],
+    ["doubao-seed-1-8-251215", "bytedance"],
+    ["bytedance-seed/seed-2.0-mini", "bytedance"],
+    ["perplexity/sonar-pro", "perplexity"],
+    ["microsoft/phi-4", "microsoft"],
+    ["inclusionAI/Ling-flash-2.0", "ling"],
+    ["sakana/fugu-max", "sakana"],
+    ["upstage/solar-pro4", "upstage"],
+    ["liquid/lfm-2.5-24b-a2b", "liquid"],
+    ["longcat-2.5-free", "longcat"],
   ] as const)("maps %s to %s", (model, iconId) => {
     expect(modelIconForModel(model)).toBe(iconId);
   });
 
-  it.each(["custom-step-model", "renovation-model"])(
+  it.each([
+    "custom-step-model",
+    "renovation-model",
+    "multistep-model",
+    "darling-7b",
+    "tuxedo-sonarqube",
+  ])(
     "does not infer a brand from incidental text in %s",
     (model) => {
       expect(modelIconForModel(model)).toBeNull();
