@@ -166,6 +166,13 @@ function normalized(entries, launches = new Map()) {
   const subagentParts = new Map();
   // Claude journals /compact as a command echo followed by its output.
   let compactCommandOutput = false;
+  // Mirrors the live client: the reply Claude Code writes for an API error
+  // reads as the turn's error, unless the turn went on after it.
+  let errorReply = null;
+  const keepErrorReply = () => {
+    if (errorReply) messages[errorReply.index] = errorReply.reply;
+    errorReply = null;
+  };
   for (const entry of entries) {
     if (entry.isSidechain) continue;
     const timestamp = Number.isFinite(Date.parse(entry.timestamp)) ? Date.parse(entry.timestamp) : Date.now();
@@ -184,6 +191,7 @@ function normalized(entries, launches = new Map()) {
     if (!entry.message || !["user", "assistant"].includes(entry.type)) continue;
     const message = entry.message;
     if (entry.type === "assistant") {
+      keepErrorReply();
       const content = Array.isArray(message.content) ? message.content.flatMap((part) => {
         if (part?.type === "text" && typeof part.text === "string") return [{ type: "text", text: clip(part.text) }];
         if (part?.type === "thinking" && typeof part.thinking === "string") return [{ type: "thinking", thinking: clip(part.thinking) }];
@@ -206,10 +214,16 @@ function normalized(entries, launches = new Map()) {
         if (part?.type === "tool_use" && typeof part.id === "string") return [{ type: "toolCall", id: part.id, name: String(part.name || "tool"), arguments: boundedInput(part.input) }];
         return [];
       }) : [];
-      if (content.length) messages.push({ role: "assistant", id: entry.uuid || message.id, content, timestamp });
+      const reply = { role: "assistant", id: entry.uuid || message.id, content, timestamp };
+      if (typeof entry.error === "string" && text(content)) {
+        errorReply = { index: messages.length, reply };
+        messages.push({ ...reply, content: [], stopReason: "error", errorMessage: text(content) });
+      } else if (content.length) messages.push(reply);
       continue;
     }
     const blocks = Array.isArray(message.content) ? message.content : null;
+    if (blocks?.some((part) => part?.type === "tool_result")) keepErrorReply();
+    else errorReply = null;
     if (blocks) {
       for (const part of blocks) {
         if (part?.type !== "tool_result" || typeof part.tool_use_id !== "string") continue;

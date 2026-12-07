@@ -135,6 +135,32 @@ function backgroundTasks(...ids: string[]) {
 
 const successfulResult = { type: "result", subtype: "success", is_error: false, usage: {} };
 
+const OVERLOADED = "API Error: 529 Overloaded. This is a server-side issue, usually temporary — try again in a moment.";
+const LIMIT = "You've hit your session limit · resets 5:20pm";
+
+/** The reply Claude Code 2.1 writes when an API request fails for good. */
+function apiErrorReply(id: string, text: string) {
+  return {
+    type: "assistant", parent_tool_use_id: null, uuid: `${id}-uuid`,
+    error: "server_error", is_api_error_message: true,
+    message: { id, model: "<synthetic>", content: [{ type: "text", text }], stop_reason: "stop_sequence" },
+  };
+}
+
+/** The result that follows it: `success`, flagged as an error, repeating the text. */
+function apiErrorResult(text: string) {
+  return {
+    type: "result", subtype: "success", is_error: true, result: text,
+    terminal_reason: "api_error", usage: { output_tokens: 0 },
+  };
+}
+
+function assistantMessages(messages: readonly unknown[]) {
+  return messages.filter(
+    (message) => (message as { role?: string }).role === "assistant",
+  ) as Array<Record<string, unknown>>;
+}
+
 describe("Claude parent turns and background work", () => {
   it("ends the parent turn when it yields to background work, then starts a new turn on native init", async () => {
     const { client, query, runtime, replica, events } = await createRuntimeForTest();
@@ -266,6 +292,82 @@ describe("Claude parent turns and background work", () => {
         expect(runtime.directoryStatus().lastTurn).toMatchObject({ outcome: "failed", error: "Reached the maximum number of turns." }),
       );
       expect(runtime.snapshot()).toMatchObject({ status: "idle", activeTurn: null });
+    } finally { await runtime.stop(); }
+  });
+
+  it("shows the API error that ended a turn once, as the turn's error", async () => {
+    const { query, runtime, replica } = await createRuntimeForTest();
+    try {
+      await runtime.command({ type: "prompt", message: "Merge it" });
+      query.push({ type: "assistant", message: { id: "before", content: [{ type: "text", text: "Checking CI." }] } });
+      query.push(apiErrorReply("overloaded", OVERLOADED));
+      await nextTask();
+      // Nothing of the reply shows until the result says how the turn ended.
+      expect(assistantMessages(replica().messages)).toEqual([
+        expect.objectContaining({ id: "before" }),
+      ]);
+      query.push(apiErrorResult(OVERLOADED));
+      await vi.waitFor(() =>
+        expect(runtime.directoryStatus().lastTurn).toMatchObject({ outcome: "failed", error: OVERLOADED }),
+      );
+      await vi.waitFor(() => expect(runtime.snapshot()).toMatchObject({ status: "idle", activeTurn: null }));
+      for (const messages of [runtime.snapshot().messages, replica().messages]) {
+        expect(assistantMessages(messages)).toEqual([
+          expect.objectContaining({ id: "before", content: [{ type: "text", text: "Checking CI." }] }),
+          { role: "assistant", id: "overloaded", content: [], timestamp: expect.any(Number), stopReason: "error", errorMessage: OVERLOADED },
+        ]);
+      }
+      // The error stays in the transcript; no second copy sits beside it.
+      expect(replica().error).toBeUndefined();
+
+      // The session keeps working after a failed turn.
+      await runtime.command({ type: "prompt", message: "Try again" });
+      query.push({ type: "assistant", message: { id: "after", content: [{ type: "text", text: "Merged." }] } });
+      query.push(successfulResult);
+      await vi.waitFor(() => expect(runtime.directoryStatus().lastTurn).toMatchObject({ outcome: "completed" }));
+      expect(assistantMessages(replica().messages).at(-1)).toMatchObject({ id: "after" });
+    } finally { await runtime.stop(); }
+  });
+
+  it("fails a turn whose failed result arrives without a reply", async () => {
+    const { query, runtime, replica } = await createRuntimeForTest();
+    try {
+      await runtime.command({ type: "prompt", message: "Merge it" });
+      query.push({ ...apiErrorResult(LIMIT), uuid: "limit-result" });
+      await vi.waitFor(() =>
+        expect(runtime.directoryStatus().lastTurn).toMatchObject({ outcome: "failed", error: LIMIT }),
+      );
+      expect(assistantMessages(replica().messages)).toEqual([
+        expect.objectContaining({ content: [], stopReason: "error", errorMessage: LIMIT }),
+      ]);
+    } finally { await runtime.stop(); }
+  });
+
+  it.each([
+    { name: "another reply", next: { type: "assistant", message: { id: "recovered", content: [{ type: "text", text: "Recovered." }] } } },
+    { name: "a streamed reply", next: { type: "stream_event", event: { type: "message_start", message: { id: "recovered" } } } },
+    { name: "a tool result", next: { type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "tool", content: "ok" }] } } },
+    { name: "a result that did not fail", next: null },
+  ])("keeps an API error reply as a reply when $name follows it", async ({ next }) => {
+    const { query, runtime, replica } = await createRuntimeForTest();
+    try {
+      await runtime.command({ type: "prompt", message: "Merge it" });
+      query.push(apiErrorReply("overloaded", OVERLOADED));
+      if (next) query.push(next);
+      await nextTask();
+      if (next) {
+        expect(assistantMessages(replica().messages)[0]).toMatchObject({ id: "overloaded" });
+      }
+      query.push({ ...successfulResult, uuid: "result", result: OVERLOADED, usage: { output_tokens: 0 } });
+      await vi.waitFor(() => expect(runtime.directoryStatus().lastTurn).toMatchObject({ outcome: "completed" }));
+      const replies = assistantMessages(replica().messages);
+      expect(replies[0]).toEqual({
+        role: "assistant", id: "overloaded", content: [{ type: "text", text: OVERLOADED }],
+        timestamp: expect.any(Number), overtchatProviderMessageId: "overloaded-uuid",
+      });
+      // The result repeats the reply; it is not shown a second time.
+      expect(replies.filter((reply) => JSON.stringify(reply).includes(OVERLOADED))).toHaveLength(1);
+      expect(replies.some((reply) => "errorMessage" in reply)).toBe(false);
     } finally { await runtime.stop(); }
   });
 
