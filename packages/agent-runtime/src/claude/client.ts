@@ -128,6 +128,7 @@ type AssistantProjection = {
   id: string;
   content: Array<Record<string, unknown>>;
   timestamp: number;
+  stopReason?: "error";
   errorMessage?: string;
   overtchatProviderMessageId?: string;
 };
@@ -166,6 +167,12 @@ function record(value: unknown): Record<string, unknown> | null {
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function assistantProjectionText(projection: AssistantProjection): string {
+  return projection.content
+    .flatMap((part) => (typeof part.text === "string" ? [part.text] : []))
+    .join("\n");
 }
 
 /** The text of a tool_result, whether Claude sent a string or blocks. */
@@ -320,6 +327,13 @@ export class ClaudeRuntimeClient implements AgentRuntimeClient {
   private backgroundTasks = new Set<string>();
   private readonly turnEndWaiters = new Set<() => void>();
   private activeTurnHasAssistantText = false;
+  /**
+   * The reply Claude Code writes when a turn stops on an API error ("API
+   * Error: 529 Overloaded", a usage limit), held back until the result says
+   * whether the turn failed: a failed turn shows that text as its error, so
+   * showing the reply as well would repeat it.
+   */
+  private withheldErrorReplies: AssistantProjection[] = [];
   private compacting = false;
   private compactionDivider?: CompactionDivider;
   private stopped = false;
@@ -1131,6 +1145,7 @@ export class ClaudeRuntimeClient implements AgentRuntimeClient {
     // A child's stream must not become, or hijack, the parent's live message.
     // Its completed blocks arrive as assistant frames and feed the part.
     if (message.parent_tool_use_id) return;
+    this.releaseErrorReplies();
     if (event.type === "message_start") {
       this.contextInputUsage = undefined;
       this.readRequestUsage(record(record(event.message)?.usage));
@@ -1197,10 +1212,27 @@ export class ClaudeRuntimeClient implements AgentRuntimeClient {
     if (native.model !== "<synthetic>") {
       this.readRequestUsage(record(native.usage));
     }
+    const content = Array.isArray(native.content) ? native.content : [];
+    // `error` is a category ("server_error", "rate_limit"); the reply's own
+    // text is what explains the failure.
+    if (typeof message.error === "string" && !this.assistantMessages.has(native.id)) {
+      this.withheldErrorReplies.push({
+        role: "assistant",
+        id: native.id,
+        content: content.flatMap((block) => {
+          const text = record(block)?.type === "text" ? record(block)?.text : undefined;
+          return typeof text === "string" ? [{ type: "text", text }] : [];
+        }),
+        timestamp: Date.now(),
+        ...(typeof message.uuid === "string"
+          ? { overtchatProviderMessageId: message.uuid }
+          : {}),
+      });
+      return;
+    }
+    this.releaseErrorReplies();
     const projection = this.ensureAssistant(native.id);
     if (typeof message.uuid === "string") projection.overtchatProviderMessageId = message.uuid;
-    if (typeof message.error === "string") projection.errorMessage = message.error;
-    const content = Array.isArray(native.content) ? native.content : [];
     // While a message streams, each finished block arrives as its own frame
     // under the same id, so it belongs where that block has been streaming.
     // The stream stays open: the message's later blocks are still to come.
@@ -1393,6 +1425,7 @@ export class ClaudeRuntimeClient implements AgentRuntimeClient {
       this.emit({ type: "message_end", message: acknowledged });
     }
     const native = record(message.message);
+    if (typeof message.parent_tool_use_id !== "string") this.releaseErrorReplies();
     if (!native || !Array.isArray(native.content)) return;
     if (typeof message.parent_tool_use_id === "string") {
       this.appendSubagentToolFailures(message.parent_tool_use_id, native.content);
@@ -1601,6 +1634,24 @@ export class ClaudeRuntimeClient implements AgentRuntimeClient {
       cost: typeof message.total_cost_usd === "number" ? message.total_cost_usd : 0,
     };
     this.emit({ type: "usage_update", usage: { tokens: this.stats.tokens, cost: this.stats.cost } });
+    const resultText =
+      typeof message.result === "string" ? message.result.trim() : "";
+    // Claude Code reports a turn that stopped on an API error (a usage limit,
+    // an overloaded or rejected request) as `success` with `is_error`, with
+    // the error text in `result`.
+    if (message.subtype === "success" && message.is_error === true) {
+      const withheld = this.withheldErrorReplies.splice(0);
+      this.failTurn(
+        resultText ||
+          withheld.map(assistantProjectionText).join("\n").trim() ||
+          "Claude Code turn failed.",
+        withheld.at(-1)?.id,
+      );
+      this.finishTurn();
+      void this.refreshContextUsage();
+      return;
+    }
+    this.releaseErrorReplies();
     if (message.is_error === true) {
       const errors = Array.isArray(message.errors)
         ? message.errors.filter((value): value is string => typeof value === "string")
@@ -1615,8 +1666,6 @@ export class ClaudeRuntimeClient implements AgentRuntimeClient {
     // CLI-only commands can return their output without an assistant message.
     // Gate on zero model output and text already shown during this turn so
     // gateways reporting zero tokens do not duplicate a streamed response.
-    const resultText =
-      typeof message.result === "string" ? message.result.trim() : "";
     if (
       message.subtype === "success" &&
       usage?.output_tokens === 0 &&
@@ -1665,12 +1714,44 @@ export class ClaudeRuntimeClient implements AgentRuntimeClient {
     this.emit({ type, message: { ...projection, content: [...projection.content] } });
   }
 
-  private finishTurn(): void {
-    if (this.currentStreamMessageId) {
-      const projection = this.assistantMessages.get(this.currentStreamMessageId);
-      if (projection) this.publishAssistant(projection, "message_end");
-      this.currentStreamMessageId = undefined;
+  /** A turn moved past its API error, so the reply is part of the transcript. */
+  private releaseErrorReplies(): void {
+    for (const reply of this.withheldErrorReplies.splice(0)) {
+      this.assistantMessages.set(reply.id, reply);
+      this.messages.push(reply);
+      this.emit({ type: "message_start", message: reply });
+      this.publishAssistant(reply, "message_end");
     }
+  }
+
+  /**
+   * Ends the transcript with the turn's error. It is the turn's last reply, so
+   * the turn is recorded as failed with this error.
+   */
+  private failTurn(error: string, id: string = randomUUID()): void {
+    this.closeStreamMessage();
+    const failed: AssistantProjection = {
+      role: "assistant",
+      id,
+      content: [],
+      timestamp: Date.now(),
+      stopReason: "error",
+      errorMessage: error,
+    };
+    this.messages.push(failed);
+    this.emit({ type: "message_end", message: failed });
+  }
+
+  private closeStreamMessage(): void {
+    if (!this.currentStreamMessageId) return;
+    const projection = this.assistantMessages.get(this.currentStreamMessageId);
+    if (projection) this.publishAssistant(projection, "message_end");
+    this.currentStreamMessageId = undefined;
+  }
+
+  private finishTurn(): void {
+    this.closeStreamMessage();
+    this.withheldErrorReplies = [];
     this.activeTurnHasAssistantText = false;
     // A compaction reports its outcome before the turn's result.
     this.settleCompactionDivider({ status: "interrupted" });
@@ -1744,6 +1825,7 @@ export class ClaudeRuntimeClient implements AgentRuntimeClient {
     this.compacting = false;
     this.settleCompactionDivider({ status: "interrupted" });
     this.activeTurnHasAssistantText = false;
+    this.withheldErrorReplies = [];
     this.currentStreamMessageId = undefined;
   }
 
