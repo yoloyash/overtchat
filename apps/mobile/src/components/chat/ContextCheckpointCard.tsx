@@ -59,6 +59,9 @@ export function ContextCheckpointCard({
       : null;
   const longSummary = checkpoint.summary.length > SUMMARY_PREVIEW_LENGTH;
   const hasTokens = before !== undefined || after !== null;
+  const kind = manual
+    ? t("chat.messages.contextStatus.manualBadge")
+    : t("chat.messages.contextStatus.autoBadge");
 
   const copySummary = async () => {
     await Clipboard.setStringAsync(checkpoint.summary);
@@ -80,7 +83,7 @@ export function ContextCheckpointCard({
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded }}
-        accessibilityLabel={t("chat.messages.contextStatus.title")}
+        accessibilityLabel={`${t("chat.messages.contextStatus.title")} · ${kind}`}
         onPress={() => setExpanded((current) => !current)}
         style={({ pressed }) => [styles.header, pressed && styles.pressed]}
       >
@@ -92,6 +95,7 @@ export function ContextCheckpointCard({
         <View style={styles.copy}>
           <View style={styles.titleRow}>
             <Text
+              numberOfLines={1}
               style={[
                 styles.title,
                 { color: colors.foreground, fontFamily: fonts.sansSemiBold },
@@ -99,26 +103,6 @@ export function ContextCheckpointCard({
             >
               {t("chat.messages.contextStatus.title")}
             </Text>
-            <View
-              style={[
-                styles.badge,
-                { borderColor: colors.border, borderRadius: radii.pill },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.badgeText,
-                  {
-                    color: colors.mutedForeground,
-                    fontFamily: fonts.sansRegular,
-                  },
-                ]}
-              >
-                {manual
-                  ? t("chat.messages.contextStatus.manualBadge")
-                  : t("chat.messages.contextStatus.autoBadge")}
-              </Text>
-            </View>
             {sentAt !== null && (
               <Text
                 style={[
@@ -133,23 +117,25 @@ export function ContextCheckpointCard({
               </Text>
             )}
           </View>
-          {(messageCount !== null || hasTokens) && (
+          {messageCount !== null && (
             <View style={styles.statsRow}>
-              {messageCount !== null && (
-                <Text
-                  style={[
-                    styles.stats,
-                    {
-                      color: colors.mutedForeground,
-                      fontFamily: fonts.sansRegular,
-                    },
-                  ]}
-                >
-                  {t("chat.messages.contextStatus.messages", {
-                    count: messageCount,
-                  })}
-                </Text>
-              )}
+              <Text
+                style={[
+                  styles.stats,
+                  {
+                    color: colors.mutedForeground,
+                    fontFamily: fonts.sansRegular,
+                  },
+                ]}
+              >
+                {t("chat.messages.contextStatus.messages", {
+                  count: messageCount,
+                })}
+              </Text>
+            </View>
+          )}
+          {(hasTokens || reduction !== null) && (
+            <View style={styles.statsRow}>
               {before !== undefined && after !== null ? (
                 <Text
                   style={[
@@ -377,17 +363,9 @@ const styles = StyleSheet.create({
   titleRow: {
     flexDirection: "row",
     alignItems: "center",
-    flexWrap: "wrap",
     columnGap: 6,
-    rowGap: 2,
   },
-  title: { fontSize: 12 },
-  badge: {
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-  },
-  badgeText: { fontSize: 9 },
+  title: { fontSize: 12, flexShrink: 1 },
   time: { marginLeft: "auto", fontSize: 10 },
   statsRow: {
     flexDirection: "row",

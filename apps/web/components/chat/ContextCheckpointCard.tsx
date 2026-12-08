@@ -84,7 +84,7 @@ export function ContextCheckpointCard({
             <span className="text-[13px] font-medium">
               {t("chat.messages.contextStatus.title")}
             </span>
-            <span className="rounded-full border border-border/70 px-1.5 text-[10px] leading-4 text-muted-foreground">
+            <span className="hidden rounded-full border border-border/70 px-1.5 text-[10px] leading-4 text-muted-foreground sm:inline">
               {manual
                 ? t("chat.messages.contextStatus.manualBadge")
                 : t("chat.messages.contextStatus.autoBadge")}
@@ -107,7 +107,11 @@ export function ContextCheckpointCard({
                   })}
                 </span>
               )}
-              {messageCount !== null && hasTokens && <span aria-hidden>·</span>}
+              {messageCount !== null && hasTokens && (
+                <span className="hidden sm:inline" aria-hidden>
+                  ·
+                </span>
+              )}
               {before !== undefined && after !== null ? (
                 <span>
                   {t("chat.messages.contextStatus.tokensBeforeAfter", {
