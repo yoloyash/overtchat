@@ -18,7 +18,7 @@ export const models: Translation["models"] = {
     title: "后台任务",
     description: "选择用于生成对话标题和压缩长对话的模型。",
     taskModelTitle: "任务模型",
-    taskModelDescription: "用于生成对话标题并压缩长对话。推荐使用速度快、成本低、非推理且上下文窗口较大的模型。",
+    taskModelDescription: "用于生成对话标题并压缩长对话。推荐使用速度快、成本低且上下文窗口较大的模型。它将按该模型的默认思考级别运行。",
     sameAsChatModel: "与对话模型相同",
     notInChat: "未在对话中启用",
   },

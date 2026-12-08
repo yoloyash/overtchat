@@ -16,7 +16,10 @@ import {
   type PrepareStepFunction,
 } from "ai";
 import { ChatContextManager } from "@/lib/chat/compaction";
-import { createSummaryModel } from "@/lib/chat/summary-model";
+import {
+  createSummaryModel,
+  retryOutputTokens,
+} from "@/lib/chat/summary-model";
 import {
   countTextTokens,
   countToolTokens,
@@ -444,18 +447,20 @@ export async function runChat(
     );
   }
 
-  // Summaries are a mechanical background task: use the task model when an
-  // administrator configured one, and never inherit the chat's thinking level.
-  // A reasoning model can otherwise spend the whole output budget thinking and
-  // return no summary at all.
-  const summary = createSummaryModel({
-    chat: modelConfig,
-    chatModel: model,
-    chatProviderOptions: providerOptions,
-    task: getTaskModelConfig(),
-    chatId,
-    chatContextWindow: contextWindow,
-  });
+  // Summaries use the task model when an administrator configured one, at
+  // that model's own default thinking level. They never inherit the chat's
+  // level: `max` can spend the whole output budget thinking and leave no
+  // summary. Only needed where compaction can run, i.e. with a known window.
+  const summary = contextBudget
+    ? createSummaryModel({
+        chat: modelConfig,
+        chatModel: model,
+        chatProviderOptions: providerOptions,
+        task: getTaskModelConfig(),
+        chatId,
+        chatContextWindow: contextWindow,
+      })
+    : undefined;
 
   const chatTools = createWebTools({ userId, supportsImageInput });
   const imageUsage: CompletedImageUsage[] = [];
@@ -833,7 +838,7 @@ export async function runChat(
     const streamInclude = includeProviderActivity
       ? { rawChunks: true as const }
       : undefined;
-    const contextManager = contextBudget
+    const contextManager = contextBudget && summary
       ? new ChatContextManager({
           ...contextBudget,
           ...(summary.contextBudget
@@ -890,17 +895,15 @@ export async function runChat(
             });
             if (cost) stepCosts.push(cost);
             else hasUnpricedStep = true;
-            // A reasoning model without an "off" setting can still spend the
-            // whole budget on thoughts. Retry once with more room before the
-            // context manager reports an empty summary.
-            if (
-              !result.text.trim() &&
-              result.finishReason === "length" &&
-              maxOutputTokens < 16384
-            ) {
-              result = await request(
-                Math.min(32768, Math.max(16384, maxOutputTokens * 2)),
-              );
+            // A reasoning model can still spend the whole budget on thoughts.
+            // Retry once with more room, within the model's own limits, before
+            // the context manager reports an empty summary.
+            const retryTokens =
+              !result.text.trim() && result.finishReason === "length"
+                ? retryOutputTokens(summary, maxOutputTokens)
+                : undefined;
+            if (retryTokens) {
+              result = await request(retryTokens);
               summaryUsages.push(result.usage);
               cost = estimateGenerationCost({
                 providerId: summary.config.providerId,

@@ -18,7 +18,7 @@ export const models = {
     description: "Lege fest, welches Modell Chat-Titel erzeugt und lange Unterhaltungen verdichtet.",
     taskModelTitle: "Aufgabenmodell",
     taskModelDescription:
-      "Wird zum Erzeugen von Chat-Titeln und zum Verdichten langer Unterhaltungen verwendet. Ein schnelles, günstiges Modell ohne Reasoning mit großem Kontextfenster eignet sich am besten.",
+      "Wird zum Erzeugen von Chat-Titeln und zum Verdichten langer Unterhaltungen verwendet. Ein schnelles, günstiges Modell mit großem Kontextfenster eignet sich am besten. Es läuft mit der Reasoning-Standardstufe des Modells.",
     sameAsChatModel: "Wie Chat-Modell",
     notInChat: "Nicht im Chat",
   },

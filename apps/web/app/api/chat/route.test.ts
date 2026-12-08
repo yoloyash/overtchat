@@ -2857,7 +2857,7 @@ describe("chat route setup boundary", () => {
     },
   );
 
-  it("summarizes with the configured task model and without thinking", async () => {
+  it("summarizes with the configured task model at its own default thinking level", async () => {
     const old = {
       id: "old-user",
       role: "user" as const,
@@ -2901,7 +2901,11 @@ describe("chat route setup boundary", () => {
     );
     mocks.resolveModelCapabilities.mockReturnValue({
       reasoning: true,
-      reasoningControls: { toggle: true, efforts: ["high"] },
+      reasoningControls: {
+        toggle: true,
+        efforts: ["high"],
+        defaultLevel: "high",
+      },
     });
     mocks.createConfiguredLanguageModel.mockImplementation((config) => ({
       model:
@@ -2939,12 +2943,90 @@ describe("chat route setup boundary", () => {
     expect(mocks.createConfiguredLanguageModel).toHaveBeenCalledWith(
       expect.objectContaining({
         model: "task-model",
-        reasoningLevel: "off",
-        reasoningRequest: { reasoning_effort: "none" },
+        reasoningLevel: "high",
+        reasoningRequest: { reasoning_effort: "high" },
       }),
     );
     expect(mocks.generateText).toHaveBeenCalledWith(
       expect.objectContaining({ model: "task-language-model" }),
+    );
+  });
+
+  it("summarizes with the chat model without thinking when no task model is set", async () => {
+    const old = {
+      id: "old-user",
+      role: "user" as const,
+      parts: [
+        {
+          type: "text" as const,
+          text: "Remember ORCHID-47. " + "reference ".repeat(10000),
+        },
+      ],
+    };
+    const history = [old, ...messages];
+    const modelHistory = history.map((message) => ({
+      role: message.role,
+      content: message.parts[0].text,
+    }));
+    mocks.getModelConfig.mockResolvedValue({
+      ...modelConfig,
+      reasoningOverride: {
+        defaultLevel: "high",
+        requests: {
+          off: { reasoning_effort: "none" },
+          high: { reasoning_effort: "high" },
+          max: { reasoning_effort: "max" },
+        },
+      },
+    });
+    mocks.getTaskModelConfig.mockReturnValue(null);
+    mocks.parseChatRequest.mockResolvedValue({
+      ...parsedRequest,
+      messages: history,
+      reasoningLevel: "max",
+      temporary: true,
+    });
+    mocks.inlineUploads.mockResolvedValue(history);
+    mocks.convertToModelMessages.mockResolvedValue(modelHistory);
+    mocks.resolveModelContextWindow.mockReturnValue(4096);
+    mocks.resolveModelCapabilities.mockReturnValue({
+      reasoning: true,
+      reasoningControls: {
+        toggle: true,
+        efforts: ["high", "max"],
+        defaultLevel: "high",
+      },
+    });
+    mocks.generateText.mockResolvedValue({
+      text: "The launch code is ORCHID-47.",
+      finishReason: "stop",
+      usage: {
+        inputTokens: 100,
+        outputTokens: 10,
+        totalTokens: 110,
+        inputTokenDetails: {},
+      },
+    });
+
+    await POST(request());
+    const prepare = mocks.agentSettings[0].prepareStep as (
+      input: object,
+    ) => Promise<{ messages: Array<{ content: string }> }>;
+    await prepare({ messages: modelHistory, steps: [], stepNumber: 0 });
+
+    const calls = mocks.createConfiguredLanguageModel.mock.calls.map(
+      ([config]) => config,
+    );
+    // The reply keeps the chat's own level; the summary never inherits it.
+    expect(calls).toContainEqual(
+      expect.objectContaining({ reasoningLevel: "max" }),
+    );
+    expect(calls).toContainEqual(
+      expect.objectContaining({
+        reasoningLevel: "off",
+        reasoningRequest: { reasoning_effort: "none" },
+        toolCallingEnabled: false,
+      }),
     );
   });
 

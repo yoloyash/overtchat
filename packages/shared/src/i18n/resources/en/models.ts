@@ -18,7 +18,7 @@ export const models = {
     description: "Choose the model that writes chat titles and compacts long conversations.",
     taskModelTitle: "Task model",
     taskModelDescription:
-      "Used to generate chat titles and compact long conversations. A fast, inexpensive, non-reasoning model with a large context window works best.",
+      "Used to generate chat titles and compact long conversations. A fast, inexpensive model with a large context window works best. It runs at the model's default thinking level.",
     sameAsChatModel: "Same as chat model",
     notInChat: "Not in chat",
   },

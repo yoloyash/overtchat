@@ -23,7 +23,7 @@ export const models: Translation["models"] = {
       "Choisissez le modèle qui génère les titres des chats et condense les longues conversations.",
     taskModelTitle: "Modèle de tâches",
     taskModelDescription:
-      "Utilisé pour générer les titres des chats et condenser les longues conversations. Un modèle rapide, économique et sans raisonnement avec une grande fenêtre de contexte convient le mieux.",
+      "Utilisé pour générer les titres des chats et condenser les longues conversations. Un modèle rapide et économique avec une grande fenêtre de contexte convient le mieux. Il s’exécute au niveau de réflexion par défaut du modèle.",
     sameAsChatModel: "Identique au modèle de chat",
     notInChat: "Absent des chats",
   },

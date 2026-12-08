@@ -19,6 +19,27 @@ export interface SummaryModel {
   model: ConfiguredModel["model"];
   providerOptions: ConfiguredModel["providerOptions"];
   contextBudget: ReturnType<typeof resolveContextBudget> | undefined;
+  /** The model's advertised output limit; a retry must not ask for more. */
+  maxOutputTokens: number | undefined;
+}
+
+/**
+ * A larger output budget for a summary that ended empty at `length`, or
+ * undefined when none is available: a configured output limit is a ceiling
+ * the retry must respect, and so is the model's advertised maximum.
+ */
+export function retryOutputTokens(
+  summary: Pick<SummaryModel, "providerOptions" | "maxOutputTokens">,
+  attempted: number,
+): number | undefined {
+  const configured = configuredOutputTokens(summary.providerOptions);
+  const ceiling = Math.min(
+    32768,
+    configured ?? Infinity,
+    summary.maxOutputTokens ?? Infinity,
+  );
+  const next = Math.min(ceiling, Math.max(16384, attempted * 2));
+  return next > attempted ? next : undefined;
 }
 
 interface SummaryReasoning {
@@ -27,8 +48,20 @@ interface SummaryReasoning {
   request?: Record<string, unknown>;
 }
 
-/** Summaries are mechanical work; never inherit the chat's thinking level. */
-export function summaryReasoning(config: ModelConfigRow): SummaryReasoning {
+/**
+ * Never inherits the chat's per-chat thinking level, so `Thinking: max` in a
+ * chat cannot starve the summary of output tokens.
+ *
+ * - A dedicated task model runs at the default level its administrator
+ *   configured for it: a light model set to `high` is used at `high`.
+ * - The chat model, used when no task model is set, is asked not to think,
+ *   since the summary is mechanical work and the chat's own level is unknown
+ *   here. A model with no way to turn thinking off keeps its saved defaults.
+ */
+export function summaryReasoning(
+  config: ModelConfigRow,
+  dedicated: boolean,
+): SummaryReasoning {
   const capabilities = resolveModelCapabilities(
     config.discoveredCapabilities,
     config.providerId,
@@ -36,11 +69,14 @@ export function summaryReasoning(config: ModelConfigRow): SummaryReasoning {
     config.reasoningOverride,
   );
   const override = readReasoningOverride(config.reasoningOverride);
+  const wanted: ChatReasoningLevel = dedicated
+    ? (capabilities?.reasoningControls?.defaultLevel ?? "default")
+    : "off";
   const level: ChatReasoningLevel = modelSupportsChatReasoningLevel(
     capabilities,
-    "off",
+    wanted,
   )
-    ? "off"
+    ? wanted
     : "default";
   return {
     capabilities,
@@ -64,7 +100,7 @@ export function createSummaryModel(input: {
   chatContextWindow?: number;
 }): SummaryModel {
   const selected = input.task ?? input.chat;
-  const reasoning = summaryReasoning(selected);
+  const reasoning = summaryReasoning(selected, input.task !== null);
   const configure = (
     level: SummaryReasoning["level"],
     request: SummaryReasoning["request"],
@@ -104,19 +140,22 @@ export function createSummaryModel(input: {
         configured.providerOptions,
         input.chatContextWindow,
       ),
+      maxOutputTokens: reasoning.capabilities?.maxOutputTokens,
     };
   } catch (error) {
     console.warn("[chat-summary-model]", error);
+    const capabilities = summaryReasoning(input.chat, false).capabilities;
     return {
       config: input.chat,
       model: input.chatModel,
       providerOptions: input.chatProviderOptions,
       contextBudget: summaryBudget(
         input.chat,
-        summaryReasoning(input.chat).capabilities,
+        capabilities,
         input.chatProviderOptions,
         input.chatContextWindow,
       ),
+      maxOutputTokens: capabilities?.maxOutputTokens,
     };
   }
 }
