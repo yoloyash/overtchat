@@ -100,22 +100,47 @@ test("places a marker at the checkpoint boundary and keeps the manual flag", () 
   assert.equal(marker.checkpoint.summary, "Summary");
 });
 
-test("ignores checkpoints whose boundary is missing, not a user message, or later", () => {
+test("keeps the card on the owning reply when the boundary is not loaded", () => {
+  const messages = [
+    message("u1", "user"),
+    message("a1", "assistant", {
+      contextStatus: "compacted",
+      contextCheckpoint: {
+        version: 2,
+        summary: "Summary",
+        boundaryMessageId: "older-than-history",
+        stats,
+      },
+    }),
+    message("u2", "user"),
+    message("a2", "assistant"),
+  ];
+  const markers = contextCheckpointMarkers(messages);
+  assert.deepEqual([...markers.keys()], ["a1"]);
+  const marker = markers.get("a1");
+  assert.ok(marker);
+  assert.equal(marker.boundaryIndex, null);
+  assert.equal(marker.ownerIndex, 1);
+  assert.equal(marker.manual, false);
+});
+
+test("ignores checkpoints whose boundary is not a user message or comes later", () => {
   const checkpoint = (boundaryMessageId) => ({
     version: 2,
     summary: "Summary",
     boundaryMessageId,
     stats,
   });
-  const withBoundary = (boundaryMessageId) => [
-    message("a1", "assistant"),
-    message("u1", "user"),
-    message("a2", "assistant", {
-      contextCheckpoint: checkpoint(boundaryMessageId),
-    }),
-  ];
-  assert.equal(contextCheckpointMarkers(withBoundary("missing")).size, 0);
-  assert.equal(contextCheckpointMarkers(withBoundary("a1")).size, 0);
+  assert.equal(
+    contextCheckpointMarkers([
+      message("a1", "assistant"),
+      message("u1", "user"),
+      message("a2", "assistant", {
+        contextCheckpoint: checkpoint("a1"),
+      }),
+    ]).size,
+    0,
+  );
   assert.equal(
     contextCheckpointMarkers([
       message("u1", "user"),

@@ -253,7 +253,9 @@ export function MessageList({
                     <ContextCheckpointCard
                       checkpoint={marker.checkpoint}
                       manual={marker.manual}
-                      messageCount={item.index}
+                      messageCount={
+                        marker.boundaryIndex === null ? null : item.index
+                      }
                       sentAt={owner ? (messageTimes[owner.id] ?? null) : null}
                       afterTokens={readContextTokenEstimate(owner?.metadata)}
                     />

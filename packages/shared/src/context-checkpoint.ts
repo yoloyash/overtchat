@@ -22,8 +22,8 @@ export interface ContextCheckpointSummary {
 /** Where a checkpoint's marker belongs in the loaded transcript. */
 export interface ContextCheckpointMarker {
   checkpoint: ContextCheckpointSummary;
-  /** Index of the first user message the checkpoint still covers. */
-  boundaryIndex: number;
+  /** Index of the boundary, or null when it predates the loaded messages. */
+  boundaryIndex: number | null;
   /** Index of the assistant message that owns the checkpoint. */
   ownerIndex: number;
   /** Whether the user compacted the context themselves. */
@@ -97,10 +97,13 @@ export function readContextTokenEstimate(metadata: unknown): number | null {
 }
 
 /**
- * The checkpoint markers a client can place in a transcript: one per boundary
- * that is still in the loaded messages. The server additionally verifies the
- * covered prefix hash when it resumes a chat; a client only needs the boundary
- * to place the card.
+ * The checkpoint markers a client can place in a transcript, keyed by the
+ * message the card renders before: the checkpoint boundary when the loaded
+ * transcript contains it, otherwise the assistant message that owns the
+ * checkpoint. A long chat loads only its newest messages, and the card must
+ * stay visible even when the boundary is older than them. The server
+ * additionally verifies the covered prefix hash when it resumes a chat; a
+ * client only needs a place to put the card.
  */
 export function contextCheckpointMarkers(
   messages: readonly TranscriptMessage[],
@@ -113,19 +116,24 @@ export function contextCheckpointMarkers(
     const checkpoint = readContextCheckpointMetadata(message.metadata);
     if (!checkpoint) return;
     const boundaryIndex = indexById.get(checkpoint.boundaryMessageId);
-    if (
-      boundaryIndex === undefined ||
-      boundaryIndex < 1 ||
-      boundaryIndex >= ownerIndex ||
-      messages[boundaryIndex].role !== "user"
-    )
-      return;
+    let target: string;
+    if (boundaryIndex === undefined) {
+      target = message.id;
+    } else {
+      if (
+        boundaryIndex < 1 ||
+        boundaryIndex >= ownerIndex ||
+        messages[boundaryIndex].role !== "user"
+      )
+        return;
+      target = checkpoint.boundaryMessageId;
+    }
     const status = (
       message.metadata as { contextStatus?: unknown } | undefined
     )?.contextStatus;
-    markers.set(checkpoint.boundaryMessageId, {
+    markers.set(target, {
       checkpoint,
-      boundaryIndex,
+      boundaryIndex: boundaryIndex ?? null,
       ownerIndex,
       manual: status === "manual-compacted",
     });

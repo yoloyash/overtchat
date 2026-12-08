@@ -25,8 +25,8 @@ function formatInteger(value: number, locale: string): string {
 /**
  * The divider a compaction leaves in the transcript. It sits where the
  * checkpoint's boundary is, so the messages above it are exactly the ones the
- * summary covers. The summary is already saved with the reply; opening the
- * card only reads it.
+ * summary covers. When the boundary is older than the loaded messages, the
+ * card stays above the reply that owns the checkpoint instead of vanishing.
  */
 export function ContextCheckpointCard({
   checkpoint,
@@ -37,8 +37,8 @@ export function ContextCheckpointCard({
 }: {
   checkpoint: ContextCheckpointSummary;
   manual: boolean;
-  /** Messages above the card, which the checkpoint covers. */
-  messageCount: number;
+  /** Messages above the card, or null when the boundary is not loaded. */
+  messageCount: number | null;
   sentAt: number | null;
   /** Fallback for checkpoints saved before version 2 recorded stats. */
   afterTokens: number | null;
@@ -58,6 +58,7 @@ export function ContextCheckpointCard({
       ? Math.round((1 - after / before) * 100)
       : null;
   const longSummary = checkpoint.summary.length > SUMMARY_PREVIEW_LENGTH;
+  const hasTokens = before !== undefined || after !== null;
 
   const copySummary = async () => {
     await Clipboard.setStringAsync(checkpoint.summary);
@@ -72,7 +73,7 @@ export function ContextCheckpointCard({
         {
           backgroundColor: colors.muted,
           borderColor: colors.border,
-          borderRadius: radii.xl,
+          borderRadius: radii.lg,
         },
       ]}
     >
@@ -83,22 +84,11 @@ export function ContextCheckpointCard({
         onPress={() => setExpanded((current) => !current)}
         style={({ pressed }) => [styles.header, pressed && styles.pressed]}
       >
-        <View
-          style={[
-            styles.icon,
-            {
-              backgroundColor: colors.card,
-              borderColor: colors.border,
-              borderRadius: radii.lg,
-            },
-          ]}
-        >
-          <Ionicons
-            name="archive-outline"
-            size={16}
-            color={colors.mutedForeground}
-          />
-        </View>
+        <Ionicons
+          name="archive-outline"
+          size={15}
+          color={colors.mutedForeground}
+        />
         <View style={styles.copy}>
           <View style={styles.titleRow}>
             <Text
@@ -143,78 +133,85 @@ export function ContextCheckpointCard({
               </Text>
             )}
           </View>
-          <View style={styles.statsRow}>
-            <Text
-              style={[
-                styles.stats,
-                {
-                  color: colors.mutedForeground,
-                  fontFamily: fonts.sansRegular,
-                },
-              ]}
-            >
-              {t("chat.messages.contextStatus.messages", {
-                count: messageCount,
-              })}
-            </Text>
-            {before !== undefined && after !== null ? (
-              <Text
-                style={[
-                  styles.stats,
-                  {
-                    color: colors.mutedForeground,
-                    fontFamily: fonts.sansRegular,
-                  },
-                ]}
-              >
-                {t("chat.messages.contextStatus.tokensBeforeAfter", {
-                  before: formatInteger(before, locale),
-                  after: formatInteger(after, locale),
-                })}
-              </Text>
-            ) : after !== null ? (
-              <Text
-                style={[
-                  styles.stats,
-                  {
-                    color: colors.mutedForeground,
-                    fontFamily: fonts.sansRegular,
-                  },
-                ]}
-              >
-                {t("chat.messages.contextStatus.tokensAfter", {
-                  after: formatInteger(after, locale),
-                })}
-              </Text>
-            ) : null}
-            {reduction !== null && (
-              <View
-                style={[
-                  styles.reduction,
-                  {
-                    borderColor: colors.ring,
-                    backgroundColor: colors.accent,
-                    borderRadius: radii.pill,
-                  },
-                ]}
-              >
+          {(messageCount !== null || hasTokens) && (
+            <View style={styles.statsRow}>
+              {messageCount !== null && (
                 <Text
                   style={[
-                    styles.reductionText,
-                    { color: colors.accentForeground, fontFamily: fonts.sansSemiBold },
+                    styles.stats,
+                    {
+                      color: colors.mutedForeground,
+                      fontFamily: fonts.sansRegular,
+                    },
                   ]}
                 >
-                  {t("chat.messages.contextStatus.reduction", {
-                    percent: reduction,
+                  {t("chat.messages.contextStatus.messages", {
+                    count: messageCount,
                   })}
                 </Text>
-              </View>
-            )}
-          </View>
+              )}
+              {before !== undefined && after !== null ? (
+                <Text
+                  style={[
+                    styles.stats,
+                    {
+                      color: colors.mutedForeground,
+                      fontFamily: fonts.sansRegular,
+                    },
+                  ]}
+                >
+                  {t("chat.messages.contextStatus.tokensBeforeAfter", {
+                    before: formatInteger(before, locale),
+                    after: formatInteger(after, locale),
+                  })}
+                </Text>
+              ) : after !== null ? (
+                <Text
+                  style={[
+                    styles.stats,
+                    {
+                      color: colors.mutedForeground,
+                      fontFamily: fonts.sansRegular,
+                    },
+                  ]}
+                >
+                  {t("chat.messages.contextStatus.tokensAfter", {
+                    after: formatInteger(after, locale),
+                  })}
+                </Text>
+              ) : null}
+              {reduction !== null && (
+                <View
+                  style={[
+                    styles.reduction,
+                    {
+                      borderColor: colors.ring,
+                      backgroundColor: colors.accent,
+                      borderRadius: radii.pill,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.reductionText,
+                      {
+                        color: colors.accentForeground,
+                        fontFamily: fonts.sansSemiBold,
+                      },
+                    ]}
+                  >
+                    {t("chat.messages.contextStatus.reduction", {
+                      percent: reduction,
+                    })}
+                  </Text>
+                </View>
+              )}
+            </View>
+          )}
         </View>
         <Ionicons
           name={expanded ? "chevron-up" : "chevron-down"}
-          size={16}
+          size={14}
           color={colors.mutedForeground}
         />
       </Pressable>
@@ -237,11 +234,14 @@ export function ContextCheckpointCard({
               accessibilityRole="button"
               hitSlop={8}
               onPress={copySummary}
-              style={({ pressed }) => [styles.copyBtn, pressed && styles.pressed]}
+              style={({ pressed }) => [
+                styles.copyBtn,
+                pressed && styles.pressed,
+              ]}
             >
               <Ionicons
                 name={copied ? "checkmark" : "copy-outline"}
-                size={13}
+                size={12}
                 color={colors.mutedForeground}
               />
               <Text
@@ -327,23 +327,12 @@ export function ContextCompactionCard() {
         {
           backgroundColor: colors.muted,
           borderColor: colors.border,
-          borderRadius: radii.xl,
+          borderRadius: radii.lg,
         },
       ]}
     >
       <View style={styles.header}>
-        <View
-          style={[
-            styles.icon,
-            {
-              backgroundColor: colors.card,
-              borderColor: colors.border,
-              borderRadius: radii.lg,
-            },
-          ]}
-        >
-          <ActivityIndicator size="small" color={colors.mutedForeground} />
-        </View>
+        <ActivityIndicator size="small" color={colors.mutedForeground} />
         <View style={styles.copy}>
           <Text
             style={[
@@ -366,36 +355,24 @@ export function ContextCompactionCard() {
           </Text>
         </View>
       </View>
-      <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
-        <View
-          style={[styles.progressBar, { backgroundColor: colors.primary }]}
-        />
-      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
-    marginBottom: 8,
+    marginBottom: 6,
     borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
   },
   header: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 9,
-    paddingHorizontal: 11,
-    paddingVertical: 10,
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
   },
   pressed: { opacity: 0.8 },
-  icon: {
-    width: 28,
-    height: 28,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: StyleSheet.hairlineWidth,
-  },
   copy: { flex: 1, minWidth: 0 },
   titleRow: {
     flexDirection: "row",
@@ -404,14 +381,14 @@ const styles = StyleSheet.create({
     columnGap: 6,
     rowGap: 2,
   },
-  title: { fontSize: 12.5 },
+  title: { fontSize: 12 },
   badge: {
     borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 6,
+    paddingHorizontal: 5,
     paddingVertical: 1,
   },
-  badgeText: { fontSize: 9.5 },
-  time: { marginLeft: "auto", fontSize: 10.5 },
+  badgeText: { fontSize: 9 },
+  time: { marginLeft: "auto", fontSize: 10 },
   statsRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -420,18 +397,19 @@ const styles = StyleSheet.create({
     rowGap: 3,
     marginTop: 2,
   },
-  stats: { fontSize: 11 },
+  stats: { fontSize: 10.5 },
   reduction: {
     borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 6,
+    paddingHorizontal: 5,
     paddingVertical: 1,
   },
-  reductionText: { fontSize: 10 },
+  reductionText: { fontSize: 9.5 },
   detail: {
     borderTopWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 11,
-    paddingTop: 9,
-    paddingBottom: 11,
+    paddingTop: 8,
+    paddingRight: 10,
+    paddingBottom: 10,
+    paddingLeft: 33,
   },
   detailHead: {
     flexDirection: "row",
@@ -439,8 +417,8 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   detailLabel: {
-    fontSize: 9.5,
-    letterSpacing: 0.8,
+    fontSize: 9,
+    letterSpacing: 0.7,
     textTransform: "uppercase",
   },
   copyBtn: {
@@ -451,10 +429,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     paddingVertical: 3,
   },
-  copyText: { fontSize: 11 },
-  summary: { fontSize: 12, lineHeight: 19 },
-  more: { fontSize: 11, marginTop: 4 },
-  budget: { fontSize: 10.5, marginTop: 7 },
-  progressTrack: { height: 2 },
-  progressBar: { width: "38%", height: "100%", opacity: 0.7 },
+  copyText: { fontSize: 10.5 },
+  summary: { fontSize: 12, lineHeight: 18 },
+  more: { fontSize: 10.5, marginTop: 4 },
+  budget: { fontSize: 10, marginTop: 6 },
 });
