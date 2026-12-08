@@ -2,7 +2,8 @@
 
 The model is good at seeing that a slide is crowded; these checks catch the
 mechanical failures before the model looks at the preview: text outside the
-canvas, overlapping text boxes, tiny type and too many lines.
+canvas, text that overflows its box, overlapping text boxes, tiny type and too
+many lines.
 """
 
 from __future__ import annotations
@@ -15,6 +16,9 @@ import tempfile
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
+from pptx.enum.text import MSO_AUTO_SIZE
+
+from .measure import wrap
 
 EMU_PER_INCH = 914400
 
@@ -33,6 +37,49 @@ def _overlap(
     right = min(x1 + w1, x2 + w2)
     bottom = min(y1 + h1, y2 + h2)
     return max(0.0, right - left) * max(0.0, bottom - top)
+
+
+def _wrapped_text_overflow(frame, width: float, height: float) -> bool:
+    """Estimate overflow for horizontal, wrapped text with explicit fonts."""
+    if not frame.word_wrap or frame.auto_size in (
+        MSO_AUTO_SIZE.SHAPE_TO_FIT_TEXT,
+        MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE,
+    ):
+        return False
+    if frame._bodyPr.get("vert", "horz") != "horz":
+        return False  # Vertical text wraps along the box height instead.
+    available_width = width - _inches(frame.margin_left + frame.margin_right)
+    available_height = height - _inches(frame.margin_top + frame.margin_bottom)
+    if available_width <= 0 or available_height <= 0:
+        return False
+
+    required = 0.0
+    for paragraph in frame.paragraphs:
+        if not paragraph.text.strip():
+            return False  # Empty paragraphs can inherit their line heights.
+        fonts = {
+            (run.font.name, run.font.size or paragraph.font.size, run.font.bold, run.font.italic)
+            for run in paragraph.runs
+            if run.text
+        }
+        if len(fonts) != 1:
+            return False  # Mixed or unavailable font metrics are ambiguous.
+        family, size, bold, italic = fonts.pop()
+        family = family or paragraph.font.name
+        if not family or not size:
+            return False
+        if len(paragraph.text) > 4000:
+            return True  # A wall of text this long is flagged without measuring it.
+        lines = wrap(
+            paragraph.text.replace("\v", "\n"), family, size.pt, available_width,
+            bool(bold), bool(italic),
+        )
+        spacing = paragraph.line_spacing
+        line_height = _inches(spacing) if isinstance(spacing, int) else size.pt * (spacing or 1.0) / 72
+        required += len(lines) * line_height
+        required += _inches((paragraph.space_before or 0) + (paragraph.space_after or 0))
+    # Allow for differences between the sandbox fonts and PowerPoint's metrics.
+    return required > available_height + 0.04
 
 
 def check(prs) -> list[dict]:
@@ -72,6 +119,15 @@ def check(prs) -> list[dict]:
             if not text:
                 continue
             text_shapes.append((shape.name, box))
+            if _wrapped_text_overflow(shape.text_frame, w, h):
+                issues.append(
+                    {
+                        "slide": slide_index,
+                        "kind": "text-overflow",
+                        "shape": shape.name,
+                        "message": f"wrapped text may not fit in {shape.name!r}; shorten it or enlarge the box",
+                    }
+                )
             paragraphs = [p for p in shape.text_frame.paragraphs if p.text.strip()]
             if len(paragraphs) > 7:
                 issues.append(

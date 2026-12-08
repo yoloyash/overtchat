@@ -19,13 +19,15 @@ Debian packages carry their full copyright and license texts under
 | numpy, pandas | slim, full | BSD-3-Clause |
 | matplotlib | slim, full | Matplotlib License (PSF-based) |
 | Pillow | slim, full | MIT-CMU |
+| Tabler Icons 3.56.0 (all outline and filled icons, SVG and rendered PNG) | slim, full | MIT |
 | openpyxl, python-docx, python-pptx, beautifulsoup4, PyYAML, tabulate | slim, full | MIT |
 | XlsxWriter, lxml, pypdf, ReportLab, Markdown | slim, full | BSD-style |
 | pdfplumber | slim, full | MIT |
 | LibreOffice | full | MPL-2.0 |
 | Tesseract OCR and its English data | full | Apache-2.0 |
 | ffmpeg (Debian build) | full | GPL-2.0-or-later |
-| Liberation, DejaVu, Carlito, Caladea and Noto Color Emoji fonts | full | OFL-1.1 and permissive font licenses |
+| Carlito and Caladea fonts | slim, full | OFL-1.1 |
+| Liberation, DejaVu and Noto Color Emoji fonts | full | OFL-1.1 and permissive font licenses |
 | SciPy, scikit-learn, statsmodels | full | BSD-3-Clause |
 | seaborn | full | BSD-3-Clause |
 | OpenCV (opencv-python-headless) | full | Apache-2.0 (bundled components under their own licenses) |
@@ -34,3 +36,7 @@ Debian packages carry their full copyright and license texts under
 Source code for the GPL and LGPL programs is available from Debian
 (`apt-get source <package>`) for the exact versions in the image, and from
 the projects' upstream repositories.
+
+The Tabler icon assets are derived from [`@tabler/icons` 3.56.0](https://www.npmjs.com/package/@tabler/icons/v/3.56.0).
+Its license is bundled at `/opt/overtchat/lib/deckkit/tabler/LICENSE`.
+The PNG previews are rendered in a separate build stage using Debian's librsvg (LGPL-2.1-or-later).

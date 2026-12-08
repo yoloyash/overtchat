@@ -21,6 +21,7 @@ from pptx.oxml.ns import qn
 from pptx.oxml.xmlchemy import OxmlElement
 from pptx.util import Inches, Pt
 
+from .icons import icon_png
 from .measure import fit, wrap
 from .theme import Theme, apply_to, from_presentation, get
 
@@ -543,22 +544,38 @@ class Deck:
         slide = self._new_slide()
         top = self._header(slide, title, kicker)
         columns = max(1, min(4, int(columns)))
-        cards = list(cards)[: columns * 2]
+        cards = list(cards)
+        if len(cards) > columns * 2:
+            self._warn(f"slide {self._page}: split more than {columns * 2} cards across slides")
+        cards = cards[: columns * 2]
         gap = 0.22
         width = (CONTENT_W - gap * (columns - 1)) / columns
-        height = 3.4
+        two_rows = len(cards) > columns
+        height = (FOOTER_Y - top - gap - 0.25) / 2 if two_rows else 3.4
+        title_height = 0.75 if two_rows else 0.95
+        body_top = 0.62 + title_height + 0.07 if two_rows else 1.6
         title_size = 18 if columns <= 3 else 15
         body_size = 13 if columns <= 3 else 11
         for index, card in enumerate(cards):
-            x = MARGIN + index * (width + gap)
-            self._rect(slide, x, top, width, height, self.theme.surface)
-            self._rect(slide, x, top, 0.06, height, self.theme.accent)
+            row, column = divmod(index, columns)
+            x = MARGIN + column * (width + gap)
+            y = top + row * (height + gap)
+            self._rect(slide, x, y, width, height, self.theme.surface)
+            self._rect(slide, x, y, 0.06, height, self.theme.accent)
+            icon = card.get("icon")
+            if icon:
+                slide.shapes.add_picture(
+                    icon_png(icon, f"#{self.theme.accent}"),
+                    Inches(x + width - 0.53),
+                    Inches(y + 0.23),
+                    height=Inches(0.28),
+                )
             marker = str(card.get("kicker") or f"{index + 1:02d}")
             self._text(
                 slide,
                 x + 0.26,
-                top + 0.26,
-                width - 0.5,
+                y + 0.26,
+                width - (0.85 if icon else 0.5),
                 0.24,
                 marker.upper(),
                 size=10,
@@ -569,9 +586,9 @@ class Deck:
                 slide,
                 str(card.get("title", "")),
                 x + 0.26,
-                top + 0.62,
+                y + 0.62,
                 width - 0.5,
-                0.95,
+                title_height,
                 title_size,
                 min_size=13,
                 bold=True,
@@ -585,9 +602,9 @@ class Deck:
                     slide,
                     body,
                     x + 0.26,
-                    top + 1.6,
+                    y + body_top,
                     width - 0.5,
-                    height - 1.85,
+                    height - body_top - 0.25,
                     body_size,
                     min_size=10,
                     color=self.theme.muted,
@@ -832,7 +849,7 @@ class Deck:
             MARGIN,
             0.95,
             1.0,
-            1.2,
+            1.55,  # The 96 pt mark's line box is taller than the mark itself.
             "“",
             size=96,
             font=self.theme.heading_font,
@@ -1264,8 +1281,10 @@ class Deck:
 
     # -- output -----------------------------------------------------------
 
-    def save(self, path: str | Path, preview: bool = True) -> dict:
-        """Save the deck, run layout checks and optionally render a preview."""
+    def save(
+        self, path: str | Path, preview: bool = True, *, preview_path: str | Path | None = None
+    ) -> dict:
+        """Save and check the deck; use preview_path to name a revision's PNG."""
         from . import qa
 
         target = Path(path)
@@ -1279,11 +1298,9 @@ class Deck:
             "issues": issues,
         }
         if preview:
-            sheet = qa.preview(target, target.parent / "preview.png")
+            sheet = qa.preview(target, preview_path or target.parent / "preview.png")
             report["preview"] = str(sheet) if sheet else None
             if sheet is None:
                 report["warnings"].append("preview rendering unavailable")
-        report_path = target.with_name(f"{target.stem}-report.json")
-        report_path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
         print(json.dumps(report, indent=2, ensure_ascii=False))
         return report
