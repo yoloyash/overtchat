@@ -18,8 +18,9 @@ the content. Read this whole file before writing code.
 - Never write raw `python-pptx` layout code for new slides. Use `deckkit`; raw
   coordinates are how decks end up with overlaps and 4:3 pages. The exception is
   a 1:1 reconstruction from supplied screenshots (see below).
-- Always save with `preview=True`, look at `preview.png`, and fix every warning
-  or issue before you link the deck.
+- Always render a PNG preview and fix every warning or layout issue before you
+  link the deck. Use `Deck.save(preview=True)` for new decks or `qa.preview`
+  for a deck edited directly with `python-pptx`.
 - Invent no facts, numbers, quotes or customer names. Use a clearly marked
   placeholder such as `[Kennzahl einsetzen]` when the source is missing.
 - Put `Quelle: …` on every slide with data, and keep the user's language and
@@ -33,9 +34,14 @@ the content. Read this whole file before writing code.
 2. **Outline.** Write one line per slide: action title plus archetype. Aim for
    6–12 slides. A deck is an argument, not a list of topics.
 3. **Build.** Pick a theme and call the archetypes. Keep the code short.
-4. **Look.** `save()` renders a contact sheet. Inspect it. Fix crowding,
-   overflow, weak titles and inconsistent emphasis; render again.
-5. **Deliver.** Link the `.pptx` and `preview.png`, and name any assumptions.
+4. **Look.** Inspect the contact sheet returned by the tool. Fix crowding,
+   overflow, weak titles and inconsistent emphasis; render again if needed.
+5. **Deliver.** Link the returned `.pptx` and PNG preview by their actual
+   filenames, and name any assumptions.
+
+Each `run_python` call starts fresh. Save the deck and render its preview in
+the same call. If you need a later call, read the returned files from
+`uploads/`, never from an earlier call's `outputs/`.
 
 ## Themes
 
@@ -127,11 +133,14 @@ Read the map first; do not guess shape names:
 import json
 from pptx import Presentation
 from deckkit import inventory, replace_text
+from deckkit.qa import preview
 
 prs = Presentation("uploads/brand-deck.pptx")
 print(json.dumps(inventory(prs), indent=2, ensure_ascii=False)[:8000])
 replace_text(prs.slides[2], "Draft title", "Approved title", expected=1)
-prs.save("outputs/brand-deck-updated.pptx")
+target = "outputs/brand-deck-updated.pptx"
+prs.save(target)
+preview(target, "outputs/brand-deck-updated-preview.png")
 ```
 
 `replace_text` keeps run formatting and fails safely when the expected match is
@@ -155,14 +164,17 @@ colors and fonts. For a full redesign, use `Deck(template=...)` without
 When the user supplies images of slides and asks for a 1:1 rebuild, the
 screenshot is the layout source and raw `python-pptx` placement is allowed.
 
-1. Read each image with PIL. Sample the dominant colors and measure the margins,
-   the title baseline and the logo box in pixels, then convert to inches.
+1. In one measurement call, read each image with PIL. Sample the dominant
+   colors and measure the margins, text and artwork in pixels, then convert
+   to inches. Reuse coordinates for repeated elements such as cards.
 2. Crop the logo and other raster ornaments from the screenshot and keep them as
    images. Do not redraw a logo as text unless the user asks for it.
 3. Rebuild text and shapes natively at the measured positions. Use `deckkit` for
    pages that fit an archetype and raw placement for the rest.
 4. Render with `save(preview=True)` and compare the contact sheet with the
-   source images. Fix the largest visual difference first.
+   source images. Make a correction pass for visible layout or content errors,
+   then deliver. Small differences from font rendering and antialiasing are
+   expected; do not make further tool calls just to optimize a pixel score.
 5. Keep the source screenshots out of the final deck unless the user explicitly
    wants a non-editable facsimile.
 
@@ -196,8 +208,10 @@ apply_to(deck.prs, brand)
 
 Before delivering, confirm:
 
-- `save()` reports no `warnings` and no `issues`.
-- You actually looked at `preview.png`; titles are readable, nothing overlaps,
+- For decks built with `Deck.save()`, the report has no `warnings` or `issues`.
+- For targeted edits, reopen the saved deck and verify the requested change
+  and that the untouched slides are still present.
+- You actually looked at the PNG preview; titles are readable, nothing overlaps,
   no slide is a wall of text.
 - Every data slide has a source; every placeholder is marked.
 - The deck has a clear first slide, a clear last slide, and no orphan section.
