@@ -136,6 +136,9 @@ export function OpenUICard({
         source={source}
         style={{ height: cardHeight, backgroundColor: colors.background }}
         nestedScrollEnabled={oversized}
+        // A full-height card has nothing to scroll. Left on, iOS moves the page
+        // inside the card when a field takes focus, and the field leaves the screen.
+        scrollEnabled={oversized}
         incognito
         sharedCookiesEnabled={false}
         thirdPartyCookiesEnabled={false}
