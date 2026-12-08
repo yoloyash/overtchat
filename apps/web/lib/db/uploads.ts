@@ -10,6 +10,7 @@ import { MAX_BYTES_IMAGE } from "@/lib/extract";
 import { allocateTokenBudget } from "@/lib/chat/chat-files";
 import { measureTokens, rangeEnd } from "@/lib/chat/document-text";
 import { assertFetchedImageContent } from "@/lib/image-content";
+import { downscaleForModel } from "@/lib/images/downscale";
 import { SANDBOX_UPLOADS_DIR } from "@overtchat/shared";
 
 type Part = UIMessagePart<UIDataTypes, UITools>;
@@ -193,9 +194,15 @@ export async function inlineUploads(
             `${SANDBOX_UPLOADS_DIR}/${options.fileNames?.get(id) ?? row.filename}`,
           );
           if (row.category === "image") {
-            const bytes = await fsp.readFile(uploadPath(id));
-            const dataUrl = `data:${row.mediaType};base64,${bytes.toString("base64")}`;
-            rest.push({ ...part, url: dataUrl });
+            // Only the copy sent to the model is scaled down; the stored
+            // upload, its download and its sandbox file stay as uploaded.
+            const image = await downscaleForModel(
+              await fsp.readFile(uploadPath(id)),
+              row.mediaType,
+              id,
+            );
+            const dataUrl = `data:${image.mediaType};base64,${image.bytes.toString("base64")}`;
+            rest.push({ ...part, url: dataUrl, mediaType: image.mediaType });
           } else if (row.extractedText) {
             docs.push({
               uploadId: id,

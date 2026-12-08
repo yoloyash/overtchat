@@ -14,6 +14,7 @@ type Row = {
 const mocks = vi.hoisted(() => ({
   rows: new Map<string, Row>(),
   readFile: vi.fn(),
+  downscale: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
@@ -46,6 +47,10 @@ vi.mock("@/lib/db/client", () => ({
       }),
     }),
   },
+}));
+
+vi.mock("@/lib/images/downscale", () => ({
+  downscaleForModel: mocks.downscale,
 }));
 
 import { countTextTokens } from "@/lib/chat/context-budget";
@@ -95,6 +100,11 @@ describe("attachment inlining", () => {
   beforeEach(() => {
     mocks.rows.clear();
     mocks.readFile.mockReset();
+    mocks.downscale.mockReset();
+    mocks.downscale.mockImplementation(async (bytes, mediaType) => ({
+      bytes,
+      mediaType,
+    }));
   });
 
   it("keeps the previous format for documents that fit", async () => {
@@ -210,6 +220,46 @@ describe("attachment inlining", () => {
     expect(result[1].parts[1]).toMatchObject({
       type: "file",
       url: `data:image/png;base64,${Buffer.from("png-bytes").toString("base64")}`,
+    });
+  });
+
+  it("sends the downscaled copy of an image and its new media type", async () => {
+    addRow({
+      id: "big",
+      category: "image",
+      mediaType: "image/gif",
+      filename: "big.gif",
+      extractedText: null,
+    });
+    mocks.readFile.mockResolvedValue(Buffer.from("original-bytes"));
+    mocks.downscale.mockResolvedValue({
+      bytes: Buffer.from("smaller-bytes"),
+      mediaType: "image/png",
+    });
+
+    const result = await inlineUploads(
+      [
+        message([
+          {
+            type: "file",
+            url: "/api/uploads/big",
+            mediaType: "image/gif",
+            filename: "big.gif",
+          },
+        ]),
+      ],
+      "user",
+    );
+
+    expect(mocks.downscale).toHaveBeenCalledWith(
+      Buffer.from("original-bytes"),
+      "image/gif",
+      "big",
+    );
+    expect(result[0].parts[0]).toMatchObject({
+      type: "file",
+      mediaType: "image/png",
+      url: `data:image/png;base64,${Buffer.from("smaller-bytes").toString("base64")}`,
     });
   });
 
