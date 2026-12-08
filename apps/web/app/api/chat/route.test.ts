@@ -200,7 +200,7 @@ vi.mock("@/lib/db/chatTurns", () => ({
 vi.mock("@/lib/db/uploads", () => ({ inlineUploads: mocks.inlineUploads }));
 vi.mock("@/lib/sandbox/client", () => ({
   getSandboxStatus: mocks.getSandboxStatus,
-  readSandboxGuide: vi.fn(),
+  readSandboxGuide: vi.fn(async () => "# Charts\n\nUse matplotlib."),
   runInSandbox: vi.fn(),
 }));
 vi.mock("@/lib/db/modelConfigs", () => ({
@@ -1205,7 +1205,10 @@ describe("chat route setup boundary", () => {
 
       expect((await POST(request())).status).toBe(200);
 
-      expect(mocks.agentSettings[0].toolOrder).toEqual(["web_search", "fetch_url", "run_python"]);
+      const settings = mocks.agentSettings[0];
+      expect(settings.toolOrder).toEqual(["web_search", "fetch_url", "run_python", "view_skill"]);
+      expect(Object.keys(toolsOf(settings))).not.toContain("call_tool");
+      expect(await toolsOf(settings).view_skill.execute({ id: "charts" }, {})).toContain("# Charts");
       expect(
         (mocks.agentSettings[0].instructions as { content: string }).content,
       ).toContain("charts (/opt/skills/charts/SKILL.md): Make charts.");
