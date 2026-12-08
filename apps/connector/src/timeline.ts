@@ -171,6 +171,36 @@ function canonicalizeCommit(
   };
 }
 
+/** Whether a snapshot shows nothing in progress. */
+function isResting(snapshot: AgentRuntimeSnapshot): boolean {
+  return (
+    snapshot.status === "idle" &&
+    snapshot.activeTurn === null &&
+    !snapshot.pendingInteraction &&
+    snapshot.error === undefined &&
+    snapshot.state.isStreaming !== true &&
+    snapshot.state.isCompacting !== true
+  );
+}
+
+/**
+ * How a session reads while no provider process holds it. The last snapshot a
+ * process left can say it exited, or that a turn or a question it can no
+ * longer continue is in progress.
+ */
+function restingSnapshot(snapshot: AgentRuntimeSnapshot): AgentRuntimeSnapshot {
+  if (isResting(snapshot)) return snapshot;
+  const resting: AgentRuntimeSnapshot = {
+    ...snapshot,
+    status: "idle",
+    activeTurn: null,
+    state: { ...snapshot.state, isStreaming: false, isCompacting: false },
+  };
+  delete resting.pendingInteraction;
+  delete resting.error;
+  return resting;
+}
+
 export class ConnectorTimelineStore {
   private readonly states = new Map<string, TimelineState>();
   private readonly tails = new Map<string, Promise<void>>();
@@ -344,6 +374,33 @@ export class ConnectorTimelineStore {
       const state = await this.requireState(sessionId);
       this.assertHealthy();
       return this.syncState(state, after);
+    });
+  }
+
+  /**
+   * The saved timeline of a session whose provider is not running, read
+   * without one. Null when nothing is saved for this provider session.
+   */
+  async storedSync(
+    sessionId: string,
+    providerSessionId: string,
+    after?: AgentRuntimeCursor,
+  ): Promise<AgentSessionSync | null> {
+    this.assertOpen();
+    await this.flushPending(sessionId);
+    this.assertOpen();
+    return this.enqueue(sessionId, async () => {
+      const state = await this.load(sessionId);
+      if (!state || state.providerSessionId !== providerSessionId) return null;
+      const sync = this.syncState(state, after);
+      if (!sync.reset && isResting(state.snapshot)) return sync;
+      return {
+        reset: true,
+        cursor: sync.cursor,
+        snapshot: restingSnapshot(
+          windowAgentSnapshot(state.snapshot, state.epoch),
+        ),
+      };
     });
   }
 

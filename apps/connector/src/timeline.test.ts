@@ -577,6 +577,67 @@ describe("connector session timeline", () => {
     ).resolves.toMatchObject({ reset: true });
   });
 
+  it("reads a saved session as resting without changing what is saved", async () => {
+    const { directory, store } = await createStore();
+    const initial = await store.openSession(
+      SESSION_ID,
+      PROVIDER_SESSION_ID,
+      snapshot(),
+    );
+    await expect(
+      store.storedSync("unknown-session", PROVIDER_SESSION_ID),
+    ).resolves.toBeNull();
+    await expect(
+      store.storedSync(SESSION_ID, "another-provider-session"),
+    ).resolves.toBeNull();
+    // A client that already holds a resting session has nothing to catch up on.
+    await expect(
+      store.storedSync(SESSION_ID, PROVIDER_SESSION_ID, initial),
+    ).resolves.toEqual({ reset: false, cursor: initial, events: [] });
+
+    // The provider stopped mid-question, then was reported as exited.
+    const exited = store.commit(SESSION_ID, {
+      epoch: "provider-runtime",
+      sequence: 1,
+      type: "snapshot",
+      data: {
+        ...snapshot(SESSION_ID, { isStreaming: true, isCompacting: true, modeId: "full" }),
+        status: "exited",
+        activeTurn: { startedAt: 42 },
+        pendingInteraction: { type: "interaction_request", id: "question", method: "ask" },
+        error: "Pi exited.",
+      },
+    });
+    await store.flush(SESSION_ID);
+    await exited;
+    await store.close();
+
+    const restored = await reopen(directory);
+    const cursor = { epoch: initial.epoch, sequence: 1 };
+    for (const after of [undefined, initial, cursor]) {
+      const sync = await restored.storedSync(SESSION_ID, PROVIDER_SESSION_ID, after);
+      expect(sync).toMatchObject({
+        reset: true,
+        cursor,
+        snapshot: {
+          status: "idle",
+          activeTurn: null,
+          state: { isStreaming: false, isCompacting: false, modeId: "full" },
+        },
+      });
+      expect(sync?.reset && sync.snapshot).not.toHaveProperty("pendingInteraction");
+      expect(sync?.reset && sync.snapshot).not.toHaveProperty("error");
+    }
+    await expect(restored.sync(SESSION_ID)).resolves.toMatchObject({
+      snapshot: {
+        status: "exited",
+        activeTurn: { startedAt: 42 },
+        pendingInteraction: { id: "question" },
+        error: "Pi exited.",
+      },
+    });
+  });
+
   it("does not duplicate plain provider history across repeated resumes", async () => {
     const { store } = await createStore();
     const messages = [

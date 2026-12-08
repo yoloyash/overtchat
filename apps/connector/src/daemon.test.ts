@@ -1639,6 +1639,125 @@ describe("connector daemon command identity", () => {
     await journal.close();
   });
 
+  it("answers an open from the saved timeline without starting the provider", async () => {
+    const { journal, timelines } = await openJournal();
+    const events: HostConnectorEventPayload[] = [];
+    const daemon = new ConnectorDaemon((event) => events.push(event), async () => [], journal, timelines);
+    const open = (requestId: string, after?: { epoch: string; sequence: number }) =>
+      daemon.handle({
+        type: "request",
+        requestId,
+        request: { type: "open_session", session, ...(after ? { after } : {}) },
+      });
+    const response = (requestId: string) =>
+      events.find(
+        (event): event is Extract<HostConnectorEventPayload, { type: "response" }> =>
+          event.type === "response" && event.requestId === requestId,
+      );
+    const states = () => Reflect.get(timelines, "states") as Map<string, unknown>;
+
+    // Nothing is saved yet, so the first open has to start the provider.
+    await open("first");
+    expect(mocks.getOrStart).toHaveBeenCalledOnce();
+    const started = await mocks.getOrStart.mock.results[0]!.value;
+    await mocks.registryOptions?.runtimeExited?.("session", started);
+    await vi.waitFor(() => expect(states().has("session")).toBe(false));
+
+    await open("stored");
+    expect(mocks.getOrStart).toHaveBeenCalledOnce();
+    // The process that wrote the snapshot was mid-turn; none is running now.
+    const stored = response("stored");
+    expect(stored).toMatchObject({
+      success: true,
+      data: {
+        sync: {
+          reset: true,
+          snapshot: { sessionId: "session", status: "idle", activeTurn: null },
+        },
+      },
+    });
+    expect(states().has("session")).toBe(false);
+
+    // A session moved to another provider session has no saved timeline here.
+    await daemon.handle({
+      type: "request",
+      requestId: "other",
+      request: {
+        type: "open_session",
+        session: { ...session, providerSessionId: "other-provider-session" },
+      },
+    });
+    expect(mocks.getOrStart).toHaveBeenCalledTimes(2);
+
+    // While a provider holds the session, the open reports its live state.
+    mocks.get.mockReturnValue(await mocks.getOrStart.mock.results[1]!.value);
+    await open("live");
+    expect(mocks.getOrStart).toHaveBeenCalledTimes(3);
+    expect(response("live")).toMatchObject({ success: true });
+    await daemon.stop();
+    await timelines.close();
+    await journal.close();
+  });
+
+  it("opens the provider again after a failed start, so the failure is reported", async () => {
+    const { journal, timelines } = await openJournal();
+    const events: HostConnectorEventPayload[] = [];
+    const daemon = new ConnectorDaemon((event) => events.push(event), async () => [], journal, timelines);
+    const open = (requestId: string) =>
+      daemon.handle({
+        type: "request",
+        requestId,
+        request: { type: "open_session", session },
+      });
+    const response = (requestId: string) =>
+      events.find(
+        (event) => event.type === "response" && event.requestId === requestId,
+      );
+    await open("first");
+    const started = await mocks.getOrStart.mock.results[0]!.value;
+    await mocks.registryOptions?.runtimeExited?.("session", started);
+    await vi.waitFor(() => {
+      const captures = Reflect.get(daemon, "captures") as Map<string, unknown>;
+      expect(captures.has("session")).toBe(false);
+    });
+
+    // The transcript opens, then the stream that follows cannot start the provider.
+    await open("stored");
+    expect(response("stored")).toMatchObject({ success: true });
+    mocks.getOrStart.mockRejectedValue(new Error("The host is unreachable."));
+    await daemon.handle({
+      type: "request",
+      requestId: "subscribe",
+      request: { type: "subscribe_session", subscriptionId: "subscription", session },
+    });
+    expect(response("subscribe")).toMatchObject({ success: false });
+
+    // The next open tries the provider itself instead of answering from disk.
+    await open("failing");
+    expect(response("failing")).toMatchObject({
+      success: false,
+      error: "The host is unreachable.",
+    });
+    expect(mocks.getOrStart).toHaveBeenCalledTimes(3);
+
+    mocks.getOrStart.mockResolvedValue(runtime());
+    await open("recovered");
+    expect(response("recovered")).toMatchObject({ success: true });
+    expect(mocks.getOrStart).toHaveBeenCalledTimes(4);
+    const recovered = await mocks.getOrStart.mock.results[3]!.value;
+    await mocks.registryOptions?.runtimeExited?.("session", recovered);
+    await vi.waitFor(() => {
+      const captures = Reflect.get(daemon, "captures") as Map<string, unknown>;
+      expect(captures.has("session")).toBe(false);
+    });
+    await open("stored-again");
+    expect(response("stored-again")).toMatchObject({ success: true });
+    expect(mocks.getOrStart).toHaveBeenCalledTimes(4);
+    await daemon.stop();
+    await timelines.close();
+    await journal.close();
+  });
+
   it("evicts an exited runtime timeline after its last subscriber leaves", async () => {
     const { journal, timelines } = await openJournal();
     const daemon = new ConnectorDaemon(vi.fn(), async () => [], journal, timelines);
