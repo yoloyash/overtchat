@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => {
     modelConfigForUser: vi.fn((row: unknown) => row),
     getSandboxStatus: vi.fn(),
     getModelConfig: vi.fn(),
+    getTaskModelConfig: vi.fn(),
     getServerCapability: vi.fn(),
     listEffectiveMcpServers: vi.fn(),
     acquireMcpBinding: vi.fn(),
@@ -204,6 +205,7 @@ vi.mock("@/lib/sandbox/client", () => ({
 }));
 vi.mock("@/lib/db/modelConfigs", () => ({
   getModelConfig: mocks.getModelConfig,
+  getTaskModelConfig: mocks.getTaskModelConfig,
   modelConfigForUser: mocks.modelConfigForUser,
 }));
 vi.mock("@/lib/db/serverCapabilities", () => ({
@@ -344,6 +346,7 @@ describe("chat route setup boundary", () => {
     mocks.parseChatRequest.mockResolvedValue({ ...parsedRequest });
     mocks.chatRequestFingerprint.mockReturnValue("request-fingerprint");
     mocks.getModelConfig.mockResolvedValue({ ...modelConfig });
+    mocks.getTaskModelConfig.mockReturnValue(null);
     mocks.getServerCapability.mockReturnValue({ provider: "bundled" });
     mocks.listEffectiveMcpServers.mockResolvedValue([]);
     mocks.releaseMcpBinding.mockResolvedValue(undefined);
@@ -858,6 +861,7 @@ describe("chat route setup boundary", () => {
 
     expect(response.status).toBe(200);
     expect(events).toEqual([
+      "model",
       "model",
       "uploads",
       "convert",
@@ -2852,6 +2856,154 @@ describe("chat route setup boundary", () => {
       }
     },
   );
+
+  it("summarizes with the configured task model and without thinking", async () => {
+    const old = {
+      id: "old-user",
+      role: "user" as const,
+      parts: [
+        {
+          type: "text" as const,
+          text: "Remember ORCHID-47. " + "reference ".repeat(10000),
+        },
+      ],
+    };
+    const history = [old, ...messages];
+    const modelHistory = history.map((message) => ({
+      role: message.role,
+      content: message.parts[0].text,
+    }));
+    const taskModelConfig = {
+      ...modelConfig,
+      id: "task-model-config",
+      label: "Task model",
+      model: "task-model",
+      contextWindow: 8192,
+      reasoningOverride: {
+        defaultLevel: "high",
+        requests: {
+          off: { reasoning_effort: "none" },
+          high: { reasoning_effort: "high" },
+        },
+      },
+    };
+    mocks.getTaskModelConfig.mockReturnValue(taskModelConfig);
+    mocks.parseChatRequest.mockResolvedValue({
+      ...parsedRequest,
+      messages: history,
+      temporary: true,
+    });
+    mocks.inlineUploads.mockResolvedValue(history);
+    mocks.convertToModelMessages.mockResolvedValue(modelHistory);
+    mocks.resolveModelContextWindow.mockImplementation(
+      (_contextWindow, _discovered, _providerId, model) =>
+        model === "task-model" ? 8192 : 4096,
+    );
+    mocks.resolveModelCapabilities.mockReturnValue({
+      reasoning: true,
+      reasoningControls: { toggle: true, efforts: ["high"] },
+    });
+    mocks.createConfiguredLanguageModel.mockImplementation((config) => ({
+      model:
+        config.model === "task-model"
+          ? "task-language-model"
+          : "language-model",
+      providerOptions:
+        config.model === "task-model"
+          ? { custom: { max_tokens: 8192 } }
+          : undefined,
+      promptCacheStrategy: undefined,
+    }));
+    mocks.generateText.mockResolvedValue({
+      text: "The launch code is ORCHID-47.",
+      finishReason: "stop",
+      usage: {
+        inputTokens: 100,
+        outputTokens: 10,
+        totalTokens: 110,
+        inputTokenDetails: {},
+      },
+    });
+
+    await POST(request());
+    const prepare = mocks.agentSettings[0].prepareStep as (
+      input: object,
+    ) => Promise<{ messages: Array<{ content: string }> }>;
+    await prepare({
+      messages: modelHistory,
+      steps: [],
+      stepNumber: 0,
+    });
+
+    expect(mocks.getTaskModelConfig).toHaveBeenCalled();
+    expect(mocks.createConfiguredLanguageModel).toHaveBeenCalledWith(
+      expect.objectContaining({
+        model: "task-model",
+        reasoningLevel: "off",
+        reasoningRequest: { reasoning_effort: "none" },
+      }),
+    );
+    expect(mocks.generateText).toHaveBeenCalledWith(
+      expect.objectContaining({ model: "task-language-model" }),
+    );
+  });
+
+  it("retries an empty summary that ran out of output tokens", async () => {
+    const old = {
+      id: "old-user",
+      role: "user" as const,
+      parts: [
+        {
+          type: "text" as const,
+          text: "Remember ORCHID-47. " + "reference ".repeat(10000),
+        },
+      ],
+    };
+    const history = [old, ...messages];
+    const modelHistory = history.map((message) => ({
+      role: message.role,
+      content: message.parts[0].text,
+    }));
+    const usage = {
+      inputTokens: 100,
+      outputTokens: 10,
+      totalTokens: 110,
+      inputTokenDetails: {},
+    };
+    mocks.parseChatRequest.mockResolvedValue({
+      ...parsedRequest,
+      messages: history,
+      temporary: true,
+    });
+    mocks.inlineUploads.mockResolvedValue(history);
+    mocks.convertToModelMessages.mockResolvedValue(modelHistory);
+    mocks.resolveModelContextWindow.mockReturnValue(4096);
+    mocks.generateText
+      .mockResolvedValueOnce({ text: "", finishReason: "length", usage })
+      .mockResolvedValue({
+        text: "The launch code is ORCHID-47.",
+        finishReason: "stop",
+        usage,
+      });
+
+    await POST(request());
+    const prepare = mocks.agentSettings[0].prepareStep as (
+      input: object,
+    ) => Promise<{ messages: Array<{ content: string }> }>;
+    await prepare({
+      messages: modelHistory,
+      steps: [],
+      stepNumber: 0,
+    });
+
+    expect(mocks.generateText.mock.calls.length).toBeGreaterThan(1);
+    expect(mocks.generateText.mock.calls[0][0]).toMatchObject({
+      maxOutputTokens: 1024,
+    });
+    expect(mocks.generateText.mock.calls[1][0]).toMatchObject({
+      maxOutputTokens: 16384,
+    });
+  });
 
   it.each([false, true])(
     "runs compact-only through the owned stream without generating an answer (temporary=%s)",

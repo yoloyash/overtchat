@@ -4,7 +4,7 @@ export const models: Translation["models"] = {
   page: {
     title: "Modèles",
     description:
-      "Gérez les modèles de chat, d’image et de tâches en arrière-plan. Un seul modèle d’image peut être activé à la fois.",
+      "Gérez les modèles de chat, d’image et de tâches en arrière-plan. Le modèle de tâches génère les titres des chats et condense les longues conversations. Un seul modèle d’image peut être activé à la fois.",
     addModel: "Ajouter un modèle",
     searchPlaceholder: "Rechercher des modèles",
     configuredCount: "Configurés : {{count}}",
@@ -20,10 +20,10 @@ export const models: Translation["models"] = {
   backgroundTasks: {
     title: "Tâches en arrière-plan",
     description:
-      "Choisissez le modèle utilisé pour les tâches en arrière-plan, comme la génération des titres de chat.",
+      "Choisissez le modèle qui génère les titres des chats et condense les longues conversations.",
     taskModelTitle: "Modèle de tâches",
     taskModelDescription:
-      "Utilisé pour générer les titres des chats. Un modèle rapide, économique et sans raisonnement convient le mieux.",
+      "Utilisé pour générer les titres des chats et condenser les longues conversations. Un modèle rapide, économique et sans raisonnement avec une grande fenêtre de contexte convient le mieux.",
     sameAsChatModel: "Identique au modèle de chat",
     notInChat: "Absent des chats",
   },
@@ -47,7 +47,7 @@ export const models: Translation["models"] = {
     description:
       "<name>{{name}}</name> sera retiré des chats. Les chats existants conservent leurs messages.",
     descriptionTaskModel:
-      "<name>{{name}}</name> sera retiré des chats. Les chats existants conservent leurs messages. Les tâches en arrière-plan réutiliseront le modèle de chat actif.",
+      "<name>{{name}}</name> sera retiré des chats. Les chats existants conservent leurs messages. La génération des titres et la condensation des conversations réutiliseront le modèle de chat actif.",
   },
   toast: {
     reorderFailed: "Impossible d’enregistrer l’ordre des modèles",
@@ -462,7 +462,7 @@ export const models: Translation["models"] = {
       noMatchesDetail: "Essayez un autre nom ou un autre fournisseur.",
       emptyDetail: "Ajoutez votre premier modèle de chat ou d’image.",
       backgroundTasksDescription:
-        "Le modèle de tâches génère les titres des chats pour tout le monde sur ce serveur.",
+        "Le modèle de tâches génère les titres des chats et condense les longues conversations pour tout le monde sur ce serveur.",
       searchTaskModel: "Rechercher le modèle de tâches",
       emptyTitle: "Aucun modèle configuré",
     },

@@ -16,6 +16,7 @@ import {
   type PrepareStepFunction,
 } from "ai";
 import { ChatContextManager } from "@/lib/chat/compaction";
+import { createSummaryModel } from "@/lib/chat/summary-model";
 import {
   countTextTokens,
   countToolTokens,
@@ -126,7 +127,11 @@ import {
   codeExecutionPrompt,
   createCodeExecutionTools,
 } from "@/lib/sandbox/tools";
-import { getModelConfig, modelConfigForUser } from "@/lib/db/modelConfigs";
+import {
+  getModelConfig,
+  getTaskModelConfig,
+  modelConfigForUser,
+} from "@/lib/db/modelConfigs";
 import { getProject } from "@/lib/db/projects";
 import { listProjectChatFiles } from "@/lib/db/project-files";
 import { getActivePersonalization } from "@/lib/db/personalization";
@@ -438,6 +443,19 @@ export async function runChat(
       "The configured output limit leaves no room for input. Reduce it or increase the model's context window in Advanced settings.",
     );
   }
+
+  // Summaries are a mechanical background task: use the task model when an
+  // administrator configured one, and never inherit the chat's thinking level.
+  // A reasoning model can otherwise spend the whole output budget thinking and
+  // return no summary at all.
+  const summary = createSummaryModel({
+    chat: modelConfig,
+    chatModel: model,
+    chatProviderOptions: providerOptions,
+    task: getTaskModelConfig(),
+    chatId,
+    chatContextWindow: contextWindow,
+  });
 
   const chatTools = createWebTools({ userId, supportsImageInput });
   const imageUsage: CompletedImageUsage[] = [];
@@ -818,6 +836,12 @@ export async function runChat(
     const contextManager = contextBudget
       ? new ChatContextManager({
           ...contextBudget,
+          ...(summary.contextBudget
+            ? {
+                summaryInputTokens: summary.contextBudget.summaryInputTokens,
+                summaryOutputTokens: summary.contextBudget.summaryOutputTokens,
+              }
+            : {}),
           instructionTokens:
             countTextTokens(system ?? "") +
             (await countToolTokens(agentTools)) +
@@ -844,26 +868,54 @@ export async function runChat(
             else pendingContextStatuses.push(status);
           },
           async summarize({ prompt, maxOutputTokens }) {
-            const result = await generateText({
-              model,
-              prompt,
-              maxOutputTokens,
-              providerOptions: withSummaryOutputBudget(
-                requestProviderOptions,
-                maxOutputTokens,
-              ),
-              abortSignal,
-              maxRetries: 0,
-            });
+            const request = (tokens: number) =>
+              generateText({
+                model: summary.model,
+                prompt,
+                maxOutputTokens: tokens,
+                providerOptions: withSummaryOutputBudget(
+                  summary.providerOptions,
+                  tokens,
+                ),
+                abortSignal,
+                maxRetries: 0,
+              });
+            let result = await request(maxOutputTokens);
             summaryUsages.push(result.usage);
-            const cost = estimateGenerationCost({
-              providerId: modelConfig.providerId,
-              model: modelConfig.model,
+            let cost = estimateGenerationCost({
+              providerId: summary.config.providerId,
+              model: summary.config.model,
               usage: result.usage,
-              pricing: modelConfig.pricing,
+              pricing: summary.config.pricing,
             });
             if (cost) stepCosts.push(cost);
             else hasUnpricedStep = true;
+            // A reasoning model without an "off" setting can still spend the
+            // whole budget on thoughts. Retry once with more room before the
+            // context manager reports an empty summary.
+            if (
+              !result.text.trim() &&
+              result.finishReason === "length" &&
+              maxOutputTokens < 16384
+            ) {
+              result = await request(
+                Math.min(32768, Math.max(16384, maxOutputTokens * 2)),
+              );
+              summaryUsages.push(result.usage);
+              cost = estimateGenerationCost({
+                providerId: summary.config.providerId,
+                model: summary.config.model,
+                usage: result.usage,
+                pricing: summary.config.pricing,
+              });
+              if (cost) stepCosts.push(cost);
+              else hasUnpricedStep = true;
+            }
+            if (!result.text.trim()) {
+              throw new Error(
+                `The summary model returned no text (finish reason: ${result.finishReason}).`,
+              );
+            }
             return result.text;
           },
         })

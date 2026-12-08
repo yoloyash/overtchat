@@ -3,7 +3,7 @@ import type { Translation } from "../../catalog";
 export const models: Translation["models"] = {
   page: {
     title: "模型",
-    description: "管理对话、图像和后台任务模型。同一时间只能启用一个图像模型。",
+    description: "管理对话、图像和后台任务模型。任务模型负责生成对话标题并压缩长对话。同一时间只能启用一个图像模型。",
     addModel: "添加模型",
     searchPlaceholder: "搜索模型",
     configuredCount: "已配置 {{count}} 个",
@@ -16,9 +16,9 @@ export const models: Translation["models"] = {
   },
   backgroundTasks: {
     title: "后台任务",
-    description: "选择此服务器上轻量级模型任务的处理方式。",
+    description: "选择用于生成对话标题和压缩长对话的模型。",
     taskModelTitle: "任务模型",
-    taskModelDescription: "用于生成对话标题。推荐使用速度快、成本低的非推理模型。",
+    taskModelDescription: "用于生成对话标题并压缩长对话。推荐使用速度快、成本低、非推理且上下文窗口较大的模型。",
     sameAsChatModel: "与对话模型相同",
     notInChat: "未在对话中启用",
   },
@@ -40,7 +40,7 @@ export const models: Translation["models"] = {
   deleteDialog: {
     title: "删除模型？",
     description: "<name>{{name}}</name> 将从对话中移除。现有对话中的消息会被保留。",
-    descriptionTaskModel: "<name>{{name}}</name> 将从对话中移除。现有对话中的消息会被保留。后台任务将改回使用当前对话模型。",
+    descriptionTaskModel: "<name>{{name}}</name> 将从对话中移除。现有对话中的消息会被保留。对话标题生成和对话压缩将改回使用当前对话模型。",
   },
   toast: {
     reorderFailed: "无法保存模型顺序",
@@ -358,7 +358,7 @@ export const models: Translation["models"] = {
       noMatchesTitle: "没有匹配的模型",
       noMatchesDetail: "请尝试其他名称或服务商。",
       emptyDetail: "添加你的第一个对话或图像模型。",
-      backgroundTasksDescription: "任务模型为此服务器上的所有人生成对话标题。",
+      backgroundTasksDescription: "任务模型为此服务器上的所有人生成对话标题并压缩长对话。",
       searchTaskModel: "搜索任务模型",
       emptyTitle: "未配置模型",
     },

@@ -2,7 +2,7 @@ export const models = {
   page: {
     title: "Models",
     description:
-      "Manage chat, image, and background task models. One image model can be enabled at a time.",
+      "Manage chat, image, and background task models. The task model writes chat titles and compacts long conversations. One image model can be enabled at a time.",
     addModel: "Add model",
     searchPlaceholder: "Search models",
     configuredCount: "{{count}} configured",
@@ -15,10 +15,10 @@ export const models = {
   },
   backgroundTasks: {
     title: "Background tasks",
-    description: "Choose how lightweight model work is handled across this server.",
+    description: "Choose the model that writes chat titles and compacts long conversations.",
     taskModelTitle: "Task model",
     taskModelDescription:
-      "Used to generate chat titles. A fast, inexpensive, non-reasoning model works best.",
+      "Used to generate chat titles and compact long conversations. A fast, inexpensive, non-reasoning model with a large context window works best.",
     sameAsChatModel: "Same as chat model",
     notInChat: "Not in chat",
   },
@@ -42,7 +42,7 @@ export const models = {
     description:
       "<name>{{name}}</name> will be removed from chat. Existing chats keep their messages.",
     descriptionTaskModel:
-      "<name>{{name}}</name> will be removed from chat. Existing chats keep their messages. Background tasks will return to using the active chat model.",
+      "<name>{{name}}</name> will be removed from chat. Existing chats keep their messages. Chat titles and context compaction will return to using the active chat model.",
   },
   toast: {
     reorderFailed: "Couldn't save model order",
@@ -395,7 +395,7 @@ export const models = {
       noMatchesDetail: "Try another name or provider.",
       emptyDetail: "Add your first chat or image model.",
       backgroundTasksDescription:
-        "The task model generates chat titles for everyone on this server.",
+        "The task model generates chat titles and compacts long conversations for everyone on this server.",
       searchTaskModel: "Search task model",
       emptyTitle: "No models configured",
     },
