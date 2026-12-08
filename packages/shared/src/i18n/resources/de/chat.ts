@@ -329,6 +329,7 @@ export const chat = {
     emptyFile: "Diese Datei ist leer.",
     tableRowsShown:
       "Die ersten {{shown}} von {{total}} Zeilen werden angezeigt.",
+    slideOf: "Folie {{current}} von {{total}}",
     previewTitle: "Vorschau von {{name}}",
     projectFiles: "Projektdateien",
     attachProjectFile: "Projektdatei anhängen",
