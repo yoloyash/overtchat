@@ -201,7 +201,13 @@ export function modelIconForModel(model: string): ModelBrandIconId | null {
 
   if (/\bclaude\b/.test(normalized)) return "claude";
   if (normalized.includes("anthropic")) return "anthropic";
-  if (normalized.includes("gemini")) return "gemini";
+  if (
+    normalized.includes("gemini") ||
+    /\b(?:lyria|imagen|veo)-\d/.test(normalized) ||
+    /^(?:[\w.-]+\/)?deep-research-(?:max-)?preview/.test(normalized)
+  ) {
+    return "gemini";
+  }
   if (normalized.includes("gemma")) return "gemma";
   if (normalized.includes("deepseek")) return "deepseek";
   if (normalized.includes("qwen") || /\bqwq\b/.test(normalized)) return "qwen";
@@ -211,14 +217,18 @@ export function modelIconForModel(model: string): ModelBrandIconId | null {
   if (
     normalized.includes("z-ai") ||
     normalized.includes("zai-org") ||
-    /\bglm(?:\b|[-_.]\d)/.test(normalized)
+    /\bglm(?:\b|[-_.]?\d)/.test(normalized)
   ) {
     return "zai";
   }
   if (normalized.includes("nvidia") || normalized.includes("nemotron")) {
     return "nvidia";
   }
-  if (normalized.includes("kimi") || normalized.includes("moonshot")) {
+  if (
+    normalized.includes("kimi") ||
+    normalized.includes("moonshot") ||
+    /^(?:[\w.-]+\/)?k3(?:[-.:]|$)/.test(normalized)
+  ) {
     return "kimi";
   }
   if (normalized.includes("poolside") || normalized.includes("laguna")) {
@@ -228,11 +238,20 @@ export function modelIconForModel(model: string): ModelBrandIconId | null {
   if (
     normalized.includes("hunyuan") ||
     normalized.includes("tencent/") ||
-    /\bhy3\b/.test(normalized)
+    /\bhy[34]\b/.test(normalized)
   ) {
     return "hunyuan";
   }
-  if (normalized.includes("stepfun")) return "stepfun";
+  if (
+    normalized.includes("stepfun") ||
+    /\bstep-\d/.test(normalized) ||
+    /\bstepaudio/.test(normalized)
+  ) {
+    return "stepfun";
+  }
+  if (normalized.includes("amazon") && normalized.includes("ergo")) {
+    return "nova";
+  }
   if (
     normalized.includes("cohere") ||
     /\bcommand-(?:a|r)\b/.test(normalized) ||
@@ -252,10 +271,44 @@ export function modelIconForModel(model: string): ModelBrandIconId | null {
     normalized.includes("mistral") ||
     normalized.includes("mixtral") ||
     normalized.includes("codestral") ||
-    normalized.includes("magistral")
+    normalized.includes("magistral") ||
+    normalized.includes("ministral") ||
+    normalized.includes("devstral") ||
+    normalized.includes("voxtral") ||
+    normalized.includes("pixtral")
   ) {
     return "mistral";
   }
+  if (
+    normalized.includes("bytedance") ||
+    normalized.includes("doubao") ||
+    /\bseed-(?:\d|oss)/.test(normalized) ||
+    /\bui-tars/.test(normalized)
+  ) {
+    return "bytedance";
+  }
+  if (normalized.includes("perplexity") || /\bsonar(?:\b|-)/.test(normalized)) {
+    return "perplexity";
+  }
+  if (normalized.includes("microsoft") || /\bphi-?\d/.test(normalized)) {
+    return "microsoft";
+  }
+  if (
+    normalized.includes("inclusionai") ||
+    /\b(?:ling|ring)-(?:\d|flash|mini|lite|1t)/.test(normalized)
+  ) {
+    return "ling";
+  }
+  if (normalized.includes("sakana") || /\bfugu(?:\b|-)/.test(normalized)) {
+    return "sakana";
+  }
+  if (normalized.includes("upstage") || /\bsolar-/.test(normalized)) {
+    return "upstage";
+  }
+  if (normalized.includes("liquid") || /\blfm[-\d]/.test(normalized)) {
+    return "liquid";
+  }
+  if (normalized.includes("longcat")) return "longcat";
   if (normalized.includes("minimax")) return "minimax";
   if (normalized.includes("openrouter")) return "openrouter";
   if (normalized.includes("ollama")) return "ollama";
@@ -264,13 +317,17 @@ export function modelIconForModel(model: string): ModelBrandIconId | null {
   if (
     normalized.includes("llama") ||
     normalized.includes("meta-") ||
-    normalized.startsWith("meta/")
+    normalized.startsWith("meta/") ||
+    /\bmuse-spark/.test(normalized)
   ) {
     return "meta";
   }
   if (
     /\bgpt[-\d]/.test(normalized) ||
     normalized.includes("chatgpt") ||
+    /\btext-embedding-(?:3|ada)/.test(normalized) ||
+    /^(?:openai\/)?whisper-/.test(normalized) ||
+    /\bdall-e/.test(normalized) ||
     /\bo[1345](?:-|$)/.test(normalized)
   ) {
     return "openai";
