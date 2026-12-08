@@ -65,9 +65,9 @@ import { MiniSpeechPlayer } from "@/components/chat/MiniSpeechPlayer";
 import {
   ModelPickerSheet,
   reasoningLabel,
-  reasoningOptionsForControls,
   type ModelPickerSheetRef,
 } from "@/components/chat/ModelPickerSheet";
+import { reasoningOptionsForControls } from "@/lib/reasoning";
 import { authFetch, getApiBase } from "@/lib/api";
 import { useAuthSession } from "@/lib/auth/client";
 import { useCapabilities } from "@/lib/queries/capabilities";

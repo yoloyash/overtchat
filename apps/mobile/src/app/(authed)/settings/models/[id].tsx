@@ -3,7 +3,11 @@ import { SettingsModelIcon } from "@/components/settings/SettingsModelIcon";
 import { useState } from "react";
 import { Alert } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import type { ModelCapabilities } from "@overtchat/shared";
+import type {
+  ModelCapabilities,
+  ModelReasoningLevel,
+} from "@overtchat/shared";
+import type { ReasoningOverride } from "@overtchat/shared/admin-settings";
 import {
   API_FORMATS,
   findProvider,
@@ -30,6 +34,14 @@ import {
   useSettingsMutation,
   settingsRequest,
 } from "@/lib/queries/settings";
+import {
+  overrideFromControls,
+  reasoningLevelsFromOverride,
+  reasoningOptionsForControls,
+  reasoningOverrideIssue,
+  supportsReasoningOverride,
+  withDefaultReasoningLevel,
+} from "@/lib/reasoning";
 import {
   modelDraft,
   changeModelProvider,
@@ -87,6 +99,10 @@ function Editor({ model }: { model?: SettingsModelConfig }) {
   const { t } = useTranslation();
   const locale = useFormatLocale();
   const [draft, setDraft] = useState(() => modelDraft(model));
+  // Keep the administrator's request fields when the default is switched back
+  // on after "Automatic", and never replace them with generated fields.
+  const [originalOverride, setOriginalOverride] =
+    useState<ReasoningOverride | null>(() => model?.reasoningOverride ?? null);
   const [pricingText, setPricingText] = useState(() =>
     pricingStrings(model?.pricing),
   );
@@ -104,6 +120,28 @@ function Editor({ model }: { model?: SettingsModelConfig }) {
   const mutation = useSettingsMutation();
   const action = useAction();
   const busy = action.busy || mutation.isPending || created;
+  const stillOriginalConnection =
+    !!model &&
+    draft.providerId === model.providerId &&
+    draft.apiFormat === model.apiFormat &&
+    draft.baseUrl === model.baseUrl &&
+    draft.model === model.model;
+  const automaticControls = stillOriginalConnection
+    ? model?.resolvedCapabilities?.reasoningControls
+    : draft.discoveredCapabilities?.reasoningControls;
+  const reasoningLevels = draft.reasoningOverride
+    ? reasoningLevelsFromOverride(draft.reasoningOverride)
+    : originalOverride
+      ? reasoningLevelsFromOverride(originalOverride)
+      : reasoningOptionsForControls(automaticControls);
+  const reasoningValue = draft.reasoningOverride?.defaultLevel ?? "default";
+  const showReasoning =
+    draft.modelType === "chat" &&
+    supportsReasoningOverride(draft.providerId, draft.apiFormat) &&
+    reasoningLevels.length > 0;
+  const reasoningIssue = draft.reasoningOverride
+    ? reasoningOverrideIssue(draft.reasoningOverride, t)
+    : undefined;
   const changed =
     JSON.stringify(draft) !== saved ||
     options !==
@@ -116,13 +154,53 @@ function Editor({ model }: { model?: SettingsModelConfig }) {
     setDraft((d) => ({ ...d, ...p }));
     setResult("");
   }
-  function connection(p: Partial<ModelDraft>) {
-    patch({
-      ...p,
-      discoveredContextWindow: null,
-      discoveredCapabilities: null,
-    });
+  function connection(p: Partial<ModelDraft>, identity = false) {
+    if (identity) {
+      setOriginalOverride(null);
+      patch({
+        ...p,
+        discoveredContextWindow: null,
+        discoveredCapabilities: null,
+        reasoningOverride: null,
+      });
+    } else {
+      patch({
+        ...p,
+        discoveredContextWindow: null,
+        discoveredCapabilities: null,
+      });
+    }
     setDiscovered([]);
+  }
+  function selectReasoningLevel(value: string) {
+    if (value === "default") {
+      patch({ reasoningOverride: null });
+      return;
+    }
+    if (!reasoningLevels.includes(value as ModelReasoningLevel)) return;
+    const level = value as ModelReasoningLevel;
+    if (draft.reasoningOverride) {
+      patch({
+        reasoningOverride: withDefaultReasoningLevel(
+          draft.reasoningOverride,
+          level,
+        ),
+      });
+      return;
+    }
+    if (originalOverride) {
+      patch({
+        reasoningOverride: withDefaultReasoningLevel(originalOverride, level),
+      });
+      return;
+    }
+    if (!automaticControls) return;
+    patch({
+      reasoningOverride: withDefaultReasoningLevel(
+        overrideFromControls(automaticControls),
+        level,
+      ),
+    });
   }
   return (
     <>
@@ -156,7 +234,8 @@ function Editor({ model }: { model?: SettingsModelConfig }) {
           onChange={(modelType) => {
             const next = changeModelType(draft, modelType);
             if (next.providerId !== draft.providerId) setOptions("");
-            setDraft(next);
+            setOriginalOverride(null);
+            setDraft({ ...next, reasoningOverride: null });
             setDiscovered([]);
             setResult("");
           }}
@@ -191,6 +270,7 @@ function Editor({ model }: { model?: SettingsModelConfig }) {
           ]}
           onChange={(id) => {
             if (!isProviderId(id)) return;
+            setOriginalOverride(null);
             setDraft(changeModelProvider(draft, id));
             setOptions("");
             setDiscovered([]);
@@ -206,14 +286,14 @@ function Editor({ model }: { model?: SettingsModelConfig }) {
               value: id,
               label: API_FORMATS[id].label,
             }))}
-            onChange={(apiFormat) => connection({ apiFormat })}
+            onChange={(apiFormat) => connection({ apiFormat }, true)}
           />
         )}
         <Field
           editable={!busy}
           label={t("models.connection.endpointTitle")}
           value={draft.baseUrl}
-          onChangeText={(baseUrl) => connection({ baseUrl })}
+          onChangeText={(baseUrl) => connection({ baseUrl }, true)}
           keyboardType="url"
           hint={t("models.mobile.editor.endpointHint")}
         />
@@ -253,10 +333,12 @@ function Editor({ model }: { model?: SettingsModelConfig }) {
             }))}
             onChange={(id) => {
               const found = discovered.find((m) => m.id === id)!;
+              setOriginalOverride(null);
               patch({
                 model: id,
                 discoveredContextWindow: found.contextWindow ?? null,
                 discoveredCapabilities: found.capabilities ?? null,
+                reasoningOverride: null,
               });
             }}
           />
@@ -265,13 +347,15 @@ function Editor({ model }: { model?: SettingsModelConfig }) {
           editable={!busy}
           label={t("models.mobile.editor.modelIdLabel")}
           value={draft.model}
-          onChangeText={(model) =>
+          onChangeText={(model) => {
+            setOriginalOverride(null);
             patch({
               model,
               discoveredContextWindow: null,
               discoveredCapabilities: null,
-            })
-          }
+              reasoningOverride: null,
+            });
+          }}
           placeholder={
             // eslint-disable-next-line i18next/no-literal-string -- technical model ID placeholder
             findProvider(draft.providerId)?.modelPlaceholder ?? "model-id"
@@ -293,6 +377,28 @@ function Editor({ model }: { model?: SettingsModelConfig }) {
           />
         )}
       </Section>
+
+      {showReasoning && (
+        <Section title={t("models.thinking.title")}>
+          <Choice
+            disabled={busy}
+            title={t("models.thinking.defaultLevelTitle")}
+            detail={t("models.thinking.defaultLevelDescription")}
+            value={reasoningValue}
+            options={[
+              {
+                value: "default",
+                label: t("models.thinking.modeAutomatic"),
+              },
+              ...reasoningLevels.map((level) => ({
+                value: level,
+                label: t(`models.thinking.levels.${level}`),
+              })),
+            ]}
+            onChange={selectReasoningLevel}
+          />
+        </Section>
+      )}
 
       {draft.modelType === "chat" && (
         <Section title={t("models.advanced.title")}>
@@ -400,6 +506,7 @@ function Editor({ model }: { model?: SettingsModelConfig }) {
           />
         </Section>
       )}
+      {reasoningIssue && <Label error>{reasoningIssue}</Label>}
       {action.error && <Label error>{action.error}</Label>}
       {result && <Label>{result}</Label>}
       {draft.modelType === "chat" && (
@@ -410,7 +517,7 @@ function Editor({ model }: { model?: SettingsModelConfig }) {
               ? t("common.states.working")
               : t("models.connectionTester.testConnection")
           }
-          disabled={busy}
+          disabled={busy || !!reasoningIssue}
           onPress={() =>
             void action.run(async () => {
               const data = await settingsRequest<{ elapsedMs: number }>(
@@ -435,7 +542,7 @@ function Editor({ model }: { model?: SettingsModelConfig }) {
               ? t("common.states.saving")
               : t("models.mobile.editor.save")
         }
-        disabled={busy || created}
+        disabled={busy || created || !!reasoningIssue}
         onPress={() =>
           void action.run(async () => {
             const input = parseModelDraft(draft, options, context);
@@ -453,6 +560,7 @@ function Editor({ model }: { model?: SettingsModelConfig }) {
             );
             setContext(String(input.contextWindow ?? ""));
             setPricingText(pricingStrings(input.pricing));
+            setOriginalOverride(input.reasoningOverride);
             setCreated(!model);
             toastSuccess(
               model ? t("models.toast.saved") : t("models.toast.created"),
