@@ -1,6 +1,7 @@
 import { createInstance } from "i18next";
 import type { SourceCatalog } from "./catalog";
 import { DEFAULT_LOCALE, type SupportedLocale } from "./locales";
+import { de } from "./resources/de/index";
 import { en } from "./resources/en/index";
 import { fr } from "./resources/fr/index";
 import { zhCN } from "./resources/zh-CN/index";
@@ -14,6 +15,7 @@ declare module "i18next" {
 
 export const LOCALE_RESOURCES: Record<SupportedLocale, object> = {
   en,
+  de,
   fr,
   "zh-CN": zhCN,
 };
