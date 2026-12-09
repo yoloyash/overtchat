@@ -115,6 +115,7 @@ import { CHAT_CONNECTORS } from "./chat-connectors";
 import { Composer, type ComposerHandle } from "./Composer";
 import { MessageList } from "./MessageList";
 import { MiniSpeechPlayer } from "./MiniSpeechPlayer";
+import { ChatQuestionsContext, useChatQuestions } from "./QuestionCard";
 import {
   RealtimeVoiceSession,
   type RealtimeVoiceSessionHandle,
@@ -561,6 +562,7 @@ export function ChatArea({
     webSearchEnabled,
     forceSearch: searchAvailable && forceSearch,
     openuiSupported: true,
+    questionsSupported: true,
     openuiEnabled,
     documentsSupported: true,
     codeExecutionSupported: true,
@@ -593,6 +595,7 @@ export function ChatArea({
   const documentTarget = panel?.kind === "document" ? panel.toolCallId : null;
   const fileTarget = panel?.kind === "file" ? panel.file : null;
   const files = useMemo(() => conversationFiles(messages, t), [messages, t]);
+  const chatQuestions = useChatQuestions(chatId, messages);
   const documentPanel = useMemo(
     () => ({ activeToolCallId: documentTarget, open: openDocument }),
     [documentTarget, openDocument],
@@ -1110,48 +1113,50 @@ export function ChatArea({
         </div>
       ) : (
         <>
-          <MessageList
-            messages={messages}
-            streaming={streaming}
-            status={status}
-            inferenceActivity={inferenceActivity}
-            contextStatus={contextStatus}
-            error={error}
-            reconnecting={reconnecting}
-            configured={configured && !voiceActive}
-            speech={speech}
-            showStats={messageStatsEnabled}
-            storedStats={storedStats}
-            messageTimes={messageTimes}
-            hasOlderMessages={olderMessageCursor !== null}
-            loadingOlderMessages={loadingOlderMessages}
-            olderMessagesFailed={olderMessagesFailed}
-            onLoadOlderMessages={handleLoadOlderMessages}
-            onLoadAllOlderMessages={handleLoadAllOlderMessages}
-            onRegenerate={handleRegenerate}
-            onContinue={voiceActive ? undefined : handleContinue}
-            onFork={
-              forkingSupported && chatPersisted && !temporary
-                ? handleFork
-                : undefined
-            }
-                onImageReference={imageAvailable && imageCapability?.supportsEditing !== false ? (file) => {
-                  composerRef.current?.addReference(file);
-                  setImageOptions({ size: "auto", quality: "auto" });
-                } : undefined}
-            onOpenUIAction={
-              !voiceActive && configured && !streaming && chatQueue.messages.length === 0
-                ? (action) => handleSubmit(action.message, [], action)
-                : undefined
-            }
-            onQuote={
-              voiceActive
-                ? undefined
-                : (text) => composerRef.current?.addQuote(text)
-            }
-            onEdit={handleEdit}
-            onReconnect={handleReconnect}
-          />
+          <ChatQuestionsContext.Provider value={chatQuestions}>
+            <MessageList
+              messages={messages}
+              streaming={streaming}
+              status={status}
+              inferenceActivity={inferenceActivity}
+              contextStatus={contextStatus}
+              error={error}
+              reconnecting={reconnecting}
+              configured={configured && !voiceActive}
+              speech={speech}
+              showStats={messageStatsEnabled}
+              storedStats={storedStats}
+              messageTimes={messageTimes}
+              hasOlderMessages={olderMessageCursor !== null}
+              loadingOlderMessages={loadingOlderMessages}
+              olderMessagesFailed={olderMessagesFailed}
+              onLoadOlderMessages={handleLoadOlderMessages}
+              onLoadAllOlderMessages={handleLoadAllOlderMessages}
+              onRegenerate={handleRegenerate}
+              onContinue={voiceActive ? undefined : handleContinue}
+              onFork={
+                forkingSupported && chatPersisted && !temporary
+                  ? handleFork
+                  : undefined
+              }
+                  onImageReference={imageAvailable && imageCapability?.supportsEditing !== false ? (file) => {
+                    composerRef.current?.addReference(file);
+                    setImageOptions({ size: "auto", quality: "auto" });
+                  } : undefined}
+              onOpenUIAction={
+                !voiceActive && configured && !streaming && chatQueue.messages.length === 0
+                  ? (action) => handleSubmit(action.message, [], action)
+                  : undefined
+              }
+              onQuote={
+                voiceActive
+                  ? undefined
+                  : (text) => composerRef.current?.addQuote(text)
+              }
+              onEdit={handleEdit}
+              onReconnect={handleReconnect}
+            />
+          </ChatQuestionsContext.Provider>
 
           <div className="px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
             <div className="mx-auto max-w-3xl">

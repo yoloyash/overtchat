@@ -52,6 +52,8 @@ export const agents: Translation["agents"] = {
     tabsLabel: "Questions",
     tabLabel: "Question {{index}} sur {{total}} : {{label}}",
     answered: "Réponse fournie",
+    yourAnswer: "Votre réponse : {{answer}}",
+    optionsCount: "Options ({{count}})",
     noFields: "L’agent n’a fourni aucun champ de réponse.",
     otherPlaceholder: "Autre (saisissez votre réponse)",
     answerPlaceholder: "Saisissez votre réponse",

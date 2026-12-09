@@ -10,6 +10,31 @@ import {
   unsupportedAttachmentMessage,
 } from "@/lib/chat/attachments";
 import { apiUrl } from "@/lib/api-url";
+import { i18n } from "@overtchat/shared/i18n";
+
+/** Uploads one file for a chat; the composer and question cards share it. */
+export async function uploadChatAttachment(file: File) {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await fetch(apiUrl("/api/uploads"), {
+    method: "POST",
+    body: form,
+  });
+  const json = (await res.json().catch(() => ({}))) as AttachmentMeta & {
+    url?: string;
+    mediaType?: string;
+    filename?: string;
+    category?: AttachmentCategory;
+    error?: string;
+  };
+  if (!res.ok || !json.url || !json.mediaType) {
+    throw new Error(
+      json.error ??
+        i18n.t("chat.composer.uploadFailedStatus", { status: res.status }),
+    );
+  }
+  return { ...json, url: json.url, mediaType: json.mediaType };
+}
 
 export interface ChatAttachment {
   id: number;
@@ -126,22 +151,7 @@ export function useChatAttachments() {
     ]);
 
     try {
-      const form = new FormData();
-      form.append("file", file);
-      const res = await fetch(apiUrl("/api/uploads"), { method: "POST", body: form });
-      const json = (await res.json().catch(() => ({}))) as {
-        url?: string;
-        mediaType?: string;
-        filename?: string;
-        category?: AttachmentCategory;
-        size?: number;
-        pageCount?: number | null;
-        truncated?: boolean;
-        error?: string;
-      };
-      if (!res.ok || !json.url || !json.mediaType) {
-        throw new Error(json.error ?? t("chat.composer.uploadFailedStatus", { status: res.status }));
-      }
+      const json = await uploadChatAttachment(file);
       const part: FileUIPart = {
         type: "file",
         url: json.url,

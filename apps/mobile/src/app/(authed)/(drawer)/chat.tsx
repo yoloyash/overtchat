@@ -59,6 +59,10 @@ import { useChatActions } from "@/components/chat/useChatActions";
 import type { ChatRowAction } from "@/components/drawer/ChatRowMenu";
 import { useChats, useForkChat } from "@/lib/queries/chats";
 import { MessageList } from "@/components/chat/MessageList";
+import {
+  ChatQuestionsContext,
+  useChatQuestions,
+} from "@/components/chat/QuestionCard";
 import { DocumentViewer } from "@/components/chat/DocumentViewer";
 import { DocumentViewerProvider } from "@/components/chat/DocumentViewerContext";
 import { MiniSpeechPlayer } from "@/components/chat/MiniSpeechPlayer";
@@ -74,6 +78,7 @@ import { useCapabilities } from "@/lib/queries/capabilities";
 import { useChatUsageSummary } from "@/lib/chat/useChatUsageSummary";
 import { imageOptionsFromMetadata, type ImageGenerationOptions } from "@overtchat/shared";
 import { useAttachments, type PickedFile } from "@/lib/chat/useAttachments";
+import { DOCUMENT_PICKER_TYPES } from "@/lib/chat/attachments";
 import { useChatSession } from "@/lib/chat/session";
 import { useChatQueue } from "@/lib/chat/useChatQueue";
 import { replyLifecycle } from "@/lib/chat/replyLifecycle";
@@ -426,6 +431,7 @@ function ChatSurface({
   }, [generation, chatQueue.queue]);
 
   const streaming = status === "streaming" || status === "submitted";
+  const chatQuestions = useChatQuestions(chatId, messages);
   // Tool call whose document version the viewer shows.
   const [documentTarget, setDocumentTarget] = useState<string | null>(null);
   // Left to the React Compiler, which memoizes both. It rejects the whole
@@ -560,13 +566,7 @@ function ChatSurface({
     const result = await DocumentPicker.getDocumentAsync({
       multiple: true,
       copyToCacheDirectory: true,
-      type: [
-        "application/pdf",
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "application/vnd.ms-excel",
-        "text/*",
-      ],
+      type: [...DOCUMENT_PICKER_TYPES],
     });
     if (result.canceled) return;
     const picked: PickedFile[] = result.assets.map((a) => ({
@@ -716,6 +716,7 @@ function ChatSurface({
       webSearchEnabled,
       forceSearch: requested,
       openuiSupported: true,
+      questionsSupported: true,
       openuiEnabled,
       forceOpenUI: requestedOpenUI,
       documentsSupported: true,
@@ -1013,37 +1014,39 @@ function ChatSurface({
           )}
         </View>
       ) : (
-        <MessageList
-          contextStatus={contextStatus}
-          messages={messages}
-          messageTimes={messageTimes}
-          streaming={streaming}
-          status={status}
-          error={error}
-          reconnecting={reconnecting}
-          onReconnect={reconnect}
-          editingId={editingId}
-          speech={messageSpeech}
-          refreshing={refreshingMessages}
-          onRefresh={isNew || voice.busy ? undefined : refreshNow}
-          onStartEdit={startEdit}
-          onCancelEdit={cancelEdit}
-          onSaveEdit={saveEdit}
-          onOpenUIAction={
-            !voice.busy && !streaming && configured && chatQueue.messages.length === 0
-              ? submitOpenUIAction
-              : undefined
-          }
-          onRegenerate={regenerateMessage}
-          onContinue={continueMessage}
-          onFork={forkingSupported ? forkMessage : undefined}
-          onImageReference={
-            !voice.busy && imageAvailable && imageCapability?.supportsEditing !== false
-              ? referenceImage
-              : undefined
-          }
-          localAnchorRequestKey={localAnchorRequestKey}
-        />
+        <ChatQuestionsContext.Provider value={chatQuestions}>
+          <MessageList
+            contextStatus={contextStatus}
+            messages={messages}
+            messageTimes={messageTimes}
+            streaming={streaming}
+            status={status}
+            error={error}
+            reconnecting={reconnecting}
+            onReconnect={reconnect}
+            editingId={editingId}
+            speech={messageSpeech}
+            refreshing={refreshingMessages}
+            onRefresh={isNew || voice.busy ? undefined : refreshNow}
+            onStartEdit={startEdit}
+            onCancelEdit={cancelEdit}
+            onSaveEdit={saveEdit}
+            onOpenUIAction={
+              !voice.busy && !streaming && configured && chatQueue.messages.length === 0
+                ? submitOpenUIAction
+                : undefined
+            }
+            onRegenerate={regenerateMessage}
+            onContinue={continueMessage}
+            onFork={forkingSupported ? forkMessage : undefined}
+            onImageReference={
+              !voice.busy && imageAvailable && imageCapability?.supportsEditing !== false
+                ? referenceImage
+                : undefined
+            }
+            localAnchorRequestKey={localAnchorRequestKey}
+          />
+        </ChatQuestionsContext.Provider>
       )}
 
       <View

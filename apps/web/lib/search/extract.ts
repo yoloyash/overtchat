@@ -2,11 +2,14 @@ import "server-only";
 import type { UIMessagePart, UIDataTypes, UITools } from "ai";
 import {
   webSearchResults,
+  answeredQuestion,
   isDocumentOutput,
   isDocumentToolPart,
   isOpenUIToolPart,
+  isQuestionToolPart,
   openUIFallbackText,
   joinContinuationTextParts,
+  questionAnswerRows,
   type PersistedWebSearchOutput,
 } from "@overtchat/shared";
 import { stripCitationMarkers } from "@/lib/citations";
@@ -22,6 +25,20 @@ export function extractSearchText(parts: AnyPart[]): string {
       out.push(openUIFallbackText(p));
     } else if (isDocumentToolPart(p) && isDocumentOutput(p.output)) {
       out.push(p.output.title, p.output.content);
+    } else if (isQuestionToolPart(p) && p.input) {
+      for (const question of p.input.questions) {
+        out.push(question.title);
+        for (const field of question.fields) out.push(field.label);
+      }
+      const answered = answeredQuestion(p);
+      if (answered) {
+        for (const row of questionAnswerRows(p.input, answered, {
+          yes: "Yes",
+          no: "No",
+        })) {
+          out.push(row.value);
+        }
+      }
     } else if (p.type === "reasoning" && typeof p.text === "string") {
       out.push(p.text);
     } else if (p.type === "tool-web_search") {

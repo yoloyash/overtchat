@@ -11,6 +11,7 @@ import {
   type DocumentVersion,
 } from "./documents";
 import { isGeneratedImage, isImageToolPart } from "./images";
+import { answeredQuestion, isQuestionToolPart } from "./chat-questions";
 
 /** A saved file the file panel can show. Attachments and generated images
  * have no recorded size. */
@@ -37,18 +38,17 @@ export function conversationFiles(
 ): ConversationFiles {
   const outputs = new Map<string, ConversationOutput>();
   const uploads = new Map<string, PanelFile>();
+  const addUpload = (url: string, mediaType: string, filename?: string) => {
+    const id = UPLOAD_URL.exec(url)?.[1];
+    if (id) uploads.set(id, { id, url, name: filename || t("chat.queue.attachmentFallback"), mediaType });
+  };
   for (const message of messages) {
     for (const part of message.parts) {
       if (part.type === "file") {
-        const id = UPLOAD_URL.exec(part.url)?.[1];
-        if (id) {
-          uploads.set(id, {
-            id,
-            url: part.url,
-            name: part.filename || t("chat.queue.attachmentFallback"),
-            mediaType: part.mediaType,
-          });
-        }
+        addUpload(part.url, part.mediaType, part.filename);
+      } else if (isQuestionToolPart(part)) {
+        for (const file of answeredQuestion(part)?.files ?? [])
+          addUpload(file.url, file.mediaType, file.filename);
       } else if (isCodeExecutionPart(part)) {
         // A run's file replaces an earlier run's file of the same name and
         // moves up to where it was last saved.
