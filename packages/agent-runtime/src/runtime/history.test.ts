@@ -3,7 +3,10 @@ import {
   agentForkMessageId,
   agentPromptWithHistory,
 } from "@overtchat/agent-bridge";
-import { buildAgentForkContext } from "@overtchat/shared/agent-history";
+import {
+  agentForkTitle,
+  buildAgentForkContext,
+} from "@overtchat/shared/agent-history";
 
 describe("fork conversation history", () => {
   it.each([
@@ -247,6 +250,12 @@ describe("fork conversation history", () => {
       "# Context from a previous session",
     );
     expect(named).not.toContain("# Conversation context");
+  });
+  it("names a fork after its session, marked as a fork", () => {
+    expect(agentForkTitle("  Parser cleanup ")).toBe("Parser cleanup (fork)");
+    expect(agentForkTitle("x".repeat(300))).toBe(`${"x".repeat(113)} (fork)`);
+    expect(agentForkTitle("  ")).toBeNull();
+    expect(agentForkTitle(undefined)).toBeNull();
   });
   it("shares the same history boundary for ID-less providers and grouped turns", () => {
     const assistant = {

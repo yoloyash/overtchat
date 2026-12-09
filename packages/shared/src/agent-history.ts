@@ -7,6 +7,23 @@ import {
 
 export const AGENT_HISTORY_MAX_CHARS = 180_000;
 
+const FORK_TITLE_SUFFIX = " (fork)";
+const SESSION_NAME_MAX_CHARS = 120;
+
+/**
+ * A fork is named after its session, marked so the two can be told apart in a
+ * list. One without a name stays without, so the agent names it as usual.
+ */
+export function agentForkTitle(name: string | null | undefined): string | null {
+  const base = name?.trim();
+  if (!base) return null;
+  return (
+    base
+      .slice(0, SESSION_NAME_MAX_CHARS - FORK_TITLE_SUFFIX.length)
+      .trimEnd() + FORK_TITLE_SUFFIX
+  );
+}
+
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === "object"
     ? (value as Record<string, unknown>)
