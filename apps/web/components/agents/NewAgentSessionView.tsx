@@ -56,7 +56,7 @@ export function NewAgentSessionView({
   workspacePath,
   forkId,
   chooseWorkspace,
-  escalation,
+  handoff,
 }: {
   provider: AgentProviderId;
   workspaceId: string;
@@ -66,8 +66,8 @@ export function NewAgentSessionView({
   forkId: string | null;
   /** Focus the folder picker so a fork can move to another workspace. */
   chooseWorkspace: boolean;
-  /** A chat escalation, not an agent fork: no agent is chosen yet. */
-  escalation: boolean;
+  /** A chat handoff, not an agent fork: no agent is chosen yet. */
+  handoff: boolean;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -347,12 +347,12 @@ export function NewAgentSessionView({
                 connections={connections.data ?? []}
                 workspaceId={workspaceId}
                 provider={provider}
-                // A fork keeps its agent; an escalation may still choose one.
-                lockedProvider={forkId && !escalation ? provider : null}
+                // A fork keeps its agent; a handoff may still choose one.
+                lockedProvider={forkId && !handoff ? provider : null}
                 fork={forkId}
-                escalate={escalation}
+                handoff={handoff}
                 focusWorkspace={chooseWorkspace}
-                defaultOpenWorkspace={escalation && chooseWorkspace}
+                defaultOpenWorkspace={handoff && chooseWorkspace}
               />
             ) : (
               <p className="truncate px-2 text-sm leading-7 text-muted-foreground">

@@ -68,7 +68,7 @@ export function MessageList({
   onRegenerate,
   onContinue,
   onFork,
-  onEscalate,
+  onHandOff,
   onImageReference,
   onOpenUIAction,
   onQuote,
@@ -98,7 +98,7 @@ export function MessageList({
   /** Starts a chat from the conversation up to a reply. */
   onFork?: (id: string) => void;
   /** Starts an agent session from the conversation up to a reply. */
-  onEscalate?: (id: string) => void;
+  onHandOff?: (id: string) => void;
   onImageReference?: (file: FileUIPart) => void;
   onOpenUIAction?: (action: OpenUIAction) => void;
   /** Stages selected transcript text as a quote for the next message. */
@@ -275,7 +275,7 @@ export function MessageList({
                       onRegenerate={onRegenerate}
                       onContinue={isLast && canContinueMessage(message) ? onContinue : undefined}
                       onFork={onFork}
-                      onEscalate={onEscalate}
+                      onHandOff={onHandOff}
                       onImageReference={onImageReference}
                       onOpenUIAction={onOpenUIAction}
                       openuiStates={openuiStates}

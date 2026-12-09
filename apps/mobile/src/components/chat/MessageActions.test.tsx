@@ -33,7 +33,7 @@ import { MessageActions } from "./MessageActions";
 import { MessageMenu } from "./MessageMenu";
 
 const FORK_LABEL = "Fork from this response";
-const ESCALATE_LABEL = "Escalate to agent";
+const HAND_OFF_LABEL = "Hand off to agent";
 
 let root: Root;
 let container: HTMLElement;
@@ -85,23 +85,23 @@ it("leaves the fork out where a reply cannot fork", async () => {
   expect(button(FORK_LABEL)).toBeNull();
 });
 
-it("offers escalation to an agent session", async () => {
-  const onEscalate = vi.fn();
+it("offers handoff to an agent session", async () => {
+  const onHandOff = vi.fn();
   await render(
     <MessageActions
       copied={false}
       onCopy={() => {}}
-      onEscalate={onEscalate}
+      onHandOff={onHandOff}
     />,
   );
 
-  await act(async () => button(ESCALATE_LABEL)!.click());
-  expect(onEscalate).toHaveBeenCalledOnce();
+  await act(async () => button(HAND_OFF_LABEL)!.click());
+  expect(onHandOff).toHaveBeenCalledOnce();
 });
 
-it("leaves escalation out where the reader cannot start an agent", async () => {
+it("leaves handoff out where the reader cannot start an agent", async () => {
   await render(<MessageActions copied={false} onCopy={() => {}} />);
-  expect(button(ESCALATE_LABEL)).toBeNull();
+  expect(button(HAND_OFF_LABEL)).toBeNull();
 });
 
 it("lists the fork in a reply's long-press menu", async () => {
@@ -126,14 +126,14 @@ it("lists the fork in a reply's long-press menu", async () => {
   expect(onClose).toHaveBeenCalledOnce();
 });
 
-it("lists escalation in a reply's long-press menu", async () => {
+it("lists handoff in a reply's long-press menu", async () => {
   const onSelect = vi.fn();
   const onClose = vi.fn();
   await render(
     <MessageMenu
       from={null}
       visible
-      actions={["copy", "regenerate", "escalate"]}
+      actions={["copy", "regenerate", "handOff"]}
       placement="bottom"
       onSelect={onSelect}
       onClose={onClose}
@@ -141,9 +141,9 @@ it("lists escalation in a reply's long-press menu", async () => {
   );
 
   const item = [...container.querySelectorAll("button")].find(
-    (candidate) => candidate.textContent === ESCALATE_LABEL,
+    (candidate) => candidate.textContent === HAND_OFF_LABEL,
   );
   await act(async () => item!.click());
-  expect(onSelect).toHaveBeenCalledExactlyOnceWith("escalate");
+  expect(onSelect).toHaveBeenCalledExactlyOnceWith("handOff");
   expect(onClose).toHaveBeenCalledOnce();
 });

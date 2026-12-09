@@ -57,7 +57,7 @@ export function AgentSetupPicker({
   provider,
   lockedProvider = null,
   fork = null,
-  escalate = false,
+  handoff = false,
   focusWorkspace = false,
   defaultOpenWorkspace = false,
 }: {
@@ -70,11 +70,11 @@ export function AgentSetupPicker({
   lockedProvider?: AgentProviderId | null;
   /** The forked conversation to carry along when the setup changes. */
   fork?: string | null;
-  /** The draft is a chat escalation, whose agent stays open. */
-  escalate?: boolean;
+  /** The draft is a chat handoff, whose agent stays open. */
+  handoff?: boolean;
   /** Land on the folder pill, for moving a fork elsewhere. */
   focusWorkspace?: boolean;
-  /** Open the folder list, for choosing where an escalation lands. */
+  /** Open the folder list, for choosing where a handoff lands. */
   defaultOpenWorkspace?: boolean;
 }) {
   const { t } = useTranslation();
@@ -115,7 +115,7 @@ export function AgentSetupPicker({
         workspaceId: agent.workspaceId,
         provider: agent.provider,
         fork: fork ?? undefined,
-        escalate: escalate ? "1" : undefined,
+        handoff: handoff ? "1" : undefined,
       },
       replace: true,
     });

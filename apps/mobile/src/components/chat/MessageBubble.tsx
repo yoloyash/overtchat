@@ -56,7 +56,7 @@ function MessageBubbleView({
   onRegenerate,
   onContinue,
   onFork,
-  onEscalate,
+  onHandOff,
   onImageReference,
   onOpenUIAction,
   openuiStates,
@@ -79,7 +79,7 @@ function MessageBubbleView({
   /** Starts a chat from the conversation up to this reply. */
   onFork?: (id: string) => void;
   /** Hands the conversation up to this reply to a new agent session. */
-  onEscalate?: (id: string) => void;
+  onHandOff?: (id: string) => void;
   onImageReference?: (file: FileUIPart) => void;
   onOpenUIAction?: (action: OpenUIAction) => void;
   openuiStates?: Map<string, OpenUIFormState>;
@@ -236,7 +236,7 @@ function MessageBubbleView({
             "regenerate",
             ...(onContinue ? ["continue" as const] : []),
             ...(onFork ? ["fork" as const] : []),
-            ...(onEscalate ? ["escalate" as const] : []),
+            ...(onHandOff ? ["handOff" as const] : []),
           ]
       : [];
   function onAssistantMenuSelect(action: MessageAction) {
@@ -244,7 +244,7 @@ function MessageBubbleView({
     else if (action === "regenerate") onRegenerate(message.id);
     else if (action === "continue") onContinue?.(message.id);
     else if (action === "fork") onFork?.(message.id);
-    else if (action === "escalate") onEscalate?.(message.id);
+    else if (action === "handOff") onHandOff?.(message.id);
   }
 
   function openAssistantMenu() {
@@ -375,8 +375,8 @@ function MessageBubbleView({
               readOnly || !onContinue ? undefined : () => onContinue(message.id)
             }
             onFork={readOnly || !onFork ? undefined : () => onFork(message.id)}
-            onEscalate={
-              readOnly || !onEscalate ? undefined : () => onEscalate(message.id)
+            onHandOff={
+              readOnly || !onHandOff ? undefined : () => onHandOff(message.id)
             }
             onSpeak={
               text ? () => void speech.play(message.id, text) : undefined

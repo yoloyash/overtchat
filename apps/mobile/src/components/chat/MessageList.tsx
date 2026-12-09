@@ -79,7 +79,7 @@ export function MessageList({
   onRegenerate,
   onContinue,
   onFork,
-  onEscalate,
+  onHandOff,
   onImageReference,
   onOpenUIAction,
   localAnchorRequestKey,
@@ -106,7 +106,7 @@ export function MessageList({
   /** Starts a chat from the conversation up to a reply. */
   onFork?: (id: string) => void;
   /** Hands the conversation up to this reply to a new agent session. */
-  onEscalate?: (id: string) => void;
+  onHandOff?: (id: string) => void;
   onImageReference?: (file: FileUIPart) => void;
   onOpenUIAction?: (action: OpenUIAction) => void;
   localAnchorRequestKey: number;
@@ -140,7 +140,7 @@ export function MessageList({
       contextStatus,
       editingId,
       forkable: onFork !== undefined,
-      escalatable: onEscalate !== undefined,
+      canHandOff: onHandOff !== undefined,
       language: i18n.language,
       messageTimes,
       readOnly,
@@ -153,7 +153,7 @@ export function MessageList({
       contextStatus,
       editingId,
       onFork,
-      onEscalate,
+      onHandOff,
       i18n.language,
       messageTimes,
       readOnly,
@@ -315,7 +315,7 @@ export function MessageList({
                       : undefined
                   }
                   onFork={onFork}
-                  onEscalate={onEscalate}
+                  onHandOff={onHandOff}
                   onImageReference={onImageReference}
                   onOpenUIAction={onOpenUIAction}
                   openuiStates={openuiStates}

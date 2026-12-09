@@ -14,7 +14,7 @@ import {
 import { Streamdown } from "streamdown";
 import { useMarkdownLabels } from "@/lib/chat/useMarkdownLabels";
 import {
-  Bot,
+  SquareTerminal,
   Check,
   Copy,
   GitBranch,
@@ -104,7 +104,7 @@ export function MessageBubble({
   onRegenerate,
   onContinue,
   onFork,
-  onEscalate,
+  onHandOff,
   onImageReference,
   onOpenUIAction,
   openuiStates,
@@ -128,7 +128,7 @@ export function MessageBubble({
   /** Starts a chat from the conversation up to this reply. */
   onFork?: (id: string) => void;
   /** Starts an agent session from the conversation up to this reply. */
-  onEscalate?: (id: string) => void;
+  onHandOff?: (id: string) => void;
   onImageReference?: (file: FileUIPart) => void;
   onOpenUIAction?: (action: OpenUIAction) => void;
   openuiStates?: Map<string, OpenUIFormState>;
@@ -215,7 +215,7 @@ export function MessageBubble({
       onRegenerate={onRegenerate}
       onContinue={onContinue}
       onFork={onFork}
-      onEscalate={onEscalate}
+      onHandOff={onHandOff}
       onImageReference={onImageReference}
       onOpenUIAction={onOpenUIAction}
       openuiStates={openuiStates}
@@ -266,7 +266,7 @@ function AssistantBubble({
   onRegenerate,
   onContinue,
   onFork,
-  onEscalate,
+  onHandOff,
   onImageReference,
   onOpenUIAction,
   openuiStates,
@@ -285,7 +285,7 @@ function AssistantBubble({
   onRegenerate?: (id: string) => void;
   onContinue?: (id: string) => void;
   onFork?: (id: string) => void;
-  onEscalate?: (id: string) => void;
+  onHandOff?: (id: string) => void;
   onImageReference?: (file: FileUIPart) => void;
   onOpenUIAction?: (action: OpenUIAction) => void;
   openuiStates?: Map<string, OpenUIFormState>;
@@ -448,11 +448,11 @@ function AssistantBubble({
               icon={<GitBranch className="size-3.5" />}
             />
           )}
-          {!readOnly && onEscalate && (
+          {!readOnly && onHandOff && (
             <ActionButton
-              label={t("chat.messages.escalateToAgent")}
-              onClick={() => onEscalate(message.id)}
-              icon={<Bot className="size-3.5" />}
+              label={t("chat.messages.handOffToAgent")}
+              onClick={() => onHandOff(message.id)}
+              icon={<SquareTerminal className="size-3.5" />}
             />
           )}
           {showStats && stats && <StatsPopover stats={stats} />}

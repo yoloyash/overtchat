@@ -183,6 +183,13 @@ export const chat = {
     continueResponse: "Antwort fortsetzen",
     forkFromResponse: "Von dieser Antwort forken",
     forkFailed: "Chat konnte nicht geforkt werden",
+    handOffToAgent: "An Agenten übergeben",
+    handOffFailed: "Übergabe an den Agenten fehlgeschlagen",
+    handOffMessageMissing:
+      "Diese Antwort ist nicht mehr verfügbar. Versuche es erneut.",
+    handOffNoAgents: "Keine Agenten-Arbeitsbereiche verfügbar",
+    handOffNoAgentsHint:
+      "Richte zuerst eine Agentenverbindung mit einem Ordner ein und versuche es dann erneut.",
     editMessage: "Nachricht bearbeiten",
     copyFailedTitle: "Kopieren fehlgeschlagen",
     copyFailedDescription:

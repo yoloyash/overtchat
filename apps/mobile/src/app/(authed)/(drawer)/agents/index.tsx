@@ -56,7 +56,7 @@ export default function NewAgentScreen() {
     provider?: string;
     fork?: string;
     chooseWorkspace?: string;
-    escalate?: string;
+    handoff?: string;
   }>();
   const { colors } = useTheme();
   const connections = useAgentConnections();
@@ -146,7 +146,7 @@ export default function NewAgentScreen() {
       folder={folder}
       chooseWorkspace={params.chooseWorkspace === "1"}
       fork={params.fork}
-      escalation={params.escalate === "1"}
+      handoff={params.handoff === "1"}
     />
   );
 }
@@ -158,7 +158,7 @@ function NewAgent({
   folder,
   fork,
   chooseWorkspace,
-  escalation = false,
+  handoff = false,
 }: {
   setups: AgentSetup[];
   workspace: string;
@@ -166,8 +166,8 @@ function NewAgent({
   folder: AgentSetup;
   fork?: string;
   chooseWorkspace?: boolean;
-  /** The draft is a chat escalation, whose agent stays open. */
-  escalation?: boolean;
+  /** The draft is a chat handoff, whose agent stays open. */
+  handoff?: boolean;
 }) {
   const { t } = useTranslation();
   const { colors, fonts } = useTheme();
@@ -424,8 +424,8 @@ function NewAgent({
           workspaceId={workspace}
           provider={provider}
           // A fork keeps its agent: history only reads back on the same one.
-          // An escalation may still choose another agent.
-          lockedProvider={draft.forkContext && !escalation ? provider : null}
+          // A handoff may still choose another agent.
+          lockedProvider={draft.forkContext && !handoff ? provider : null}
           open={picker}
           onOpen={setPicker}
           onChange={(setup) =>

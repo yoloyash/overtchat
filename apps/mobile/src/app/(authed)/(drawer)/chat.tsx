@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useChat } from "@ai-sdk/react";
 import {
   ChatReplyTransport,
-  buildChatEscalationContext,
+  buildChatHandoffContext,
   hasScheduledTaskChange,
   hasSuccessfulMemoryMutation,
   modelSupportsChatReasoningLevel,
@@ -14,7 +14,7 @@ import {
 import { i18n } from "@overtchat/shared/i18n";
 import { useTranslation } from "react-i18next";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as DocumentPicker from "expo-document-picker";
 import * as Crypto from "expo-crypto";
 import * as ImagePicker from "expo-image-picker";
@@ -81,7 +81,7 @@ import { replyLifecycle } from "@/lib/chat/replyLifecycle";
 import { useChatGeneration } from "@/lib/chat/useChatGeneration";
 import { useChatMessages } from "@/lib/queries/chatMessages";
 import { fetchAgentConnections } from "@/lib/queries/agents";
-import { recentAgentSetups } from "@/lib/agents/setups";
+import { hasSeveralAgentFolders, recentAgentSetups } from "@/lib/agents/setups";
 import { writeAgentDraft } from "@/lib/agents/drafts";
 import { useModelConfigs } from "@/lib/queries/modelConfigs";
 import { useOptionalProject } from "@/lib/queries/projects";
@@ -223,7 +223,7 @@ function ChatSurface({
   const keyboardVisible = useKeyboardState((state) => state.isVisible);
   const { startNewChat, openChat } = useChatSession();
   const forkChat = useForkChat();
-  const escalating = useRef(false);
+  const handingOff = useRef(false);
   const qc = useQueryClient();
   const baseURL = useMemo(() => getApiBase(), []);
   const session = useAuthSession();
@@ -852,22 +852,34 @@ function ChatSurface({
     );
   }
 
-  function handleEscalate(messageId: string) {
-    if (voice.busy || streaming || !chatPersisted || escalating.current) return;
-    escalating.current = true;
-    void startEscalation(messageId)
+  // Handing off needs an agent to hand to. The drawer refreshes this list
+  // while it is open; here it is read once, without polling.
+  const { data: hasAgentSetups = false } = useQuery({
+    queryKey: queryKeys.agentConnections(baseURL),
+    queryFn: fetchAgentConnections,
+    enabled: isAdmin,
+    staleTime: Infinity,
+    retry: false,
+    select: (connections) =>
+      connections.some((connection) => connection.workspaces.length > 0),
+  });
+
+  function handleHandOff(messageId: string) {
+    if (voice.busy || streaming || !chatPersisted || handingOff.current) return;
+    handingOff.current = true;
+    void startHandOff(messageId)
       .catch(() =>
         toastError(
-          t("chat.messages.escalateFailed"),
+          t("chat.messages.handOffFailed"),
           t("chat.errors.tryAgain"),
         ),
       )
       .finally(() => {
-        escalating.current = false;
+        handingOff.current = false;
       });
   }
 
-  async function startEscalation(messageId: string) {
+  async function startHandOff(messageId: string) {
     let connections: Awaited<ReturnType<typeof fetchAgentConnections>>;
     try {
       connections = await qc.fetchQuery({
@@ -876,32 +888,29 @@ function ChatSurface({
       });
     } catch {
       toastError(
-        i18n.t("chat.messages.escalateFailed"),
-        i18n.t("chat.errors.tryAgain"),
+        t("chat.messages.handOffFailed"),
+        t("chat.errors.tryAgain"),
       );
       return;
     }
-    const target = recentAgentSetups(connections, t)[0];
+    const setups = recentAgentSetups(connections, t);
+    const target = setups[0];
     if (!target) {
       toastError(
-        t("chat.messages.escalateNoAgents"),
-        t("chat.messages.escalateNoAgentsHint"),
+        t("chat.messages.handOffNoAgents"),
+        t("chat.messages.handOffNoAgentsHint"),
       );
       return;
     }
-    const context = buildChatEscalationContext(
+    const context = buildChatHandoffContext(
       messages,
       messageId,
       chatItem.title ?? undefined,
     );
     if (!context.ok) {
       toastError(
-        t("chat.messages.escalateFailed"),
-        t(
-          context.reason === "too-large"
-            ? "chat.messages.escalateTooLarge"
-            : "chat.messages.escalateMessageMissing",
-        ),
+        t("chat.messages.handOffFailed"),
+        t("chat.messages.handOffMessageMissing"),
       );
       return;
     }
@@ -917,7 +926,7 @@ function ChatSurface({
     });
     if (!stored) {
       toastError(
-        t("chat.messages.escalateFailed"),
+        t("chat.messages.handOffFailed"),
         t("chat.errors.tryAgain"),
       );
       return;
@@ -928,8 +937,9 @@ function ChatSurface({
         workspace: target.workspaceId,
         provider: target.provider,
         fork: draftId,
-        chooseWorkspace: "1",
-        escalate: "1",
+        // The most recent folder is only a guess; offer the others, if any.
+        chooseWorkspace: hasSeveralAgentFolders(setups) ? "1" : "0",
+        handoff: "1",
       },
     });
   }
@@ -986,7 +996,7 @@ function ChatSurface({
   const regenerateMessage = useStableEvent(handleRegenerate);
   const continueMessage = useStableEvent(handleContinue);
   const forkMessage = useStableEvent(handleFork);
-  const escalateMessage = useStableEvent(handleEscalate);
+  const handOffMessage = useStableEvent(handleHandOff);
   const submitOpenUIAction = useStableEvent((action: OpenUIAction) =>
     handleSubmit(action.message, [], action),
   );
@@ -1125,8 +1135,8 @@ function ChatSurface({
           onRegenerate={regenerateMessage}
           onContinue={continueMessage}
           onFork={forkingSupported ? forkMessage : undefined}
-          onEscalate={
-            isAdmin && chatPersisted ? escalateMessage : undefined
+          onHandOff={
+            hasAgentSetups && chatPersisted ? handOffMessage : undefined
           }
           onImageReference={
             !voice.busy && imageAvailable && imageCapability?.supportsEditing !== false

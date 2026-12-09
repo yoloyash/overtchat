@@ -144,13 +144,13 @@ export const newAgentSessionRoute = createRoute({
     provider?: string;
     fork?: string;
     chooseWorkspace?: string;
-    escalate?: string;
+    handoff?: string;
   } => ({
     workspaceId: optionalString(search.workspaceId),
     provider: optionalString(search.provider),
     fork: optionalString(search.fork),
     chooseWorkspace: optionalString(search.chooseWorkspace),
-    escalate: optionalString(search.escalate),
+    handoff: optionalString(search.handoff),
   }),
   beforeLoad: ({ context }) => {
     if (!context.isAdmin) throw redirect({ to: "/" });
@@ -178,7 +178,7 @@ export const newAgentSessionRoute = createRoute({
   component: withPages(
     function NewAgentSessionPage() {
       const { provider, workspace } = newAgentSessionRoute.useLoaderData();
-      const { fork, chooseWorkspace, escalate } = newAgentSessionRoute.useSearch();
+      const { fork, chooseWorkspace, handoff } = newAgentSessionRoute.useSearch();
       return (
         <NewAgentSessionView
           key={`${workspace.id}:${provider}:${fork ?? ""}`}
@@ -188,7 +188,7 @@ export const newAgentSessionRoute = createRoute({
           workspacePath={workspace.path}
           forkId={fork ?? null}
           chooseWorkspace={chooseWorkspace === "1"}
-          escalation={escalate === "1"}
+          handoff={handoff === "1"}
         />
       );
     },

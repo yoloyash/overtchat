@@ -53,7 +53,7 @@ function persist(): boolean {
 
 /**
  * Stores a draft for a screen that is about to open. The chat screen uses this
- * to hand an escalation's context to the new agent session before navigating.
+ * to pass a handoff's context to the new agent session before navigating.
  */
 export function writeAgentDraft(
   id: string,

@@ -31,7 +31,7 @@ export * from "./errors";
 export * from "./two-factor";
 export * from "./sign-in";
 export * from "./chat-continuation";
-export * from "./chat-escalation";
+export * from "./chat-handoff";
 export * from "./chat-queue";
 export * from "./chat-generation";
 export * from "./chat-reply-transport";
