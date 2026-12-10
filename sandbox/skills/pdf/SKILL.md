@@ -9,7 +9,7 @@ description: Extract text and tables from PDFs, merge, split or rotate pages, re
 - Text with layout: `pdfplumber.open(path)`, then `page.extract_text()` per page.
 - Tables: `page.extract_tables()`; check the result, because merged cells and headers often need cleanup in pandas.
 - Command line: `pdftotext -layout input.pdf -` prints text quickly.
-- Scanned pages have no text layer. On the full image, render them (`pdftoppm -r 200 -png in.pdf /mnt/data/tmp/page`) and run `pytesseract.image_to_string` on each image.
+- For scanned pages, render the pages you need with `pdftoppm` and read each image with `tesseract image.png stdout -l eng+deu`.
 
 ## Change
 - Merge, split, reorder or rotate with pypdf: `PdfReader`, `PdfWriter`, `writer.add_page(page)`, `page.rotate(90)`.

@@ -44,6 +44,7 @@ MAX_RUNS = int(os.environ.get("SANDBOX_MAX_RUNS", "4"))
 MEMORY_BYTES = int(os.environ.get("SANDBOX_MEMORY_MB", "4096")) * 1024 * 1024
 DEFAULT_TIMEOUT = int(os.environ.get("SANDBOX_TIMEOUT_SECONDS", "60"))
 MAX_TIMEOUT = int(os.environ.get("SANDBOX_MAX_TIMEOUT_SECONDS", "300"))
+MAX_QUEUE_TIMEOUT = 30
 MAX_PROCESSES = 64
 MAX_FILE_BYTES = 100 * 1024 * 1024
 MAX_REQUEST_BYTES = 160 * 1024 * 1024
@@ -262,6 +263,11 @@ def run(payload: dict) -> dict:
         raise RequestError(
             HTTPStatus.BAD_REQUEST, f"timeout_seconds must be 1 to {MAX_TIMEOUT}."
         )
+    queue_timeout = payload.get("queue_timeout_seconds", MAX_QUEUE_TIMEOUT)
+    if not isinstance(queue_timeout, int) or isinstance(queue_timeout, bool) or not 0 <= queue_timeout <= MAX_QUEUE_TIMEOUT:
+        raise RequestError(
+            HTTPStatus.BAD_REQUEST, f"queue_timeout_seconds must be 0 to {MAX_QUEUE_TIMEOUT}."
+        )
     inputs = payload.get("files", [])
     if not isinstance(inputs, list) or len(inputs) > MAX_INPUT_FILES:
         raise RequestError(
@@ -284,7 +290,7 @@ def run(payload: dict) -> dict:
             raise RequestError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "Input files are too large.")
         decoded[name] = data
 
-    uid = POOL.acquire(timeout=30)
+    uid = POOL.acquire(timeout=queue_timeout)
     root = RUNS_DIR / secrets.token_hex(12)
     try:
         os.mkdir(root, 0o700)
@@ -525,6 +531,7 @@ def main() -> None:
         "limits": {
             "timeout_seconds": DEFAULT_TIMEOUT,
             "max_timeout_seconds": MAX_TIMEOUT,
+            "max_queue_timeout_seconds": MAX_QUEUE_TIMEOUT,
             "memory_mb": MEMORY_BYTES // (1024 * 1024),
             "max_input_bytes": MAX_INPUT_BYTES,
             "max_output_files": MAX_OUTPUT_FILES,

@@ -11,6 +11,7 @@ export interface SandboxInfo {
   limits: {
     timeout_seconds: number;
     max_timeout_seconds: number;
+    max_queue_timeout_seconds?: number;
     max_input_bytes: number;
     max_output_files: number;
     max_output_bytes: number;
@@ -46,7 +47,11 @@ export interface SandboxRunResult {
   skipped_files: Array<{ path: string; reason: string }>;
 }
 
-export class SandboxError extends Error {}
+export class SandboxError extends Error {
+  constructor(message: string, readonly status?: number) {
+    super(message);
+  }
+}
 
 const HEALTH_TIMEOUT_MS = 3_000;
 const AVAILABLE_TTL_MS = 60_000;
@@ -166,7 +171,7 @@ export async function getCodeExecutionCapability(): Promise<CodeExecutionCapabil
 }
 
 export async function runInSandbox(
-  request: { code: string; files: SandboxFile[]; timeoutSeconds?: number },
+  request: { code: string; files: SandboxFile[]; timeoutSeconds?: number; queueTimeoutSeconds?: number },
   signal?: AbortSignal,
 ): Promise<SandboxRunResult> {
   const url = sandboxUrl();
@@ -181,6 +186,9 @@ export async function runInSandbox(
         language: "python",
         files: request.files,
         ...(request.timeoutSeconds ? { timeout_seconds: request.timeoutSeconds } : {}),
+        ...(request.queueTimeoutSeconds !== undefined
+          ? { queue_timeout_seconds: request.queueTimeoutSeconds }
+          : {}),
       }),
       signal,
       cache: "no-store",
@@ -199,6 +207,7 @@ export async function runInSandbox(
     if (response.status >= 500) invalidateSandboxStatus();
     throw new SandboxError(
       body?.error ?? `The code sandbox returned HTTP ${response.status}.`,
+      response.status,
     );
   }
   return body;
