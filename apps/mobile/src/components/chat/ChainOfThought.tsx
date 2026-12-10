@@ -131,7 +131,7 @@ function ChainOfThoughtView({
 }) {
   const { colors, fonts } = useTheme();
   const { t } = useTranslation();
-  const { activityPanel, expandThinking } = useChatPreferences();
+  const { activityPanel } = useChatPreferences();
   const [toggled, setToggled] = useLayoutState<boolean | null>(null);
   const open = toggled ?? (activityPanel === "always" || (activityPanel === "live" && streaming));
   const [thoughtOverrides, setThoughtOverrides] = useLayoutState<Record<number, boolean>>({});
@@ -194,7 +194,7 @@ function ChainOfThoughtView({
   const onlyThought = steps.length === 1 && firstStep && isReasoning(firstStep.part)
     ? { part: firstStep.part, index: firstStep.index }
     : null;
-  const expanded = onlyThought ? thoughtOverrides[onlyThought.index] ?? expandThinking : open;
+  const expanded = onlyThought ? thoughtOverrides[onlyThought.index] ?? false : open;
 
   return (
     <View style={styles.wrap}>
@@ -245,7 +245,7 @@ function ChainOfThoughtView({
               part={part}
               isLast={i === steps.length - 1}
               index={index}
-              thoughtOpen={thoughtOverrides[index] ?? expandThinking}
+              thoughtOpen={thoughtOverrides[index] ?? false}
               onThoughtToggle={setThoughtOpen}
             />
           ))}

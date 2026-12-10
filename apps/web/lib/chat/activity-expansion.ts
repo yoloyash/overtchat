@@ -11,10 +11,6 @@ const DEFAULT_ACTIVITY_PANEL: ActivityPanelPreference = "live";
 /** The old two-state setting: true meant the panel stayed open by default. */
 const LEGACY_EXPAND_ACTIVITY_STORAGE_KEY = "overtchat_expand_activity";
 
-/** Show the text of each visible thought by default. */
-export const EXPAND_THINKING_STORAGE_KEY = "overtchat_expand_thinking";
-export const DEFAULT_EXPAND_THINKING = false;
-
 function parseActivityPanel(value: unknown): ActivityPanelPreference | null {
   return value === "never" || value === "live" || value === "always"
     ? value

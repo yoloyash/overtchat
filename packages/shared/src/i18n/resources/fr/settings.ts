@@ -8,19 +8,14 @@ export const settings: Translation["settings"] = {
       title: "Messages",
       description: "Choisissez les détails qui apparaissent dans vos chats.",
       activityPanel: {
-        title: "Fil d’activité",
+        title: "Réflexion et outils",
         description:
-          "Quand les étapes d’outils et de recherche d’une réponse s’ouvrent.",
+          "Sur clic : la réflexion et les étapes d’outils restent fermées jusqu’à ce que vous les ouvriez. Pendant la réponse : elles sont ouvertes tant que la réponse s’écrit, puis se referment. Toujours ouvert : elles restent ouvertes.",
         options: {
           never: "Sur clic",
           live: "Pendant la réponse",
           always: "Toujours ouvert",
         },
-      },
-      expandThinking: {
-        title: "Développer le texte de réflexion",
-        description:
-          "Affiche le texte de réflexion complet au lieu d’un aperçu sur une ligne. Chaque pensée reste accessible au clic.",
       },
       messageStats: {
         title: "Statistiques des messages",
@@ -170,10 +165,6 @@ export const settings: Translation["settings"] = {
     },
     chat: {
       messagesDescription: "Préférences d’affichage pour cet appareil.",
-      activityPanelDetail:
-        "Ouvre le fil uniquement sur clic, pendant la réponse ou toujours.",
-      expandThinkingDetail:
-        "Affiche le texte de réflexion complet au lieu d’une ligne ; touche une pensée pour l’ouvrir.",
       messageStatsDetail:
         "Date et heure, nombre de tokens et vitesse de génération sous les réponses.",
       contextMeterDetail:

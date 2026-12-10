@@ -129,8 +129,10 @@ test("always-open keeps the tool timeline open without expanding thoughts", asyn
 }) => {
   await signUp(page);
   await page.goto("/settings/general");
-  await page.locator("#activity-panel").click();
-  await page.getByRole("option", { name: "Always open", exact: true }).click();
+  await expect(page.getByText(/Only on click:/)).toBeVisible();
+  const always = page.getByRole("radio", { name: "Always open", exact: true });
+  await always.click();
+  await expect(always).toBeChecked();
 
   await page.goto("/chat/thinking-chat");
   await expect(page.getByText("Searched answer.", { exact: true })).toBeVisible();
@@ -148,27 +150,4 @@ test("always-open keeps the tool timeline open without expanding thoughts", asyn
   await expect(page.getByText(PLAN, { exact: true })).toBeVisible();
   await page.reload();
   await expect(toolRun).toHaveAttribute("aria-expanded", "true");
-});
-
-test("the thinking setting opens the reasoning text by default", async ({
-  page,
-}) => {
-  await signUp(page);
-  await page.goto("/settings/general");
-  const toggle = page.getByRole("switch", {
-    name: "Expand thinking text",
-    exact: true,
-  });
-  await expect(toggle).not.toBeChecked();
-  await toggle.click();
-  await expect(toggle).toBeChecked();
-
-  await page.goto("/chat/thinking-chat");
-  // The timeline stays compact until clicked, but its thought rows are open.
-  const toolRun = page.getByRole("button", { name: "Read page", exact: true });
-  await expect(toolRun).toHaveAttribute("aria-expanded", "false");
-  await toolRun.click();
-  await expect(page.getByText(PLAN, { exact: true })).toBeVisible();
-  await expect(page.getByText(CHECK, { exact: true })).toBeVisible();
-  await expect(page.getByText(ALONE, { exact: true })).toBeVisible();
 });

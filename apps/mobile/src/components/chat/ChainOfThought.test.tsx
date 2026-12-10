@@ -37,7 +37,6 @@ vi.mock("@/lib/api", () => ({ getApiBase: () => "https://server.test" }));
 vi.mock("@/lib/auth/useAuthCookie", () => ({ useAuthCookie: () => null }));
 const chatPreferences = vi.hoisted(() => ({
   activityPanel: "live" as ActivityPanelPreference,
-  expandThinking: false,
 }));
 vi.mock("@/lib/chatPreferences", () => ({
   useChatPreferences: () => chatPreferences,
@@ -135,7 +134,6 @@ afterEach(async () => {
   await act(async () => root.unmount());
   vi.unstubAllGlobals();
   chatPreferences.activityPanel = "live";
-  chatPreferences.expandThinking = false;
 });
 
 const search: SearchFilesPart = {
@@ -603,16 +601,17 @@ it("keeps the timeline closed in click-only mode while streaming", async () => {
   expect(container.textContent).not.toContain("1 match");
 });
 
-it("opens the timeline and each thought when both preferences ask for it", async () => {
+it("keeps each thought to one line when the timeline is always open", async () => {
   chatPreferences.activityPanel = "always";
-  chatPreferences.expandThinking = true;
   await act(async () => {
     root.render(<ChainOfThought parts={[thought, search]} active={false} />);
   });
-  expect(container.textContent).toContain("The report is long, so search it first.");
   expect(container.textContent).toContain("zebra protocol");
+  expect(container.textContent).not.toContain("The report is long, so search it first.");
 
-  // A tap still closes it.
+  // A tap opens one thought; a tap on the header still closes the timeline.
+  await act(async () => buttons().find((b) => b.textContent?.startsWith("Thought"))!.click());
+  expect(container.textContent).toContain("The report is long, so search it first.");
   await act(async () => buttons()[0].click());
   expect(container.textContent).not.toContain("zebra protocol");
 });

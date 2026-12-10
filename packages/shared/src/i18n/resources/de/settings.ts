@@ -6,18 +6,13 @@ export const settings = {
       title: "Nachrichten",
       description: "Wähle, welche Details in deinen Unterhaltungen erscheinen.",
       activityPanel: {
-        title: "Aktivitätsverlauf",
-        description: "Wann die Werkzeug- und Suchschritte einer Antwort geöffnet werden.",
+        title: "Reasoning und Werkzeuge",
+        description: "Nur auf Klick: Reasoning und Werkzeugschritte bleiben zugeklappt, bis du sie öffnest. Während der Antwort: Sie sind offen, solange die Antwort läuft, und klappen danach zu. Immer offen: Sie bleiben offen.",
         options: {
           never: "Nur auf Klick",
           live: "Während der Antwort",
           always: "Immer offen",
         },
-      },
-      expandThinking: {
-        title: "Denktext ausklappen",
-        description:
-          "Zeige den vollen Reasoning-Text statt einer einzeiligen Vorschau. Ein Klick öffnet jeden Gedanken weiterhin.",
       },
       messageStats: {
         title: "Nachrichtenstatistik",
@@ -164,10 +159,6 @@ export const settings = {
     },
     chat: {
       messagesDescription: "Anzeigeeinstellungen für dieses Gerät.",
-      activityPanelDetail:
-        "Öffne den Verlauf nur auf Klick, während der Antwort oder immer.",
-      expandThinkingDetail:
-        "Zeige den vollen Denktext statt einer Zeile; tippe einen Gedanken an, um ihn zu öffnen.",
       messageStatsDetail:
         "Datum und Uhrzeit, Token-Zahlen und Generierungsgeschwindigkeit unter Antworten.",
       contextMeterDetail: "Ring für das Kontextfenster in der Chat-Kopfzeile.",

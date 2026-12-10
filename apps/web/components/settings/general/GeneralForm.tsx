@@ -44,8 +44,6 @@ import {
   SESSION_COST_STORAGE_KEY,
 } from "@/lib/chat/session-cost";
 import {
-  DEFAULT_EXPAND_THINKING,
-  EXPAND_THINKING_STORAGE_KEY,
   useActivityPanelPreference,
   type ActivityPanelPreference,
 } from "@/lib/chat/activity-expansion";
@@ -88,10 +86,6 @@ export function GeneralForm() {
     DEFAULT_SESSION_COST_ENABLED,
   );
   const [activityPanel, setActivityPanel] = useActivityPanelPreference();
-  const [expandThinking, setExpandThinking] = useLocalStorage<boolean>(
-    EXPAND_THINKING_STORAGE_KEY,
-    DEFAULT_EXPAND_THINKING,
-  );
   const [fontId, setFontId] = useLocalStorage<FontId>(
     FONT_STORAGE_KEY,
     DEFAULT_FONT_ID,
@@ -122,9 +116,6 @@ export function GeneralForm() {
       label: t("settings.general.messages.activityPanel.options.always"),
     },
   ];
-  const activityPanelLabel =
-    activityPanelOptions.find((option) => option.value === activityPanel)
-      ?.label ?? activityPanel;
 
   function selectFont(next: FontId) {
     setFontId(next);
@@ -248,42 +239,16 @@ export function GeneralForm() {
         <SettingsRow
           title={t("settings.general.messages.activityPanel.title")}
           description={t("settings.general.messages.activityPanel.description")}
-          htmlFor="activity-panel"
           align="center"
           controlAlign="end"
         >
-          <Select
+          <SettingsChoiceGroup
+            label={t("settings.general.messages.activityPanel.title")}
             value={activityPanel}
             onValueChange={(next) =>
               setActivityPanel(next as ActivityPanelPreference)
             }
-          >
-            <SelectTrigger id="activity-panel" className="w-full">
-              <SelectValue>{activityPanelLabel}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {activityPanelOptions.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </SettingsRow>
-
-        <SettingsRow
-          title={t("settings.general.messages.expandThinking.title")}
-          description={t("settings.general.messages.expandThinking.description")}
-          htmlFor="expand-thinking"
-          align="center"
-          controlAlign="end"
-          layout="toggle"
-        >
-          <Switch
-            id="expand-thinking"
-            checked={expandThinking}
-            onCheckedChange={(next) => setExpandThinking(next)}
-            aria-label={t("settings.general.messages.expandThinking.title")}
+            options={activityPanelOptions}
           />
         </SettingsRow>
 

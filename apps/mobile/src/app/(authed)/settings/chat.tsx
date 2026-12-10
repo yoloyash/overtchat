@@ -58,16 +58,10 @@ export default function ChatSettings() {
       >
         <Choice
           title={t("settings.general.messages.activityPanel.title")}
-          detail={t("settings.mobile.chat.activityPanelDetail")}
+          detail={t("settings.general.messages.activityPanel.description")}
           value={prefs.activityPanel}
           options={activityPanelOptions}
           onChange={(activityPanel) => setChatPreferences({ activityPanel })}
-        />
-        <Toggle
-          title={t("settings.general.messages.expandThinking.title")}
-          detail={t("settings.mobile.chat.expandThinkingDetail")}
-          value={prefs.expandThinking}
-          onChange={(expandThinking) => setChatPreferences({ expandThinking })}
         />
         <Toggle
           title={t("settings.general.messages.messageStats.title")}
