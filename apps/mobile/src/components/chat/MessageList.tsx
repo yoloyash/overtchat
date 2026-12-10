@@ -275,7 +275,7 @@ export function MessageList({
             />
           ) : undefined
         }
-        renderItem={({ item: message, index }) => {
+        renderItem={({ item: message }) => {
           const isLast = message.id === latestMessageId;
           const marker = checkpointMarkers.get(message.id);
           const owner = marker ? messages[marker.ownerIndex] : undefined;
@@ -286,7 +286,7 @@ export function MessageList({
                   checkpoint={marker.checkpoint}
                   manual={marker.manual}
                   messageCount={
-                    marker.boundaryIndex === null ? null : index
+                    marker.boundaryIndex
                   }
                   sentAt={owner ? (messageTimes?.[owner.id] ?? null) : null}
                   afterTokens={readContextTokenEstimate(owner?.metadata)}

@@ -254,7 +254,7 @@ export function MessageList({
                       checkpoint={marker.checkpoint}
                       manual={marker.manual}
                       messageCount={
-                        marker.boundaryIndex === null ? null : item.index
+                        marker.boundaryIndex
                       }
                       sentAt={owner ? (messageTimes[owner.id] ?? null) : null}
                       afterTokens={readContextTokenEstimate(owner?.metadata)}

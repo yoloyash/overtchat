@@ -75,80 +75,68 @@ test("rejects malformed checkpoints and drops invalid stats", () => {
   );
 });
 
-test("places a marker at the checkpoint boundary and keeps the manual flag", () => {
+const ckpt = (boundaryMessageId) => ({
+  version: 2,
+  summary: "Summary",
+  boundaryMessageId,
+  stats,
+});
+
+test("places the card on the reply that compacted and keeps the manual flag", () => {
   const messages = [
     message("u1", "user"),
     message("a1", "assistant"),
     message("u2", "user"),
     message("a2", "assistant", {
       contextStatus: "manual-compacted",
-      contextCheckpoint: {
-        version: 2,
-        summary: "Summary",
-        boundaryMessageId: "u2",
-        stats,
-      },
+      contextCheckpoint: ckpt("u2"),
     }),
   ];
   const markers = contextCheckpointMarkers(messages);
-  assert.deepEqual([...markers.keys()], ["u2"]);
-  const marker = markers.get("u2");
-  assert.ok(marker);
+  assert.deepEqual([...markers.keys()], ["a2"]);
+  const marker = markers.get("a2");
   assert.equal(marker.boundaryIndex, 2);
   assert.equal(marker.ownerIndex, 3);
   assert.equal(marker.manual, true);
-  assert.equal(marker.checkpoint.summary, "Summary");
 });
 
-test("keeps the card on the owning reply when the boundary is not loaded", () => {
-  const messages = [
+test("later replies that only carry the checkpoint get no card", () => {
+  const markers = contextCheckpointMarkers([
+    message("u1", "user"),
+    message("a1", "assistant"),
+    message("u2", "user"),
+    message("a2", "assistant", {
+      contextStatus: "compacted",
+      contextCheckpoint: ckpt("u2"),
+    }),
+    message("u3", "user"),
+    message("a3", "assistant", { contextCheckpoint: ckpt("u2") }),
+  ]);
+  assert.deepEqual([...markers.keys()], ["a2"]);
+  assert.equal(markers.get("a2").manual, false);
+});
+
+test("keeps the card, without a message count, when the boundary is not loaded", () => {
+  const markers = contextCheckpointMarkers([
     message("u1", "user"),
     message("a1", "assistant", {
       contextStatus: "compacted",
-      contextCheckpoint: {
-        version: 2,
-        summary: "Summary",
-        boundaryMessageId: "older-than-history",
-        stats,
-      },
+      contextCheckpoint: ckpt("older-than-history"),
     }),
-    message("u2", "user"),
-    message("a2", "assistant"),
-  ];
-  const markers = contextCheckpointMarkers(messages);
-  assert.deepEqual([...markers.keys()], ["a1"]);
-  const marker = markers.get("a1");
-  assert.ok(marker);
-  assert.equal(marker.boundaryIndex, null);
-  assert.equal(marker.ownerIndex, 1);
-  assert.equal(marker.manual, false);
+  ]);
+  assert.equal(markers.get("a1").boundaryIndex, null);
 });
 
-test("ignores checkpoints whose boundary is not a user message or comes later", () => {
-  const checkpoint = (boundaryMessageId) => ({
-    version: 2,
-    summary: "Summary",
-    boundaryMessageId,
-    stats,
-  });
-  assert.equal(
-    contextCheckpointMarkers([
-      message("a1", "assistant"),
-      message("u1", "user"),
-      message("a2", "assistant", {
-        contextCheckpoint: checkpoint("a1"),
-      }),
-    ]).size,
-    0,
-  );
-  assert.equal(
-    contextCheckpointMarkers([
-      message("u1", "user"),
-      message("a1", "assistant", { contextCheckpoint: checkpoint("u2") }),
-      message("u2", "user"),
-    ]).size,
-    0,
-  );
+test("a boundary that is not an earlier user message gives no count", () => {
+  const markers = contextCheckpointMarkers([
+    message("a0", "assistant"),
+    message("u1", "user"),
+    message("a1", "assistant", {
+      contextStatus: "compacted",
+      contextCheckpoint: ckpt("a0"),
+    }),
+  ]);
+  assert.equal(markers.get("a1").boundaryIndex, null);
 });
 
 test("reads the saved context token estimate", () => {
