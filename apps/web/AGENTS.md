@@ -182,7 +182,10 @@ MCP input is validated in `lib/mcp/schema.ts`. STDIO configuration remains
 structured as command, arguments, environment, passthrough, and working
 directory. `lib/mcp/manager.ts` scopes runtimes by user and chat; release
 bindings after generation and preserve invalidation, idle-close, and
-chat-deletion cleanup.
+chat-deletion cleanup. A turn is given the servers its chat chose
+(`chats.mcp_server_ids`, set by a request's `mcpServerIds`); a chat without a
+choice follows the user's own settings. A client that sends none leaves the
+chat's choice alone.
 
 ## Agent Connections
 

@@ -14,9 +14,13 @@ export async function GET(
   const chat = await getChat(id, session.user.id);
   if (!chat) return new Response("Not found", { status: 404 });
   // Left out for a chat a person started, so older clients see no change.
-  const origin = chat.scheduledTaskName
-    ? { scheduledTaskName: chat.scheduledTaskName }
-    : {};
+  const origin = {
+    ...(chat.scheduledTaskName
+      ? { scheduledTaskName: chat.scheduledTaskName }
+      : {}),
+    // Left out until the user chooses MCP servers for the chat.
+    ...(chat.mcpServerIds ? { mcpServerIds: chat.mcpServerIds } : {}),
+  };
 
   const url = new URL(req.url);
   const supportsOpenUI = url.searchParams.get("openui") === "1";

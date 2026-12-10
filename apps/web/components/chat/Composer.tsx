@@ -13,6 +13,7 @@ import {
 import { useTranslation } from "react-i18next";
 import type { FileUIPart } from "ai";
 import type {
+  ChatMcpServer,
   ImageGenerationOptions,
   ChatReasoningLevel,
   ModelReasoningControls,
@@ -23,6 +24,7 @@ import {
   AudioLines,
   ArrowUp,
   Check,
+  ChevronRight,
   Cpu,
   Shrink,
   Ghost,
@@ -37,6 +39,7 @@ import {
   Plus,
   Reply,
   Search,
+  Server,
   Settings2,
   Square,
   X,
@@ -48,6 +51,7 @@ import { LibraryPicker } from "@/components/library/LibraryPicker";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import type { ComposerConnector } from "./chat-connectors";
+import { filterMcpServers } from "@/lib/chat/mcp-selection";
 import {
   ATTACH_ACCEPT,
   formatSize,
@@ -71,6 +75,7 @@ import { ImageOptions } from "./ImageOptions";
 import { CategoryIcon } from "./attachment-icons";
 import {
   SlashCommandMenu,
+  toSlashCommandMcpRows,
   toSlashCommandModelRows,
   toSlashCommandRows,
   type SlashCommandRow,
@@ -108,6 +113,7 @@ export interface ComposerCommandActions {
 }
 
 const NO_CONNECTORS: readonly ComposerConnector[] = [];
+const NO_MCP_SERVERS: readonly ChatMcpServer[] = [];
 const NO_PROJECT_FILES: readonly ProjectFileItem[] = [];
 
 interface ComposerProps {
@@ -123,6 +129,11 @@ interface ComposerProps {
   /** The accounts the user has connected, as this chat can use them. */
   connectors?: readonly ComposerConnector[];
   onToggleConnector?: (id: ComposerConnector["id"]) => void;
+  /** The MCP servers the user may use, as this chat has them on or off. */
+  mcpServers?: readonly ChatMcpServer[];
+  /** Why this chat cannot use MCP servers, when it cannot. */
+  mcpUnavailableReason?: string;
+  onToggleMcpServer?: (id: string) => void;
   imageAvailable?: boolean;
   imageModel?: string | null;
   imageSupportsQuality?: boolean;
@@ -172,6 +183,9 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   openuiRequested,
   connectors = NO_CONNECTORS,
   onToggleConnector,
+  mcpServers = NO_MCP_SERVERS,
+  mcpUnavailableReason,
+  onToggleMcpServer,
   imageAvailable, imageModel, imageSupportsQuality, imageConfiguredSize, imageOptions, onImageOptions,
   dropActive,
   models,
@@ -343,6 +357,27 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
         },
         run: () => onToggleConnector?.(connector.id),
       })),
+      ...(mcpServers.length > 0
+        ? [
+            {
+              name: "mcp",
+              title: t("chat.commands.items.mcp.title"),
+              description: t("chat.commands.items.mcp.description"),
+              group: "actions" as const,
+              icon: Server,
+              keywords: ["servers", "tools"],
+              submenu: "mcp" as const,
+              ...(mcpUnavailableReason
+                ? {
+                    toggle: {
+                      active: false,
+                      unavailableReason: mcpUnavailableReason,
+                    },
+                  }
+                : {}),
+            },
+          ]
+        : []),
       {
         name: "attach",
         title: t("chat.commands.items.attach.title"),
@@ -442,6 +477,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     onToggleOpenUI,
     connectors,
     onToggleConnector,
+    mcpServers,
+    mcpUnavailableReason,
     t,
   ]);
 
@@ -455,7 +492,10 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     : null;
   // `/model foo` filters the model list; any other command with an argument is
   // a finished invocation, so the menu closes.
-  const submenu = query?.hasArgument ? exactCommand?.submenu ?? null : null;
+  const submenu =
+    query?.hasArgument && exactCommand && isSlashCommandAvailable(exactCommand)
+      ? (exactCommand.submenu ?? null)
+      : null;
 
   const commandQuery = query && !submenu ? query.name : null;
   const filteredCommands = useMemo(
@@ -471,9 +511,19 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     [models, query?.argument, submenu],
   );
 
+  const submenuMcpServers = useMemo(
+    () =>
+      submenu === "mcp"
+        ? filterMcpServers(mcpServers, query?.argument ?? "")
+        : null,
+    [mcpServers, query?.argument, submenu],
+  );
+
   const rows = submenuModels
     ? toSlashCommandModelRows(submenuModels)
-    : toSlashCommandRows(filteredCommands);
+    : submenuMcpServers
+      ? toSlashCommandMcpRows(submenuMcpServers)
+      : toSlashCommandRows(filteredCommands);
   // An inline token with no match is most likely a path or a fraction, so the
   // menu stays closed instead of announcing "no commands match".
   const menuOpen =
@@ -576,6 +626,11 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     if (row.kind === "model") {
       replaceInvocation("");
       commandActions.onSelectModel(row.model.id);
+      return;
+    }
+    if (row.kind === "mcp") {
+      replaceInvocation("");
+      onToggleMcpServer?.(row.server.id);
       return;
     }
     runCommand(row.command);
@@ -713,6 +768,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
             optionIdPrefix={optionIdPrefix}
             commands={filteredCommands}
             models={submenuModels}
+            mcpServers={submenuMcpServers}
             selectedModelId={selectedModelId}
             activeIndex={activeRow}
             query={query.name}
@@ -943,6 +999,67 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
                           </span>
                         </Menu.CheckboxItem>
                       ))}
+                      {mcpServers.length > 0 && (
+                        <Menu.SubmenuRoot>
+                          <Menu.SubmenuTrigger
+                            disabled={Boolean(mcpUnavailableReason)}
+                            className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 outline-none motion-colors data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[popup-open]:bg-accent"
+                          >
+                            <Server className="size-4 shrink-0 text-muted-foreground" />
+                            <span className="min-w-0 flex-1">
+                              <span className="block font-medium">
+                                {t("chat.composer.mcpServers")}
+                              </span>
+                              <span className="block truncate text-xs text-muted-foreground">
+                                {mcpUnavailableReason ??
+                                  t("chat.composer.mcpServersOn", {
+                                    active: mcpServers.filter(
+                                      (server) => server.active,
+                                    ).length,
+                                    total: mcpServers.length,
+                                  })}
+                              </span>
+                            </span>
+                            <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                          </Menu.SubmenuTrigger>
+                          <Menu.Portal>
+                            <Menu.Positioner
+                              side="right"
+                              align="end"
+                              sideOffset={8}
+                            >
+                              <Menu.Popup
+                                aria-label={t("chat.composer.mcpServers")}
+                                className={cn(
+                                  "z-50 max-h-80 w-64 overflow-y-auto rounded-xl border bg-popover p-1.5 text-sm text-popover-foreground shadow-md outline-none",
+                                  motionClasses.popup,
+                                )}
+                              >
+                                {mcpServers.map((server) => (
+                                  <Menu.CheckboxItem
+                                    key={server.id}
+                                    checked={server.active}
+                                    onCheckedChange={() =>
+                                      onToggleMcpServer?.(server.id)
+                                    }
+                                    closeOnClick={false}
+                                    className="flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 outline-none motion-colors data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground"
+                                  >
+                                    <span className="min-w-0 flex-1 truncate font-medium">
+                                      {server.name}
+                                    </span>
+                                    <span className="flex size-4 shrink-0 items-center justify-center">
+                                      {server.active ? (
+                                        <Check className="size-3.5" />
+                                      ) : null}
+                                    </span>
+                                  </Menu.CheckboxItem>
+                                ))}
+                              </Menu.Popup>
+                            </Menu.Positioner>
+                          </Menu.Portal>
+                        </Menu.SubmenuRoot>
+                      )}
                     </Menu.Popup>
                   </Menu.Positioner>
                 </Menu.Portal>

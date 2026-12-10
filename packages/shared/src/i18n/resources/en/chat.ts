@@ -31,6 +31,8 @@ export const chat = {
     alwaysSearchForMessage: "Always search for this message",
     interactiveUI: "Interactive UI",
     renderInteractiveOpenUI: "Render interactive OpenUI components",
+    mcpServers: "MCP servers",
+    mcpServersOn: "{{active}} of {{total}} on in this chat",
     removeWebSearch: "Remove Web search from this message",
     removeInteractiveUI: "Remove Interactive UI from this message",
     connectorOn: "{{connector}} is on for this chat",
@@ -62,6 +64,7 @@ export const chat = {
       openuiVoice: "End voice to request an interactive UI.",
       connectorReconnect: "Reconnect {{connector}} in Settings → Tools → Connectors",
       connectorModel: "{{connector}} is unavailable for this model",
+      mcpModel: "MCP servers are unavailable for this model",
       connectorAlwaysAvailable: "Always available",
       connectorOnForChat: "On for this chat",
       configureModelBeforeVoice: "Configure a model before starting voice",
@@ -82,6 +85,8 @@ export const chat = {
     selectModel: "Select model",
     commands: "Commands",
     noModelsMatch: "No models match this search.",
+    selectMcpServers: "MCP servers",
+    noMcpServersMatch: "No MCP servers match this search.",
     noCommandsMatchQuery: "No commands match “/{{query}}”.",
     noCommandsMatch: "No commands match your search.",
     groups: {
@@ -96,6 +101,10 @@ export const chat = {
       openui: {
         title: "Interactive UI",
         description: "Render an interactive OpenUI interface for this message",
+      },
+      mcp: {
+        title: "MCP servers",
+        description: "Turn MCP servers on or off for this chat",
       },
       attach: {
         title: "Add photos & files",

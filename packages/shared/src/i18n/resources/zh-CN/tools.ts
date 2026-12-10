@@ -112,7 +112,8 @@ export const tools: Translation["tools"] = {
   mcp: {
     available: {
       title: "MCP 服务器",
-      description: "选择哪些可用的 MCP 服务器可以在你的对话中提供工具。",
+      description:
+        "选择在你的对话中开启哪些 MCP 服务器。你可以通过 + 菜单或 /mcp 为单个对话单独切换。",
       emptyDescription: "请联系管理员连接工具服务器。",
       enableErrorTitle: "无法启用 MCP 服务器",
       disableErrorTitle: "无法禁用 MCP 服务器",
@@ -203,7 +204,8 @@ export const tools: Translation["tools"] = {
     interactiveUiToolAccessDetail:
       "“按需加载”会在消息需要界面、或你从 + 菜单请求界面时才加载 OpenUI 指令。“始终可用”会为每次请求增加约 6,800 个 token。",
     connectedToolsTitle: "已连接的工具",
-    connectedToolsDescription: "你的选择适用于此服务器上的个人账号。",
+    connectedToolsDescription:
+      "选择在你的对话中开启哪些 MCP 服务器。你的选择适用于此服务器上的个人账号。",
     manageMcpDetail: "在浏览器中添加或配置工具服务器。",
     emptyTitle: "暂无已连接的工具",
     emptyDetail: "管理员可在网页端添加工具服务器。",

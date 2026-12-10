@@ -90,6 +90,12 @@ describe("public capabilities", () => {
     });
   });
 
+  it("advertises a chat's own MCP servers to bundled clients", async () => {
+    await expect((await GET(request)).json()).resolves.toMatchObject({
+      capabilities: { chatMcpServers: true },
+    });
+  });
+
   it("advertises scheduled tasks to bundled clients", async () => {
     await expect((await GET(request)).json()).resolves.toMatchObject({
       capabilities: { scheduledTasks: true },
