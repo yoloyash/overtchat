@@ -86,6 +86,8 @@ export const McpServerInputSchema = z.object({
   name: z.string().trim().min(1, "Name is required").max(100),
   availability: McpServerAvailabilitySchema.default("everyone"),
   config: McpServerConfigSchema,
+  // Left out by a request that does not change which tools are off.
+  disabledTools: z.array(z.string().min(1).max(500)).max(2000).optional(),
 });
 
 export const McpServerPreferenceInputSchema = z.object({
@@ -105,11 +107,16 @@ export type McpServerPreferenceInput = z.infer<
   typeof McpServerPreferenceInputSchema
 >;
 
-export type McpServer = McpServerInput & {
+export type McpServer = Omit<McpServerInput, "disabledTools"> & {
   id: string;
+  /** Tools an administrator switched off, by the server's names for them. */
+  disabledTools: string[];
   createdAt: string;
   updatedAt: string;
 };
+
+/** One tool as its server describes it. */
+export type McpServerTool = { name: string; description: string };
 
 export type AvailableMcpServer = {
   id: string;
@@ -118,5 +125,11 @@ export type AvailableMcpServer = {
 };
 
 export type McpServerHealth =
-  | { ok: true; elapsedMs: number; toolCount: number }
+  | {
+      ok: true;
+      elapsedMs: number;
+      /** Every tool the server lists, on or off. */
+      toolCount: number;
+      tools: McpServerTool[];
+    }
   | { ok: false; elapsedMs: number; error: string };

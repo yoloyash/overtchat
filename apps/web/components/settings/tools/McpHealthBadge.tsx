@@ -5,7 +5,14 @@ import { useTranslation } from "react-i18next";
 import { motionClasses } from "@/lib/motion";
 import { useMcpServerHealth } from "@/lib/queries/mcpServers";
 
-export function McpHealthBadge({ id }: { id: string }) {
+export function McpHealthBadge({
+  id,
+  disabledTools,
+}: {
+  id: string;
+  /** Tools an administrator switched off, which the count then leaves out. */
+  disabledTools: readonly string[];
+}) {
   const { t } = useTranslation();
   const { data, isFetching, refetch } = useMcpServerHealth(id);
 
@@ -17,7 +24,15 @@ export function McpHealthBadge({ id }: { id: string }) {
     title = t("tools.mcp.health.checkingTitle");
   } else if (data?.ok === true) {
     dotClass = "bg-emerald-500";
-    label = t("tools.mcp.health.toolCount", { count: data.toolCount });
+    const off = data.tools.filter((tool) =>
+      disabledTools.includes(tool.name),
+    ).length;
+    label = off
+      ? t("tools.mcp.health.toolsOn", {
+          on: data.toolCount - off,
+          count: data.toolCount,
+        })
+      : t("tools.mcp.health.toolCount", { count: data.toolCount });
     title = t("tools.mcp.health.workingTitle", {
       count: data.toolCount,
       elapsedMs: data.elapsedMs,

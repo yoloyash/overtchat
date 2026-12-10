@@ -121,7 +121,10 @@ export function McpServersPanel() {
                     <p className="truncate text-sm font-medium">
                       {server.name}
                     </p>
-                    <McpHealthBadge id={server.id} />
+                    <McpHealthBadge
+                      id={server.id}
+                      disabledTools={server.disabledTools}
+                    />
                   </div>
                   <p className="mt-1 truncate font-mono text-xs text-muted-foreground">
                     {server.config.transport === "stdio"

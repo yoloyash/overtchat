@@ -25,6 +25,7 @@ function server(
       url: `https://${id}.example.test/mcp`,
       headers: {},
     },
+    disabledTools: null,
     createdAt: new Date(0),
     updatedAt,
   };
@@ -69,6 +70,47 @@ describe("conversation MCP runtime", () => {
     await second.release();
     await runtime.close();
     expect(connected.close).toHaveBeenCalledOnce();
+  });
+
+  it("leaves out the tools an administrator switched off", async () => {
+    const row = server("reference", "Reference");
+    const rawTools = {
+      read: { description: "Read" },
+      write: { description: "Write" },
+    } as unknown as ToolSet;
+    const close = vi.fn().mockResolvedValue(undefined);
+    const connect = vi.fn().mockImplementation(
+      async (value: McpServerRow) =>
+        new McpConnection(
+          mcpConnectionRevision(value),
+          { close } as unknown as MCPClient,
+          rawTools,
+          { connected: true },
+        ),
+    );
+    const runtime = new McpRuntime(connect);
+
+    const all = await runtime.acquire([row]);
+    expect(Object.keys(all.tools)).toEqual([
+      "mcp__Reference__read",
+      "mcp__Reference__write",
+    ]);
+    await all.release();
+
+    // Switching a tool off is a new revision of the same connection.
+    const limited = await runtime.acquire([
+      { ...row, disabledTools: ["write", "gone"], updatedAt: new Date(1) },
+    ]);
+    expect(Object.keys(limited.tools)).toEqual(["mcp__Reference__read"]);
+    expect(connect).toHaveBeenCalledOnce();
+    await limited.release();
+
+    const none = await runtime.acquire([
+      { ...row, disabledTools: ["read", "write"], updatedAt: new Date(2) },
+    ]);
+    expect(none.tools).toEqual({});
+    await none.release();
+    await runtime.close();
   });
 
   it("publishes changed configuration without interrupting an in-flight binding", async () => {

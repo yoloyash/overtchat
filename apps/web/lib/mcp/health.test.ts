@@ -21,6 +21,7 @@ const server: McpServerRow = {
     url: "https://mcp.example.test",
     headers: {},
   },
+  disabledTools: null,
   createdAt: new Date(0),
   updatedAt: new Date(0),
 };
@@ -33,13 +34,17 @@ describe("MCP server health", () => {
   it("discovers tools and closes the diagnostic connection", async () => {
     const close = vi.fn().mockResolvedValue(undefined);
     mocks.connectMcpServer.mockResolvedValue({
-      rawTools: { echo: {}, lookup: {} },
+      rawTools: { echo: { description: "Repeat the input" }, lookup: {} },
       close,
     });
 
     await expect(checkMcpServerHealth(server)).resolves.toMatchObject({
       ok: true,
       toolCount: 2,
+      tools: [
+        { name: "echo", description: "Repeat the input" },
+        { name: "lookup", description: "" },
+      ],
     });
     expect(close).toHaveBeenCalledOnce();
   });

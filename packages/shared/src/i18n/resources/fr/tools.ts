@@ -149,6 +149,9 @@ export const tools: Translation["tools"] = {
       toolCount_one: "{{count}} outil",
       toolCount_many: "{{count}} outils",
       toolCount_other: "{{count}} outils",
+      toolsOn_one: "{{on}} sur {{count}} outil activé",
+      toolsOn_many: "{{on}} sur {{count}} outils activés",
+      toolsOn_other: "{{on}} sur {{count}} outils activés",
       workingTitle_one:
         "Opérationnel — {{count}} outil découvert en {{elapsedMs}} ms",
       workingTitle_many:
@@ -229,6 +232,14 @@ export const tools: Translation["tools"] = {
       updatedTitle: "Serveur MCP mis à jour",
       addedTitle: "Serveur MCP ajouté",
       saveErrorFallback: "Impossible d’enregistrer le serveur MCP",
+      toolsTitle: "Outils",
+      toolsDescription:
+        "Désactivez les outils que les modèles ne doivent pas avoir. Un outil désactivé est absent de tous les chats, pour tout le monde.",
+      toolsLoading: "Connexion au serveur pour lister ses outils…",
+      toolsLoadError: "Impossible de lister les outils de ce serveur : {{error}}",
+      toolsRetry: "Réessayer",
+      toolsEmpty: "Ce serveur n’a aucun outil.",
+      toolSwitchLabel: "Donner {{name}} aux modèles",
     },
     emptyTitle: "Aucun serveur MCP disponible",
     loadError: "Impossible de charger les serveurs MCP.",
