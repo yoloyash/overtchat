@@ -4,7 +4,7 @@ import {
   MaterialCommunityIcons,
 } from "@expo/vector-icons";
 import { useLayoutState } from "@shopify/flash-list";
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import {
@@ -13,6 +13,7 @@ import {
   Image,
   Linking,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -22,6 +23,7 @@ import {
   codeExecutionFiles,
   codeRunStatus,
   faviconUrl,
+  formatMcpToolValue,
   type CodeExecutionPart,
   type FetchedImage,
   type FetchUrlPart,
@@ -40,6 +42,8 @@ import {
   isSearchFilesPart,
   isToolSettled,
   isViewSkillToolPart,
+  MCP_DETAIL_CHUNK_SIZE,
+  mcpToolValueSummary,
   parseMcpToolName,
   readFileRangeLabel,
   type ReadFilePart,
@@ -533,11 +537,59 @@ function McpStep({ part }: { part: DynamicToolUIPart }) {
           {part.errorText}
         </Text>
       ) : (
-        <ToolValue label={t("chat.mobile.activity.inputHeader")} value={part.input} />
+        <McpToolValue label={t("chat.mobile.activity.inputHeader")} value={part.input} />
       )}
       {part.state === "output-available" ? (
-        <ToolValue label={t("chat.mobile.activity.outputHeader")} value={part.output} />
+        <McpToolValue label={t("chat.mobile.activity.outputHeader")} value={part.output} output />
       ) : null}
+    </View>
+  );
+}
+
+function McpToolValue({ label, value, output = false }: {
+  label: string;
+  value: unknown;
+  output?: boolean;
+}) {
+  const { t } = useTranslation();
+  const { colors, fonts } = useTheme();
+  const [open, setOpen] = useLayoutState(false);
+  const [limit, setLimit] = useLayoutState(MCP_DETAIL_CHUNK_SIZE);
+  const text = useMemo(() => open ? formatMcpToolValue(value, output) : "", [open, value, output]);
+  if (value === undefined || value === "") return null;
+
+  return (
+    <View style={[styles.toolValue, { borderColor: colors.border, backgroundColor: colors.muted }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen(!open)}
+        style={styles.mcpValueHeader}
+      >
+        <Text style={[styles.toolValueLabel, { color: colors.mutedForeground, fontFamily: fonts.sansMedium }]}>
+          {label}
+        </Text>
+        <Text numberOfLines={1} style={[styles.mcpValueSummary, { color: colors.mutedForeground, fontFamily: fonts.mono }]}>
+          {!open && mcpToolValueSummary(value, output)}
+        </Text>
+        <Feather name={open ? "chevron-up" : "chevron-down"} size={14} color={colors.mutedForeground} />
+      </Pressable>
+      {open && (
+        <>
+          <ScrollView nestedScrollEnabled style={styles.mcpValueScroll}>
+            <Text selectable style={[styles.toolValueText, { color: colors.foreground, fontFamily: fonts.mono }]}>
+              {text.slice(0, limit)}
+            </Text>
+          </ScrollView>
+          {text.length > limit && (
+            <Pressable accessibilityRole="button" onPress={() => setLimit(limit + MCP_DETAIL_CHUNK_SIZE)}>
+              <Text style={[styles.metaText, { color: colors.mutedForeground, fontFamily: fonts.sansMedium }]}>
+                {t("common.actions.showMore")}
+              </Text>
+            </Pressable>
+          )}
+        </>
+      )}
     </View>
   );
 }
@@ -1682,6 +1734,9 @@ const styles = StyleSheet.create({
   },
   toolValueLabel: { fontSize: 9, letterSpacing: 0.5 },
   toolValueText: { fontSize: 11, lineHeight: 16 },
+  mcpValueHeader: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 24 },
+  mcpValueSummary: { flex: 1, minWidth: 0, fontSize: 11 },
+  mcpValueScroll: { maxHeight: 240 },
 
   resultList: {
     borderWidth: StyleSheet.hairlineWidth,
