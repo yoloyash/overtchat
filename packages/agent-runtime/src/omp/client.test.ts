@@ -131,6 +131,46 @@ describe("OmpClient", () => {
     expect(process.commands).not.toContainEqual(expect.objectContaining({ type: "extension_ui_response" }));
   });
 
+  it("shows an ask form as question fields and answers it in OMP's form data", async () => {
+    const process = new FakeAgentProcess((command, fake) => fake.reply(command, { protocolVersion: 2 }));
+    const client = new OmpClient(process, "full");
+    const events: Array<Record<string, unknown>> = [];
+    client.onEvent((event) => events.push(event));
+    announceReady(process);
+    await client.getState();
+    const html =
+      '<form><p>Which store?</p><label><input type="radio" name="store" value="sqlite" checked> SQLite</label><label><input type="radio" name="store" value="redis"> Redis</label></form>';
+    for (const id of ["answered", "dismissed", "withdrawn"]) {
+      emitRecord(process, { type: "extension_ui_request", id, method: "form", html, timeout: 60_000 });
+    }
+    emitRecord(process, { type: "extension_ui_request", id: "empty", method: "form", html: " " });
+
+    await vi.waitFor(() => expect(events.filter((event) => event.type === "interaction_request")).toHaveLength(3));
+    const request = events.find((event) => event.id === "answered");
+    expect(request).toEqual({
+      type: "interaction_request",
+      id: "answered",
+      method: "form",
+      timeout: 60_000,
+      title: "Store",
+      message: "Which store?",
+      fields: [expect.objectContaining({ id: "store", type: "select", defaultValue: "sqlite" })],
+    });
+    // A form with nothing in it is cancelled so the ask tool does not wait.
+    expect(process.commands).toContainEqual({ type: "extension_ui_response", id: "empty", cancelled: true });
+
+    client.respondToInteraction("answered", { values: { store: "redis" } });
+    client.respondToInteraction("dismissed", { cancelled: true });
+    // OMP gave up on the third itself: the card closes and a late answer is not form data.
+    emitRecord(process, { type: "extension_ui_request", id: "cancel-1", method: "cancel", targetId: "withdrawn" });
+    await vi.waitFor(() => expect(events).toContainEqual({ type: "interaction_resolved", id: "withdrawn" }));
+    await vi.waitFor(() => expect(process.commands.filter((command) => command.type === "extension_ui_response")).toEqual([
+      { type: "extension_ui_response", id: "empty", cancelled: true },
+      { type: "extension_ui_response", id: "answered", data: { store: "redis" } },
+      { type: "extension_ui_response", id: "dismissed", cancelled: true },
+    ]));
+  });
+
   it.each(["omp", "pi"])("persists %s manual and automatic compaction as one updated row per operation", async (provider) => {
     const process = new FakeAgentProcess((command, process) => {
       if (command.type !== "compact") process.reply(command, { protocolVersion: 2 });

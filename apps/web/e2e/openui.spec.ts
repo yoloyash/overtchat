@@ -200,6 +200,39 @@ test("mobile bundle renders forms, sends structured actions and restores submitt
   expect(externalRequests).toEqual([]);
 });
 
+test("mobile bundle keeps its layout while a dropdown is open", async ({
+  page,
+}) => {
+  await page.goto("/openui/index.html");
+  await page.evaluate(() =>
+    window.overtchatOpenUI!.render({
+      messageId: "a",
+      toolCallId: "t",
+      code: 'root = Card([Form("f", Buttons([Button("Go")]), [FormControl("Choice", Select("choice", [SelectItem("a", "Alpha"), SelectItem("b", "Beta")], "Pick one"))])])',
+      isStreaming: false,
+      fallbackText: "",
+      mode: "light",
+      canAct: true,
+    }),
+  );
+  const layout = () =>
+    page.evaluate(() => {
+      const body = getComputedStyle(document.body);
+      return [
+        body.margin,
+        body.padding,
+        document.getElementById("root")!.getBoundingClientRect().width,
+      ];
+    });
+  const closed = await layout();
+  await page.getByRole("combobox").click();
+  await expect(page.getByRole("option", { name: "Alpha" })).toBeVisible();
+  // The dropdown locks page scroll. A card that reflowed under the lock would
+  // change height, resize its WebView, and close the dropdown again.
+  await expect(page.locator("body[data-scroll-locked]")).toHaveCount(1);
+  expect(await layout()).toEqual(closed);
+});
+
 test("mobile bundle exposes readable fallback when there is no renderable root", async ({
   page,
 }) => {

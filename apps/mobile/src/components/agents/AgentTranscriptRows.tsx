@@ -537,10 +537,8 @@ export function AgentErrorCard({
   return (
     <View
       style={{
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: colors.border,
         borderRadius: radii.xl,
-        backgroundColor: colors.muted,
+        backgroundColor: colors.destructiveTint,
         overflow: "hidden",
       }}
     >

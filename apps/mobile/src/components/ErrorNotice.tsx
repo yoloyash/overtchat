@@ -25,9 +25,7 @@ export function ErrorNotice({
         alignItems: "flex-start",
         gap: 8,
         padding: 12,
-        borderWidth: 1,
-        borderColor: colors.border,
-        backgroundColor: colors.muted,
+        backgroundColor: colors.destructiveTint,
         borderRadius: radii.md,
       }}
     >

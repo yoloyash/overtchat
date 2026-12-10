@@ -183,6 +183,12 @@ export const chat = {
     continueResponse: "Continue response",
     forkFromResponse: "Fork from this response",
     forkFailed: "Couldn't fork chat",
+    handOffToAgent: "Hand off to agent",
+    handOffFailed: "Couldn't hand off to agent",
+    handOffMessageMissing: "That reply is no longer available. Try again.",
+    handOffNoAgents: "No agent workspaces available",
+    handOffNoAgentsHint:
+      "Set up an Agent Connection with a folder first, then try again.",
     editMessage: "Edit message",
     copyFailedTitle: "Failed to copy",
     copyFailedDescription: "Clipboard access was denied by the browser.",

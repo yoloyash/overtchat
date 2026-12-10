@@ -20,6 +20,7 @@
     "@opencode-ai/sdk": "1.18.23",
     "@overtchat/agent-bridge": "*",
     "@overtchat/shared": "*",
+    "parse5": "7.3.0",
     "zod": "^4.4.3"
   },
   "devDependencies": {

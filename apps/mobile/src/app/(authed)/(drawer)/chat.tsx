@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useChat } from "@ai-sdk/react";
 import {
   ChatReplyTransport,
+  buildChatHandoffContext,
   hasScheduledTaskChange,
   hasSuccessfulMemoryMutation,
   modelSupportsChatReasoningLevel,
@@ -13,7 +14,7 @@ import {
 import { i18n } from "@overtchat/shared/i18n";
 import { useTranslation } from "react-i18next";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as DocumentPicker from "expo-document-picker";
 import * as Crypto from "expo-crypto";
 import * as ImagePicker from "expo-image-picker";
@@ -79,6 +80,9 @@ import { useChatQueue } from "@/lib/chat/useChatQueue";
 import { replyLifecycle } from "@/lib/chat/replyLifecycle";
 import { useChatGeneration } from "@/lib/chat/useChatGeneration";
 import { useChatMessages } from "@/lib/queries/chatMessages";
+import { fetchAgentConnections } from "@/lib/queries/agents";
+import { hasSeveralAgentFolders, recentAgentSetups } from "@/lib/agents/setups";
+import { writeAgentDraft } from "@/lib/agents/drafts";
 import { useModelConfigs } from "@/lib/queries/modelConfigs";
 import { useOptionalProject } from "@/lib/queries/projects";
 import type { ChatListItem } from "@/lib/queries/chats";
@@ -219,6 +223,7 @@ function ChatSurface({
   const keyboardVisible = useKeyboardState((state) => state.isVisible);
   const { startNewChat, openChat } = useChatSession();
   const forkChat = useForkChat();
+  const handingOff = useRef(false);
   const qc = useQueryClient();
   const baseURL = useMemo(() => getApiBase(), []);
   const session = useAuthSession();
@@ -847,6 +852,98 @@ function ChatSurface({
     );
   }
 
+  // Handing off needs an agent to hand to. The drawer refreshes this list
+  // while it is open; here it is read once, without polling.
+  const { data: hasAgentSetups = false } = useQuery({
+    queryKey: queryKeys.agentConnections(baseURL),
+    queryFn: fetchAgentConnections,
+    enabled: isAdmin,
+    staleTime: Infinity,
+    retry: false,
+    select: (connections) =>
+      connections.some((connection) => connection.workspaces.length > 0),
+  });
+
+  function handleHandOff(messageId: string) {
+    if (voice.busy || streaming || !chatPersisted || handingOff.current) return;
+    handingOff.current = true;
+    void startHandOff(messageId)
+      .catch(() =>
+        toastError(
+          t("chat.messages.handOffFailed"),
+          t("chat.errors.tryAgain"),
+        ),
+      )
+      .finally(() => {
+        handingOff.current = false;
+      });
+  }
+
+  async function startHandOff(messageId: string) {
+    let connections: Awaited<ReturnType<typeof fetchAgentConnections>>;
+    try {
+      connections = await qc.fetchQuery({
+        queryKey: queryKeys.agentConnections(baseURL),
+        queryFn: fetchAgentConnections,
+      });
+    } catch {
+      toastError(
+        t("chat.messages.handOffFailed"),
+        t("chat.errors.tryAgain"),
+      );
+      return;
+    }
+    const setups = recentAgentSetups(connections, t);
+    const target = setups[0];
+    if (!target) {
+      toastError(
+        t("chat.messages.handOffNoAgents"),
+        t("chat.messages.handOffNoAgentsHint"),
+      );
+      return;
+    }
+    const context = buildChatHandoffContext(
+      messages,
+      messageId,
+      chatItem.title ?? undefined,
+    );
+    if (!context.ok) {
+      toastError(
+        t("chat.messages.handOffFailed"),
+        t("chat.messages.handOffMessageMissing"),
+      );
+      return;
+    }
+    const draftId = Crypto.randomUUID();
+    const stored = writeAgentDraft(`fork:${draftId}`, session.data?.user.id, {
+      message: "",
+      images: [],
+      forkContext: {
+        text: context.text,
+        launchConfig: {},
+        ...(context.title ? { title: context.title } : {}),
+      },
+    });
+    if (!stored) {
+      toastError(
+        t("chat.messages.handOffFailed"),
+        t("chat.errors.tryAgain"),
+      );
+      return;
+    }
+    router.navigate({
+      pathname: "/agents",
+      params: {
+        workspace: target.workspaceId,
+        provider: target.provider,
+        fork: draftId,
+        // The most recent folder is only a guess; offer the others, if any.
+        chooseWorkspace: hasSeveralAgentFolders(setups) ? "1" : "0",
+        handoff: "1",
+      },
+    });
+  }
+
   function handleSaveEdit(
     messageId: string,
     text: string,
@@ -899,6 +996,7 @@ function ChatSurface({
   const regenerateMessage = useStableEvent(handleRegenerate);
   const continueMessage = useStableEvent(handleContinue);
   const forkMessage = useStableEvent(handleFork);
+  const handOffMessage = useStableEvent(handleHandOff);
   const submitOpenUIAction = useStableEvent((action: OpenUIAction) =>
     handleSubmit(action.message, [], action),
   );
@@ -1037,6 +1135,9 @@ function ChatSurface({
           onRegenerate={regenerateMessage}
           onContinue={continueMessage}
           onFork={forkingSupported ? forkMessage : undefined}
+          onHandOff={
+            hasAgentSetups && chatPersisted ? handOffMessage : undefined
+          }
           onImageReference={
             !voice.busy && imageAvailable && imageCapability?.supportsEditing !== false
               ? referenceImage

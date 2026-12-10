@@ -5,7 +5,9 @@ vi.mock("@anthropic-ai/claude-agent-sdk", async (importOriginal) => ({
   ...await importOriginal<typeof import("@anthropic-ai/claude-agent-sdk")>(), query: queryMock,
 }));
 
-import { rm, unlink } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, unlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { claudeRewindFixture } from "./rewind.test-helper";
 import { configureLocalTestProcessSpawner } from "../runtime/local-process.test-helper";
 import { ClaudeRuntimeClient } from "./client";
@@ -134,6 +136,32 @@ function backgroundTasks(...ids: string[]) {
 }
 
 const successfulResult = { type: "result", subtype: "success", is_error: false, usage: {} };
+
+const OVERLOADED = "API Error: 529 Overloaded. This is a server-side issue, usually temporary — try again in a moment.";
+const LIMIT = "You've hit your session limit · resets 5:20pm";
+
+/** The reply Claude Code 2.1 writes when an API request fails for good. */
+function apiErrorReply(id: string, text: string) {
+  return {
+    type: "assistant", parent_tool_use_id: null, uuid: `${id}-uuid`,
+    error: "server_error", is_api_error_message: true,
+    message: { id, model: "<synthetic>", content: [{ type: "text", text }], stop_reason: "stop_sequence" },
+  };
+}
+
+/** The result that follows it: `success`, flagged as an error, repeating the text. */
+function apiErrorResult(text: string) {
+  return {
+    type: "result", subtype: "success", is_error: true, result: text,
+    terminal_reason: "api_error", usage: { output_tokens: 0 },
+  };
+}
+
+function assistantMessages(messages: readonly unknown[]) {
+  return messages.filter(
+    (message) => (message as { role?: string }).role === "assistant",
+  ) as Array<Record<string, unknown>>;
+}
 
 describe("Claude parent turns and background work", () => {
   it("ends the parent turn when it yields to background work, then starts a new turn on native init", async () => {
@@ -266,6 +294,82 @@ describe("Claude parent turns and background work", () => {
         expect(runtime.directoryStatus().lastTurn).toMatchObject({ outcome: "failed", error: "Reached the maximum number of turns." }),
       );
       expect(runtime.snapshot()).toMatchObject({ status: "idle", activeTurn: null });
+    } finally { await runtime.stop(); }
+  });
+
+  it("shows the API error that ended a turn once, as the turn's error", async () => {
+    const { query, runtime, replica } = await createRuntimeForTest();
+    try {
+      await runtime.command({ type: "prompt", message: "Merge it" });
+      query.push({ type: "assistant", message: { id: "before", content: [{ type: "text", text: "Checking CI." }] } });
+      query.push(apiErrorReply("overloaded", OVERLOADED));
+      await nextTask();
+      // Nothing of the reply shows until the result says how the turn ended.
+      expect(assistantMessages(replica().messages)).toEqual([
+        expect.objectContaining({ id: "before" }),
+      ]);
+      query.push(apiErrorResult(OVERLOADED));
+      await vi.waitFor(() =>
+        expect(runtime.directoryStatus().lastTurn).toMatchObject({ outcome: "failed", error: OVERLOADED }),
+      );
+      await vi.waitFor(() => expect(runtime.snapshot()).toMatchObject({ status: "idle", activeTurn: null }));
+      for (const messages of [runtime.snapshot().messages, replica().messages]) {
+        expect(assistantMessages(messages)).toEqual([
+          expect.objectContaining({ id: "before", content: [{ type: "text", text: "Checking CI." }] }),
+          { role: "assistant", id: "overloaded", content: [], timestamp: expect.any(Number), stopReason: "error", errorMessage: OVERLOADED },
+        ]);
+      }
+      // The error stays in the transcript; no second copy sits beside it.
+      expect(replica().error).toBeUndefined();
+
+      // The session keeps working after a failed turn.
+      await runtime.command({ type: "prompt", message: "Try again" });
+      query.push({ type: "assistant", message: { id: "after", content: [{ type: "text", text: "Merged." }] } });
+      query.push(successfulResult);
+      await vi.waitFor(() => expect(runtime.directoryStatus().lastTurn).toMatchObject({ outcome: "completed" }));
+      expect(assistantMessages(replica().messages).at(-1)).toMatchObject({ id: "after" });
+    } finally { await runtime.stop(); }
+  });
+
+  it("fails a turn whose failed result arrives without a reply", async () => {
+    const { query, runtime, replica } = await createRuntimeForTest();
+    try {
+      await runtime.command({ type: "prompt", message: "Merge it" });
+      query.push({ ...apiErrorResult(LIMIT), uuid: "limit-result" });
+      await vi.waitFor(() =>
+        expect(runtime.directoryStatus().lastTurn).toMatchObject({ outcome: "failed", error: LIMIT }),
+      );
+      expect(assistantMessages(replica().messages)).toEqual([
+        expect.objectContaining({ content: [], stopReason: "error", errorMessage: LIMIT }),
+      ]);
+    } finally { await runtime.stop(); }
+  });
+
+  it.each([
+    { name: "another reply", next: { type: "assistant", message: { id: "recovered", content: [{ type: "text", text: "Recovered." }] } } },
+    { name: "a streamed reply", next: { type: "stream_event", event: { type: "message_start", message: { id: "recovered" } } } },
+    { name: "a tool result", next: { type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "tool", content: "ok" }] } } },
+    { name: "a result that did not fail", next: null },
+  ])("keeps an API error reply as a reply when $name follows it", async ({ next }) => {
+    const { query, runtime, replica } = await createRuntimeForTest();
+    try {
+      await runtime.command({ type: "prompt", message: "Merge it" });
+      query.push(apiErrorReply("overloaded", OVERLOADED));
+      if (next) query.push(next);
+      await nextTask();
+      if (next) {
+        expect(assistantMessages(replica().messages)[0]).toMatchObject({ id: "overloaded" });
+      }
+      query.push({ ...successfulResult, uuid: "result", result: OVERLOADED, usage: { output_tokens: 0 } });
+      await vi.waitFor(() => expect(runtime.directoryStatus().lastTurn).toMatchObject({ outcome: "completed" }));
+      const replies = assistantMessages(replica().messages);
+      expect(replies[0]).toEqual({
+        role: "assistant", id: "overloaded", content: [{ type: "text", text: OVERLOADED }],
+        timestamp: expect.any(Number), overtchatProviderMessageId: "overloaded-uuid",
+      });
+      // The result repeats the reply; it is not shown a second time.
+      expect(replies.filter((reply) => JSON.stringify(reply).includes(OVERLOADED))).toHaveLength(1);
+      expect(replies.some((reply) => "errorMessage" in reply)).toBe(false);
     } finally { await runtime.stop(); }
   });
 
@@ -1476,4 +1580,41 @@ describe("Claude subagents", () => {
       }));
     } finally { await runtime.stop(); }
   });
+});
+
+describe("Claude session names", () => {
+  it("keeps a name given before the first turn and writes it once the transcript exists", async () => {
+    configureLocalTestProcessSpawner();
+    const root = await mkdtemp(join(tmpdir(), "overtchat-claude-name-"));
+    const project = join(root, "projects", "-workspace");
+    await mkdir(project, { recursive: true });
+    const previousConfig = process.env.CLAUDE_CONFIG_DIR;
+    process.env.CLAUDE_CONFIG_DIR = root;
+    const { client, query, events } = await createClientForTest();
+    try {
+      const sessionId = (await client.getState()).sessionId as string;
+      const transcript = join(project, `${sessionId}.jsonl`);
+
+      // No transcript yet: the name is held, and shown, instead of failing.
+      await client.setSessionName("Login bug");
+      expect((await client.getState()).sessionName).toBe("Login bug");
+      expect(events).toContainEqual({ type: "session_info_update", title: "Login bug" });
+
+      await writeFile(transcript, `${JSON.stringify({ type: "user", sessionId })}\n`);
+      query.push({ type: "system", subtype: "init", session_id: sessionId });
+      await vi.waitFor(async () => {
+        expect(await readFile(transcript, "utf8")).toContain('"customTitle":"Login bug"');
+      }, { timeout: 10_000 });
+
+      // After the first turn a rename that cannot be written is an error again.
+      await unlink(transcript);
+      await expect(client.setSessionName("Other")).rejects.toThrow();
+      expect((await client.getState()).sessionName).toBe("Login bug");
+    } finally {
+      await client.stop();
+      if (previousConfig === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+      else process.env.CLAUDE_CONFIG_DIR = previousConfig;
+      await rm(root, { recursive: true, force: true });
+    }
+  }, 30_000);
 });
