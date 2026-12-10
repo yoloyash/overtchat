@@ -70,6 +70,7 @@ export const chat = {
         "Verbinde {{connector}} unter Einstellungen → Werkzeuge → Konnektoren erneut",
       connectorModel: "{{connector}} ist für dieses Modell nicht verfügbar",
       mcpModel: "MCP-Server sind für dieses Modell nicht verfügbar",
+      mcpVoice: "Beende die Sprachunterhaltung, um MCP-Server umzuschalten.",
       connectorAlwaysAvailable: "Immer verfügbar",
       connectorOnForChat: "Für diesen Chat aktiviert",
       configureModelBeforeVoice:

@@ -65,6 +65,7 @@ export const chat = {
       connectorReconnect: "Reconnect {{connector}} in Settings → Tools → Connectors",
       connectorModel: "{{connector}} is unavailable for this model",
       mcpModel: "MCP servers are unavailable for this model",
+      mcpVoice: "End voice to switch MCP servers.",
       connectorAlwaysAvailable: "Always available",
       connectorOnForChat: "On for this chat",
       configureModelBeforeVoice: "Configure a model before starting voice",

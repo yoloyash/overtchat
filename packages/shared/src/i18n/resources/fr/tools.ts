@@ -254,7 +254,7 @@ export const tools: Translation["tools"] = {
       "À la demande charge les instructions OpenUI lorsqu’un message nécessite une interface, ou lorsque vous en demandez une depuis le menu +. Toujours disponible ajoute environ 6 800 tokens à chaque requête.",
     connectedToolsTitle: "Outils connectés",
     connectedToolsDescription:
-      "Choisissez les serveurs MCP activés dans vos chats. Vos choix s’appliquent à votre compte sur ce serveur.",
+      "Choisissez les serveurs MCP activés dans vos chats. Vous pouvez en changer un pour un seul chat depuis Ajouter au chat.",
     manageMcpDetail:
       "Ajoutez ou configurez des serveurs d’outils dans votre navigateur.",
     emptyTitle: "Aucun outil connecté",

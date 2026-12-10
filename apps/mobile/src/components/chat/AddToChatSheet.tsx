@@ -35,6 +35,12 @@ export const AddToChatSheet = forwardRef<
     openuiUnavailableReason?: string;
     openuiRequested?: boolean;
     onToggleOpenUIRequested?: (next: boolean) => void;
+    /** How many MCP servers the user may use; the row is hidden at zero. */
+    mcpServerCount?: number;
+    mcpActiveCount?: number;
+    /** Why this chat cannot switch MCP servers, when it cannot. */
+    mcpUnavailableReason?: string;
+    onOpenMcpServers?: () => void;
     onPickTool?: (tool: ToolKey) => void;
   }
 >(function AddToChatSheet(
@@ -48,6 +54,10 @@ export const AddToChatSheet = forwardRef<
     openuiUnavailableReason = "",
     openuiRequested = false,
     onToggleOpenUIRequested,
+    mcpServerCount = 0,
+    mcpActiveCount = 0,
+    mcpUnavailableReason,
+    onOpenMcpServers,
     onPickTool,
   },
   ref,
@@ -231,6 +241,61 @@ export const AddToChatSheet = forwardRef<
             thumbColor={colors.background}
           />
         </View>
+        {mcpServerCount > 0 ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ disabled: Boolean(mcpUnavailableReason) }}
+            disabled={Boolean(mcpUnavailableReason)}
+            onPress={onOpenMcpServers}
+            style={({ pressed }) => [
+              styles.toggleRow,
+              {
+                backgroundColor: colors.muted,
+                borderRadius: radii.lg,
+                opacity: mcpUnavailableReason ? 0.5 : pressed ? 0.85 : 1,
+              },
+            ]}
+          >
+            <Ionicons
+              name="server-outline"
+              size={18}
+              color={colors.popoverForeground}
+            />
+            <View style={styles.toggleCopy}>
+              <Text
+                style={[
+                  styles.toggleLabel,
+                  {
+                    color: colors.popoverForeground,
+                    fontFamily: fonts.sansMedium,
+                  },
+                ]}
+              >
+                {t("chat.composer.mcpServers")}
+              </Text>
+              <Text
+                style={[
+                  styles.unavailableLabel,
+                  {
+                    color: colors.mutedForeground,
+                    fontFamily: fonts.sansRegular,
+                  },
+                ]}
+              >
+                {mcpUnavailableReason ??
+                  t("chat.composer.mcpServersOn", {
+                    active: mcpActiveCount,
+                    total: mcpServerCount,
+                  })}
+              </Text>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={16}
+              color={colors.mutedForeground}
+            />
+          </Pressable>
+        ) : null}
         {imageAvailable ? (
           <Pressable
             accessibilityRole="button"

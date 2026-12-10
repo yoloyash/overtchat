@@ -243,7 +243,7 @@ export const tools = {
       "Mit „Auf Anfrage“ werden die OpenUI-Anweisungen nur geladen, wenn eine Nachricht eine Oberfläche erfordert oder du sie über das Plus-Menü anforderst. Mit „Immer verfügbar“ enthält jede Anfrage etwa 6.800 zusätzliche Token.",
     connectedToolsTitle: "Verbundene Werkzeuge",
     connectedToolsDescription:
-      "Wähle, welche MCP-Server in deinen Chats aktiviert sind. Deine Auswahl gilt für dein Konto auf diesem Server.",
+      "Wähle, welche MCP-Server in deinen Chats aktiviert sind. Für einen einzelnen Chat kannst du einen Server unter „Zum Chat hinzufügen“ umschalten.",
     manageMcpDetail:
       "Füge Werkzeugserver in deinem Browser hinzu oder konfiguriere sie.",
     emptyTitle: "Keine verbundenen Werkzeuge",

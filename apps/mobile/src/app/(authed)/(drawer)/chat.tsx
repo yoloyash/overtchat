@@ -3,10 +3,12 @@ import { useChat } from "@ai-sdk/react";
 import {
   ChatReplyTransport,
   buildChatHandoffContext,
+  chatMcpServers,
   hasScheduledTaskChange,
   hasSuccessfulMemoryMutation,
   modelSupportsChatReasoningLevel,
   modelSupportsToolCalling,
+  toggleChatMcpServer,
   type OpenUIAction,
   type ChatReasoningLevel,
   type ChatRequestAction,
@@ -45,6 +47,10 @@ import {
 } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AddToChatSheet } from "@/components/chat/AddToChatSheet";
+import {
+  McpServersSheet,
+  type McpServersSheetRef,
+} from "@/components/chat/McpServersSheet";
 import { ChatUsageButton } from "@/components/chat/ChatUsageButton";
 import {
   ChatUsageSheet,
@@ -72,6 +78,8 @@ import {
 import { authFetch, getApiBase } from "@/lib/api";
 import { useAuthSession } from "@/lib/auth/client";
 import { useCapabilities } from "@/lib/queries/capabilities";
+import { useSettingsQuery } from "@/lib/queries/settings";
+import type { AvailableMcpServer } from "@overtchat/shared/admin-settings";
 import { useChatUsageSummary } from "@/lib/chat/useChatUsageSummary";
 import { imageOptionsFromMetadata, type ImageGenerationOptions } from "@overtchat/shared";
 import { useAttachments, type PickedFile } from "@/lib/chat/useAttachments";
@@ -197,6 +205,7 @@ function ChatGate({
       isNew={isNew}
       initialMessages={hydration?.messages}
       initialModelId={hydration?.modelConfigId}
+      initialMcpServerIds={hydration?.mcpServerIds}
       projectId={isNew ? newChatProjectId : (hydration?.projectId ?? null)}
     />
   );
@@ -204,6 +213,7 @@ function ChatGate({
 
 function ChatSurface({
   initialModelId,
+  initialMcpServerIds,
   chatId,
   isNew,
   initialMessages,
@@ -213,6 +223,8 @@ function ChatSurface({
   isNew: boolean;
   initialMessages: UIMessage[] | undefined;
   initialModelId?: string | null;
+  /** The MCP servers the user chose for this chat, once they have. */
+  initialMcpServerIds?: string[];
   projectId: string | null;
 }) {
   const { colors, fonts } = useTheme();
@@ -266,6 +278,25 @@ function ChatSurface({
   const [chatPersisted, setChatPersisted] = useState(!isNew);
   const pinningSupported = capabilitiesData?.capabilities.chatPinning === true;
   const forkingSupported = capabilitiesData?.capabilities.chatForking === true;
+  // A chat follows the MCP servers the user has on in their settings until
+  // they switch one here. The chat then keeps its own list, which the next
+  // message saves with it. A server from before this would ignore the
+  // choice, so none is offered there.
+  const mcpChoiceSupported =
+    capabilitiesData?.capabilities.chatMcpServers === true;
+  const { data: mcpPreferences } = useSettingsQuery<{
+    mcpServers: AvailableMcpServer[];
+  }>("/mcp-server-preferences");
+  const [mcpChoice, setMcpChoice] = useState<readonly string[] | null>(
+    initialMcpServerIds ?? null,
+  );
+  const mcpServers = useMemo(
+    () =>
+      mcpChoiceSupported
+        ? chatMcpServers(mcpPreferences?.mcpServers ?? [], mcpChoice)
+        : [],
+    [mcpChoice, mcpChoiceSupported, mcpPreferences],
+  );
   const { data: chatList } = useChats();
   // The drawer's list is the source for title, pin state, and project. A chat
   // that just persisted may not be listed yet; fall back to what we know.
@@ -288,6 +319,7 @@ function ChatSurface({
   const reasoningLevels = useReasoningLevels();
   const pickerRef = useRef<ModelPickerSheetRef>(null);
   const addSheetRef = useRef<BottomSheetModal>(null);
+  const mcpSheetRef = useRef<McpServersSheetRef>(null);
   const usageSheetRef = useRef<ChatUsageSheetRef>(null);
 
   const transport = useMemo(
@@ -727,6 +759,8 @@ function ChatSurface({
       codeExecutionSupported: true,
       gmailComposeSupported: true,
       scheduledTasksSupported: true,
+      // Sent once the user has chosen for this chat, which then keeps it.
+      ...(mcpChoice ? { mcpServerIds: mcpChoice } : {}),
       ...(imageAvailable && imageRequest ? { imageGeneration: imageRequest } : {}),
       // Older self-hosted servers only understand the persisted-toggle name.
       // New servers give `forceSearch` precedence and discard this alias.
@@ -1261,6 +1295,25 @@ function ChatSurface({
         onToggleOpenUIRequested={(next) => {
           if (!voice.busy) setOpenuiRequested(next);
         }}
+        mcpServerCount={mcpServers.length}
+        mcpActiveCount={mcpServers.filter((server) => server.active).length}
+        mcpUnavailableReason={
+          voice.busy
+            ? t("chat.composer.unavailable.mcpVoice")
+            : openuiAvailable
+              ? undefined
+              : t("chat.composer.unavailable.mcpModel")
+        }
+        onOpenMcpServers={() => {
+          addSheetRef.current?.dismiss();
+          mcpSheetRef.current?.present();
+        }}
+      />
+
+      <McpServersSheet
+        ref={mcpSheetRef}
+        servers={mcpServers}
+        onToggle={(id) => setMcpChoice(toggleChatMcpServer(mcpServers, id))}
       />
 
       <ChatUsageSheet ref={usageSheetRef} usage={usage} />

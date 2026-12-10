@@ -67,6 +67,7 @@ export const chat: Translation["chat"] = {
       connectorReconnect: "请在“设置 → 工具 → 连接器”中重新连接 {{connector}}",
       connectorModel: "此模型不支持 {{connector}}",
       mcpModel: "此模型无法使用 MCP 服务器",
+      mcpVoice: "结束语音后才能切换 MCP 服务器。",
       connectorAlwaysAvailable: "始终可用",
       connectorOnForChat: "已在此对话中开启",
       configureModelBeforeVoice: "请先配置模型再开始语音",
