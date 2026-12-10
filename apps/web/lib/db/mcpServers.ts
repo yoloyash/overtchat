@@ -20,9 +20,14 @@ export function toMcpServer(row: McpServerRow): McpServer {
     name: row.name,
     availability: row.availability,
     config: row.config,
+    disabledTools: row.disabledTools ?? [],
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
+}
+
+function uniqueToolNames(names: readonly string[] | undefined): string[] | null {
+  return names?.length ? [...new Set(names)] : null;
 }
 
 export async function listMcpServers(): Promise<McpServerRow[]> {
@@ -100,7 +105,11 @@ export async function createMcpServer(
 ): Promise<McpServerRow> {
   const [row] = await db
     .insert(mcpServers)
-    .values({ id: crypto.randomUUID(), ...input })
+    .values({
+      id: crypto.randomUUID(),
+      ...input,
+      disabledTools: uniqueToolNames(input.disabledTools),
+    })
     .returning();
   return row;
 }
@@ -110,9 +119,17 @@ export async function updateMcpServer(
   input: McpServerInput,
 ): Promise<McpServerRow | null> {
   const previous = await getMcpServer(id);
+  const { disabledTools, ...connection } = input;
   const [row] = await db
     .update(mcpServers)
-    .set({ ...input, updatedAt: new Date() })
+    .set({
+      ...connection,
+      // A request that leaves the list out keeps the tools that are off.
+      ...(disabledTools
+        ? { disabledTools: uniqueToolNames(disabledTools) }
+        : {}),
+      updatedAt: new Date(),
+    })
     .where(eq(mcpServers.id, id))
     .returning();
   if (row) {

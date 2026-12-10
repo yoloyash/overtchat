@@ -281,6 +281,13 @@
       "when": 1796667780225,
       "tag": "0039_chat_mcp_servers",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "6",
+      "when": 1796668662776,
+      "tag": "0040_mcp_disabled_tools",
+      "breakpoints": true
     }
   ]
 }
