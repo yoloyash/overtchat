@@ -33,6 +33,7 @@ import { MessageActions } from "./MessageActions";
 import { MessageMenu } from "./MessageMenu";
 
 const FORK_LABEL = "Fork from this response";
+const HAND_OFF_LABEL = "Hand off to agent";
 
 let root: Root;
 let container: HTMLElement;
@@ -84,6 +85,25 @@ it("leaves the fork out where a reply cannot fork", async () => {
   expect(button(FORK_LABEL)).toBeNull();
 });
 
+it("offers handoff to an agent session", async () => {
+  const onHandOff = vi.fn();
+  await render(
+    <MessageActions
+      copied={false}
+      onCopy={() => {}}
+      onHandOff={onHandOff}
+    />,
+  );
+
+  await act(async () => button(HAND_OFF_LABEL)!.click());
+  expect(onHandOff).toHaveBeenCalledOnce();
+});
+
+it("leaves handoff out where the reader cannot start an agent", async () => {
+  await render(<MessageActions copied={false} onCopy={() => {}} />);
+  expect(button(HAND_OFF_LABEL)).toBeNull();
+});
+
 it("lists the fork in a reply's long-press menu", async () => {
   const onSelect = vi.fn();
   const onClose = vi.fn();
@@ -103,5 +123,27 @@ it("lists the fork in a reply's long-press menu", async () => {
   );
   await act(async () => item!.click());
   expect(onSelect).toHaveBeenCalledExactlyOnceWith("fork");
+  expect(onClose).toHaveBeenCalledOnce();
+});
+
+it("lists handoff in a reply's long-press menu", async () => {
+  const onSelect = vi.fn();
+  const onClose = vi.fn();
+  await render(
+    <MessageMenu
+      from={null}
+      visible
+      actions={["copy", "regenerate", "handOff"]}
+      placement="bottom"
+      onSelect={onSelect}
+      onClose={onClose}
+    />,
+  );
+
+  const item = [...container.querySelectorAll("button")].find(
+    (candidate) => candidate.textContent === HAND_OFF_LABEL,
+  );
+  await act(async () => item!.click());
+  expect(onSelect).toHaveBeenCalledExactlyOnceWith("handOff");
   expect(onClose).toHaveBeenCalledOnce();
 });

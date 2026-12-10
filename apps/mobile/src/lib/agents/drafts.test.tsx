@@ -4,7 +4,7 @@ import { i18n } from "@overtchat/shared/i18n";
 import { createRoot, type Root } from "react-dom/client";
 import { parseHTML } from "linkedom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { useAgentDraft } from "./drafts";
+import { useAgentDraft, writeAgentDraft } from "./drafts";
 
 const native = vi.hoisted(() => ({
   server: "https://a.example",
@@ -150,4 +150,28 @@ it("keeps newer drafts when an earlier submission finishes, in memory and on dis
     ),
   );
   expect(current.draft.message).toBe("Follow-up");
+});
+
+it("drops the fork drafts a new fork leaves behind", () => {
+  const key = (id: string, user = native.user) =>
+    JSON.stringify([native.server, user, id]);
+  const fork = (text: string) => ({
+    message: "",
+    images: [],
+    forkContext: { text, launchConfig: {} },
+  });
+  writeAgentDraft("new:prune-test", native.user, { message: "Kept", images: [] });
+  writeAgentDraft("fork:abandoned", native.user, fork("first"));
+  writeAgentDraft("fork:sending", native.user, {
+    ...fork("second"),
+    pending: { fingerprint: "f", command: { type: "abort" } },
+  });
+  writeAgentDraft("fork:other-account", "bob", fork("third"));
+  writeAgentDraft("fork:current", native.user, fork("fourth"));
+  const stored = JSON.parse(native.disk);
+  expect(stored[key("fork:abandoned")]).toBeUndefined();
+  expect(stored[key("fork:current")].forkContext.text).toBe("fourth");
+  expect(stored[key("fork:sending")].forkContext.text).toBe("second");
+  expect(stored[key("fork:other-account", "bob")].forkContext.text).toBe("third");
+  expect(stored[key("new:prune-test")].message).toBe("Kept");
 });

@@ -5580,8 +5580,8 @@
       "temperature": true
     },
     "global.xai.grok-4.7": {
-      "context": 500000,
-      "output": 500000,
+      "context": 524288,
+      "output": 524288,
       "cost": {
         "cache_read": 0.5,
         "input": 2,
@@ -5616,6 +5616,29 @@
         "text"
       ],
       "attachment": false,
+      "tool_call": true,
+      "reasoning": true,
+      "structured_output": true,
+      "temperature": true
+    },
+    "global.zai.glm-5.4": {
+      "context": 1000000,
+      "output": 131072,
+      "cost": {
+        "cache_read": 0.26,
+        "cache_write": 1.75,
+        "input": 1.4,
+        "output": 4.4
+      },
+      "input_modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "output_modalities": [
+        "text"
+      ],
+      "attachment": true,
       "tool_call": true,
       "reasoning": true,
       "structured_output": true,
@@ -6136,6 +6159,29 @@
       "reasoning": true,
       "structured_output": true,
       "temperature": true
+    },
+    "jp.anthropic.claude-sonnet-5-5": {
+      "context": 1000000,
+      "output": 128000,
+      "cost": {
+        "cache_read": 0.11,
+        "cache_write": 2.75,
+        "input": 2.2,
+        "output": 11
+      },
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "output_modalities": [
+        "text"
+      ],
+      "attachment": true,
+      "tool_call": true,
+      "reasoning": true,
+      "structured_output": true,
+      "temperature": false
     },
     "meta.llama3-1-70b-instruct-v1:0": {
       "context": 128000,
@@ -8007,6 +8053,48 @@
       "structured_output": true,
       "temperature": false
     },
+    "us.openai.gpt-5.4": {
+      "context": 1050000,
+      "output": 128000,
+      "cost": {
+        "cache_read": 0.275,
+        "input": 2.75,
+        "output": 16.5
+      },
+      "input_modalities": [
+        "text",
+        "image"
+      ],
+      "output_modalities": [
+        "text"
+      ],
+      "attachment": true,
+      "tool_call": true,
+      "reasoning": true,
+      "structured_output": true,
+      "temperature": true
+    },
+    "us.openai.gpt-5.5": {
+      "context": 1050000,
+      "output": 128000,
+      "cost": {
+        "cache_read": 0.55,
+        "input": 5.5,
+        "output": 33
+      },
+      "input_modalities": [
+        "text",
+        "image"
+      ],
+      "output_modalities": [
+        "text"
+      ],
+      "attachment": true,
+      "tool_call": true,
+      "reasoning": true,
+      "structured_output": true,
+      "temperature": true
+    },
     "us.openai.gpt-5.6-luna": {
       "context": 1050000,
       "input": 922000,
@@ -8478,8 +8566,8 @@
       "temperature": true
     },
     "us.xai.grok-4.7": {
-      "context": 500000,
-      "output": 500000,
+      "context": 524288,
+      "output": 524288,
       "cost": {
         "cache_read": 0.55,
         "input": 2.2,
@@ -8514,6 +8602,29 @@
         "text"
       ],
       "attachment": false,
+      "tool_call": true,
+      "reasoning": true,
+      "structured_output": true,
+      "temperature": true
+    },
+    "us.zai.glm-5.4": {
+      "context": 1000000,
+      "output": 131072,
+      "cost": {
+        "cache_read": 0.286,
+        "cache_write": 1.925,
+        "input": 1.54,
+        "output": 4.84
+      },
+      "input_modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "output_modalities": [
+        "text"
+      ],
+      "attachment": true,
       "tool_call": true,
       "reasoning": true,
       "structured_output": true,

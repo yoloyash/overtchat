@@ -169,7 +169,7 @@ export function useSyncAgentWorkspaces() {
   });
 }
 
-async function fetchAgentConnections({ signal }: { signal: AbortSignal }) {
+export async function fetchAgentConnections({ signal }: { signal: AbortSignal }) {
   return (
     await agentJson<{ connections: AgentConnectionListItem[] }>(
       "/api/agent-connections",
