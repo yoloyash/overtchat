@@ -52,6 +52,32 @@ function persist(): boolean {
 }
 
 /**
+ * A fork's draft is reachable only from the screen its fork opened, so starting
+ * another fork drops the ones left behind for the same server and account. A
+ * draft whose send is still in flight stays.
+ */
+function dropOtherForkDrafts(key: string) {
+  const [server, userId, id] = JSON.parse(key) as [string, unknown, string];
+  if (!id.startsWith("fork:")) return;
+  const all = read();
+  for (const other of Object.keys(all)) {
+    if (other === key || all[other]!.pending) continue;
+    const [otherServer, otherUserId, otherId] = JSON.parse(other) as [
+      string,
+      unknown,
+      unknown,
+    ];
+    if (
+      otherServer === server &&
+      otherUserId === userId &&
+      typeof otherId === "string" &&
+      otherId.startsWith("fork:")
+    )
+      delete all[other];
+  }
+}
+
+/**
  * Stores a draft for a screen that is about to open. The chat screen uses this
  * to pass a handoff's context to the new agent session before navigating.
  */
@@ -62,6 +88,7 @@ export function writeAgentDraft(
 ): boolean {
   const key = JSON.stringify([getApiBase(), userId, id]);
   read()[key] = next;
+  dropOtherForkDrafts(key);
   listeners.forEach((listener) => listener());
   return persist();
 }
@@ -130,7 +157,10 @@ export function useAgentDraft(id: string) {
       !value.forkContext
     )
       delete read()[targetKey];
-    else read()[targetKey] = value;
+    else {
+      read()[targetKey] = value;
+      dropOtherForkDrafts(targetKey);
+    }
     listeners.forEach((listener) => listener());
     flush();
   }
