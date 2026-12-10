@@ -1,4 +1,7 @@
-import { buildAgentForkContext } from "@overtchat/shared/agent-history";
+import {
+  agentForkTitle,
+  buildAgentForkContext,
+} from "@overtchat/shared/agent-history";
 import type {
   AgentModel,
   AgentProviderCatalog,
@@ -802,19 +805,20 @@ export class AgentSessionRuntime {
         return Promise.reject(
           new Error("Session history changes must go through the runtime registry."),
         );
-      case "fork_message":
+      case "fork_message": {
+        const name =
+          typeof this.state.sessionName === "string"
+            ? this.state.sessionName
+            : undefined;
+        const title = agentForkTitle(name);
         return Promise.resolve({
           forkContext: {
-            text: buildAgentForkContext(
-              this.messages,
-              command.messageId,
-              typeof this.state.sessionName === "string"
-                ? this.state.sessionName
-                : undefined,
-            ),
+            text: buildAgentForkContext(this.messages, command.messageId, name),
             launchConfig: this.launchConfig,
+            ...(title ? { title } : {}),
           },
         });
+      }
       case "prompt":
         return this.submitPrompt(
           command.message,

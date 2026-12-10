@@ -53,6 +53,7 @@ import {
 } from "@/lib/agents/presentation";
 import { agentFindFolds } from "@/lib/agents/find";
 import { cn } from "@/lib/utils";
+import { AgentAttachedHistory } from "./AgentAttachedHistory";
 import { ChatFindBar } from "@/components/chat/ChatFindBar";
 import { AGENT_FIND_ROW_ATTRIBUTE, useAgentFind } from "./useAgentFind";
 import {
@@ -67,7 +68,10 @@ import { AgentTaskProgressCard } from "./AgentTaskList";
 import { AgentTurnChangesCard } from "./AgentTurnChanges";
 import { AgentForkMenu } from "./AgentForkMenu";
 import { AgentRewindMenu } from "./AgentRewindMenu";
-import type { AgentRewindMode } from "@overtchat/agent-bridge";
+import {
+  splitAgentPromptHistory,
+  type AgentRewindMode,
+} from "@overtchat/agent-bridge";
 import { AgentLinkIcon } from "./AgentLinkIcon";
 import { AgentWorkspaceLink } from "./AgentWorkspaceLink";
 import {
@@ -932,7 +936,10 @@ function UserMessage({
   findMove: number | null;
 }) {
   const { t } = useTranslation();
-  const text = textOfContent(content);
+  // History sent ahead of the prompt folds away; the bubble holds what was typed.
+  const { history, message: text } = splitAgentPromptHistory(
+    textOfContent(content),
+  );
   const images = Array.isArray(content)
     ? content.flatMap((part) => {
         const record = recordOf(part);
@@ -969,6 +976,9 @@ function UserMessage({
           className="max-h-64 max-w-[80%] rounded-lg border object-contain"
         />
       ))}
+      {history && (
+        <AgentAttachedHistory text={history} className="max-w-[80%] min-w-0" />
+      )}
       {(text || images.length > 0) && (
         <div className="relative min-w-0 max-w-[80%]">
           {text && <UserMessageText text={text} findMove={findMove} />}

@@ -19,6 +19,18 @@ describe("agent session titles", () => {
     );
   });
 
+  it("titles a prompt with attached history by what was typed", () => {
+    const history =
+      "# Context from chat: Login bug\n\n[User] It fails\n\n--- End of prior conversation ---";
+    expect(
+      deriveInitialAgentSessionTitle(`${history}\n\nFix the null check`),
+    ).toBe("Fix the null check");
+    // Nothing typed: the history's own heading, without its markup.
+    expect(deriveInitialAgentSessionTitle(history)).toBe(
+      "Context from chat: Login bug",
+    );
+  });
+
   it("returns null for a prompt without content", () => {
     expect(deriveInitialAgentSessionTitle(" \n\t\n ")).toBeNull();
   });

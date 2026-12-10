@@ -305,6 +305,11 @@ export class ClaudeRuntimeClient implements AgentRuntimeClient {
   private readyPromise: Promise<void>;
   private sessionId?: string;
   private sessionName: string | null = null;
+  /** A name given before the first turn, when no transcript can hold it yet. */
+  private pendingSessionName: string | null = null;
+  private savingSessionName = false;
+  /** Whether a turn has begun, so Claude Code has a transcript on disk. */
+  private transcriptStarted = false;
   private models: AgentModel[] = [];
   private modes: AgentMode[] = [];
   private commands: AgentSlashCommand[] = [];
@@ -618,16 +623,44 @@ export class ClaudeRuntimeClient implements AgentRuntimeClient {
   async setSessionName(name: string): Promise<unknown> {
     return this.withLifecycle(async () => {
       await this.readyPromise;
-      await renameClaudeSession(
-        this.target,
-        this.launch.resume?.providerSessionPath ?? this.sessionId!,
-        this.sessionId!,
-        name,
-      );
+      try {
+        await this.writeSessionName(name);
+        this.pendingSessionName = null;
+      } catch (error) {
+        // Claude Code writes a new session's transcript during its first turn,
+        // so until then there is no file to hold the name. Keep it for then.
+        if (this.transcriptStarted) throw error;
+        this.pendingSessionName = name;
+      }
       this.sessionName = name;
       this.emit({ type: "session_info_update", title: name });
       return undefined;
     });
+  }
+
+  private writeSessionName(name: string): Promise<void> {
+    return renameClaudeSession(
+      this.target,
+      this.launch.resume?.providerSessionPath ?? this.sessionId!,
+      this.sessionId!,
+      name,
+    );
+  }
+
+  /** Writes a name given before the first turn, once the transcript exists. */
+  private savePendingSessionName(): void {
+    const name = this.pendingSessionName;
+    if (name === null || this.savingSessionName) return;
+    this.savingSessionName = true;
+    void this.writeSessionName(name)
+      .then(() => {
+        if (this.pendingSessionName === name) this.pendingSessionName = null;
+      })
+      // The transcript may not be on disk yet; the end of the turn tries again.
+      .catch(() => {})
+      .finally(() => {
+        this.savingSessionName = false;
+      });
   }
 
   respondToInteraction(
@@ -713,6 +746,7 @@ export class ClaudeRuntimeClient implements AgentRuntimeClient {
       const saved = await readClaudeSessionForResume(this.target, this.launch.resume.providerSessionPath);
       this.messages = saved.messages;
       if (saved.empty) resume = undefined;
+      this.transcriptStarted = true;
     }
     if (this.stopped) throw new Error("Claude session stopped.");
     this.startQuery(resume);
@@ -994,6 +1028,8 @@ export class ClaudeRuntimeClient implements AgentRuntimeClient {
       // the only way a turn can start. Sidechain output is not a parent turn.
       if (!message.parent_tool_use_id) this.startTurn();
       this.sessionId = String(message.session_id);
+      this.transcriptStarted = true;
+      this.savePendingSessionName();
       if (typeof message.model === "string") {
         // Native commands can change the model without going through setModel.
         // Never carry a previous model's capacity into the new model's turn.
@@ -1585,6 +1621,7 @@ export class ClaudeRuntimeClient implements AgentRuntimeClient {
   }
 
   private handleResult(message: SDKMessage & Record<string, unknown>): void {
+    this.savePendingSessionName();
     const usage = record(message.usage);
     const modelUsage = record(message.modelUsage);
     // Result totals are cumulative. Only a final API iteration is a context

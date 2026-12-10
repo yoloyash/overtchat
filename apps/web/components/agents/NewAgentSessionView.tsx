@@ -17,7 +17,9 @@ import {
   agentSessionLaunchConfigSchema,
   type AgentForkContext,
 } from "@overtchat/agent-bridge";
+import { AGENT_HISTORY_MAX_CHARS } from "@overtchat/shared/agent-history";
 import { SidebarToggle } from "@/components/SidebarToggle";
+import { AgentAttachedHistory } from "@/components/agents/AgentAttachedHistory";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import {
@@ -55,6 +57,7 @@ export function NewAgentSessionView({
   workspacePath,
   forkId,
   chooseWorkspace,
+  handoff,
 }: {
   provider: AgentProviderId;
   workspaceId: string;
@@ -64,6 +67,8 @@ export function NewAgentSessionView({
   forkId: string | null;
   /** Focus the folder picker so a fork can move to another workspace. */
   chooseWorkspace: boolean;
+  /** A chat handoff, not an agent fork: no agent is chosen yet. */
+  handoff: boolean;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -101,13 +106,19 @@ export function NewAgentSessionView({
           if (
             typeof context.text !== "string" ||
             !context.text ||
-            context.text.length > 180_000
+            context.text.length > AGENT_HISTORY_MAX_CHARS
           )
             throw new Error("Invalid fork history");
           const config = agentSessionLaunchConfigSchema.parse(
             context.launchConfig,
           );
-          setForkContext({ text: context.text, launchConfig: config });
+          setForkContext({
+            text: context.text,
+            launchConfig: config,
+            ...(typeof context.title === "string" && context.title.trim()
+              ? { title: context.title.trim().slice(0, 120) }
+              : {}),
+          });
           setModelId(config.model ?? "");
           setThinkingOptionId(config.thinkingOptionId ?? "");
           setModeId(config.modeId ?? "");
@@ -240,6 +251,14 @@ export function NewAgentSessionView({
     }
 
     setSendingFirstPrompt(true);
+    // Name the session before its first prompt, or the agent titles it from
+    // the attached history. A failed rename must not block the conversation.
+    if (forkContext?.title) {
+      await sendAgentSessionCommand(sessionId, {
+        type: "set_session_name",
+        name: forkContext.title,
+      }).catch(() => undefined);
+    }
     try {
       await sendAgentSessionCommand(sessionId, {
         type: "prompt",
@@ -329,10 +348,12 @@ export function NewAgentSessionView({
                 connections={connections.data ?? []}
                 workspaceId={workspaceId}
                 provider={provider}
-                // A fork keeps its agent: its history and launch settings belong to it.
-                lockedProvider={forkId ? provider : null}
+                // A fork keeps its agent; a handoff may still choose one.
+                lockedProvider={forkId && !handoff ? provider : null}
                 fork={forkId}
+                handoff={handoff}
                 focusWorkspace={chooseWorkspace}
+                defaultOpenWorkspace={handoff && chooseWorkspace}
               />
             ) : (
               <p className="truncate px-2 text-sm leading-7 text-muted-foreground">
@@ -365,22 +386,25 @@ export function NewAgentSessionView({
             />
           )}
           {forkContext && (
-            <div className="mb-3 flex items-center justify-between rounded-lg border px-3 py-2 text-sm">
-              <span>{t("agents.newSession.chatHistoryAttached")}</span>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setForkContext(null);
-                  if (forkId)
-                    window.sessionStorage.removeItem(
-                      agentForkDraftKey(forkId),
-                    );
-                }}
-              >
-                {t("common.actions.remove")}
-              </Button>
-            </div>
+            <AgentAttachedHistory
+              className="mb-3"
+              text={forkContext.text}
+              action={
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setForkContext(null);
+                    if (forkId)
+                      window.sessionStorage.removeItem(
+                        agentForkDraftKey(forkId),
+                      );
+                  }}
+                >
+                  {t("common.actions.remove")}
+                </Button>
+              }
+            />
           )}
           <AgentComposer
             ref={composerRef}

@@ -5,7 +5,9 @@ vi.mock("@anthropic-ai/claude-agent-sdk", async (importOriginal) => ({
   ...await importOriginal<typeof import("@anthropic-ai/claude-agent-sdk")>(), query: queryMock,
 }));
 
-import { rm, unlink } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, unlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { claudeRewindFixture } from "./rewind.test-helper";
 import { configureLocalTestProcessSpawner } from "../runtime/local-process.test-helper";
 import { ClaudeRuntimeClient } from "./client";
@@ -1578,4 +1580,41 @@ describe("Claude subagents", () => {
       }));
     } finally { await runtime.stop(); }
   });
+});
+
+describe("Claude session names", () => {
+  it("keeps a name given before the first turn and writes it once the transcript exists", async () => {
+    configureLocalTestProcessSpawner();
+    const root = await mkdtemp(join(tmpdir(), "overtchat-claude-name-"));
+    const project = join(root, "projects", "-workspace");
+    await mkdir(project, { recursive: true });
+    const previousConfig = process.env.CLAUDE_CONFIG_DIR;
+    process.env.CLAUDE_CONFIG_DIR = root;
+    const { client, query, events } = await createClientForTest();
+    try {
+      const sessionId = (await client.getState()).sessionId as string;
+      const transcript = join(project, `${sessionId}.jsonl`);
+
+      // No transcript yet: the name is held, and shown, instead of failing.
+      await client.setSessionName("Login bug");
+      expect((await client.getState()).sessionName).toBe("Login bug");
+      expect(events).toContainEqual({ type: "session_info_update", title: "Login bug" });
+
+      await writeFile(transcript, `${JSON.stringify({ type: "user", sessionId })}\n`);
+      query.push({ type: "system", subtype: "init", session_id: sessionId });
+      await vi.waitFor(async () => {
+        expect(await readFile(transcript, "utf8")).toContain('"customTitle":"Login bug"');
+      }, { timeout: 10_000 });
+
+      // After the first turn a rename that cannot be written is an error again.
+      await unlink(transcript);
+      await expect(client.setSessionName("Other")).rejects.toThrow();
+      expect((await client.getState()).sessionName).toBe("Login bug");
+    } finally {
+      await client.stop();
+      if (previousConfig === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+      else process.env.CLAUDE_CONFIG_DIR = previousConfig;
+      await rm(root, { recursive: true, force: true });
+    }
+  }, 30_000);
 });
