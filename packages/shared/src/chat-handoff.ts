@@ -1,9 +1,14 @@
+import { AGENT_HISTORY_END } from "@overtchat/agent-bridge";
 import type { UIMessage } from "ai";
 import { stripCitationMarkers } from "./citations";
-import { AGENT_HISTORY_MAX_CHARS } from "./agent-history";
-import { readableMessageText } from "./openui";
+import { isOpenUIToolPart, readableMessageText } from "./openui";
 
 const SESSION_NAME_MAX_CHARS = 120;
+/**
+ * Smaller than what an agent fork may attach: a chat is background for a new
+ * task, and the agent's first prompt should leave room to work in.
+ */
+export const CHAT_HANDOFF_MAX_CHARS = 100_000;
 const OMITTED = "[Earlier messages omitted]";
 const TRUNCATED = "[Message truncated]";
 const SEPARATOR = "\n\n";
@@ -20,6 +25,58 @@ function truncateMiddle(text: string, budget: number): string {
   return `${text.slice(0, head).trimEnd()}${marker}${text
     .slice(text.length - (keep - head))
     .trimStart()}`;
+}
+
+const TOOL_INPUT_MAX_CHARS = 200;
+
+/** One line for a tool the chat model called: its name and what it was given. */
+function toolCallLine(part: UIMessage["parts"][number]): string | null {
+  if (isOpenUIToolPart(part)) return null;
+  const name =
+    part.type === "dynamic-tool"
+      ? part.toolName
+      : part.type.startsWith("tool-")
+        ? part.type.slice("tool-".length)
+        : null;
+  if (!name) return null;
+  const input: unknown = Reflect.get(part, "input");
+  let summary = "";
+  try {
+    summary = (
+      typeof input === "string" ? input : (JSON.stringify(input) ?? "")
+    )
+      .replace(/\s+/g, " ")
+      .trim();
+  } catch {
+    // An input that cannot be written out is left off the line.
+  }
+  if (summary.length > TOOL_INPUT_MAX_CHARS)
+    summary = `${summary.slice(0, TOOL_INPUT_MAX_CHARS - 1)}…`;
+  return summary ? `[Tool: ${name}] ${summary}` : `[Tool: ${name}]`;
+}
+
+/**
+ * A message as an agent reads it: its text, with each tool call in its place
+ * as one line. Tool results stay behind; the reply already says what they held.
+ */
+function handoffMessageText(message: UIMessage): string {
+  const blocks: string[] = [];
+  let run: UIMessage["parts"] = [];
+  const flush = () => {
+    const text = readableMessageText({ parts: run }).trim();
+    if (text) blocks.push(text);
+    run = [];
+  };
+  for (const part of message.parts) {
+    const line = toolCallLine(part);
+    if (line === null) run.push(part);
+    else {
+      flush();
+      blocks.push(line);
+    }
+  }
+  flush();
+  return blocks.join("\n");
 }
 
 /**
@@ -40,7 +97,7 @@ export function buildChatHandoffContext(
   const lines = messages.slice(0, boundary + 1).flatMap((message) => {
     if (message.role !== "user" && message.role !== "assistant") return [];
     // Citations are render-time markup; an agent reads plain text.
-    const text = stripCitationMarkers(readableMessageText(message)).trim();
+    const text = stripCitationMarkers(handoffMessageText(message)).trim();
     if (!text) return [];
     return [`[${message.role === "user" ? "User" : "Assistant"}] ${text}`];
   });
@@ -50,13 +107,13 @@ export function buildChatHandoffContext(
     title ? `# Context from chat: ${title}` : "# Context from a previous chat",
     "The following messages precede this handoff.",
   ];
-  const footer = "--- End of prior conversation ---";
-  const wrap = (body: string[]) => [...header, ...body, footer].join(SEPARATOR);
+  const wrap = (body: string[]) =>
+    [...header, ...body, AGENT_HISTORY_END].join(SEPARATOR);
 
   let text = wrap(lines);
-  if (text.length > AGENT_HISTORY_MAX_CHARS) {
+  if (text.length > CHAT_HANDOFF_MAX_CHARS) {
     let budget =
-      AGENT_HISTORY_MAX_CHARS - wrap([OMITTED]).length - SEPARATOR.length;
+      CHAT_HANDOFF_MAX_CHARS - wrap([OMITTED]).length - SEPARATOR.length;
     const kept: string[] = [];
     for (let index = lines.length - 1; index >= 0; index -= 1) {
       const line = lines[index]!;

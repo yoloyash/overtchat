@@ -70,7 +70,7 @@ describe("buildChatHandoffContext", () => {
         : assistantMessage(`a${index}`, `Answer ${index} ${"x".repeat(1_000)}`),
     );
     const context = textOf(buildChatHandoffContext(messages, "a299", "Long"));
-    expect(context.length).toBeLessThanOrEqual(180_000);
+    expect(context.length).toBeLessThanOrEqual(100_000);
     expect(context.startsWith("# Context from chat: Long")).toBe(true);
     expect(context).toContain("[Earlier messages omitted]\n\n[");
     expect(context).toContain("[Assistant] Answer 299 ");
@@ -81,7 +81,7 @@ describe("buildChatHandoffContext", () => {
     const kept = [...context.matchAll(/\] (?:Question|Answer) (\d+) /g)].map(
       (match) => Number(match[1]),
     );
-    expect(kept.length).toBeGreaterThan(150);
+    expect(kept.length).toBeGreaterThan(80);
     expect(kept).toEqual(kept.map((_, index) => kept[0]! + index));
     expect(kept.at(-1)).toBe(299);
   });
@@ -92,8 +92,8 @@ describe("buildChatHandoffContext", () => {
       assistantMessage("a1", `START ${"x".repeat(200_000)} END`),
     ];
     const context = textOf(buildChatHandoffContext(messages, "a1"));
-    expect(context.length).toBeLessThanOrEqual(180_000);
-    expect(context.length).toBeGreaterThan(179_000);
+    expect(context.length).toBeLessThanOrEqual(100_000);
+    expect(context.length).toBeGreaterThan(99_000);
     expect(context).toContain("[Earlier messages omitted]");
     expect(context).toContain("[Assistant] START ");
     expect(context).toContain("[Message truncated]");
@@ -108,6 +108,44 @@ describe("buildChatHandoffContext", () => {
     expect(textOf(buildChatHandoffContext(messages, "a1"))).toContain(
       "[Assistant] Answer",
     );
+  });
+
+  it("lists each tool call as one line where it happened", () => {
+    const messages = [
+      userMessage("u1", "What changed in v2?"),
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          { type: "step-start" },
+          { type: "text", text: "Let me look." },
+          {
+            type: "tool-web_search",
+            toolCallId: "t1",
+            state: "output-available",
+            input: { query: "v2\nchangelog" },
+            output: { results: ["SECRET RESULT"] },
+          },
+          {
+            type: "dynamic-tool",
+            toolName: "mcp__docs__read",
+            toolCallId: "t2",
+            state: "output-available",
+            input: { path: "x".repeat(400) },
+            output: "SECRET RESULT",
+          },
+          { type: "text", text: "It added streaming." },
+        ],
+      } as UIMessage,
+    ];
+    const context = textOf(buildChatHandoffContext(messages, "a1"));
+    expect(context).toContain(
+      '[Assistant] Let me look.\n[Tool: web_search] {"query":"v2\\nchangelog"}\n[Tool: mcp__docs__read] {"path":"xxx',
+    );
+    expect(context).toContain("…\nIt added streaming.");
+    expect(context).not.toContain("SECRET RESULT");
+    const line = context.split("\n").find((text) => text.startsWith("[Tool: mcp"))!;
+    expect(line.length).toBe("[Tool: mcp__docs__read] ".length + 200);
   });
 
   it("skips messages without readable text", () => {
