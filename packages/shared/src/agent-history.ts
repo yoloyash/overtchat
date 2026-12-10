@@ -1,4 +1,4 @@
-import { agentForkMessageId } from "@overtchat/agent-bridge";
+import { AGENT_HISTORY_END, agentForkMessageId } from "@overtchat/agent-bridge";
 import { i18n } from "./i18n/i18n";
 import {
   describeAgentTool,
@@ -140,7 +140,7 @@ export function buildAgentForkContext(
       : "# Context from a previous session",
     "The following messages precede this fork.",
     lines.join("\n"),
-    "--- End of prior conversation ---",
+    AGENT_HISTORY_END,
   ].join("\n\n");
   if (text.length > AGENT_HISTORY_MAX_CHARS)
     throw new Error(

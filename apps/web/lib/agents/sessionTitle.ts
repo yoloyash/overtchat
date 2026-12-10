@@ -1,7 +1,10 @@
+import { agentPromptWithoutHistory } from "@overtchat/agent-bridge";
+
 const MAX_INITIAL_AGENT_TITLE_CHARS = 60;
 
 export function deriveInitialAgentSessionTitle(prompt: string): string | null {
-  const firstContentLine = prompt
+  // History attached ahead of a prompt is not what the session is about.
+  const firstContentLine = agentPromptWithoutHistory(prompt)
     .split(/\r?\n/)
     .map((line) => line.trim())
     .find((line) => line.length > 0);

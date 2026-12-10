@@ -19,6 +19,7 @@ import {
 } from "@overtchat/agent-bridge";
 import { resolveAgentSessionDraftSelection } from "@overtchat/shared/agent-creation";
 import { AgentProviderIcon } from "@/components/agents/AgentProviderIcon";
+import { AgentHistoryText } from "@/components/agents/AgentAttachedHistory";
 import { AgentComposer } from "@/components/agents/AgentComposer";
 import {
   AgentControls,
@@ -193,6 +194,7 @@ function NewAgent({
   );
   const [settings, setSettings] = useState<AgentSettingsPanel | null>(null);
   const [pending, setPending] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const lock = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -405,6 +407,14 @@ function NewAgent({
             })}
             actions={[
               {
+                label: t(
+                  historyOpen
+                    ? "common.actions.showLess"
+                    : "common.actions.showMore",
+                ),
+                onPress: () => setHistoryOpen((current) => !current),
+              },
+              {
                 label: t("agents.mobile.newSession.changeWorkspace"),
                 onPress: () => setPicker("workspace"),
               },
@@ -418,6 +428,9 @@ function NewAgent({
               },
             ]}
           />
+        )}
+        {draft.forkContext && historyOpen && (
+          <AgentHistoryText text={draft.forkContext.text} />
         )}
         <AgentSetupPicker
           setups={setups}

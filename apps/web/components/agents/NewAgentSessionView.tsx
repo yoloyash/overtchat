@@ -19,6 +19,7 @@ import {
 } from "@overtchat/agent-bridge";
 import { AGENT_HISTORY_MAX_CHARS } from "@overtchat/shared/agent-history";
 import { SidebarToggle } from "@/components/SidebarToggle";
+import { AgentAttachedHistory } from "@/components/agents/AgentAttachedHistory";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import {
@@ -385,22 +386,25 @@ export function NewAgentSessionView({
             />
           )}
           {forkContext && (
-            <div className="mb-3 flex items-center justify-between rounded-lg border px-3 py-2 text-sm">
-              <span>{t("agents.newSession.chatHistoryAttached")}</span>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setForkContext(null);
-                  if (forkId)
-                    window.sessionStorage.removeItem(
-                      agentForkDraftKey(forkId),
-                    );
-                }}
-              >
-                {t("common.actions.remove")}
-              </Button>
-            </div>
+            <AgentAttachedHistory
+              className="mb-3"
+              text={forkContext.text}
+              action={
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setForkContext(null);
+                    if (forkId)
+                      window.sessionStorage.removeItem(
+                        agentForkDraftKey(forkId),
+                      );
+                  }}
+                >
+                  {t("common.actions.remove")}
+                </Button>
+              }
+            />
           )}
           <AgentComposer
             ref={composerRef}

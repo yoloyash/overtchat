@@ -162,8 +162,12 @@ test("handing a reply off opens a new agent session with the whole chat attached
   expect(url.searchParams.get("provider")).toBe("codex");
   expect(url.searchParams.get("handoff")).toBe("1");
   expect(url.searchParams.get("chooseWorkspace")).toBeNull();
-  await expect(page.getByText("Chat history attached")).toBeVisible();
   await expect(page.getByRole("listbox")).toHaveCount(0);
+  // The attached history opens for a read before it is sent.
+  const attached = page.getByTestId("agent-attached-history");
+  await expect(attached).not.toContainText("# Context from chat");
+  await attached.getByRole("button", { name: "Chat history attached" }).click();
+  await expect(attached).toContainText("# Context from chat: Parser cleanup");
 
   // The session is named after the chat and carries every message, including
   // the pages that were not on screen.

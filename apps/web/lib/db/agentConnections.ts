@@ -29,6 +29,7 @@ import type {
   AgentTurnSummary,
 } from "@overtchat/agent-bridge";
 import type { ConnectorShellMode } from "@overtchat/agent-bridge";
+import { agentPromptWithoutHistory } from "@overtchat/agent-bridge";
 import {
   arrangePinnedAgentSessions,
   type AgentSessionPinChange,
@@ -93,7 +94,11 @@ export function toSessionListItem(row: AgentSessionRow): AgentSessionListItem {
     id: row.id,
     providerSessionId: row.providerSessionId,
     name: row.name,
-    firstMessage: row.firstMessage,
+    // A session opened with attached history lists what was typed after it.
+    firstMessage:
+      row.firstMessage === null
+        ? null
+        : agentPromptWithoutHistory(row.firstMessage),
     messageCount: row.messageCount,
     createdAt: row.providerCreatedAt?.getTime() ?? null,
     modifiedAt: row.providerModifiedAt?.getTime() ?? null,
