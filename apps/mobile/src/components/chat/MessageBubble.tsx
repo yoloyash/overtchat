@@ -215,7 +215,6 @@ function MessageBubbleView({
           from={anchorRect}
           visible={menuVisible}
           actions={actions}
-          placement="top"
           onSelect={onMenuSelect}
           onClose={closeMenu}
         />
@@ -225,32 +224,6 @@ function MessageBubbleView({
 
   const hasAnyText = text.trim().length > 0;
   const showActions = !streaming && hasAnyText;
-  const assistantActions: MessageAction[] =
-    !streaming && hasAnyText
-      ? readOnly
-        ? ["copy"]
-        : [
-            "copy",
-            "regenerate",
-            ...(onContinue ? ["continue" as const] : []),
-            ...(onFork ? ["fork" as const] : []),
-            ...(onHandOff ? ["handOff" as const] : []),
-          ]
-      : [];
-  function onAssistantMenuSelect(action: MessageAction) {
-    if (action === "copy") copyText(text);
-    else if (action === "regenerate") onRegenerate(message.id);
-    else if (action === "continue") onContinue?.(message.id);
-    else if (action === "fork") onFork?.(message.id);
-    else if (action === "handOff") onHandOff?.(message.id);
-  }
-
-  function openAssistantMenu() {
-    if (assistantActions.length === 0) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-    showMenu();
-  }
-
   return (
     <View style={styles.assistantRow}>
       <View style={styles.assistantInner}>
@@ -368,8 +341,6 @@ function MessageBubbleView({
           <MessageActions
             copied={copied}
             onCopy={() => copyText(text)}
-            onMore={openAssistantMenu}
-            moreAnchorRef={anchorRef}
             onRegenerate={readOnly ? undefined : () => onRegenerate(message.id)}
             onContinue={
               readOnly || !onContinue ? undefined : () => onContinue(message.id)
@@ -387,14 +358,6 @@ function MessageBubbleView({
           />
         ) : null}
       </View>
-      <MessageMenu
-        from={anchorRect}
-        visible={menuVisible}
-        actions={assistantActions}
-        placement="top"
-        onSelect={onAssistantMenuSelect}
-        onClose={closeMenu}
-      />
     </View>
   );
 }

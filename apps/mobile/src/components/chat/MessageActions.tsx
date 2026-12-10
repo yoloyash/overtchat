@@ -1,5 +1,4 @@
 import { Feather } from "@expo/vector-icons";
-import type { Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import type { SpeechStatus } from "@/lib/useSpeech";
@@ -7,8 +6,6 @@ import { useTheme } from "@/lib/theme";
 
 export function MessageActions({
   onCopy,
-  onMore,
-  moreAnchorRef,
   onRegenerate,
   onContinue,
   onFork,
@@ -18,8 +15,6 @@ export function MessageActions({
   speechStatus = "idle",
 }: {
   onCopy: () => void;
-  onMore?: () => void;
-  moreAnchorRef?: Ref<View>;
   onRegenerate?: () => void;
   onContinue?: () => void;
   /** Starts a chat from the conversation up to this reply. */
@@ -93,27 +88,16 @@ export function MessageActions({
           accessibilityLabel={t("chat.messages.handOffToAgent")}
         />
       ) : null}
-      {onMore ? (
-        <IconButton
-          buttonRef={moreAnchorRef}
-          icon="more-horizontal"
-          onPress={onMore}
-          color={colors.mutedForeground}
-          accessibilityLabel={t("chat.mobile.messages.moreMessageActions")}
-        />
-      ) : null}
     </View>
   );
 }
 
 function IconButton({
-  buttonRef,
   icon,
   onPress,
   color,
   accessibilityLabel,
 }: {
-  buttonRef?: Ref<View>;
   icon: React.ComponentProps<typeof Feather>["name"];
   onPress: () => void;
   color: string;
@@ -121,7 +105,6 @@ function IconButton({
 }) {
   return (
     <Pressable
-      ref={buttonRef}
       onPress={onPress}
       hitSlop={12}
       accessibilityRole="button"
