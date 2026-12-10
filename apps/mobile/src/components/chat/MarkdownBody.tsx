@@ -15,6 +15,7 @@ import {
   type SourceLookup,
 } from "@/lib/chat/citations";
 import { separateFileLinks } from "@/lib/chat/code-file-links";
+import { stackWideTables } from "@/lib/chat/markdown-tables";
 import { holdTrailingDollar } from "@/lib/chat/streaming-math";
 import { CodeExecutionFiles, useSaveFile } from "./CodeExecutionFiles";
 
@@ -59,7 +60,10 @@ export const MarkdownBody = memo(function MarkdownBody({
   const formulas = math && variant !== "thinking";
   const shown = streaming && formulas ? holdTrailingDollar(text) : text;
   const markdown = useMemo(
-    () => separateFileLinks(sourceLookup ? applyCitationsToMarkdown(shown, sourceLookup) : shown),
+    () =>
+      stackWideTables(
+        separateFileLinks(sourceLookup ? applyCitationsToMarkdown(shown, sourceLookup) : shown),
+      ),
     [shown, sourceLookup],
   );
   const markdownStyle = useMemo(

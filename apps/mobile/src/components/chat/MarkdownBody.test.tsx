@@ -124,6 +124,18 @@ it("leaves web images and links to the native renderer", () => {
   expect(renderers!.link!(link("https://example.org", "site"))).toBeUndefined();
 });
 
+it("writes a wide table as blocks that fit the screen and keeps a narrow one", () => {
+  const wide = "| Kriterium | Ultraschall | Tabs |\n| --- | --- | --- |\n| Wirkung | löst Belag | chemisch |";
+  let props = render(<MarkdownBody text={wide} />);
+  expect(props.markdown).toContain("**Wirkung**");
+  expect(props.markdown).toContain("- **Tabs:** chemisch");
+  expect(props.markdown).not.toContain("| ---");
+
+  const narrow = "| Name | Wert |\n| --- | --- |\n| a | 1 |";
+  props = render(<MarkdownBody text={narrow} />);
+  expect(props.markdown).toBe(narrow);
+});
+
 it("keeps its handlers when only the text grows, so earlier blocks are not redrawn", () => {
   const before = render(<MarkdownBody text="one" codeFiles={files} />);
   const after = render(<MarkdownBody text="one two" codeFiles={files} />);
