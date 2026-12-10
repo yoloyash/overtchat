@@ -1,4 +1,7 @@
-import { buildAgentForkContext } from "@overtchat/shared/agent-history";
+import {
+  agentForkTitle,
+  buildAgentForkContext,
+} from "@overtchat/shared/agent-history";
 import type {
   AgentModel,
   AgentProviderCatalog,
@@ -48,7 +51,9 @@ import { AgentTurnTracker, sessionAttention } from "./attention";
 
 const MAX_REPLAY_EVENTS = 500;
 const MODEL_DISCOVERY_TIMEOUT_MS = 120_000;
-const IDLE_RUNTIME_TTL_MS = 5 * 60_000;
+// Restarting a provider takes seconds and the session is usually opened again
+// soon after its turn ends, so an unwatched one stays up for a while.
+const IDLE_RUNTIME_TTL_MS = 60 * 60_000;
 const PROVIDER_IDLE_POLL_MS = 100;
 const PROVIDER_IDLE_TIMEOUT_MS = 30_000;
 const PROVIDER_BUSY_POLL_MS = 5_000;
@@ -328,6 +333,8 @@ export class AgentSessionRuntime {
   private usageRevisions = { tokens: 0, cost: 0, contextUsage: 0 };
   private refreshPromise: Promise<void> | null = null;
   private idleStopTimer: NodeJS.Timeout | undefined;
+  /** When the session last finished a turn or lost its last viewer. */
+  private idleSince = Date.now();
   private turnGeneration = 0;
   private acknowledgedAborts = 0;
   private stoppedTurnChanges: Promise<void> | null = null;
@@ -703,6 +710,7 @@ export class AgentSessionRuntime {
     return () => {
       this.subscribers.delete(subscriber);
       if (this.subscribers.size === 0 && this.leaseCount === 0) {
+        this.idleSince = Date.now();
         this.scheduleIdleStop();
       }
     };
@@ -727,6 +735,7 @@ export class AgentSessionRuntime {
       released = true;
       this.leaseCount -= 1;
       if (this.subscribers.size === 0 && this.leaseCount === 0) {
+        this.idleSince = Date.now();
         this.scheduleIdleStop();
       }
     };
@@ -796,19 +805,20 @@ export class AgentSessionRuntime {
         return Promise.reject(
           new Error("Session history changes must go through the runtime registry."),
         );
-      case "fork_message":
+      case "fork_message": {
+        const name =
+          typeof this.state.sessionName === "string"
+            ? this.state.sessionName
+            : undefined;
+        const title = agentForkTitle(name);
         return Promise.resolve({
           forkContext: {
-            text: buildAgentForkContext(
-              this.messages,
-              command.messageId,
-              typeof this.state.sessionName === "string"
-                ? this.state.sessionName
-                : undefined,
-            ),
+            text: buildAgentForkContext(this.messages, command.messageId, name),
             launchConfig: this.launchConfig,
+            ...(title ? { title } : {}),
           },
         });
+      }
       case "prompt":
         return this.submitPrompt(
           command.message,
@@ -1281,13 +1291,19 @@ export class AgentSessionRuntime {
     }
   }
 
-  private scheduleIdleStop(): void {
+  private scheduleIdleStop(delayMs = IDLE_RUNTIME_TTL_MS): void {
     this.clearIdleStop();
     this.idleStopTimer = setTimeout(() => {
       this.idleStopTimer = undefined;
       if (this.subscribers.size > 0 || this.leaseCount > 0) return;
       if (this.status === "running") {
         this.scheduleIdleStop();
+        return;
+      }
+      // A turn that ended since this timer was set restarted the wait.
+      const remainingMs = this.idleSince + IDLE_RUNTIME_TTL_MS - Date.now();
+      if (remainingMs > 0) {
+        this.scheduleIdleStop(remainingMs);
         return;
       }
       // Stopping the process would cancel background work still running.
@@ -1298,7 +1314,7 @@ export class AgentSessionRuntime {
         return;
       }
       void this.stop();
-    }, IDLE_RUNTIME_TTL_MS);
+    }, delayMs);
     this.idleStopTimer.unref();
   }
 
@@ -2148,7 +2164,7 @@ export class AgentSessionRuntime {
       envelope.type === "snapshot"
         ? this.envelope("snapshot", envelope.data)
         : this.envelope("runtime_event", envelope.data);
-    this.turns.observe(
+    const turnEnded = this.turns.observe(
       {
         status: this.status,
         startedAt: this.activeTurnStartedAt,
@@ -2156,6 +2172,7 @@ export class AgentSessionRuntime {
       },
       () => this.messages,
     );
+    if (turnEnded) this.idleSince = Date.now();
     this.replay.push(sequenced);
     if (this.replay.length > MAX_REPLAY_EVENTS) this.replay.shift();
     for (const subscriber of this.subscribers) subscriber(sequenced);

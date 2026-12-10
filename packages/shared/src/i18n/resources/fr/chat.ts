@@ -200,6 +200,12 @@ export const chat: Translation["chat"] = {
     continueResponse: "Continuer la réponse",
     forkFromResponse: "Dupliquer à partir de cette réponse",
     forkFailed: "Impossible de dupliquer le chat",
+    handOffToAgent: "Transférer à un agent",
+    handOffFailed: "Impossible de transférer à un agent",
+    handOffMessageMissing: "Cette réponse n’est plus disponible. Réessayez.",
+    handOffNoAgents: "Aucun espace de travail d’agent disponible",
+    handOffNoAgentsHint:
+      "Configurez d’abord une connexion d’agent avec un dossier, puis réessayez.",
     editMessage: "Modifier le message",
     copyFailedTitle: "Échec de la copie",
     copyFailedDescription:
