@@ -12,7 +12,7 @@
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
-    "build": "electron-vite build",
+    "build": "node --max-old-space-size=4096 ../../node_modules/electron-vite/bin/electron-vite.js build",
     "start": "electron-vite preview",
     "package:mac": "npm run build && electron-builder --mac dir --publish never --config.mac.identity=- --config.mac.hardenedRuntime=false --config.mac.notarize=false",
     "package:mac:release": "npm run build && electron-builder --config electron-builder.release.yml --mac --publish never",

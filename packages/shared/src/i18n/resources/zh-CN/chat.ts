@@ -329,6 +329,7 @@ export const chat: Translation["chat"] = {
     projectFiles: "项目文件",
     attachProjectFile: "添加项目文件",
     pages_other: "{{count}} 页",
+    slideOf: "幻灯片 {{current}} / {{total}}",
     thisFile: "此文件",
     unsupportedAttachment: "{{label}} 不是受支持的附件类型。",
     sizeBytes: "{{size}} 字节",

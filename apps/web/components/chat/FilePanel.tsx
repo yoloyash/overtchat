@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { MediaIcon } from "./attachment-icons";
 import { BackToFilesButton } from "./ChatFiles";
 import { DelimitedTable, HtmlFilePreview } from "./FilePreviewBodies";
+import { PptxPreview } from "./PptxPreview";
 import { SidePanel, SidePanelHeader } from "./SidePanel";
 import { SaveToProjectButton } from "@/components/projects/SaveToProjectButton";
 
@@ -94,7 +95,13 @@ export function FilePanel({
           <X />
         </Button>
       </SidePanelHeader>
-      <div className="min-h-0 flex-1 overflow-auto" data-file-body="">
+      <div
+        className={cn(
+          "min-h-0 flex-1",
+          preview?.kind === "pptx" ? "overflow-hidden" : "overflow-auto",
+        )}
+        data-file-body=""
+      >
         {preview ? (
           <FileBody key={`${file.id}:${showSource}`} file={file} preview={preview} source={showSource} />
         ) : (
@@ -125,6 +132,8 @@ function FileBody({
       );
     case "pdf":
       return <iframe src={url} title={file.name} className="block size-full border-0" />;
+    case "pptx":
+      return <PptxPreview url={url} />;
     case "audio":
       return (
         <div className="p-6">
