@@ -24,6 +24,13 @@ import { toastError } from "@/lib/toast";
 import { useDictation } from "@/lib/useDictation";
 import { MessageQueue, type MessageQueueProps } from "./MessageQueue";
 import { AttachmentChip } from "./AttachmentChip";
+import { SlashCommandList, type SlashCommandRow } from "./SlashCommandList";
+import {
+  CHAT_SLASH_COMMANDS,
+  chatSlashCommandQuery,
+  filterChatSlashCommands,
+  type ChatSlashCommandName,
+} from "@/lib/chat/slashCommands";
 
 const AUDIO_LINES_PATHS = [
   "M2 10v3",
@@ -33,6 +40,12 @@ const AUDIO_LINES_PATHS = [
   "M18 5v13",
   "M22 10v3",
 ] as const;
+
+const SLASH_COMMAND_ICONS: Record<ChatSlashCommandName, SlashCommandRow["icon"]> = {
+  compact: "contract-outline",
+  model: "hardware-chip-outline",
+  attach: "attach-outline",
+};
 
 /**
  * Runs a task with the busy flag up, lowering it however the task ends. It
@@ -144,6 +157,12 @@ function ComposerView({
     const text = input.trim();
     if (uploading || !configured || submitting || textInputDisabled) return;
     if (streaming && text.toLowerCase() === "/compact" && !attachments.length) return;
+    // Sending a command that opens a picker runs it, as the list row would.
+    const typed = chatSlashCommandQuery(text);
+    if (!attachments.length && (typed === "model" || typed === "attach")) {
+      runSlashCommand(typed);
+      return;
+    }
     if (!text && attachments.length === 0) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
     const sent = await whileBusy(setSubmitting, async () => onSubmit(text, attachments));
@@ -173,6 +192,31 @@ function ComposerView({
   function openModelPicker() {
     Haptics.selectionAsync().catch(() => {});
     onOpenModelPicker();
+  }
+
+  const slashQuery = chatSlashCommandQuery(input);
+  const slashRows: SlashCommandRow[] =
+    slashQuery === null || voiceActive || textInputDisabled
+      ? []
+      : filterChatSlashCommands(CHAT_SLASH_COMMANDS, slashQuery).map((command) => ({
+          name: command.name,
+          description: t(`chat.commands.items.${command.name}.description`),
+          icon: SLASH_COMMAND_ICONS[command.name],
+          disabled:
+            command.name === "compact"
+              ? streaming || !configured || attachments.length > 0 || uploading
+              : command.name === "model"
+                ? !configured && !modelLoading
+                : false,
+          onPress: () => runSlashCommand(command.name),
+        }));
+
+  function runSlashCommand(name: ChatSlashCommandName) {
+    Haptics.selectionAsync().catch(() => {});
+    setInput("");
+    if (name === "compact") void onSubmit("/compact", []);
+    else if (name === "model") onOpenModelPicker();
+    else onOpenAddSheet();
   }
 
   const canSend =
@@ -210,6 +254,7 @@ function ComposerView({
       )}
       {imageOptions && onImageOptions ? <ImageOptions value={imageOptions} model={imageModel} supportsQuality={imageSupportsQuality} configuredSize={imageConfiguredSize} onChange={onImageOptions} onClose={() => onImageOptions(undefined)} /> : null}
       {uploadError && <ErrorNotice message={uploadError} onDismiss={onDismissUploadError} />}
+      {slashRows.length > 0 && <SlashCommandList rows={slashRows} />}
 
       <View
         style={[
