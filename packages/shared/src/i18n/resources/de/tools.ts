@@ -127,7 +127,7 @@ export const tools = {
     available: {
       title: "MCP-Server",
       description:
-        "Wähle, welche verfügbaren MCP-Server Werkzeuge in deinen Chats bereitstellen dürfen.",
+        "Wähle, welche MCP-Server in deinen Chats aktiviert sind. Für einen einzelnen Chat kannst du einen Server über das Plus-Menü oder mit /mcp umschalten.",
       emptyDescription: "Bitte einen Administrator, einen Werkzeugserver zu verbinden.",
       enableErrorTitle: "MCP-Server konnte nicht aktiviert werden",
       disableErrorTitle: "MCP-Server konnte nicht deaktiviert werden",
@@ -232,7 +232,8 @@ export const tools = {
     interactiveUiToolAccessDetail:
       "Mit „Auf Anfrage“ werden die OpenUI-Anweisungen nur geladen, wenn eine Nachricht eine Oberfläche erfordert oder du sie über das Plus-Menü anforderst. Mit „Immer verfügbar“ enthält jede Anfrage etwa 6.800 zusätzliche Token.",
     connectedToolsTitle: "Verbundene Werkzeuge",
-    connectedToolsDescription: "Deine Auswahl gilt für dein Konto auf diesem Server.",
+    connectedToolsDescription:
+      "Wähle, welche MCP-Server in deinen Chats aktiviert sind. Deine Auswahl gilt für dein Konto auf diesem Server.",
     manageMcpDetail:
       "Füge Werkzeugserver in deinem Browser hinzu oder konfiguriere sie.",
     emptyTitle: "Keine verbundenen Werkzeuge",
