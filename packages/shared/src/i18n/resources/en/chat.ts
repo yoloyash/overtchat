@@ -881,6 +881,7 @@ export const chat = {
       regenerateResponse: "Regenerate response",
       loadingSpeech: "Loading speech",
       copyMessage: "Copy message",
+      copyAsProse: "Copy as prose",
       stopReading: "Stop reading",
       readAloud: "Read aloud",
     },

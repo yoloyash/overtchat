@@ -855,6 +855,7 @@ export const chat: Translation["chat"] = {
       regenerateResponse: "重新生成回复",
       loadingSpeech: "正在加载语音",
       copyMessage: "复制消息",
+      copyAsProse: "合并段内换行并复制",
       stopReading: "停止朗读",
       readAloud: "朗读",
     },
