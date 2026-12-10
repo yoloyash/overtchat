@@ -5,9 +5,19 @@ export const settings = {
     messages: {
       title: "Nachrichten",
       description: "Wähle, welche Details in deinen Unterhaltungen erscheinen.",
-      expandActivity: {
-        title: "Reasoning und Werkzeugaufrufe ausklappen",
-        description: "Zeige bei jeder Antwort automatisch das Reasoning und die Werkzeugaufrufe an.",
+      activityPanel: {
+        title: "Aktivitätsverlauf",
+        description: "Wann die Werkzeug- und Suchschritte einer Antwort geöffnet werden.",
+        options: {
+          never: "Nur auf Klick",
+          live: "Während der Antwort",
+          always: "Immer offen",
+        },
+      },
+      expandThinking: {
+        title: "Denktext ausklappen",
+        description:
+          "Zeige den vollen Reasoning-Text statt einer einzeiligen Vorschau. Ein Klick öffnet jeden Gedanken weiterhin.",
       },
       messageStats: {
         title: "Nachrichtenstatistik",
@@ -154,8 +164,10 @@ export const settings = {
     },
     chat: {
       messagesDescription: "Anzeigeeinstellungen für dieses Gerät.",
-      expandActivityDetail:
-        "Zeige bei jeder Antwort automatisch das Reasoning und die Werkzeugaufrufe an.",
+      activityPanelDetail:
+        "Öffne den Verlauf nur auf Klick, während der Antwort oder immer.",
+      expandThinkingDetail:
+        "Zeige den vollen Denktext statt einer Zeile; tippe einen Gedanken an, um ihn zu öffnen.",
       messageStatsDetail:
         "Datum und Uhrzeit, Token-Zahlen und Generierungsgeschwindigkeit unter Antworten.",
       contextMeterDetail: "Ring für das Kontextfenster in der Chat-Kopfzeile.",

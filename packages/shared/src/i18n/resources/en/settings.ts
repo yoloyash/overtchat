@@ -5,9 +5,18 @@ export const settings = {
     messages: {
       title: "Messages",
       description: "Choose which details appear in your conversations.",
-      expandActivity: {
-        title: "Expand thinking and tools",
-        description: "Open each reply's thinking and tool steps without a click.",
+      activityPanel: {
+        title: "Activity timeline",
+        description: "When a reply's tool and search steps open.",
+        options: {
+          never: "Only on click",
+          live: "While replying",
+          always: "Always open",
+        },
+      },
+      expandThinking: {
+        title: "Expand thinking text",
+        description: "Show the full reasoning text instead of a one-line preview. Any thought still opens on click.",
       },
       messageStats: {
         title: "Message stats",
@@ -149,7 +158,8 @@ export const settings = {
     },
     chat: {
       messagesDescription: "Display preferences for this device.",
-      expandActivityDetail: "Open each reply's thinking and tool steps without a tap.",
+      activityPanelDetail: "Open the timeline only on click, while the reply runs, or always.",
+      expandThinkingDetail: "Show the full reasoning text instead of one line; tap a thought to open it.",
       messageStatsDetail: "Date and time, token counts and generation speed below responses.",
       contextMeterDetail: "Context-window ring in the chat header.",
       sessionCostDetail: "Recorded cost in the usage details, when pricing is available.",

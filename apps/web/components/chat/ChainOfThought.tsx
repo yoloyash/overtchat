@@ -72,8 +72,9 @@ import { ThinkingContent } from "./ThinkingContent";
 import { serverUrl } from "@/lib/api-url";
 import { useLocalStorage } from "@/lib/useLocalStorage";
 import {
-  DEFAULT_EXPAND_ACTIVITY,
-  EXPAND_ACTIVITY_STORAGE_KEY,
+  DEFAULT_EXPAND_THINKING,
+  EXPAND_THINKING_STORAGE_KEY,
+  useActivityPanelPreference,
 } from "@/lib/chat/activity-expansion";
 
 type ReasoningPart = { type: "reasoning"; text: string; state?: string };
@@ -125,26 +126,27 @@ function isTool(
  * One run of model "work" — interleaved reasoning + web tool calls — rendered
  * as a chain-of-thought timeline: a single live status line up top, then a
  * left-rail timeline where each part is its own typed step node, in order.
- * When the run used tools, each reasoning step is a collapsed "Thought" row so
- * the tool steps can be scanned without reading the thinking. Adding a new
- * activity kind (e.g. code execution) is one new step icon + renderer;
- * nothing else moves.
+ * Reasoning text has its own disclosure. A lone thought uses the header
+ * as its disclosure until more steps arrive.
  */
 export function ChainOfThought({
   parts,
   active,
+  streaming = false,
 }: {
   parts: ActivityPart[];
   active: boolean;
+  streaming?: boolean;
 }) {
   const { t } = useTranslation();
-  const [expandByDefault] = useLocalStorage<boolean>(
-    EXPAND_ACTIVITY_STORAGE_KEY,
-    DEFAULT_EXPAND_ACTIVITY,
+  const [activityPanel] = useActivityPanelPreference();
+  const [expandThinking] = useLocalStorage<boolean>(
+    EXPAND_THINKING_STORAGE_KEY,
+    DEFAULT_EXPAND_THINKING,
   );
-  // A click wins; until then the device preference decides, live.
   const [toggled, setToggled] = useState<boolean | null>(null);
-  const open = toggled ?? expandByDefault;
+  const open = toggled ?? (activityPanel === "always" || (activityPanel === "live" && streaming));
+  const [thoughtOverrides, setThoughtOverrides] = useState<Record<number, boolean>>({});
   const [duration, setDuration] = useState(0);
   const startedAtRef = useRef<number | null>(null);
   const settledRef = useRef(false);
@@ -171,8 +173,6 @@ export function ChainOfThought({
   }, [active]);
 
   const lastTool = [...parts].reverse().find(isTool);
-  // Reasoning stays inline when it is all the run did.
-  const collapseThoughts = lastTool !== undefined;
   // Keyed by position in `parts`, so dropping an empty thought never shifts
   // another step's open state onto its neighbour.
   const steps = parts
@@ -206,14 +206,25 @@ export function ChainOfThought({
                     : Globe
         : Brain;
   const label = active ? activeLabel(last, t) : settledLabel(parts, duration, t);
+  const firstStep = steps[0];
+  const onlyThought = steps.length === 1 && firstStep && isReasoning(firstStep.part)
+    ? { part: firstStep.part, index: firstStep.index }
+    : null;
+  const expanded = onlyThought ? thoughtOverrides[onlyThought.index] ?? expandThinking : open;
+
+  function setThoughtOpen(index: number, next: boolean) {
+    setThoughtOverrides((previous) => ({ ...previous, [index]: next }));
+  }
 
   return (
     <div className="text-xs">
       {/* Live status line — the only thing visible when collapsed. */}
       <button
         type="button"
-        onClick={() => setToggled(!open)}
-        aria-expanded={open}
+        onClick={() => onlyThought
+          ? setThoughtOpen(onlyThought.index, !expanded)
+          : setToggled(!expanded)}
+        aria-expanded={expanded}
         className="group/cot flex w-full items-center gap-2 py-1 text-left text-muted-foreground motion-colors hover:text-foreground"
       >
         <StatusIcon
@@ -230,32 +241,41 @@ export function ChainOfThought({
         <ChevronDown
           className={cn(
             "size-3.5 shrink-0 text-muted-foreground/60 motion-transform",
-            open && "rotate-180",
+            expanded && "rotate-180",
           )}
         />
       </button>
 
+      {onlyThought && expanded && (
+        <div className="pb-1 pl-6 pt-1.5">
+          <ThinkingContent content={onlyThought.part.text} />
+        </div>
+      )}
+
       {/* Timeline — typed step nodes on a left rail, in original order. */}
       <div
+        inert={!open}
         className={cn(
           "grid",
           motionClasses.collapse,
           open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
         )}
       >
-        <div className="overflow-hidden">
-          <div className="pt-1">
-            {steps.map(({ part, index }, i) => (
-              <Step
-                key={index}
-                part={part}
-                isLast={i === steps.length - 1}
-                collapseThoughts={collapseThoughts}
-                expandByDefault={expandByDefault}
-              />
-            ))}
+        {!onlyThought && (
+          <div className="overflow-hidden">
+            <div className="pt-1">
+              {steps.map(({ part, index }, i) => (
+                <Step
+                  key={index}
+                  part={part}
+                  isLast={i === steps.length - 1}
+                  thoughtOpen={thoughtOverrides[index] ?? expandThinking}
+                  onThoughtToggle={(next) => setThoughtOpen(index, next)}
+                />
+              ))}
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );
@@ -268,13 +288,13 @@ type StepIcon = ComponentType<{ className?: string }>;
 function Step({
   part,
   isLast,
-  collapseThoughts,
-  expandByDefault,
+  thoughtOpen,
+  onThoughtToggle,
 }: {
   part: ActivityPart;
   isLast: boolean;
-  collapseThoughts: boolean;
-  expandByDefault: boolean;
+  thoughtOpen: boolean;
+  onThoughtToggle: (next: boolean) => void;
 }) {
   const icon: StepIcon =
     isTool(part) && part.state === "output-error"
@@ -326,11 +346,7 @@ function Step({
         ) : isMcpTool(part) ? (
           <McpStep part={part} />
         ) : isReasoning(part) ? (
-          collapseThoughts ? (
-            <ThoughtStep part={part} expandByDefault={expandByDefault} />
-          ) : (
-            <ThinkingContent content={part.text} />
-          )
+          <ThoughtStep part={part} open={thoughtOpen} onToggle={onThoughtToggle} />
         ) : null}
       </div>
     </div>
@@ -340,14 +356,14 @@ function Step({
 /** A reasoning step among tool steps: one line until opened. */
 function ThoughtStep({
   part,
-  expandByDefault,
+  open,
+  onToggle,
 }: {
   part: ReasoningPart;
-  expandByDefault: boolean;
+  open: boolean;
+  onToggle: (next: boolean) => void;
 }) {
   const { t } = useTranslation();
-  const [toggled, setToggled] = useState<boolean | null>(null);
-  const open = toggled ?? expandByDefault;
   const live = part.state === "streaming";
   const preview = agentThoughtPreview(part.text);
 
@@ -355,7 +371,7 @@ function ThoughtStep({
     <div>
       <button
         type="button"
-        onClick={() => setToggled(!open)}
+        onClick={() => onToggle(!open)}
         aria-expanded={open}
         className="group/thought flex w-full items-center gap-2 text-left text-muted-foreground motion-colors hover:text-foreground"
       >

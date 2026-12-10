@@ -61,6 +61,7 @@ import { useAuthCookie } from "@/lib/auth/useAuthCookie";
 import { useChatPreferences } from "@/lib/chatPreferences";
 import { sameItems, shallowEqual } from "@/lib/equal";
 import { useTheme } from "@/lib/theme";
+import { useStableEvent } from "@/lib/useStableEvent";
 import { CalendarLogo } from "../CalendarLogo";
 import { GmailLogo } from "../GmailLogo";
 import { CodeBlock } from "./CodeBlock";
@@ -116,24 +117,27 @@ function isTool(
  * One run of model "work" — interleaved reasoning + web tool calls — rendered
  * as a chain-of-thought timeline: a single live status line up top, then a
  * left-rail timeline where each part is its own typed step node, in order.
- * When the run used tools, each reasoning step is a collapsed "Thought" row so
- * the tool steps can be scanned without reading the thinking. Adding a new
- * activity kind (e.g. code execution) is one new step icon + renderer;
- * nothing else moves. Mirrors the web ChainOfThought, RN-native.
+ * Reasoning text has its own disclosure. A lone thought uses the header
+ * as its disclosure until more steps arrive.
  */
 function ChainOfThoughtView({
   parts,
   active,
+  streaming = false,
 }: {
   parts: ActivityPart[];
   active: boolean;
+  streaming?: boolean;
 }) {
   const { colors, fonts } = useTheme();
   const { t } = useTranslation();
-  const { expandActivity } = useChatPreferences();
-  // A tap wins; until then the device preference decides, live.
+  const { activityPanel, expandThinking } = useChatPreferences();
   const [toggled, setToggled] = useLayoutState<boolean | null>(null);
-  const open = toggled ?? expandActivity;
+  const open = toggled ?? (activityPanel === "always" || (activityPanel === "live" && streaming));
+  const [thoughtOverrides, setThoughtOverrides] = useLayoutState<Record<number, boolean>>({});
+  const setThoughtOpen = useStableEvent((index: number, next: boolean) => {
+    setThoughtOverrides((previous) => ({ ...previous, [index]: next }));
+  });
   const [duration, setDuration] = useState(0);
   const startedAtRef = useRef<number | null>(null);
   const settledRef = useRef(false);
@@ -160,8 +164,6 @@ function ChainOfThoughtView({
   }, [active]);
 
   const lastTool = [...parts].reverse().find(isTool);
-  // Reasoning stays inline when it is all the run did.
-  const collapseThoughts = lastTool !== undefined;
   // Keyed by position in `parts`, so dropping an empty thought never shifts
   // another step's open state onto its neighbour.
   const steps = parts
@@ -188,16 +190,21 @@ function ChainOfThoughtView({
   const lastToolFailed = lastTool?.state === "output-error";
   const last = parts[parts.length - 1];
   const label = active ? activeLabel(last, t) : settledLabel(parts, duration, t);
-
-  function toggle() {
-    setToggled(!open);
-  }
+  const firstStep = steps[0];
+  const onlyThought = steps.length === 1 && firstStep && isReasoning(firstStep.part)
+    ? { part: firstStep.part, index: firstStep.index }
+    : null;
+  const expanded = onlyThought ? thoughtOverrides[onlyThought.index] ?? expandThinking : open;
 
   return (
     <View style={styles.wrap}>
       {/* Live status line — the only thing visible when collapsed. */}
       <Pressable
-        onPress={toggle}
+        onPress={() => onlyThought
+          ? setThoughtOpen(onlyThought.index, !expanded)
+          : setToggled(!expanded)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
         hitSlop={6}
         style={({ pressed }) => [styles.header, { opacity: pressed ? 0.7 : 1 }]}
       >
@@ -219,26 +226,31 @@ function ChainOfThoughtView({
           </Text>
         </ShimmerLabel>
         <Feather
-          name={open ? "chevron-up" : "chevron-down"}
+          name={expanded ? "chevron-up" : "chevron-down"}
           size={14}
           color={colors.mutedForeground}
         />
       </Pressable>
 
-      {/* Timeline — typed step nodes on a left rail, in original order. */}
-      {open ? (
+      {onlyThought && expanded && (
+        <View style={styles.thoughtOnlyBody}>
+          <ThinkingContent content={onlyThought.part.text} />
+        </View>
+      )}
+      {!onlyThought && open && (
         <View style={styles.timeline}>
           {steps.map(({ part, index }, i) => (
             <Step
               key={index}
               part={part}
               isLast={i === steps.length - 1}
-              collapseThoughts={collapseThoughts}
-              expandByDefault={expandActivity}
+              index={index}
+              thoughtOpen={thoughtOverrides[index] ?? expandThinking}
+              onThoughtToggle={setThoughtOpen}
             />
           ))}
         </View>
-      ) : null}
+      )}
     </View>
   );
 }
@@ -359,13 +371,15 @@ function ShimmerLabel({
 function StepView({
   part,
   isLast,
-  collapseThoughts,
-  expandByDefault,
+  index,
+  thoughtOpen,
+  onThoughtToggle,
 }: {
   part: ActivityPart;
   isLast: boolean;
-  collapseThoughts: boolean;
-  expandByDefault: boolean;
+  index: number;
+  thoughtOpen: boolean;
+  onThoughtToggle: (index: number, next: boolean) => void;
 }) {
   const icon: RailIcon =
     isTool(part) && part.state === "output-error"
@@ -415,11 +429,7 @@ function StepView({
         ) : isMcpTool(part) ? (
           <McpStep part={part} />
         ) : isReasoning(part) ? (
-          collapseThoughts ? (
-            <ThoughtStep part={part} expandByDefault={expandByDefault} />
-          ) : (
-            <ThinkingContent content={part.text} />
-          )
+          <ThoughtStep part={part} open={thoughtOpen} onToggle={() => onThoughtToggle(index, !thoughtOpen)} />
         ) : null}
       </View>
     </View>
@@ -432,14 +442,18 @@ const Step = memo(
   StepView,
   (earlier, next) =>
     earlier.isLast === next.isLast &&
-    earlier.collapseThoughts === next.collapseThoughts &&
-    earlier.expandByDefault === next.expandByDefault &&
+    earlier.index === next.index &&
+    earlier.thoughtOpen === next.thoughtOpen &&
+    earlier.onThoughtToggle === next.onThoughtToggle &&
     shallowEqual(earlier.part, next.part),
 );
 
 export const ChainOfThought = memo(
   ChainOfThoughtView,
-  (earlier, next) => earlier.active === next.active && sameItems(earlier.parts, next.parts),
+  (earlier, next) =>
+    earlier.active === next.active &&
+    earlier.streaming === next.streaming &&
+    sameItems(earlier.parts, next.parts),
 );
 
 type RailIcon =
@@ -666,15 +680,15 @@ function formatToolValue(value: unknown): string {
 /** A reasoning step among tool steps: one line until opened. */
 function ThoughtStep({
   part,
-  expandByDefault,
+  open,
+  onToggle,
 }: {
   part: ReasoningPart;
-  expandByDefault: boolean;
+  open: boolean;
+  onToggle: () => void;
 }) {
   const { colors, fonts } = useTheme();
   const { t } = useTranslation();
-  const [toggled, setToggled] = useLayoutState<boolean | null>(null);
-  const open = toggled ?? expandByDefault;
   const label = part.state === "streaming" ? t("chat.activity.thinking") : t("chat.activity.thought");
   const preview = agentThoughtPreview(part.text);
   return (
@@ -684,7 +698,7 @@ function ThoughtStep({
         accessibilityLabel={label}
         accessibilityHint={preview || undefined}
         accessibilityState={{ expanded: open }}
-        onPress={() => setToggled(!open)}
+        onPress={onToggle}
         hitSlop={6}
         style={({ pressed }) => [styles.thoughtHeader, { opacity: pressed ? 0.7 : 1 }]}
       >
@@ -1660,6 +1674,7 @@ const styles = StyleSheet.create({
   thoughtLabel: { flexShrink: 0, fontSize: 13 },
   thoughtPreview: { flex: 1, minWidth: 0, fontSize: 12 },
   thoughtBody: { paddingTop: 6 },
+  thoughtOnlyBody: { paddingTop: 6, paddingBottom: 4, paddingLeft: 24 },
 
   searchStep: { gap: 6 },
   searchHeader: {
