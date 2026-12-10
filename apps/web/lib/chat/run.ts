@@ -120,7 +120,7 @@ import {
   DOCUMENT_TOOL_ORDER,
   DOCUMENT_TOOL_PROMPT,
 } from "@/lib/documents/tools";
-import { getSandboxStatus } from "@/lib/sandbox/client";
+import { getSandboxStatus, readSandboxGuide } from "@/lib/sandbox/client";
 import {
   CODE_EXECUTION_TOOL_ORDER,
   codeExecutionPrompt,
@@ -500,9 +500,6 @@ export async function runChat(
   }
   // History decoding is independent of whether this turn offers the tool.
   const openuiTools = createOpenUITools();
-  const skillTools = skills.length
-    ? createSkillTools({ skills, fits: skillFits })
-    : {};
   // A model runs these through call_tool; the chat and the store see them
   // by their own names.
   const bridgedToolNames = new Set(Object.keys(toolsOfSkills(skills)));
@@ -531,6 +528,15 @@ export async function runChat(
   const sandboxInfo =
     sandboxStatus?.state === "available" ? sandboxStatus.info : undefined;
   const codeExecutionEnabled = sandboxInfo !== undefined;
+  const skillToolsEnabled = skills.length > 0 || (sandboxInfo?.skills.length ?? 0) > 0;
+  const skillTools = skillToolsEnabled
+    ? createSkillTools({
+        skills,
+        fits: skillFits,
+        sandboxGuides: sandboxInfo?.skills,
+        ...(sandboxInfo ? { loadSandboxGuide: readSandboxGuide } : {}),
+      })
+    : {};
   const inlined = await inlineUploads(
     imageToolsEnabled
       ? withImageReferences(restoredContext.messages, supportsImageInput)
@@ -792,7 +798,7 @@ export async function runChat(
       ...(imageToolsEnabled ? [imageTools] : []),
       ...(interactiveUiOffered ? [openuiTools] : []),
       ...(memoryToolsEnabled ? [memoryTools] : []),
-      ...(skills.length ? [skillTools] : []),
+      ...(skillToolsEnabled ? [skillTools] : []),
       ...(hasMcpTools ? [mcpTools] : []),
     ];
     const agentTools: ToolSet =
@@ -807,7 +813,7 @@ export async function runChat(
       ...(documentsEnabled ? DOCUMENT_TOOL_ORDER : []),
       ...(codeExecutionEnabled ? CODE_EXECUTION_TOOL_ORDER : []),
       ...(memoryToolsEnabled ? MEMORY_TOOL_ORDER : []),
-      ...(skills.length ? SKILL_TOOL_ORDER : []),
+      ...SKILL_TOOL_ORDER.filter((name) => Object.hasOwn(skillTools, name)),
       ...(interactiveUiOffered ? OPENUI_TOOL_ORDER : []),
       ...agentToolNames.filter(
         (name) =>

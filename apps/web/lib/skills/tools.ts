@@ -23,28 +23,45 @@ export interface CreateSkillToolsOptions {
   skills: readonly ChatSkill[];
   /** Whether a skill's text leaves room in the model's context. */
   fits: (skill: ChatSkill) => boolean;
+  /**
+   * Guides that live in the code sandbox. They are not chat skills, but a
+   * model that asks for one should get its text.
+   */
+  sandboxGuides?: readonly { name: string; path: string }[];
+  /** Read one sandbox guide by name, or null when it cannot be read. */
+  loadSandboxGuide?: (name: string) => Promise<string | null>;
 }
 
 /**
- * The two tools every chat with skills is given. `view_skill` loads one
- * skill's text into the conversation; `call_tool` runs a tool a skill
- * provides. The tool list itself never changes, whatever a chat loads.
+ * `view_skill` loads a chat skill or sandbox guide; `call_tool` runs a tool
+ * provided by a chat skill. Loading a guide does not change the tool list.
  */
 export function createSkillTools({
   skills,
   fits,
+  sandboxGuides = [],
+  loadSandboxGuide,
 }: CreateSkillToolsOptions): ToolSet {
   const tools = toolsOfSkills(skills);
-  return Object.freeze({
+  const guides = new Map(sandboxGuides.map((guide) => [guide.name, guide.path]));
+  const viewSkill = {
     [VIEW_SKILL_TOOL_NAME]: tool({
       description:
-        "Read a skill's instructions and the definitions of its tools. Call it when a request needs a skill listed in <available_skills>.",
+        "Read a skill's instructions and the definitions of its tools. Call it when a request needs a skill listed in <available_skills>, or a sandbox file guide named in the code-execution instructions.",
       inputSchema: z.object({
-        id: z.string().trim().describe("Skill id from <available_skills>."),
+        id: z.string().trim().describe("Chat skill id or sandbox guide name."),
       }),
       execute: async ({ id }) => {
         const skill = skills.find((candidate) => candidate.id === id);
         if (!skill) {
+          const guide = guides.get(id);
+          if (guide) {
+            const content = await loadSandboxGuide?.(id);
+            if (content) {
+              return `<skill id="${id}" name="${id}">\n${content}\n</skill>`;
+            }
+            return `Error: "${id}" is a sandbox file guide, not a chat skill. Read it with run_python: print(open("${guide}").read()).`;
+          }
           return `Error: Skill "${id}" not found. Use an id from <available_skills>.`;
         }
         if (!fits(skill)) {
@@ -53,7 +70,10 @@ export function createSkillTools({
         return skillDocument(skill);
       },
     }),
-
+  };
+  if (!skills.length) return Object.freeze(viewSkill);
+  return Object.freeze({
+    ...viewSkill,
     [CALL_TOOL_TOOL_NAME]: tool({
       description:
         "Run a tool of a skill you have viewed. Use its exact name, and give its arguments as an object matching its definition. Use {} for a tool without arguments.",

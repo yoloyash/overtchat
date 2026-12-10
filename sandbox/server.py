@@ -29,6 +29,7 @@ import time
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import unquote
 
 VERSION = os.environ.get("SANDBOX_VERSION", "dev")
 TIER = os.environ.get("SANDBOX_TIER", "slim")
@@ -414,6 +415,15 @@ def skills() -> list[dict]:
     return found
 
 
+def skill_guide(name: str) -> dict | None:
+    """Full text of one bundled skill, or None for an unknown name."""
+    for skill in skills():
+        if skill["name"] == name:
+            content = Path(skill["path"]).read_text(encoding="utf-8")
+            return {**skill, "content": content}
+    return None
+
+
 def self_test() -> str | None:
     """Confirm the launcher can drop privileges in this container."""
     probe = subprocess.run(
@@ -455,7 +465,24 @@ class Handler(BaseHTTPRequestHandler):
         return hmac.compare_digest(header, f"Bearer {TOKEN}")
 
     def do_GET(self):  # noqa: N802 - stdlib naming
-        if self.path != "/healthz":
+        path = self.path.split("?", 1)[0]
+        if path.startswith("/skills/"):
+            if not self.authorized():
+                self.respond(HTTPStatus.UNAUTHORIZED, {"error": "Unauthorized"})
+                return
+            if STARTUP_ERROR:
+                self.respond(
+                    HTTPStatus.SERVICE_UNAVAILABLE,
+                    {"status": "error", "error": STARTUP_ERROR},
+                )
+                return
+            guide = skill_guide(unquote(path[len("/skills/"):]))
+            if guide is None:
+                self.respond(HTTPStatus.NOT_FOUND, {"error": "Not found"})
+                return
+            self.respond(HTTPStatus.OK, guide)
+            return
+        if path != "/healthz":
             self.respond(HTTPStatus.NOT_FOUND, {"error": "Not found"})
             return
         if STARTUP_ERROR:

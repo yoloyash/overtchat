@@ -400,6 +400,9 @@ describe("run_python", () => {
     expect(codeExecutionPrompt(info)).toContain(
       "spreadsheets (/opt/skills/spreadsheets/SKILL.md): Read and write Excel files.",
     );
+    expect(codeExecutionPrompt(info)).toContain(
+      "Load one with view_skill by name",
+    );
     expect(codeExecutionPrompt({ ...info, skills: [] })).not.toContain("guide");
     // Saved files reach the reply only through links the model writes.
     expect(codeExecutionPrompt(info)).toContain(
