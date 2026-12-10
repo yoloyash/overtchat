@@ -2,7 +2,7 @@ export const models = {
   page: {
     title: "Modelle",
     description:
-      "Verwalte Modelle für Chats, Bilder und Hintergrundaufgaben. Es kann immer nur ein Bildmodell aktiv sein.",
+      "Verwalte Modelle für Chats, Bilder und Hintergrundaufgaben. Das Aufgabenmodell erzeugt Chat-Titel und verdichtet lange Unterhaltungen. Es kann immer nur ein Bildmodell aktiv sein.",
     addModel: "Modell hinzufügen",
     searchPlaceholder: "Modelle durchsuchen",
     configuredCount: "{{count}} konfiguriert",
@@ -15,10 +15,10 @@ export const models = {
   },
   backgroundTasks: {
     title: "Hintergrundaufgaben",
-    description: "Lege fest, welches Modell einfache Hintergrundaufgaben auf diesem Server übernimmt.",
+    description: "Lege fest, welches Modell Chat-Titel erzeugt und lange Unterhaltungen verdichtet.",
     taskModelTitle: "Aufgabenmodell",
     taskModelDescription:
-      "Wird zum Erzeugen von Chat-Titeln verwendet. Ein schnelles, günstiges Modell ohne Reasoning eignet sich am besten.",
+      "Wird zum Erzeugen von Chat-Titeln und zum Verdichten langer Unterhaltungen verwendet. Ein schnelles, günstiges Modell mit großem Kontextfenster eignet sich am besten. Es läuft mit der Reasoning-Standardstufe des Modells.",
     sameAsChatModel: "Wie Chat-Modell",
     notInChat: "Nicht im Chat",
   },
@@ -42,7 +42,7 @@ export const models = {
     description:
       "<name>{{name}}</name> wird aus dem Chat entfernt. Bestehende Chats behalten ihre Nachrichten.",
     descriptionTaskModel:
-      "<name>{{name}}</name> wird aus dem Chat entfernt. Bestehende Chats behalten ihre Nachrichten. Hintergrundaufgaben verwenden dann wieder das aktive Chat-Modell.",
+      "<name>{{name}}</name> wird aus dem Chat entfernt. Bestehende Chats behalten ihre Nachrichten. Chat-Titel und das Verdichten von Unterhaltungen verwenden dann wieder das aktive Chat-Modell.",
   },
   toast: {
     reorderFailed: "Modellreihenfolge konnte nicht gespeichert werden",
@@ -416,7 +416,7 @@ export const models = {
       noMatchesDetail: "Versuche einen anderen Namen oder Anbieter.",
       emptyDetail: "Füge dein erstes Chat- oder Bildmodell hinzu.",
       backgroundTasksDescription:
-        "Das Aufgabenmodell erzeugt Chat-Titel für alle auf diesem Server.",
+        "Das Aufgabenmodell erzeugt Chat-Titel und verdichtet lange Unterhaltungen für alle auf diesem Server.",
       searchTaskModel: "Aufgabenmodell suchen",
       emptyTitle: "Keine Modelle konfiguriert",
     },

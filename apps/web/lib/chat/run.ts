@@ -17,6 +17,10 @@ import {
 } from "ai";
 import { ChatContextManager } from "@/lib/chat/compaction";
 import {
+  createSummaryModel,
+  retryOutputTokens,
+} from "@/lib/chat/summary-model";
+import {
   countTextTokens,
   countToolTokens,
   resolveContextBudget,
@@ -126,7 +130,11 @@ import {
   codeExecutionPrompt,
   createCodeExecutionTools,
 } from "@/lib/sandbox/tools";
-import { getModelConfig, modelConfigForUser } from "@/lib/db/modelConfigs";
+import {
+  getModelConfig,
+  getTaskModelConfig,
+  modelConfigForUser,
+} from "@/lib/db/modelConfigs";
 import { getProject } from "@/lib/db/projects";
 import { listProjectChatFiles } from "@/lib/db/project-files";
 import { getActivePersonalization } from "@/lib/db/personalization";
@@ -438,6 +446,21 @@ export async function runChat(
       "The configured output limit leaves no room for input. Reduce it or increase the model's context window in Advanced settings.",
     );
   }
+
+  // Summaries use the task model when an administrator configured one, at
+  // that model's own default thinking level. They never inherit the chat's
+  // level: `max` can spend the whole output budget thinking and leave no
+  // summary. Only needed where compaction can run, i.e. with a known window.
+  const summary = contextBudget
+    ? createSummaryModel({
+        chat: modelConfig,
+        chatModel: model,
+        chatProviderOptions: providerOptions,
+        task: getTaskModelConfig(),
+        chatId,
+        chatContextWindow: contextWindow,
+      })
+    : undefined;
 
   const chatTools = createWebTools({ userId, supportsImageInput });
   const imageUsage: CompletedImageUsage[] = [];
@@ -824,9 +847,15 @@ export async function runChat(
     const streamInclude = includeProviderActivity
       ? { rawChunks: true as const }
       : undefined;
-    const contextManager = contextBudget
+    const contextManager = contextBudget && summary
       ? new ChatContextManager({
           ...contextBudget,
+          ...(summary.contextBudget
+            ? {
+                summaryInputTokens: summary.contextBudget.summaryInputTokens,
+                summaryOutputTokens: summary.contextBudget.summaryOutputTokens,
+              }
+            : {}),
           instructionTokens:
             countTextTokens(system ?? "") +
             (await countToolTokens(agentTools)) +
@@ -853,26 +882,52 @@ export async function runChat(
             else pendingContextStatuses.push(status);
           },
           async summarize({ prompt, maxOutputTokens }) {
-            const result = await generateText({
-              model,
-              prompt,
-              maxOutputTokens,
-              providerOptions: withSummaryOutputBudget(
-                requestProviderOptions,
-                maxOutputTokens,
-              ),
-              abortSignal,
-              maxRetries: 0,
-            });
+            const request = (tokens: number) =>
+              generateText({
+                model: summary.model,
+                prompt,
+                maxOutputTokens: tokens,
+                providerOptions: withSummaryOutputBudget(
+                  summary.providerOptions,
+                  tokens,
+                ),
+                abortSignal,
+                maxRetries: 0,
+              });
+            let result = await request(maxOutputTokens);
             summaryUsages.push(result.usage);
-            const cost = estimateGenerationCost({
-              providerId: modelConfig.providerId,
-              model: modelConfig.model,
+            let cost = estimateGenerationCost({
+              providerId: summary.config.providerId,
+              model: summary.config.model,
               usage: result.usage,
-              pricing: modelConfig.pricing,
+              pricing: summary.config.pricing,
             });
             if (cost) stepCosts.push(cost);
             else hasUnpricedStep = true;
+            // A reasoning model can still spend the whole budget on thoughts.
+            // Retry once with more room, within the model's own limits, before
+            // the context manager reports an empty summary.
+            const retryTokens =
+              !result.text.trim() && result.finishReason === "length"
+                ? retryOutputTokens(summary, maxOutputTokens)
+                : undefined;
+            if (retryTokens) {
+              result = await request(retryTokens);
+              summaryUsages.push(result.usage);
+              cost = estimateGenerationCost({
+                providerId: summary.config.providerId,
+                model: summary.config.model,
+                usage: result.usage,
+                pricing: summary.config.pricing,
+              });
+              if (cost) stepCosts.push(cost);
+              else hasUnpricedStep = true;
+            }
+            if (!result.text.trim()) {
+              throw new Error(
+                `The summary model returned no text (finish reason: ${result.finishReason}).`,
+              );
+            }
             return result.text;
           },
         })
