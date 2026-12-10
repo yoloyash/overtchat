@@ -1,10 +1,15 @@
 import { createHash } from "node:crypto";
 import type { UIMessage } from "ai";
+import type {
+  ContextCheckpointStats,
+  ContextCheckpointSummary,
+} from "@overtchat/shared";
 
-export interface ContextCheckpoint {
-  version: 1;
-  summary: string;
-  boundaryMessageId: string;
+/**
+ * A checkpoint as the server stores it. `stats` is optional so checkpoints
+ * written before version 2 keep restoring; they simply show no token numbers.
+ */
+export interface ContextCheckpoint extends ContextCheckpointSummary {
   prefixHash: string;
 }
 
@@ -20,6 +25,7 @@ export function createContextCheckpoint(
   messages: UIMessage[],
   boundaryMessageId: string,
   summary: string,
+  stats?: ContextCheckpointStats,
 ): ContextCheckpoint {
   const boundary = messages.findIndex(
     (message) => message.id === boundaryMessageId,
@@ -28,10 +34,11 @@ export function createContextCheckpoint(
     throw new Error("Invalid context checkpoint boundary");
   }
   return {
-    version: 1,
+    version: 2,
     summary,
     boundaryMessageId,
     prefixHash: prefixHash(messages.slice(0, boundary)),
+    ...(stats ? { stats } : {}),
   };
 }
 
@@ -46,10 +53,11 @@ function readContextCheckpoint(
   const metadata = messages[owner].metadata as
     Record<string, unknown> | undefined;
   const value = metadata?.contextCheckpoint as
-    Partial<ContextCheckpoint> | undefined;
+    | Partial<ContextCheckpoint>
+    | undefined;
   if (
     messages[owner].role !== "assistant" ||
-    value?.version !== 1 ||
+    (value?.version !== 1 && value?.version !== 2) ||
     typeof value.summary !== "string" ||
     !value.summary.trim() ||
     typeof value.boundaryMessageId !== "string" ||
@@ -110,5 +118,6 @@ export function copyContextCheckpoint(
     copies,
     copies[found.boundary].id,
     found.checkpoint.summary,
+    found.checkpoint.stats,
   );
 }

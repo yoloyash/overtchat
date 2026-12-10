@@ -841,11 +841,12 @@ export async function runChat(
             modelConfig.model,
           ),
           signal: abortSignal,
-          onCheckpoint(boundaryMessageId, summary) {
+          onCheckpoint(boundaryMessageId, summary, stats) {
             contextCheckpoint = createContextCheckpoint(
               messages,
               boundaryMessageId,
               summary,
+              stats,
             );
           },
           onStatus(status) {

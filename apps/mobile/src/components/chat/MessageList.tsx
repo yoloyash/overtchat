@@ -27,12 +27,16 @@ import { sameMap, sameSet, useStable } from "@/lib/equal";
 import { useTheme } from "@/lib/theme";
 import { MessageBubble, type MessageSpeech } from "./MessageBubble";
 import {
-  contextStatusLabel,
+  contextCheckpointMarkers,
   isManualCompactionMessage,
-  isContextStatus,
+  readContextTokenEstimate,
   canContinueMessage,
   type ContextStatus,
 } from "@overtchat/shared";
+import {
+  ContextCheckpointCard,
+  ContextCompactionCard,
+} from "./ContextCheckpointCard";
 
 // Following the end is this component's job (see endFollower), so the list's
 // own near-the-end scrolling stays off.
@@ -125,6 +129,10 @@ export function MessageList({
     sameSet,
   );
   const liveOpenUI = useStable(useMemo(() => recentOpenUICards(messages), [messages]), sameSet);
+  const checkpointMarkers = useMemo(
+    () => contextCheckpointMarkers(messages),
+    [messages],
+  );
   const { colors, fonts } = useTheme();
   const { t, i18n } = useTranslation();
   const latestMessage = messages.at(-1);
@@ -135,8 +143,12 @@ export function MessageList({
   const [follower] = useState(createEndFollower);
   const replyInFlight = status === "submitted" || status === "streaming";
   const lastIsUser = latestMessageRole === "user";
+  const isCompacting =
+    streaming &&
+    (contextStatus === "compacting" || contextStatus === "manual-compacting");
   const listExtraData = useMemo(
     () => ({
+      checkpointMarkers,
       contextStatus,
       editingId,
       forkable: onFork !== undefined,
@@ -150,6 +162,7 @@ export function MessageList({
       streaming,
     }),
     [
+      checkpointMarkers,
       contextStatus,
       editingId,
       onFork,
@@ -263,46 +276,30 @@ export function MessageList({
           ) : undefined
         }
         renderItem={({ item: message }) => {
-          const savedContextStatus = (
-            message.metadata as Record<string, unknown> | undefined
-          )?.contextStatus;
-          const visibleContextStatus =
-            message.id === latestMessageId && streaming && contextStatus
-              ? contextStatus
-              : isContextStatus(savedContextStatus) &&
-                  savedContextStatus !== "compacting" &&
-                  savedContextStatus !== "manual-compacting"
-                ? savedContextStatus
-                : null;
-          const contextIndicator = visibleContextStatus && (
-            <View style={styles.contextStatus}>
-              {(visibleContextStatus === "compacting" ||
-                visibleContextStatus === "manual-compacting") && (
-                <ActivityIndicator
-                  size="small"
-                  color={colors.mutedForeground}
-                />
-              )}
-              <Text
-                accessibilityLiveRegion="polite"
-                style={{
-                  color: colors.mutedForeground,
-                  fontFamily: fonts.sansRegular,
-                  fontSize: 12,
-                }}
-              >
-                {contextStatusLabel(visibleContextStatus, t)}
-              </Text>
-            </View>
-          );
+          const isLast = message.id === latestMessageId;
+          const marker = checkpointMarkers.get(message.id);
+          const owner = marker ? messages[marker.ownerIndex] : undefined;
           return (
             <View style={styles.messageRow}>
-              {message.role === "assistant" && contextIndicator}
+              {marker && (
+                <ContextCheckpointCard
+                  checkpoint={marker.checkpoint}
+                  manual={marker.manual}
+                  messageCount={
+                    marker.boundaryIndex
+                  }
+                  sentAt={owner ? (messageTimes?.[owner.id] ?? null) : null}
+                  afterTokens={readContextTokenEstimate(owner?.metadata)}
+                />
+              )}
+              {isLast && isCompacting && message.role === "assistant" && (
+                <ContextCompactionCard />
+              )}
               {!isManualCompactionMessage(message) && (
                 <MessageBubble
                   message={message}
                   sentAt={messageTimes?.[message.id] ?? null}
-                  streaming={streaming && message.id === latestMessageId}
+                  streaming={streaming && isLast}
                   editing={editingId === message.id}
                   speech={speech}
                   onStartEdit={onStartEdit}
@@ -310,7 +307,7 @@ export function MessageList({
                   onSaveEdit={onSaveEdit}
                   onRegenerate={onRegenerate}
                   onContinue={
-                    message.id === latestMessageId && !streaming && canContinueMessage(message)
+                    isLast && !streaming && canContinueMessage(message)
                       ? onContinue
                       : undefined
                   }
@@ -325,7 +322,9 @@ export function MessageList({
                   readOnly={readOnly}
                 />
               )}
-              {message.role !== "assistant" && contextIndicator}
+              {isLast && isCompacting && message.role !== "assistant" && (
+                <ContextCompactionCard />
+              )}
             </View>
           );
         }}
