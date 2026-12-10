@@ -142,6 +142,8 @@ export const tools = {
       checkingTitle: "Verbindung wird geprüft…",
       toolCount_one: "{{count}} Werkzeug",
       toolCount_other: "{{count}} Werkzeuge",
+      toolsOn_one: "{{on}} von {{count}} Werkzeug aktiviert",
+      toolsOn_other: "{{on}} von {{count}} Werkzeugen aktiviert",
       workingTitle_one: "Funktioniert – {{count}} Werkzeug in {{elapsedMs}} ms gefunden",
       workingTitle_other:
         "Funktioniert – {{count}} Werkzeuge in {{elapsedMs}} ms gefunden",
@@ -219,6 +221,14 @@ export const tools = {
       updatedTitle: "MCP-Server aktualisiert",
       addedTitle: "MCP-Server hinzugefügt",
       saveErrorFallback: "MCP-Server konnte nicht gespeichert werden",
+      toolsTitle: "Werkzeuge",
+      toolsDescription:
+        "Deaktiviere die Werkzeuge, die Modelle nicht erhalten sollen. Ein deaktiviertes Werkzeug fehlt in jedem Chat, für alle.",
+      toolsLoading: "Verbindung zum Server wird hergestellt, um seine Werkzeuge aufzulisten…",
+      toolsLoadError: "Die Werkzeuge dieses Servers konnten nicht aufgelistet werden: {{error}}",
+      toolsRetry: "Erneut versuchen",
+      toolsEmpty: "Dieser Server hat keine Werkzeuge.",
+      toolSwitchLabel: "{{name}} für Modelle bereitstellen",
     },
     emptyTitle: "Keine MCP-Server verfügbar",
     loadError: "MCP-Server konnten nicht geladen werden.",
