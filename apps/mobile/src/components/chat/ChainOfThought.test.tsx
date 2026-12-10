@@ -12,6 +12,7 @@ import {
   type ReadFilePart,
   type SearchFilesPart,
 } from "@overtchat/shared";
+import type { DynamicToolUIPart } from "ai";
 
 vi.mock("@expo/vector-icons", () => ({
   Feather: () => null,
@@ -76,6 +77,7 @@ vi.mock("react-native", () => {
   const noopLoop = { start: () => {}, stop: () => {} };
   return {
     View,
+    ScrollView: View,
     Text: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
     Image: () => null,
     Linking: { openURL: async () => {} },
@@ -503,6 +505,40 @@ function buttons() {
     click(): void;
   }>;
 }
+
+it("keeps a large MCP result collapsed and lets the reader reveal its remaining content", async () => {
+  const structuredContent = {
+    success: true,
+    entities: Array.from({ length: 43 }, () => "climate.living_room"),
+    history: "x".repeat(20_000),
+  };
+  const mcpCall: DynamicToolUIPart = {
+    type: "dynamic-tool",
+    toolName: "mcp__home_assistant__search",
+    toolCallId: "mcp-search",
+    state: "output-available",
+    input: { domain_filter: "climate" },
+    output: {
+      structuredContent,
+      content: [
+        { type: "text", text: JSON.stringify(structuredContent) },
+        { type: "resource_link", uri: "file:///report.json", name: "Report" },
+      ],
+    },
+  };
+  await act(async () => root.render(<ChainOfThought parts={[mcpCall]} active={false} />));
+  await act(async () => buttons()[0].click());
+  expect(container.textContent).toContain('domain_filter: "climate"');
+  expect(container.textContent).toContain("entities: [43]");
+  expect(container.textContent).not.toContain("climate.living_room");
+
+  await act(async () => buttons().find((button) => button.textContent?.startsWith("OUTPUT"))!.click());
+  expect(container.textContent).toContain("climate.living_room");
+  expect(container.textContent).not.toContain("file:///report.json");
+
+  await act(async () => buttons().find((button) => button.textContent === "Show more")!.click());
+  expect(container.textContent).toContain("file:///report.json");
+});
 
 it("keeps thinking among tool steps to one line until it is opened", async () => {
   await act(async () => {

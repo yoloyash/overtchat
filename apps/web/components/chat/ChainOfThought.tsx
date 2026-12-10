@@ -47,6 +47,9 @@ import {
   isSearchFilesPart,
   isToolSettled,
   isViewSkillToolPart,
+  formatMcpToolValue,
+  MCP_DETAIL_CHUNK_SIZE,
+  mcpToolValueSummary,
   readFileRangeLabel,
   type ReadFilePart,
   scheduledTaskActivityLabel,
@@ -237,6 +240,7 @@ export function ChainOfThought({
 
       {/* Timeline — typed step nodes on a left rail, in original order. */}
       <div
+        inert={!open}
         className={cn(
           "grid",
           motionClasses.collapse,
@@ -437,40 +441,51 @@ function McpStep({ part }: { part: DynamicToolUIPart }) {
         <ToolValue label={t("chat.activity.input")} value={part.input} />
       )}
       {part.state === "output-available" && (
-        <ToolValue label={t("chat.activity.output")} value={part.output} />
+        <ToolValue label={t("chat.activity.output")} value={part.output} output />
       )}
     </div>
   );
 }
 
-function ToolValue({ label, value }: { label: string; value: unknown }) {
-  if (value === undefined) return null;
-  const text = formatToolValue(value);
-  if (!text) return null;
+function ToolValue({ label, value, output = false }: {
+  label: string;
+  value: unknown;
+  output?: boolean;
+}) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [limit, setLimit] = useState(MCP_DETAIL_CHUNK_SIZE);
+  const text = useMemo(() => open ? formatMcpToolValue(value, output) : "", [open, value, output]);
+  if (value === undefined || value === "") return null;
   return (
-    <div className="rounded-lg border bg-background/40 px-2.5 py-2">
-      <p className="mb-1 text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
-        {label}
-      </p>
-      <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-4 text-foreground">
-        {text}
-      </pre>
+    <div className="rounded-lg border bg-background/40">
+      <button
+        type="button"
+        aria-expanded={open}
+        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-accent/40"
+        onClick={() => setOpen(!open)}
+      >
+        <span className="shrink-0 text-[10px] font-medium tracking-wide text-muted-foreground uppercase">{label}</span>
+        <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground">
+          {!open && mcpToolValueSummary(value, output)}
+        </span>
+        <ChevronDown className={cn("size-3.5 shrink-0 text-muted-foreground", open && "rotate-180")} />
+      </button>
+      {open && (
+        <div className="border-t px-2.5 py-2">
+          <pre tabIndex={0} aria-label={label} className="max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-4 text-foreground">
+            {text.slice(0, limit)}
+          </pre>
+          {text.length > limit && (
+            <button type="button" className="mt-2 text-muted-foreground underline"
+              onClick={() => setLimit(limit + MCP_DETAIL_CHUNK_SIZE)}>
+              {t("common.actions.showMore")}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
-}
-
-function formatToolValue(value: unknown): string {
-  let text: string;
-  if (typeof value === "string") {
-    text = value;
-  } else {
-    try {
-      text = JSON.stringify(value, null, 2);
-    } catch {
-      text = String(value);
-    }
-  }
-  return text.length > 20_000 ? `${text.slice(0, 20_000)}\n…` : text;
 }
 
 /** Left gutter: the step's icon with a connecting line down to the next node. */
