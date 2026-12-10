@@ -7,10 +7,15 @@ export const settings: Translation["settings"] = {
     messages: {
       title: "Messages",
       description: "Choisissez les détails qui apparaissent dans vos chats.",
-      expandActivity: {
-        title: "Montrer la réflexion et les outils",
+      activityPanel: {
+        title: "Réflexion et outils",
         description:
-          "Ouvre sans clic la réflexion et les étapes d’outils de chaque réponse.",
+          "Sur clic : la réflexion et les étapes d’outils restent fermées jusqu’à ce que vous les ouvriez. Pendant la réponse : elles sont ouvertes tant que la réponse s’écrit, puis se referment. Toujours ouvert : elles restent ouvertes.",
+        options: {
+          never: "Sur clic",
+          live: "Pendant la réponse",
+          always: "Toujours ouvert",
+        },
       },
       messageStats: {
         title: "Statistiques des messages",
@@ -160,8 +165,6 @@ export const settings: Translation["settings"] = {
     },
     chat: {
       messagesDescription: "Préférences d’affichage pour cet appareil.",
-      expandActivityDetail:
-        "Ouvre sans toucher la réflexion et les étapes d’outils de chaque réponse.",
       messageStatsDetail:
         "Date et heure, nombre de tokens et vitesse de génération sous les réponses.",
       contextMeterDetail:

@@ -331,6 +331,7 @@ function MessageBubbleView({
               key={`a-${seg.startIndex}`}
               parts={seg.parts as ActivityPart[]}
               active={active}
+              streaming={streaming}
             />
           );
         })}

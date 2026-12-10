@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { parseHTML } from "linkedom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { I18nextProvider } from "react-i18next";
+import type { ActivityPanelPreference } from "@/lib/chatPreferences";
 import { i18n } from "@overtchat/shared/i18n";
 import {
   groupMessageParts,
@@ -34,7 +35,9 @@ vi.mock("../CalendarLogo", () => ({
 }));
 vi.mock("@/lib/api", () => ({ getApiBase: () => "https://server.test" }));
 vi.mock("@/lib/auth/useAuthCookie", () => ({ useAuthCookie: () => null }));
-const chatPreferences = vi.hoisted(() => ({ expandActivity: false }));
+const chatPreferences = vi.hoisted(() => ({
+  activityPanel: "live" as ActivityPanelPreference,
+}));
 vi.mock("@/lib/chatPreferences", () => ({
   useChatPreferences: () => chatPreferences,
 }));
@@ -130,7 +133,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   vi.unstubAllGlobals();
-  chatPreferences.expandActivity = false;
+  chatPreferences.activityPanel = "live";
 });
 
 const search: SearchFilesPart = {
@@ -519,10 +522,13 @@ it("keeps thinking among tool steps to one line until it is opened", async () =>
   expect(container.textContent).toContain("The report is long, so search it first.");
 });
 
-it("shows thinking inline when the run used no tools", async () => {
+it("keeps a thought-only reply to one line until the header is opened", async () => {
+  chatPreferences.activityPanel = "always";
   await act(async () => {
     root.render(<ChainOfThought parts={[thought]} active={false} />);
   });
+  expect(container.textContent).not.toContain("The report is long");
+  expect(buttons()).toHaveLength(1);
   await act(async () => buttons()[0].click());
   expect(container.textContent).toContain("The report is long, so search it first.");
   expect(buttons()).toHaveLength(1);
@@ -541,15 +547,71 @@ it("drops empty thinking from the steps", async () => {
   expect(container.textContent).not.toContain("Thought");
 });
 
-it("opens every step when the device asks for it", async () => {
-  chatPreferences.expandActivity = true;
+it("keeps the timeline open for settled tools until the reply ends", async () => {
+  const pendingSearch = { ...search, state: "input-available" as const, output: undefined };
+  await act(async () => {
+    root.render(<ChainOfThought parts={[thought, pendingSearch]} active streaming />);
+  });
+  expect(container.textContent).toContain("Finding the code");
+  expect(container.textContent).not.toContain("The report is long");
+
+  await act(async () => {
+    root.render(<ChainOfThought parts={[thought, search]} active={false} streaming />);
+  });
+  expect(container.textContent).toContain("1 match");
+
+  await act(async () => {
+    root.render(<ChainOfThought parts={[thought, search, read]} active={false} streaming />);
+  });
+  expect(container.textContent).toContain("1 match");
+  expect(container.textContent).toContain("118k–122k");
+
+  await act(async () => {
+    root.render(<ChainOfThought parts={[thought, search, read]} active={false} />);
+  });
+  expect(container.textContent).not.toContain("1 match");
+});
+
+it("keeps a thought open as tools arrive and respects a manual panel close", async () => {
+  await act(async () => {
+    root.render(<ChainOfThought parts={[thought]} active={false} streaming />);
+  });
+  await act(async () => buttons()[0].click());
+  expect(container.textContent).toContain("The report is long");
+  await act(async () => {
+    root.render(<ChainOfThought parts={[thought, search]} active={false} streaming />);
+  });
+  expect(container.textContent).toContain("The report is long");
+  expect(container.textContent).toContain("1 match");
+
+  await act(async () => buttons()[0].click());
+  await act(async () => {
+    root.render(<ChainOfThought parts={[thought, search, read]} active streaming />);
+  });
+  expect(container.textContent).not.toContain("1 match");
+  await act(async () => buttons()[0].click());
+  expect(container.textContent).toContain("The report is long");
+});
+
+it("keeps the timeline closed in click-only mode while streaming", async () => {
+  chatPreferences.activityPanel = "never";
+  await act(async () => {
+    root.render(<ChainOfThought parts={[thought, search]} active={false} streaming />);
+  });
+  expect(container.textContent).not.toContain("1 match");
+});
+
+it("keeps each thought to one line when the timeline is always open", async () => {
+  chatPreferences.activityPanel = "always";
   await act(async () => {
     root.render(<ChainOfThought parts={[thought, search]} active={false} />);
   });
-  expect(container.textContent).toContain("The report is long, so search it first.");
   expect(container.textContent).toContain("zebra protocol");
+  expect(container.textContent).not.toContain("The report is long, so search it first.");
 
-  // A tap still closes it.
+  // A tap opens one thought; a tap on the header still closes the timeline.
+  await act(async () => buttons().find((b) => b.textContent?.startsWith("Thought"))!.click());
+  expect(container.textContent).toContain("The report is long, so search it first.");
   await act(async () => buttons()[0].click());
   expect(container.textContent).not.toContain("zebra protocol");
 });

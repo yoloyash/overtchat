@@ -36,17 +36,32 @@ export default function ChatSettings() {
     { value: "always", label: t("tools.accessChoice.alwaysAvailable") },
     { value: "on-demand", label: t("tools.accessChoice.onDemand") },
   ] as const;
+  const activityPanelOptions = [
+    {
+      value: "never",
+      label: t("settings.general.messages.activityPanel.options.never"),
+    },
+    {
+      value: "live",
+      label: t("settings.general.messages.activityPanel.options.live"),
+    },
+    {
+      value: "always",
+      label: t("settings.general.messages.activityPanel.options.always"),
+    },
+  ] as const;
   return (
     <SettingsPage title={t("settings.mobile.index.chatAndTools")}>
       <Section
         title={t("settings.general.messages.title")}
         description={t("settings.mobile.chat.messagesDescription")}
       >
-        <Toggle
-          title={t("settings.general.messages.expandActivity.title")}
-          detail={t("settings.mobile.chat.expandActivityDetail")}
-          value={prefs.expandActivity}
-          onChange={(expandActivity) => setChatPreferences({ expandActivity })}
+        <Choice
+          title={t("settings.general.messages.activityPanel.title")}
+          detail={t("settings.general.messages.activityPanel.description")}
+          value={prefs.activityPanel}
+          options={activityPanelOptions}
+          onChange={(activityPanel) => setChatPreferences({ activityPanel })}
         />
         <Toggle
           title={t("settings.general.messages.messageStats.title")}

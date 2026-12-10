@@ -44,8 +44,8 @@ import {
   SESSION_COST_STORAGE_KEY,
 } from "@/lib/chat/session-cost";
 import {
-  DEFAULT_EXPAND_ACTIVITY,
-  EXPAND_ACTIVITY_STORAGE_KEY,
+  useActivityPanelPreference,
+  type ActivityPanelPreference,
 } from "@/lib/chat/activity-expansion";
 
 type ThemeValue = "light" | "dark" | "system";
@@ -85,10 +85,7 @@ export function GeneralForm() {
     SESSION_COST_STORAGE_KEY,
     DEFAULT_SESSION_COST_ENABLED,
   );
-  const [expandActivity, setExpandActivity] = useLocalStorage<boolean>(
-    EXPAND_ACTIVITY_STORAGE_KEY,
-    DEFAULT_EXPAND_ACTIVITY,
-  );
+  const [activityPanel, setActivityPanel] = useActivityPanelPreference();
   const [fontId, setFontId] = useLocalStorage<FontId>(
     FONT_STORAGE_KEY,
     DEFAULT_FONT_ID,
@@ -102,6 +99,23 @@ export function GeneralForm() {
     value === "system"
       ? t("settings.appearance.language.system")
       : LOCALE_NATIVE_NAMES[value];
+  const activityPanelOptions: Array<{
+    value: ActivityPanelPreference;
+    label: string;
+  }> = [
+    {
+      value: "never",
+      label: t("settings.general.messages.activityPanel.options.never"),
+    },
+    {
+      value: "live",
+      label: t("settings.general.messages.activityPanel.options.live"),
+    },
+    {
+      value: "always",
+      label: t("settings.general.messages.activityPanel.options.always"),
+    },
+  ];
 
   function selectFont(next: FontId) {
     setFontId(next);
@@ -223,18 +237,18 @@ export function GeneralForm() {
         description={t("settings.general.messages.description")}
       >
         <SettingsRow
-          title={t("settings.general.messages.expandActivity.title")}
-          description={t("settings.general.messages.expandActivity.description")}
-          htmlFor="expand-activity"
+          title={t("settings.general.messages.activityPanel.title")}
+          description={t("settings.general.messages.activityPanel.description")}
           align="center"
           controlAlign="end"
-          layout="toggle"
         >
-          <Switch
-            id="expand-activity"
-            checked={expandActivity}
-            onCheckedChange={(next) => setExpandActivity(next)}
-            aria-label={t("settings.general.messages.expandActivity.title")}
+          <SettingsChoiceGroup
+            label={t("settings.general.messages.activityPanel.title")}
+            value={activityPanel}
+            onValueChange={(next) =>
+              setActivityPanel(next as ActivityPanelPreference)
+            }
+            options={activityPanelOptions}
           />
         </SettingsRow>
 

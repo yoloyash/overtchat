@@ -115,36 +115,39 @@ test("thinking among tool steps stays one line until opened", async ({ page }) =
   await expect(page.getByText(PLAN, { exact: true })).toBeVisible();
   await expect(check).toHaveAttribute("aria-expanded", "false");
 
-  // A run with only thinking shows it straight away when opened.
-  await page.getByRole("button", { name: /^Thought for|^Thoughts$/ }).click();
+  // A run with only thinking is one line in its own header; the text opens on click.
+  const alone = page.getByRole("button", { name: /^Thought for|^Thoughts$/ });
+  await expect(alone).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByText(ALONE, { exact: true })).toHaveCount(0);
+  await alone.click();
+  await expect(alone).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByText(ALONE, { exact: true })).toBeVisible();
 });
 
-test("the device setting opens thinking and tool steps by default", async ({
+test("always-open keeps the tool timeline open without expanding thoughts", async ({
   page,
 }) => {
   await signUp(page);
   await page.goto("/settings/general");
-  const toggle = page.getByRole("switch", {
-    name: "Expand thinking and tools",
-    exact: true,
-  });
-  await expect(toggle).not.toBeChecked();
-  await toggle.click();
-  await expect(toggle).toBeChecked();
+  await expect(page.getByText(/Only on click:/)).toBeVisible();
+  const always = page.getByRole("radio", { name: "Always open", exact: true });
+  await always.click();
+  await expect(always).toBeChecked();
 
   await page.goto("/chat/thinking-chat");
-  await expect(page.getByText(PLAN, { exact: true })).toBeVisible();
-  await expect(page.getByText(CHECK, { exact: true })).toBeVisible();
-  await expect(page.getByText(ALONE, { exact: true })).toBeVisible();
-  await expect(page.getByText("release notes", { exact: true })).toBeVisible();
-
-  // A click still closes one run, and the choice survives a reload.
+  await expect(page.getByText("Searched answer.", { exact: true })).toBeVisible();
   const toolRun = page.getByRole("button", { name: "Read page", exact: true });
   await expect(toolRun).toHaveAttribute("aria-expanded", "true");
-  await toolRun.click();
-  await expect(toolRun).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByText("release notes", { exact: true })).toBeVisible();
+  await expect(page.getByText(PLAN, { exact: true })).toHaveCount(0);
+
+  // The thought row still opens on its own click, and the choice survives a reload.
+  const plan = page.getByRole("button", {
+    name: "Thought Planning the search",
+    exact: true,
+  });
+  await plan.click();
+  await expect(page.getByText(PLAN, { exact: true })).toBeVisible();
   await page.reload();
-  await expect(page.getByText(ALONE, { exact: true })).toBeVisible();
-  await expect(page.getByText(CHECK, { exact: true })).toBeVisible();
+  await expect(toolRun).toHaveAttribute("aria-expanded", "true");
 });
