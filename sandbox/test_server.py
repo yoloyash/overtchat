@@ -11,6 +11,7 @@ import base64
 import io
 import json
 import os
+import shutil
 import sys
 import threading
 import time
@@ -339,6 +340,171 @@ class SandboxTests(unittest.TestCase):
         for skill in server.skills():
             self.assertTrue(skill["description"])
             self.assertTrue(Path(skill["path"]).is_file())
+        presentations = next(skill for skill in server.skills() if skill["name"] == "presentations")
+        self.assertIn("deckkit", presentations["description"])
+
+
+class DeckKitTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        server.RUNS_DIR.mkdir(mode=0o711, exist_ok=True)
+        error = server.self_test()
+        if error:
+            raise RuntimeError(f"self-test failed: {error}")
+
+    def test_builds_an_editable_deck_and_preview(self):
+        result = run(
+            "from deckkit import Deck, check, inventory\n"
+            "deck = Deck(theme='swiss', footer='Test deck')\n"
+            "deck.title_slide('A clear action title', subtitle='A subtitle')\n"
+            "deck.metrics('Three numbers', ["
+            "{'value': '1', 'label': 'One'}, "
+            "{'value': '2', 'label': 'Two'}, "
+            "{'value': '3', 'label': 'Three'}])\n"
+            "deck.bullets('Next steps', ['First move', 'Second move'])\n"
+            "report = deck.save('outputs/deck.pptx', preview_path='outputs/deck-preview.png')\n"
+            "print('slides', report['slides'])\n"
+            "print('preview', bool(report.get('preview')))\n"
+            "print('inventory', len(inventory(deck.prs)))\n"
+            "print('issues', len(check(deck.prs)))\n"
+        )
+        self.assertEqual(result["exit_code"], 0, result["stderr"])
+        self.assertIn("slides 3", result["stdout"])
+        self.assertIn("inventory 3", result["stdout"])
+        self.assertIn("issues 0", result["stdout"])
+        files = outputs(result)
+        self.assertIn("outputs/deck.pptx", files)
+        with zipfile.ZipFile(io.BytesIO(files["outputs/deck.pptx"])) as archive:
+            names = archive.namelist()
+            self.assertIn("ppt/presentation.xml", names)
+            self.assertIn("ppt/slides/slide1.xml", names)
+        if shutil.which("soffice") and shutil.which("pdftoppm"):
+            self.assertIn("preview True", result["stdout"])
+            self.assertIn("outputs/deck-preview.png", files)
+        else:
+            self.assertIn("preview False", result["stdout"])
+
+    def test_detects_wrapped_heading_overflow_in_an_existing_deck(self):
+        result = run(
+            "from pptx import Presentation\n"
+            "from pptx.enum.text import MSO_AUTO_SIZE\n"
+            "from pptx.util import Inches, Pt\n"
+            "from deckkit import check\n"
+            "prs = Presentation()\n"
+            "slide = prs.slides.add_slide(prs.slide_layouts[6])\n"
+            "box = slide.shapes.add_textbox(Inches(1), Inches(1), Inches(3.06), Inches(0.84))\n"
+            "frame = box.text_frame\n"
+            "frame.word_wrap = True\n"
+            "frame.auto_size = MSO_AUTO_SIZE.NONE\n"
+            "frame.margin_left = frame.margin_right = frame.margin_top = frame.margin_bottom = 0\n"
+            "for index, text in enumerate(['Infrastructure and', 'critical customer incidents']):\n"
+            "    p = frame.paragraphs[0] if index == 0 else frame.add_paragraph()\n"
+            "    p.line_spacing = 1.06\n"
+            "    run = p.add_run()\n"
+            "    run.text = text\n"
+            "    run.font.name = 'DejaVu Sans'\n"
+            "    run.font.size = Pt(21)\n"
+            "    run.font.bold = True\n"
+            "assert any(issue['kind'] == 'text-overflow' for issue in check(prs)), check(prs)\n"
+            "box.height = Inches(1.3)\n"
+            "assert not check(prs), check(prs)\n"
+            "box.height = Inches(0.84)\n"
+            "frame._bodyPr.set('vert', 'vert270')\n"
+            "assert not check(prs), check(prs)\n"
+        )
+        self.assertEqual(result["exit_code"], 0, result["stderr"])
+
+    def test_every_archetype_passes_its_own_layout_check(self):
+        result = run(
+            "from PIL import Image\n"
+            "from deckkit import Deck\n"
+            "Image.new('RGB', (1600, 1000), '#8899aa').save('tmp/photo.png')\n"
+            "deck = Deck(theme='editorial', footer='Test deck')\n"
+            "deck.title_slide('A clear action title', subtitle='A subtitle', kicker='Kicker')\n"
+            "deck.section(1, 'A chapter', subtitle='What follows')\n"
+            "deck.statement('One strong claim without bullets', kicker='Claim', source='Source: test')\n"
+            "deck.bullets('Three moves', ['First move', 'Second move', 'Third move'], takeaway='One takeaway.')\n"
+            "deck.cards('Three options', [{'title': t, 'body': 'Detail'} for t in ('One', 'Two', 'Three')])\n"
+            "deck.metrics('Three numbers', [{'value': str(i), 'label': 'Label'} for i in (1, 2, 3)])\n"
+            "deck.compare('Before and after', {'title': 'Before', 'items': ['Slow']}, {'title': 'After', 'items': ['Fast']})\n"
+            "deck.timeline('Three phases', [{'label': f'Q{i}', 'title': 'Step', 'detail': 'Detail'} for i in (1, 2, 3)])\n"
+            "deck.quote('A short quote that stands on its own.', author='A. Person', role='Role')\n"
+            "for side in ('right', 'left', 'full'):\n"
+            "    deck.image('tmp/photo.png', title='A photo', body='Caption text.', side=side)\n"
+            "deck.table('A table', ['A', 'B'], [['1', '2'], ['3', '4']])\n"
+            "deck.chart('A chart', ['Q1', 'Q2'], {'Sales': [1, 2]})\n"
+            "deck.closing('Danke', subtitle='Questions', contact='team@example.test')\n"
+            "report = deck.save('outputs/all.pptx', preview=False)\n"
+            "assert report['slides'] == 15, report['slides']\n"
+            "assert not report['issues'], report['issues']\n"
+            "assert not report['warnings'], report['warnings']\n"
+        )
+        self.assertEqual(result["exit_code"], 0, result["stderr"])
+
+    def test_builds_two_rows_of_cards_with_offline_icons(self):
+        result = run(
+            "from PIL import Image\n"
+            "from pptx.enum.shapes import MSO_SHAPE_TYPE\n"
+            "from deckkit import Deck, check, icon_names, icon_png, icon_svg\n"
+            "names = icon_names()\n"
+            "assert sum(not name.startswith('filled/') for name in names) > 5000\n"
+            "assert sum(name.startswith('filled/') for name in names) > 1300\n"
+            "assert 'rocket' in icon_names('rocket')\n"
+            "assert icon_names('filled/heart', limit=1) == ('filled/heart',)\n"
+            "icon = Image.open(icon_png('rocket', '#002F5C'))\n"
+            "assert icon.getchannel('A').getextrema() == (0, 255)\n"
+            "opaque = [p for p in icon.get_flattened_data() if p[3] == 255]\n"
+            "assert all(p == (0, 47, 92, 255) for p in opaque)\n"
+            "assert b'#002f5c' in icon_svg('filled/heart', '#002F5C')\n"
+            "assert Image.open(icon_png('filled/heart')).size == (128, 128)\n"
+            "deck = Deck(theme='cobalt')\n"
+            "slide = deck.cards('Six steps', ["
+            "{'title': f'Step {i}', 'body': 'A short description.', 'icon': 'rocket'} "
+            "for i in range(6)])\n"
+            "pictures = [shape for shape in slide.shapes if shape.shape_type == MSO_SHAPE_TYPE.PICTURE]\n"
+            "assert len(pictures) == 6 and len({shape.top for shape in pictures}) == 2\n"
+            "assert not check(deck.prs), check(deck.prs)\n"
+        )
+        self.assertEqual(result["exit_code"], 0, result["stderr"])
+
+    def test_appends_to_a_brand_deck(self):
+        result = run(
+            "from deckkit import Deck\n"
+            "base = Deck(theme='cobalt', footer='Brand')\n"
+            "base.title_slide('Base deck')\n"
+            "base.save('outputs/base.pptx', preview=False)\n"
+            "deck = Deck(template='outputs/base.pptx', append=True, footer='Brand')\n"
+            "deck.bullets('More', ['One move', 'Two move'])\n"
+            "print('slides', len(deck.prs.slides))\n"
+            "deck.save('outputs/extended.pptx', preview=False)\n"
+        )
+        self.assertEqual(result["exit_code"], 0, result["stderr"])
+        self.assertIn("slides 2", result["stdout"])
+        self.assertIn("outputs/extended.pptx", outputs(result))
+
+    def test_inventory_and_preconditioned_replacement(self):
+        result = run(
+            "from pptx import Presentation\n"
+            "from deckkit import Deck, inventory, replace_text\n"
+            "deck = Deck(theme='editorial')\n"
+            "deck.title_slide('Old title')\n"
+            "deck.save('outputs/base.pptx', preview=False)\n"
+            "prs = Presentation('outputs/base.pptx')\n"
+            "print('slides', len(inventory(prs)))\n"
+            "print('replaced', replace_text(prs.slides[0], 'Old title', "
+            "'New title', expected=1))\n"
+            "prs.save('outputs/edited.pptx')\n"
+            "try:\n"
+            "    replace_text(prs.slides[0], 'missing', 'x', expected=1)\n"
+            "except ValueError:\n"
+            "    print('precondition ok')\n"
+        )
+        self.assertEqual(result["exit_code"], 0, result["stderr"])
+        self.assertIn("slides 1", result["stdout"])
+        self.assertIn("replaced 1", result["stdout"])
+        self.assertIn("precondition ok", result["stdout"])
+        files = outputs(result)
+        self.assertIn("outputs/edited.pptx", files)
 
 
 class HttpTests(unittest.TestCase):
