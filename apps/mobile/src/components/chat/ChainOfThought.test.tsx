@@ -3,7 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { parseHTML } from "linkedom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { I18nextProvider } from "react-i18next";
-import { i18n } from "@overtchat/shared/i18n";
+import { formatResponseElapsed, i18n } from "@overtchat/shared/i18n";
 import {
   groupMessageParts,
   type CalendarToolPart,
@@ -102,7 +102,8 @@ vi.mock("react-native", () => {
   };
 });
 
-import { ChainOfThought } from "./ChainOfThought";
+import { ChainOfThought, ResponsePending } from "./ChainOfThought";
+import { ResponseStatusContext } from "./ResponseTimer";
 
 let root: Root;
 let container: HTMLElement;
@@ -552,4 +553,62 @@ it("opens every step when the device asks for it", async () => {
   // A tap still closes it.
   await act(async () => buttons()[0].click());
   expect(container.textContent).not.toContain("zebra protocol");
+});
+
+it("shows the pending status line with nothing to open", async () => {
+  await act(async () => {
+    root.render(<ResponsePending />);
+  });
+  expect(container.textContent).toBe("Working…");
+  await act(async () => buttons()[0].click());
+  expect(container.textContent).toBe("Working…");
+});
+
+it("formats the wait without zero remainders", () => {
+  expect(formatResponseElapsed(42_400, i18n.t)).toBe("42s");
+  expect(formatResponseElapsed(180_000, i18n.t)).toBe("3m");
+  expect(formatResponseElapsed(188_000, i18n.t)).toBe("3m 8s");
+  expect(formatResponseElapsed(3_600_000, i18n.t)).toBe("1h");
+  expect(formatResponseElapsed(3_900_000, i18n.t)).toBe("1h 5m");
+});
+
+it("keeps the elapsed time as waiting gives way to reasoning", async () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(10_000);
+    await act(async () => {
+      root.render(
+        <ResponseStatusContext.Provider value={{ startedAt: 10_000, visible: true }}>
+          <ResponsePending />
+          <ChainOfThought parts={[thought, search]} active={false} />
+        </ResponseStatusContext.Provider>,
+      );
+    });
+    expect(container.textContent).not.toMatch(/\ds/);
+
+    await act(async () => {
+      vi.advanceTimersByTime(4_000);
+    });
+    expect(container.textContent?.match(/4s/g)).toHaveLength(1);
+
+    await act(async () => {
+      root.render(
+        <ResponseStatusContext.Provider value={{ startedAt: 10_000, visible: true }}>
+          <ChainOfThought parts={[thought]} active />
+        </ResponseStatusContext.Provider>,
+      );
+    });
+    expect(container.textContent).toContain("4s");
+
+    await act(async () => {
+      root.render(
+        <ResponseStatusContext.Provider value={{ startedAt: 10_000, visible: false }}>
+          <ChainOfThought parts={[thought]} active />
+        </ResponseStatusContext.Provider>,
+      );
+    });
+    expect(container.textContent).not.toContain("4s");
+  } finally {
+    vi.useRealTimers();
+  }
 });
