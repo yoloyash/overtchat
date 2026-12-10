@@ -8,12 +8,20 @@ import type { CodeExecutionFile } from "@overtchat/shared";
 const mocks = vi.hoisted(() => ({
   props: undefined as unknown,
   openURL: vi.fn(() => Promise.resolve()),
+  copy: vi.fn(async (_text: string) => true),
   save: vi.fn(),
 }));
 
+vi.mock("expo-clipboard", () => ({ setStringAsync: mocks.copy }));
+vi.mock("@/lib/toast", () => ({ toastSuccess: vi.fn(), toastError: vi.fn() }));
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("react-native", () => ({
   Linking: { openURL: mocks.openURL },
   Text: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
+  View: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  Pressable: ({ children, onPress }: { children?: ReactNode; onPress: () => void }) =>
+    <button onClick={onPress}>{children}</button>,
+  StyleSheet: { create: (value: unknown) => value },
 }));
 vi.mock("react-native-enriched-markdown", () => ({
   EnrichedMarkdownText: (props: unknown) => {
@@ -53,6 +61,7 @@ beforeEach(() => {
   root = createRoot(container);
   mocks.openURL.mockClear();
   mocks.save.mockClear();
+  mocks.copy.mockClear();
 });
 
 afterEach(() => act(() => root.unmount()));
@@ -71,6 +80,39 @@ const image = (url: string, altText: string) =>
   ({ kind: "image", id: "i", placement: "root", url, altText, title: "", occurrenceId: "o" }) as const;
 const link = (url: string, label: string) =>
   ({ kind: "link", id: "l", placement: "root", url, label, title: "" }) as const;
+
+const codeBlock = (language: string, code: string, isComplete = true) =>
+  ({ kind: "code", id: "c", placement: "root", language, code, isComplete }) as const;
+
+it("enables native selection on finished replies without replacing their link handling", () => {
+  const props = render(<MarkdownBody text="[site](https://example.org)" variant="reply" />);
+  expect(props.selectable).toBe(true);
+  props.onLinkPress!({ url: "https://example.org" });
+  expect(mocks.openURL).toHaveBeenCalledWith("https://example.org");
+  expect(render(<MarkdownBody text="Streaming" variant="reply" streaming />).selectable).toBe(false);
+  expect(render(<MarkdownBody text="Thinking" variant="thinking" />).selectable).toBe(false);
+});
+
+it("copies hard-wrapped prose separately and keeps the original native code block", async () => {
+  const line = "This is a longer line from a draft that the model split at a fixed width";
+  const list = `- ${line}\n  stays indented.`;
+  const signature = `${line}\n-- \nSam`;
+  const original = `Hello,\n\n${line}\nwhile writing it.\n\n${list}\n\n${signature}`;
+  const props = render(<MarkdownBody text="" variant="reply" />);
+  expect(props.renderers!.code!(codeBlock("python", original))).toBeUndefined();
+  expect(props.renderers!.code!(codeBlock("text", original, false))).toBeUndefined();
+  expect(props.renderers!.code!(codeBlock("", "Hello,\nThanks,\nSam"))).toBeUndefined();
+  show(props.renderers!.code!(codeBlock("text", original)));
+  expect((mocks.props as EnrichedMarkdownTextProps).markdown).toBe(`\`\`\`text\n${original}\n\`\`\``);
+
+  const action = container.querySelector("button") as unknown as HTMLButtonElement;
+  expect(action.textContent).toBe("chat.mobile.messages.copyAsProse");
+  await act(async () => action.click());
+  expect(mocks.copy).toHaveBeenCalledExactlyOnceWith(
+    `Hello,\n\n${line} while writing it.\n\n${list}\n\n${signature}`,
+  );
+  expect(action.textContent).toBe("chat.mobile.messages.copyAsProse");
+});
 
 it("turns a citation into a link that opens its source", () => {
   const props = render(

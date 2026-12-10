@@ -956,6 +956,8 @@ export const chat: Translation["chat"] = {
       regenerateResponse: "Régénérer la réponse",
       loadingSpeech: "Chargement de la parole",
       copyMessage: "Copier le message",
+      moreMessageActions: "Autres actions du message",
+      copyAsProse: "Copier en texte continu",
       stopReading: "Arrêter la lecture",
       readAloud: "Lire à voix haute",
     },

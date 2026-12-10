@@ -104,7 +104,19 @@ it("leaves handoff out where the reader cannot start an agent", async () => {
   expect(button(HAND_OFF_LABEL)).toBeNull();
 });
 
-it("lists the fork in a reply's long-press menu", async () => {
+it("opens the reply's overflow without copying the whole message", async () => {
+  const onMore = vi.fn();
+  const onCopy = vi.fn();
+  await render(<MessageActions copied={false} onCopy={onCopy} onMore={onMore} />);
+
+  await act(async () => button("More message actions")!.click());
+  expect(onMore).toHaveBeenCalledOnce();
+  expect(onCopy).not.toHaveBeenCalled();
+  await act(async () => button("Copy message")!.click());
+  expect(onCopy).toHaveBeenCalledOnce();
+});
+
+it("lists the fork in the reply menu", async () => {
   const onSelect = vi.fn();
   const onClose = vi.fn();
   await render(
@@ -126,7 +138,7 @@ it("lists the fork in a reply's long-press menu", async () => {
   expect(onClose).toHaveBeenCalledOnce();
 });
 
-it("lists handoff in a reply's long-press menu", async () => {
+it("lists handoff in the reply menu", async () => {
   const onSelect = vi.fn();
   const onClose = vi.fn();
   await render(
