@@ -1,6 +1,7 @@
 import type { TFunction } from "i18next";
 import { i18n } from "@overtchat/shared/i18n";
 import type { AdminModelConfig } from "@overtchat/shared/admin-settings";
+import { reasoningOverrideIssue } from "./reasoning";
 import {
   EXPLICIT_API_FORMAT_IDS,
   findProvider,
@@ -195,6 +196,10 @@ export function parseModelDraft(
     Object.values(draft.pricing).some((v) => !Number.isFinite(v) || v < 0)
   )
     throw new Error(i18n.t("models.mobile.validation.invalidPricing"));
+  if (draft.reasoningOverride) {
+    const issue = reasoningOverrideIssue(draft.reasoningOverride, i18n.t);
+    if (issue) throw new Error(issue);
+  }
   return {
     ...draft,
     label: draft.label.trim(),
