@@ -144,6 +144,20 @@ it("draws reasoning smaller and muted", () => {
   expect(markdownStyle!.paragraph).toMatchObject({ fontSize: 13, color: "#999" });
 });
 
+it("sets a reply's headings apart from its text and keeps reasoning compact", () => {
+  const { markdownStyle } = render(<MarkdownBody text="# a" />);
+  const sizes = [markdownStyle!.h1, markdownStyle!.h2, markdownStyle!.h3].map(
+    (heading) => heading!.fontSize!,
+  );
+  expect(sizes[0]).toBeGreaterThan(sizes[1]);
+  expect(sizes[1]).toBeGreaterThan(sizes[2]);
+  expect(sizes[2]).toBeGreaterThanOrEqual(markdownStyle!.paragraph!.fontSize! + 2);
+  expect(markdownStyle!.h2!.marginTop!).toBeGreaterThan(markdownStyle!.paragraph!.marginBottom!);
+
+  const thinking = render(<MarkdownBody text="# a" variant="thinking" />).markdownStyle!;
+  expect(thinking.h2!.fontSize).toBe(19);
+});
+
 it("fences code with more backticks than the code contains", () => {
   const props = render(<CodeBlock code={"a ``` b ```` c"} language="ts {1}" />);
   expect(props.markdown).toBe("`````ts\na ``` b ```` c\n`````");
