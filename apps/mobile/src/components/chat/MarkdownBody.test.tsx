@@ -124,16 +124,17 @@ it("leaves web images and links to the native renderer", () => {
   expect(renderers!.link!(link("https://example.org", "site"))).toBeUndefined();
 });
 
-it("writes a wide table as blocks that fit the screen and keeps a narrow one", () => {
-  const wide = "| Kriterium | Ultraschall | Tabs |\n| --- | --- | --- |\n| Wirkung | löst Belag | chemisch |";
+it("writes a table that is too wide as blocks and keeps one that fits", () => {
+  const wide =
+    "| Kriterium | Ultraschallgerät | Reinigungstabs |\n| --- | --- | --- |\n| Wirkung | löst Belag auch in Ritzen und Ecken | chemisch, je nach Tablette |";
   let props = render(<MarkdownBody text={wide} />);
   expect(props.markdown).toContain("**Wirkung**");
-  expect(props.markdown).toContain("- **Tabs:** chemisch");
+  expect(props.markdown).toContain("- **Reinigungstabs:** chemisch, je nach Tablette");
   expect(props.markdown).not.toContain("| ---");
 
-  const narrow = "| Name | Wert |\n| --- | --- |\n| a | 1 |";
-  props = render(<MarkdownBody text={narrow} />);
-  expect(props.markdown).toBe(narrow);
+  const small = "| Name | Wert | Einheit |\n| --- | --- | --- |\n| a | 1 | kg |";
+  props = render(<MarkdownBody text={small} />);
+  expect(props.markdown).toBe(small);
 });
 
 it("keeps its handlers when only the text grows, so earlier blocks are not redrawn", () => {
