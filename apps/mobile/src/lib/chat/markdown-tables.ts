@@ -1,20 +1,23 @@
 /**
- * A phone is too narrow for a wide table: the native table cannot wrap or fit
- * its columns, so it scrolls sideways and cuts the last column off. A table
- * that would not fit is written out as one small block per row instead: the
- * first column is the block's title, and the other columns follow, on one line
- * when the values are short ("Artikel: 49,99 € · Versand: 4,99 €") and as a
- * labelled list when they are long. A table that fits stays a table.
+ * The native Markdown view draws a table at the width of its content: it cannot
+ * wrap a column, so on a phone a table with a long name or text scrolls
+ * sideways and cuts its last column off, and it has no hook to replace.
+ *
+ * A table is therefore rewritten as a fenced block named `table-wrap` that holds
+ * the parsed table as JSON. The renderer draws that fence with its own table,
+ * whose columns share the width and wrap their text. Tables inside a code fence
+ * stay as written.
  */
-export const STACKED_TABLE_MIN_COLUMNS = 3;
-/** Average width of a character at the table's font size, in points. */
-const CHAR_WIDTH = 7.4;
-/** Padding and border of one cell, in points. */
-const CELL_WIDTH = 21;
-/** Width a table may take; a phone's reply column is about 330 points. */
-export const TABLE_FIT_WIDTH = 320;
-/** Longest value that still reads well in a one-line summary of a row. */
-const INLINE_VALUE_MAX = 24;
+export const TABLE_LANGUAGE = "table-wrap";
+
+export type TableAlign = "left" | "right" | "center";
+
+export interface ParsedTable {
+  header: string[];
+  /** Alignment from the delimiter row (`:--`, `--:`, `:-:`); null when it gave none. */
+  align: (TableAlign | null)[];
+  rows: string[][];
+}
 
 const FENCE = /^\s{0,3}(```+|~~~+)/;
 const DELIMITER_CELL = /^:?-+:?$/;
@@ -52,57 +55,26 @@ function isRow(line: string): boolean {
   return line.trim() !== "" && line.includes("|");
 }
 
-/** A pipe inside a cell would end it, so a stacked line writes it escaped. */
-function text(value: string): string {
-  return value.replace(/\|/g, "\\|");
+function alignOf(cell: string): TableAlign | null {
+  const left = cell.startsWith(":");
+  const right = cell.endsWith(":");
+  if (left && right) return "center";
+  if (right) return "right";
+  if (left) return "left";
+  return null;
 }
 
-/** What a cell shows: a link is its label, emphasis marks take no room. */
-function shown(cell: string): string {
-  return cell.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`]/g, "");
-}
-
-/** Whether the native table would fit the width of a reply. */
-function fits(header: string[], rows: string[][]): boolean {
-  const columns = Math.max(header.length, ...rows.map((row) => row.length));
-  let width = 0;
-  for (let c = 0; c < columns; c += 1) {
-    const longest = Math.max(
-      ...[header, ...rows].map((row) => shown(row[c] ?? "").length),
-    );
-    width += longest * CHAR_WIDTH + CELL_WIDTH;
-  }
-  return width <= TABLE_FIT_WIDTH;
-}
-
-function stack(header: string[], rows: string[][]): string {
-  const blocks = rows.map((row) => {
-    const title = row[0]?.trim() ? `**${text(row[0])}**` : "";
-    const cells = header.slice(1).flatMap((label, index) => {
-      const value = row[index + 1]?.trim();
-      return value ? [{ label: label.trim(), value }] : [];
-    });
-    const short = cells.every(({ value }) => shown(value).length <= INLINE_VALUE_MAX);
-    if (short) {
-      const line = cells
-        .map(({ label, value }) => (label ? `${text(label)}: ${text(value)}` : text(value)))
-        .join(" · ");
-      return [title, line].filter(Boolean).join("\n");
-    }
-    const lines = cells.map(({ label, value }) =>
-      label ? `- **${text(label)}:** ${text(value)}` : `- ${text(value)}`,
-    );
-    return [title, ...(title && lines.length ? [""] : []), ...lines].join("\n");
-  });
-  return blocks.filter(Boolean).join("\n\n");
+/** A fence longer than any run of backticks in the body, so the body cannot end it. */
+function fenceFor(body: string): string {
+  const longest = Math.max(0, ...(body.match(/`+/g) ?? []).map((run) => run.length));
+  return "`".repeat(Math.max(3, longest + 1));
 }
 
 /**
- * Rewrites every table that is too wide for the screen outside code fences. A
- * header line still waiting for its delimiter row, as in a reply being
- * written, is left alone until the delimiter arrives.
+ * Rewrites every table outside code fences. A header still waiting for its
+ * delimiter row, as in a reply being written, is left alone until it arrives.
  */
-export function stackWideTables(markdown: string): string {
+export function tableBlocks(markdown: string): string {
   if (!markdown.includes("|")) return markdown;
   const lines = markdown.split("\n");
   const out: string[] = [];
@@ -123,23 +95,60 @@ export function stackWideTables(markdown: string): string {
     }
 
     const header = cellsOf(line);
-    const delimiterColumns = cellsOf(lines[i + 1]).length;
+    const delimiter = cellsOf(lines[i + 1]);
     let end = i + 2;
     const rows: string[][] = [];
     while (end < lines.length && isRow(lines[end]) && !FENCE.test(lines[end])) {
       rows.push(cellsOf(lines[end]));
       end += 1;
     }
-    const columns = Math.max(header.length, delimiterColumns);
-    if (columns < STACKED_TABLE_MIN_COLUMNS || rows.length === 0 || fits(header, rows)) {
+    const columns = Math.max(header.length, delimiter.length);
+    if (columns < 2 || rows.length === 0) {
       out.push(...lines.slice(i, end));
     } else {
-      // A blank line first, so the blocks never join the paragraph above.
+      const table: ParsedTable = {
+        header: Array.from({ length: columns }, (_, c) => header[c] ?? ""),
+        align: Array.from({ length: columns }, (_, c) => alignOf(delimiter[c] ?? "")),
+        rows: rows.map((row) => Array.from({ length: columns }, (_, c) => row[c] ?? "")),
+      };
+      const body = JSON.stringify(table);
+      const mark = fenceFor(body);
+      // A blank line first, so the block never joins the paragraph above.
       if (out.length > 0 && out[out.length - 1].trim() !== "") out.push("");
-      out.push(stack(header, rows));
+      out.push(`${mark}${TABLE_LANGUAGE}`, body, mark);
       if (end < lines.length && lines[end].trim() !== "") out.push("");
     }
     i = end - 1;
   }
   return out.join("\n");
+}
+
+/** The table a `table-wrap` fence holds, or null for any other fence or a damaged one. */
+export function readTable(language: string, code: string): ParsedTable | null {
+  if (language.trim().toLowerCase() !== TABLE_LANGUAGE) return null;
+  try {
+    const value: unknown = JSON.parse(code);
+    if (!value || typeof value !== "object") return null;
+    const { header, align, rows } = value as Partial<ParsedTable>;
+    const strings = (list: unknown): list is string[] =>
+      Array.isArray(list) && list.every((cell) => typeof cell === "string");
+    if (!strings(header) || !Array.isArray(rows) || !rows.every(strings)) return null;
+    if (!Array.isArray(align)) return null;
+    return { header, align: align as ParsedTable["align"], rows };
+  } catch {
+    return null;
+  }
+}
+
+/** What a cell shows: a link is its label, emphasis marks take no room. */
+export function shownText(cell: string): string {
+  return cell.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`]/g, "");
+}
+
+const NUMBER = /^[\s€$£¥%+\-–−.,:/\d()]+$/;
+
+/** Whether a column holds numbers, so its values line up on the right. */
+export function isNumericColumn(table: ParsedTable, column: number): boolean {
+  const cells = table.rows.map((row) => shownText(row[column] ?? "").trim()).filter(Boolean);
+  return cells.length > 0 && cells.every((cell) => NUMBER.test(cell) && /\d/.test(cell));
 }

@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock("react-native", () => ({
   Linking: { openURL: mocks.openURL },
   Text: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
+  View: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  StyleSheet: { create: (value: unknown) => value, hairlineWidth: 1 },
 }));
 vi.mock("react-native-enriched-markdown", () => ({
   EnrichedMarkdownText: (props: unknown) => {
@@ -124,17 +126,23 @@ it("leaves web images and links to the native renderer", () => {
   expect(renderers!.link!(link("https://example.org", "site"))).toBeUndefined();
 });
 
-it("writes a table that is too wide as blocks and keeps one that fits", () => {
-  const wide =
-    "| Kriterium | Ultraschallgerät | Reinigungstabs |\n| --- | --- | --- |\n| Wirkung | löst Belag auch in Ritzen und Ecken | chemisch, je nach Tablette |";
-  let props = render(<MarkdownBody text={wide} />);
-  expect(props.markdown).toContain("**Wirkung**");
-  expect(props.markdown).toContain("- **Reinigungstabs:** chemisch, je nach Tablette");
+it("hands a table to the renderer as its own block that wraps", () => {
+  const table = "| Shop | Preis |\n| --- | --: |\n| baby-online-kaufhaus.de | 56,99 € |";
+  const props = render(<MarkdownBody text={table} />);
+  expect(props.markdown.startsWith("```table-wrap\n")).toBe(true);
   expect(props.markdown).not.toContain("| ---");
 
-  const small = "| Name | Wert | Einheit |\n| --- | --- | --- |\n| a | 1 | kg |";
-  props = render(<MarkdownBody text={small} />);
-  expect(props.markdown).toBe(small);
+  const code = JSON.stringify({ header: ["Shop", "Preis"], align: [null, "right"], rows: [["baby-online-kaufhaus.de", "56,99 €"]] });
+  show(props.renderers!.code!({ kind: "code", id: "c", placement: "root", language: "table-wrap", code, isComplete: true }));
+  expect(container.textContent).toContain("baby-online-kaufhaus.de");
+  expect(container.textContent).toContain("56,99 €");
+  // Any other fence stays native.
+  expect(props.renderers!.code!({ kind: "code", id: "c", placement: "root", language: "ts", code: "a", isComplete: true })).toBeUndefined();
+});
+
+it("keeps a table in reasoning as written", () => {
+  const table = "| a | b |\n| --- | --- |\n| 1 | 2 |";
+  expect(render(<MarkdownBody text={table} variant="thinking" />).markdown).toBe(table);
 });
 
 it("keeps its handlers when only the text grows, so earlier blocks are not redrawn", () => {

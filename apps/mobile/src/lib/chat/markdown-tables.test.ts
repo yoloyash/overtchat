@@ -1,118 +1,122 @@
 import { describe, expect, it } from "vitest";
-import { stackWideTables } from "./markdown-tables";
+import { isNumericColumn, readTable, shownText, tableBlocks, type ParsedTable } from "./markdown-tables";
 
-// Long values: a labelled list under each row's title.
-const wide = [
-  "| Kriterium | Ultraschallgerät | Reinigungstabs |",
-  "| --- | --- | --- |",
-  "| Wirkung | löst Belag auch in Ritzen und Ecken | chemisch, je nach Tablette unterschiedlich |",
-  "| Kosten | einmalige Geräteanschaffung | laufende Kosten pro Anwendung |",
-].join("\n");
-
-// Short values, but too many characters for one screen: one line per row.
 const prices = [
   "| Shop | Artikel | Versand | Gesamt |",
-  "| --- | --- | --- | --- |",
+  "| --- | --- | --: | --: |",
   "| baby-garage.de (Vorkasse) | 49,99 € | 4,99 € | **52,48 €** |",
   "| baby-online-kaufhaus.de | 46,99 € | 10,00 € | 56,99 € |",
 ].join("\n");
 
-describe("stackWideTables", () => {
-  it("writes a table that is too wide as a labelled list per row when the values are long", () => {
-    expect(stackWideTables(wide)).toBe(
-      [
-        "**Wirkung**",
-        "",
-        "- **Ultraschallgerät:** löst Belag auch in Ritzen und Ecken",
-        "- **Reinigungstabs:** chemisch, je nach Tablette unterschiedlich",
-        "",
-        "**Kosten**",
-        "",
-        "- **Ultraschallgerät:** einmalige Geräteanschaffung",
-        "- **Reinigungstabs:** laufende Kosten pro Anwendung",
-      ].join("\n"),
-    );
+/** The table inside the first `table-wrap` fence of a rewritten text. */
+function tableIn(markdown: string): ParsedTable {
+  const match = /^(`+)table-wrap\n(.*)\n\1$/m.exec(markdown);
+  const table = match && readTable("table-wrap", match[2]);
+  if (!table) throw new Error(`no table block in ${markdown}`);
+  return table;
+}
+
+describe("tableBlocks", () => {
+  it("rewrites a table as a fenced block that holds the parsed table", () => {
+    const result = tableBlocks(prices);
+    expect(result.startsWith("```table-wrap\n")).toBe(true);
+    expect(result.endsWith("\n```")).toBe(true);
+    expect(tableIn(result)).toEqual({
+      header: ["Shop", "Artikel", "Versand", "Gesamt"],
+      align: [null, null, "right", "right"],
+      rows: [
+        ["baby-garage.de (Vorkasse)", "49,99 €", "4,99 €", "**52,48 €**"],
+        ["baby-online-kaufhaus.de", "46,99 €", "10,00 €", "56,99 €"],
+      ],
+    });
   });
 
-  it("puts short values on one line under the row's title", () => {
-    expect(stackWideTables(prices)).toBe(
-      [
-        "**baby-garage.de (Vorkasse)**",
-        "Artikel: 49,99 € · Versand: 4,99 € · Gesamt: **52,48 €**",
-        "",
-        "**baby-online-kaufhaus.de**",
-        "Artikel: 46,99 € · Versand: 10,00 € · Gesamt: 56,99 €",
-      ].join("\n"),
-    );
+  it("reads all three alignments from the delimiter row", () => {
+    const table = tableIn(tableBlocks("| a | b | c |\n| :-- | :-: | --: |\n| 1 | 2 | 3 |"));
+    expect(table.align).toEqual(["left", "center", "right"]);
   });
 
-  it("keeps a table that fits the screen, however many columns it has", () => {
-    const small = "| Plan | Ergo | DeepSeek |\n| --- | --- | --- |\n| Go | 118 | 810 |\n| Big | 1,2 | 8,1 |";
-    expect(stackWideTables(small)).toBe(small);
-    const narrow = "| Name | Wert |\n| --- | --- |\n| a | 1 |";
-    expect(stackWideTables(narrow)).toBe(narrow);
-    expect(stackWideTables("a | b\n-|-\n1 | 2")).toBe("a | b\n-|-\n1 | 2");
+  it("separates the block from the text around the table", () => {
+    const result = tableBlocks(`Vergleich:\n${prices}\nDanach geht es weiter.`);
+    expect(result.startsWith("Vergleich:\n\n```table-wrap\n")).toBe(true);
+    expect(result.endsWith("\n```\n\nDanach geht es weiter.")).toBe(true);
   });
 
-  it("counts a link by its label and not by its address", () => {
-    const linked = [
-      "| Quelle | Preis | Stand |",
-      "| --- | --- | --- |",
-      "| [AGB](https://example.org/a/very/long/path/that/never/shows) | 4,99 € | heute |",
-    ].join("\n");
-    expect(stackWideTables(linked)).toBe(linked);
+  it("rewrites every table of a reply", () => {
+    const result = tableBlocks(`${prices}\n\nText\n\n| a | b |\n|---|---|\n| 1 | 2 |`);
+    expect(result.match(/table-wrap/g)).toHaveLength(2);
   });
 
-  it("separates the blocks from the text around the table", () => {
-    const result = stackWideTables(`Vergleich:\n${wide}\nDanach geht es weiter.`);
-    expect(result.startsWith("Vergleich:\n\n**Wirkung**")).toBe(true);
-    expect(result.endsWith("laufende Kosten pro Anwendung\n\nDanach geht es weiter.")).toBe(true);
-  });
-
-  it("leaves tables inside code fences alone", () => {
-    const fenced = `\`\`\`md\n${wide}\n\`\`\`\n\n~~~\n${wide}\n~~~`;
-    expect(stackWideTables(fenced)).toBe(fenced);
-  });
-
-  it("handles rows without outer pipes, short rows and empty cells", () => {
-    const loose = [
-      "Kriterium | Ultraschallgerät | Reinigungstabs",
-      ":-- | :-: | --:",
-      "Wirkung | | löst Belag auch in Ritzen und Ecken",
-      "Kosten |",
-    ].join("\n");
-    expect(stackWideTables(loose)).toBe(
-      ["**Wirkung**", "", "- **Reinigungstabs:** löst Belag auch in Ritzen und Ecken", "", "**Kosten**"].join("\n"),
-    );
+  it("fills short rows and empty cells to the header's width", () => {
+    const table = tableIn(tableBlocks("Name | Wert | Einheit\n:-- | --: | --\nx | |\ny |"));
+    expect(table.rows).toEqual([
+      ["x", "", ""],
+      ["y", "", ""],
+    ]);
   });
 
   it("keeps an escaped pipe inside a cell", () => {
-    const piped = [
-      "| Kriterium | Ultraschallgerät | Reinigungstabs |",
-      "|---|---|---|",
-      "| x \\| y | löst Belag auch in Ritzen | chemisch, je nach Tablette |",
-    ].join("\n");
-    expect(stackWideTables(piped)).toContain("**x \\| y**");
+    const table = tableIn(tableBlocks("| a | b |\n|---|---|\n| x \\| y | 1 |"));
+    expect(table.rows[0]).toEqual(["x | y", "1"]);
   });
 
-  it("waits for the delimiter row while a reply is being written", () => {
-    const partial = "| A | B | C |";
-    expect(stackWideTables(partial)).toBe(partial);
-    const headerOnly = "| A | B | C |\n| --- | --- | --- |";
-    expect(stackWideTables(headerOnly)).toBe(headerOnly);
+  it("uses a longer fence when a cell holds backticks", () => {
+    const result = tableBlocks("| a | b |\n|---|---|\n| ```x``` | 1 |");
+    expect(result.startsWith("````table-wrap\n")).toBe(true);
+    expect(tableIn(result).rows[0][0]).toBe("```x```");
   });
 
-  it("changes nothing without a table", () => {
-    const plain = "Eine | Pipe im Text\n\n- Liste\n- Punkte";
-    expect(stackWideTables(plain)).toBe(plain);
+  it("leaves tables inside code fences alone", () => {
+    const fenced = `\`\`\`md\n${prices}\n\`\`\`\n\n~~~\n${prices}\n~~~`;
+    expect(tableBlocks(fenced)).toBe(fenced);
   });
 
-  it("keeps links in the cells it writes out", () => {
-    const cited = [
-      "| Kriterium | Ultraschallgerät | Reinigungstabs |",
-      "|---|---|---|",
-      "| [x](https://a.b) | löst Belag auch in Ritzen | chemisch, je nach Tablette |",
-    ].join("\n");
-    expect(stackWideTables(cited)).toContain("**[x](https://a.b)**");
+  it("waits for the delimiter row and for a first row while a reply is being written", () => {
+    for (const partial of ["| A | B |", "| A | B |\n| --- | --- |"]) {
+      expect(tableBlocks(partial)).toBe(partial);
+    }
+  });
+
+  it("leaves one column, a pipe in a sentence and a text without a table alone", () => {
+    for (const text of ["| a |\n|---|\n| 1 |", "Eine | Pipe im Text\n\n- Liste", "Nur Text"]) {
+      expect(tableBlocks(text)).toBe(text);
+    }
+  });
+});
+
+describe("readTable", () => {
+  it("reads only a table-wrap fence", () => {
+    const json = JSON.stringify({ header: ["a"], align: [null], rows: [["1"]] });
+    expect(readTable("table-wrap", json)?.rows).toEqual([["1"]]);
+    expect(readTable(" Table-Wrap ", json)).not.toBeNull();
+    expect(readTable("json", json)).toBeNull();
+  });
+
+  it("refuses damaged content", () => {
+    for (const code of ["", "not json", "[]", "{}", '{"header":[1],"align":[],"rows":[]}', '{"header":["a"],"align":[],"rows":[1]}']) {
+      expect(readTable("table-wrap", code)).toBeNull();
+    }
+  });
+});
+
+describe("columns", () => {
+  const table: ParsedTable = {
+    header: ["Shop", "Preis", "Hinweis"],
+    align: [null, null, null],
+    rows: [
+      ["BabyOne", "44,99 €", "frei ab 50 €"],
+      ["reer.de", "49,99 €", "[AGB](https://a.b)"],
+    ],
+  };
+
+  it("finds the columns that hold numbers", () => {
+    expect(isNumericColumn(table, 0)).toBe(false);
+    expect(isNumericColumn(table, 1)).toBe(true);
+    expect(isNumericColumn(table, 2)).toBe(false);
+  });
+
+  it("counts a link by its label and drops emphasis marks", () => {
+    expect(shownText("[AGB](https://example.org/a/long/path)")).toBe("AGB");
+    expect(shownText("**52,48 €**")).toBe("52,48 €");
   });
 });
