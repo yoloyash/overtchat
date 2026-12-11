@@ -33,6 +33,29 @@ export const chat: Translation["chat"] = {
     alwaysSearchForMessage: "此消息始终联网搜索",
     interactiveUI: "交互式界面",
     renderInteractiveOpenUI: "渲染交互式 OpenUI 组件",
+    responseProfile: {
+      title: "回复样式",
+      trigger: "回复样式：{{profile}}",
+      voiceUnavailable: "文字回复可使用回复样式",
+      profiles: {
+        auto: {
+          label: "自动",
+          description: "为每次回复选择最清晰的格式",
+        },
+        brief: {
+          label: "简洁",
+          description: "用寥寥几行直接作答",
+        },
+        technical: {
+          label: "技术",
+          description: "准确的细节、代码与取舍",
+        },
+        visual: {
+          label: "可视化",
+          description: "适时使用表格、提示框和交互式图表",
+        },
+      },
+    },
     mcpServers: "MCP 服务器",
     mcpServersOn: "此对话中已开启 {{active}}/{{total}} 个",
     removeWebSearch: "从此消息移除联网搜索",

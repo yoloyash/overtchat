@@ -78,6 +78,10 @@ import {
 } from "@/lib/chat/history";
 import { useMessageTimes } from "@/lib/chat/message-times";
 import { useChatQueue } from "@/lib/chat/useChatQueue";
+import {
+  isChatResponseProfile,
+  type ChatResponseProfile,
+} from "@/lib/chat/response-style";
 import { replyLifecycle } from "@/lib/chat/replyLifecycle";
 import { useChatGeneration } from "@/lib/chat/useChatGeneration";
 import {
@@ -134,6 +138,7 @@ import { agentForkDraftKey } from "@/lib/agents/sessionDraft";
 
 const MESSAGE_STATS_STORAGE_KEY = "overtchat_stats_for_nerds";
 const REASONING_LEVELS_STORAGE_KEY = "overtchat_reasoning_levels";
+const RESPONSE_PROFILE_STORAGE_KEY = "overtchat_response_profile";
 
 function shouldAutofocusComposer() {
   return window.matchMedia("(hover: hover) and (pointer: fine)").matches;
@@ -220,6 +225,13 @@ export function ChatArea({
       ? storedReasoningLevel
       : (reasoningControls?.defaultLevel ?? "default");
   const modelSupportsSearch = modelSupportsToolCalling(selectedModel);
+  const [storedResponseProfile, setStoredResponseProfile] = useLocalStorage<unknown>(
+    RESPONSE_PROFILE_STORAGE_KEY,
+    "auto",
+  );
+  const responseProfile: ChatResponseProfile = isChatResponseProfile(storedResponseProfile)
+    ? storedResponseProfile
+    : "auto";
   const [webSearchEnabled] = useLocalStorage<boolean>(
     WEB_SEARCH_ENABLED_STORAGE_KEY,
     DEFAULT_WEB_SEARCH_ENABLED,
@@ -628,6 +640,7 @@ export function ChatArea({
     temporary,
     action,
     reasoningLevel,
+    responseProfile,
   });
 
   const streaming = status === "streaming" || status === "submitted";
@@ -1081,6 +1094,7 @@ export function ChatArea({
       selectedModelId={selectedId}
       reasoningControls={reasoningControls}
       reasoningLevel={reasoningLevel}
+      responseProfile={responseProfile}
       voiceInstalled={voiceCapability?.installed ?? false}
       voiceEligible={!temporary}
       voiceAvailable={Boolean(voiceCapability?.available && configured)}
@@ -1131,6 +1145,7 @@ export function ChatArea({
         });
         else setReasoningLevels({ ...reasoningLevels, [selectedId]: level });
       }}
+      onSelectResponseProfile={setStoredResponseProfile}
       onToggleSearch={() => {
         if (searchAvailable && !voiceActive) setSearchRequested((selected) => !selected);
       }}

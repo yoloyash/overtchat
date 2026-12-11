@@ -52,6 +52,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import type { ComposerConnector } from "./chat-connectors";
 import { filterMcpServers } from "@/lib/chat/mcp-selection";
+import type { ChatResponseProfile } from "@/lib/chat/response-style";
 import {
   ATTACH_ACCEPT,
   formatSize,
@@ -88,6 +89,7 @@ import {
   useChatAttachments,
 } from "./useChatAttachments";
 import { MessageQueue, type MessageQueueProps } from "./MessageQueue";
+import { ResponseProfilePicker } from "./ResponseProfilePicker";
 import { serverUrl } from "@/lib/api-url";
 
 export interface ComposerHandle {
@@ -145,6 +147,7 @@ interface ComposerProps {
   selectedModelId: string;
   reasoningControls?: ModelReasoningControls;
   reasoningLevel: ChatReasoningLevel;
+  responseProfile: ChatResponseProfile;
   voiceInstalled: boolean;
   voiceEligible: boolean;
   voiceAvailable: boolean;
@@ -156,6 +159,7 @@ interface ComposerProps {
   textInputDisabled: boolean;
   commandActions: ComposerCommandActions;
   onSelectReasoningLevel: (level: ChatReasoningLevel) => void;
+  onSelectResponseProfile: (profile: ChatResponseProfile) => void;
   onToggleSearch: () => void;
   onToggleOpenUI: () => void;
   /** Return false when the submission was not accepted; retain the draft. */
@@ -192,6 +196,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   selectedModelId,
   reasoningControls,
   reasoningLevel,
+  responseProfile,
   voiceInstalled,
   voiceEligible,
   voiceAvailable,
@@ -202,6 +207,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   textInputDisabled,
   commandActions,
   onSelectReasoningLevel,
+  onSelectResponseProfile,
   onToggleSearch,
   onToggleOpenUI,
   onSubmit,
@@ -1112,6 +1118,11 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
                   </button>
                 ),
               )}
+              <ResponseProfilePicker
+                value={responseProfile}
+                onChange={onSelectResponseProfile}
+                disabled={voiceActive}
+              />
               <ModelPicker
                 models={models}
                 selectedId={selectedModelId}
