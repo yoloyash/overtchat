@@ -1247,6 +1247,42 @@ function ChatSurface({
               Keyboard.dismiss();
               addSheetRef.current?.present();
             }}
+            commandActions={{
+              searchUnavailableReason: searchAvailable
+                ? undefined
+                : searchUnavailableReason,
+              onToggleSearch: () => setSearchRequested((on) => !on),
+              openuiUnavailableReason: openuiAvailable
+                ? undefined
+                : openuiUnavailableReason,
+              onToggleOpenUI: () => setOpenuiRequested((on) => !on),
+              mcp:
+                mcpServers.length > 0
+                  ? {
+                      unavailableReason: openuiAvailable
+                        ? undefined
+                        : t("chat.composer.unavailable.mcpModel"),
+                      onOpen: () => {
+                        Keyboard.dismiss();
+                        mcpSheetRef.current?.present();
+                      },
+                    }
+                  : undefined,
+              compactUnavailableReason: streaming
+                ? t("chat.composer.unavailable.waitForResponse")
+                : messages.length === 0
+                  ? t("chat.composer.unavailable.startConversationFirst")
+                  : undefined,
+              onNewChat,
+              onSearchChats: () => {
+                Keyboard.dismiss();
+                router.push("/search");
+              },
+              onOpenSettings: () => {
+                Keyboard.dismiss();
+                router.push("/settings");
+              },
+            }}
             onRemoveAttachment={removeAttachment}
             onDismissUploadError={dismissUploadError}
             onPasteImages={(uris) => {
