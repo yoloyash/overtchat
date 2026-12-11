@@ -37,15 +37,19 @@ export function agentsToggleBadgeLabel(
 /**
  * Switches the drawer between chats and agents, as the web sidebar's toggle
  * does. In Chat mode the Agents half counts sessions that need you, or shows
- * a dot when finished results are waiting.
+ * a dot when finished results are waiting; in Agents mode the Chat half shows
+ * a dot for unread chats.
  */
 export function DrawerModeToggle({
   mode,
   agentCounts,
+  unreadChats,
   onSelect,
 }: {
   mode: SidebarMode;
   agentCounts: AgentAttentionCounts;
+  /** Chats with a reply the owner has not seen. */
+  unreadChats: number;
   onSelect: (mode: SidebarMode) => void;
 }) {
   const theme = useTheme();
@@ -60,6 +64,7 @@ export function DrawerModeToggle({
         const selected = option === mode;
         const label = t(labelKey);
         const showAgentsBadge = option === "agents" && !selected;
+        const chatBadge = option === "chat" && !selected ? unreadChats : 0;
         const accessibilityLabel =
           showAgentsBadge && agentCounts.needsYou > 0
             ? t("sidebar.mode.needsYou", { label, count: agentCounts.needsYou })
@@ -68,7 +73,9 @@ export function DrawerModeToggle({
                   label,
                   count: agentCounts.unread,
                 })
-              : label;
+              : chatBadge > 0
+                ? t("sidebar.mode.unreadChats", { label, count: chatBadge })
+                : label;
         return (
           <Pressable
             key={option}
@@ -118,7 +125,7 @@ export function DrawerModeToggle({
                   {agentCounts.needsYou > 9 ? "9+" : agentCounts.needsYou}
                 </Text>
               </View>
-            ) : showAgentsBadge && agentCounts.unread > 0 ? (
+            ) : (showAgentsBadge && agentCounts.unread > 0) || chatBadge > 0 ? (
               <View
                 style={[styles.dot, { backgroundColor: agentSessionStateColor("unread", theme) }]}
               />
