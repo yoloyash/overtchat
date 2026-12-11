@@ -10,6 +10,8 @@ export const sidebar = {
     needsYou_one: "{{label}}, {{count}} braucht dich",
     needsYou_other: "{{label}}, {{count}} brauchen dich",
     unreadToReview: "{{label}}, {{count}} fertig zur Überprüfung",
+    unreadChats_one: "{{label}}, {{count}} ungelesener Chat",
+    unreadChats_other: "{{label}}, {{count}} ungelesene Chats",
   },
   nav: {
     newChat: "Neuer Chat",
@@ -50,6 +52,7 @@ export const sidebar = {
   },
   chat: {
     newResult: "Neues Ergebnis",
+    newReply: "Neue Antwort",
     scheduledTask: "Geplante Aufgabe",
     generatingFor: "Antwort wird für {{title}} generiert",
     actionsLabel: "Chat-Aktionen",
@@ -78,6 +81,8 @@ export const sidebar = {
   projects: {
     collapse: "Einklappen",
     expand: "Ausklappen",
+    unreadChats_one: "{{count}} ungelesener Chat",
+    unreadChats_other: "{{count}} ungelesene Chats",
     createDialog: {
       description:
         "Gib ihm einen Namen. Du kannst nach dem Erstellen Anweisungen hinzufügen.",

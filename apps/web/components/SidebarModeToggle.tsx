@@ -96,9 +96,12 @@ const MODES: {
 export function SidebarModeToggle({
   mode,
   agentCounts,
+  unreadChats,
 }: {
   mode: SidebarMode;
   agentCounts: AgentAttentionCounts;
+  /** Chats with a reply the owner has not seen. */
+  unreadChats: number;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -114,11 +117,14 @@ export function SidebarModeToggle({
         const selected = mode === option;
         const badge =
           option === "agents" && !selected ? agentCounts : null;
+        const chatBadge = option === "chat" && !selected ? unreadChats : 0;
         const ariaLabel = badge?.needsYou
           ? t("sidebar.mode.needsYou", { label, count: badge.needsYou })
           : badge?.unread
             ? t("sidebar.mode.unreadToReview", { label, count: badge.unread })
-            : label;
+            : chatBadge
+              ? t("sidebar.mode.unreadChats", { label, count: chatBadge })
+              : label;
         return (
           <button
             key={option}
@@ -147,7 +153,7 @@ export function SidebarModeToggle({
               >
                 {badge.needsYou > 9 ? "9+" : badge.needsYou}
               </span>
-            ) : badge && badge.unread > 0 ? (
+            ) : (badge && badge.unread > 0) || chatBadge > 0 ? (
               <span aria-hidden="true" className="size-1.5 rounded-full bg-green-600 dark:bg-green-500" />
             ) : null}
           </button>

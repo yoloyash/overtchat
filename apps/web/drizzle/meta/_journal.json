@@ -288,6 +288,13 @@
       "when": 1796668662776,
       "tag": "0040_mcp_disabled_tools",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "6",
+      "when": 1796949501176,
+      "tag": "0041_chat_unread",
+      "breakpoints": true
     }
   ]
 }

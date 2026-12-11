@@ -505,6 +505,11 @@ export const chats = sqliteTable(
       .default("text")
       .notNull(),
     activeStreamId: text("active_stream_id"),
+    // When the latest reply ended, and when the owner last had the chat in
+    // front of them. A reply newer than the last look is unread. Kept apart
+    // from `updatedAt`, which renames and moves also change.
+    lastReplyAt: integer("last_reply_at", { mode: "timestamp_ms" }),
+    lastSeenAt: integer("last_seen_at", { mode: "timestamp_ms" }),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
       .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
       .notNull(),

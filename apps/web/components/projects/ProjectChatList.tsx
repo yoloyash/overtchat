@@ -304,6 +304,17 @@ function ProjectChatRow({
       >
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5">
+            {chat.unread && !generating && (
+              <span
+                role="img"
+                aria-label={
+                  chat.scheduledTaskName
+                    ? t("sidebar.chat.newResult")
+                    : t("sidebar.chat.newReply")
+                }
+                className="size-1.5 shrink-0 rounded-full bg-green-600 dark:bg-green-500"
+              />
+            )}
             <span className="truncate text-sm font-medium">{title}</span>
             {chat.pinned && (
               <Pin

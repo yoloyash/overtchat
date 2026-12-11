@@ -85,6 +85,10 @@ function ProjectNode({
     (c) => pathname === `/chat/${c.id}`,
   );
   const [open, setOpen] = useState(hasActiveChat);
+  // A closed project hides its rows, so it carries their marker itself.
+  const unread = open
+    ? 0
+    : project.chats.filter((c) => unreadChatIds.has(c.id)).length;
 
   return (
     <li>
@@ -107,11 +111,18 @@ function ProjectNode({
           params={{ id: project.id }}
           onClick={closeMobile}
           className={cn(
-            "flex-1 truncate rounded-md px-1 py-1 text-sm motion-colors hover:bg-sidebar-accent",
+            "flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 py-1 text-sm motion-colors hover:bg-sidebar-accent",
             active && "bg-sidebar-accent",
           )}
         >
-          {project.name}
+          <span className="truncate">{project.name}</span>
+          {unread > 0 && (
+            <span
+              role="img"
+              aria-label={t("sidebar.projects.unreadChats", { count: unread })}
+              className="size-1.5 shrink-0 rounded-full bg-green-600 dark:bg-green-500"
+            />
+          )}
         </Link>
         <Link
           to="/"
