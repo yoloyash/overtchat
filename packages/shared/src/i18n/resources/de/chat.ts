@@ -33,6 +33,29 @@ export const chat = {
     alwaysSearchForMessage: "Für diese Nachricht eine Websuche erzwingen",
     interactiveUI: "Interaktive Oberfläche",
     renderInteractiveOpenUI: "Interaktive OpenUI-Komponenten darstellen",
+    responseProfile: {
+      title: "Antwortstil",
+      trigger: "Antwortstil: {{profile}}",
+      voiceUnavailable: "Antwortstile sind für Textantworten verfügbar",
+      profiles: {
+        auto: {
+          label: "Auto",
+          description: "Wählt für jede Antwort das klarste Format",
+        },
+        brief: {
+          label: "Kurz",
+          description: "Direkte Antwort in wenigen Zeilen",
+        },
+        technical: {
+          label: "Technisch",
+          description: "Präzise Details, Code und Abwägungen",
+        },
+        visual: {
+          label: "Visuell",
+          description: "Tabellen, Hinweise und interaktive Visualisierungen",
+        },
+      },
+    },
     mcpServers: "MCP-Server",
     mcpServersOn: "{{active}} von {{total}} in diesem Chat aktiviert",
     removeWebSearch: "Websuche aus dieser Nachricht entfernen",

@@ -67,6 +67,13 @@ export const common: Translation["common"] = {
     copyLink: "Copier le lien",
     copied: "Copié",
     openLink: "Ouvrir le lien",
+    callouts: {
+      note: "Remarque",
+      tip: "Astuce",
+      important: "Important",
+      warning: "Avertissement",
+      caution: "Attention",
+    },
   },
   toastRegionLabel: "Notifications",
   relativeTime: {

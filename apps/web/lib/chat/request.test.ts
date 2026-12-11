@@ -4,6 +4,7 @@ import {
   ChatRequestError,
   parseChatRequest,
 } from "./request";
+import { CHAT_RESPONSE_PROFILES } from "./response-style";
 
 function request(body: unknown): Request {
   return new Request("http://example.test/api/chat", {
@@ -132,6 +133,27 @@ describe("chat request parsing", () => {
     ).resolves.toMatchObject({ reasoningLevel: "xhigh" });
     await expect(
       parseChatRequest(request({ ...validBody, reasoningLevel: "ultra" })),
+    ).rejects.toBeInstanceOf(ChatRequestError);
+  });
+
+  it("validates response profiles and binds an explicit selection to the fingerprint", async () => {
+    const unspecified = await parseChatRequest(request(validBody));
+    expect(unspecified.responseProfile).toBeUndefined();
+
+    const fingerprints = new Set<string>();
+    for (const responseProfile of CHAT_RESPONSE_PROFILES) {
+      const parsed = await parseChatRequest(request({ ...validBody, responseProfile }));
+      expect(parsed.responseProfile).toBe(responseProfile);
+      fingerprints.add(chatRequestFingerprint(parsed));
+    }
+    expect(fingerprints.size).toBe(CHAT_RESPONSE_PROFILES.length);
+    const automatic = await parseChatRequest(request({ ...validBody, responseProfile: "auto" }));
+    expect(chatRequestFingerprint(unspecified)).not.toBe(chatRequestFingerprint(automatic));
+    expect(chatRequestFingerprint(automatic)).not.toBe(
+      chatRequestFingerprint({ ...automatic, responseProfile: "brief" }),
+    );
+    await expect(
+      parseChatRequest(request({ ...validBody, responseProfile: "ornate" })),
     ).rejects.toBeInstanceOf(ChatRequestError);
   });
 

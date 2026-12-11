@@ -31,6 +31,29 @@ export const chat = {
     alwaysSearchForMessage: "Always search for this message",
     interactiveUI: "Interactive UI",
     renderInteractiveOpenUI: "Render interactive OpenUI components",
+    responseProfile: {
+      title: "Response style",
+      trigger: "Response style: {{profile}}",
+      voiceUnavailable: "Response styles are available for text answers",
+      profiles: {
+        auto: {
+          label: "Auto",
+          description: "Choose the clearest format for each answer",
+        },
+        brief: {
+          label: "Brief",
+          description: "A direct answer in just a few lines",
+        },
+        technical: {
+          label: "Technical",
+          description: "Precise details, code, and trade-offs",
+        },
+        visual: {
+          label: "Visual",
+          description: "Tables, callouts, and interactive visuals when useful",
+        },
+      },
+    },
     mcpServers: "MCP servers",
     mcpServersOn: "{{active}} of {{total}} on in this chat",
     removeWebSearch: "Remove Web search from this message",

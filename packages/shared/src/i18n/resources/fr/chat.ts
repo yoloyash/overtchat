@@ -36,6 +36,29 @@ export const chat: Translation["chat"] = {
     alwaysSearchForMessage: "Toujours rechercher pour ce message",
     interactiveUI: "Interface interactive",
     renderInteractiveOpenUI: "Afficher des composants OpenUI interactifs",
+    responseProfile: {
+      title: "Style de réponse",
+      trigger: "Style de réponse : {{profile}}",
+      voiceUnavailable: "Les styles de réponse sont disponibles pour les réponses textuelles",
+      profiles: {
+        auto: {
+          label: "Auto",
+          description: "Choisit le format le plus clair pour chaque réponse",
+        },
+        brief: {
+          label: "Concise",
+          description: "Une réponse directe en quelques lignes",
+        },
+        technical: {
+          label: "Technique",
+          description: "Détails précis, code et compromis",
+        },
+        visual: {
+          label: "Visuelle",
+          description: "Tableaux, encadrés et visuels interactifs si utiles",
+        },
+      },
+    },
     mcpServers: "Serveurs MCP",
     mcpServersOn: "{{active}} sur {{total}} activés dans ce chat",
     removeWebSearch: "Retirer la recherche web de ce message",

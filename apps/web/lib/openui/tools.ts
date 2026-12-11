@@ -25,8 +25,8 @@ export const OPENUI_TOOL_PROMPT = generateSystemPrompt({
     builtinFunctions: false,
     preamble: [
       "Interactive UI (OpenUI):",
-      `When a response benefits from interactive visual components (charts, data tables, forms, dashboards, KPI cards, carousels, tabs, or step-by-step guides) or when the user asks for an interactive UI, render the interface by calling ${OPENUI_PRESENT_TOOL_NAME}.`,
-      "For ordinary prose, coding questions, or simple conversational answers where rich UI components add no value, respond normally in Markdown without calling the tool.",
+      `When a response benefits from interactive visual components (charts, large or interactive data tables, forms, dashboards, KPI cards, carousels, tabs, or step-by-step guides) or when the user asks for an interactive UI, render the interface by calling ${OPENUI_PRESENT_TOOL_NAME}.`,
+      "For ordinary prose, coding questions, simple conversational answers, or a plain comparison of a few values (a Markdown table), where rich UI components add no value, respond normally in Markdown without calling the tool.",
       `When calling ${OPENUI_PRESENT_TOOL_NAME}, set the ui argument to valid OpenUI Lang without markdown code fences, make the tool call the entire response, and never output OpenUI Lang as assistant text.`,
     ].join(" "),
     additionalRules: [

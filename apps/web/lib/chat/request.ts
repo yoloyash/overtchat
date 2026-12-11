@@ -9,6 +9,7 @@ import {
 } from "@overtchat/shared";
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { CHAT_RESPONSE_PROFILES, type ChatResponseProfile } from "./response-style";
 
 /** More servers than anyone runs; it only bounds what a request may store. */
 const MAX_CHAT_MCP_SERVERS = 100;
@@ -90,6 +91,8 @@ const ChatRequestEnvelopeSchema = z.object({
   messageId: z.string().optional(),
   temporary: z.boolean().optional().default(false),
   responseStyle: z.enum(["text", "voice"]).optional().default("text"),
+  // Current clients send Auto explicitly. Released clients keep their original prompts.
+  responseProfile: z.enum(CHAT_RESPONSE_PROFILES).optional(),
 });
 
 export interface ParsedChatRequest {
@@ -118,6 +121,7 @@ export interface ParsedChatRequest {
   reasoningLevel: ChatReasoningLevel;
   temporary: boolean;
   responseStyle?: "text" | "voice";
+  responseProfile?: ChatResponseProfile;
 }
 
 export class ChatRequestError extends Error {
@@ -154,6 +158,7 @@ export function chatRequestFingerprint({
   reasoningLevel,
   temporary,
   responseStyle = "text",
+  responseProfile,
 }: ParsedChatRequest): string {
   return createHash("sha256")
     .update(
@@ -182,6 +187,7 @@ export function chatRequestFingerprint({
         reasoningLevel,
         temporary,
         responseStyle,
+        responseProfile,
       }),
     )
     .digest("hex");
@@ -276,6 +282,7 @@ export async function parseChatRequest(
     reasoningLevel: envelope.data.reasoningLevel,
     temporary: envelope.data.temporary,
     responseStyle: envelope.data.responseStyle,
+    responseProfile: envelope.data.responseProfile,
   };
 }
 
