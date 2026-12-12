@@ -64,7 +64,7 @@ import { ChatHeaderMenu } from "@/components/chat/ChatHeaderMenu";
 import { ShareChatModal } from "@/components/chat/ShareChatModal";
 import { useChatActions } from "@/components/chat/useChatActions";
 import type { ChatRowAction } from "@/components/drawer/ChatRowMenu";
-import { useChats, useForkChat } from "@/lib/queries/chats";
+import { useChats, useForkChat, useReadChatReplies } from "@/lib/queries/chats";
 import { MessageList } from "@/components/chat/MessageList";
 import { DocumentViewer } from "@/components/chat/DocumentViewer";
 import { DocumentViewerProvider } from "@/components/chat/DocumentViewerContext";
@@ -124,7 +124,9 @@ export default function ChatScreen() {
   const { activeChatId, isNewChat, activeProjectId } = useChatSession();
   const focused = useIsFocused();
   const appState = useSyncExternalStore(subscribeToAppState, () => AppState.currentState);
-  useReadScheduledResults(activeChatId, focused && appState === "active" && !isNewChat);
+  const watching = focused && appState === "active" && !isNewChat;
+  useReadScheduledResults(activeChatId, watching);
+  useReadChatReplies(activeChatId, watching);
   return (
     <ChatGate
       key={activeChatId}

@@ -1,5 +1,11 @@
+import { useEffect } from "react";
 import { i18n } from "@overtchat/shared/i18n";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import {
   chatTitleRefetchInterval,
   getChatQueueStore,
@@ -17,6 +23,8 @@ export type ChatListItem = {
   updatedAt: number;
   /** The scheduled task whose run started this chat, when one did. */
   scheduledTaskName?: string;
+  /** A reply ended here that the owner has not had in front of them. */
+  unread?: boolean;
 };
 
 export function useChats() {
@@ -32,6 +40,40 @@ export function useChats() {
     // A title can land after the reply that started it has ended.
     refetchInterval: (query) => chatTitleRefetchInterval(query.state.data),
   });
+}
+
+/** Tells the server the chat is in front of its owner, and drops its dot here. */
+export async function markChatSeen(
+  client: QueryClient,
+  chatId: string,
+): Promise<void> {
+  client.setQueryData<ChatListItem[]>(queryKeys.chats(), (chats) =>
+    chats?.map((chat) =>
+      chat.id === chatId && chat.unread ? { ...chat, unread: false } : chat,
+    ),
+  );
+  const res = await authFetch(
+    `${getApiBase()}/api/chats/${encodeURIComponent(chatId)}/seen`,
+    { method: "POST" },
+  );
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+}
+
+/**
+ * Marks a chat's replies as read while it is the chat on screen. `watching`
+ * is false when another screen covers it or the app is away. A server from
+ * before chats kept this marker never reports one unread, so is never told.
+ */
+export function useReadChatReplies(chatId: string, watching: boolean) {
+  const client = useQueryClient();
+  const { data: chats } = useChats();
+  const unread =
+    watching && chats?.some((chat) => chat.id === chatId && chat.unread) === true;
+  useEffect(() => {
+    if (!unread) return;
+    // A look the server missed is reported again with the next list.
+    void markChatSeen(client, chatId).catch(() => undefined);
+  }, [chatId, client, unread]);
 }
 
 export function useRenameChat() {
