@@ -161,11 +161,13 @@ function buildStyle({
     marginBottom,
   });
   return {
-    paragraph: { ...text, marginTop: 0, marginBottom: 10 },
-    h1: heading(22, 28, 12, 8),
-    h2: heading(19, 26, 12, 6),
-    h3: heading(17, 24, 10, 4),
-    h4: heading(16, 22, 8, 4),
+    paragraph: { ...text, marginTop: 0, marginBottom: 12 },
+    // Steps clear enough to tell a section from a paragraph at a glance.
+    // Reasoning keeps its compact headings.
+    h1: thinking ? heading(22, 28, 12, 8) : heading(25, 31, 22, 10),
+    h2: thinking ? heading(19, 26, 12, 6) : heading(21, 28, 20, 8),
+    h3: thinking ? heading(17, 24, 10, 4) : heading(18, 25, 16, 6),
+    h4: thinking ? heading(16, 22, 8, 4) : heading(16, 22, 12, 4),
     h5: heading(15, 22, 8, 2, fonts.sansMedium),
     h6: { ...heading(14, 20, 8, 2, fonts.sansMedium), color: colors.mutedForeground },
     strong: { fontFamily: fonts.sansSemiBold, fontWeight: "normal" },
@@ -174,7 +176,7 @@ function buildStyle({
     linkVariants: {
       [`^${CITATION_SCHEME}`]: {
         color: colors.foreground,
-        backgroundColor: colors.muted,
+        backgroundColor: colors.accent,
         fontFamily: fonts.sansMedium,
         underline: false,
         pill: { borderRadius: radii.pill, paddingHorizontal: 6, paddingVertical: 1 },
@@ -184,9 +186,9 @@ function buildStyle({
       ...text,
       bulletColor: color,
       markerColor: color,
-      marginTop: 4,
-      marginBottom: 4,
-      itemSpacing: 4,
+      marginTop: 6,
+      marginBottom: 8,
+      itemSpacing: 8,
     },
     taskList: {
       checkedColor: colors.primary,
@@ -198,7 +200,7 @@ function buildStyle({
     blockquote: {
       ...text,
       backgroundColor: colors.muted,
-      borderColor: colors.border,
+      borderColor: colors.mutedForeground,
       borderWidth: 3,
       borderRadius: radii.sm,
       padding: 8,
@@ -230,17 +232,17 @@ function buildStyle({
       ...text,
       fontSize: fontSize - 1,
       headerFontFamily: fonts.sansSemiBold,
-      headerBackgroundColor: colors.muted,
+      headerBackgroundColor: colors.accent,
       headerTextColor: colors.foreground,
       rowEvenBackgroundColor: colors.background,
-      rowOddBackgroundColor: colors.background,
-      borderColor: colors.border,
+      rowOddBackgroundColor: colors.card,
+      borderColor: colors.input,
       borderWidth: 1,
       borderRadius: radii.sm,
       cellPaddingHorizontal: 10,
       cellPaddingVertical: 6,
     },
-    thematicBreak: { color: colors.border, height: 1, marginTop: 12, marginBottom: 12 },
+    thematicBreak: { color: colors.input, height: 1, marginTop: 12, marginBottom: 12 },
     // A formula takes the text's colour and sits on the bubble, with no panel of its own.
     math: {
       color,
