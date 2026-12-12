@@ -423,6 +423,83 @@ describe("provider registry", () => {
     },
   );
 
+  it.each([
+    {
+      name: "the model's own limit when the SDK does not know the model",
+      config: { model: "claude-haiku-5-5", maxOutputTokens: 128_000 },
+      expected: 128_000,
+    },
+    {
+      name: "a configured max_tokens over the model's limit",
+      config: {
+        model: "claude-haiku-5-5",
+        maxOutputTokens: 128_000,
+        providerOptions: { max_tokens: 32_000 },
+      },
+      expected: 32_000,
+    },
+    {
+      name: "the limit as the whole reply when thinking has a fixed budget",
+      config: {
+        model: "claude-3-7-sonnet-latest",
+        maxOutputTokens: 64_000,
+        providerOptions: {
+          thinking: { type: "enabled", budgetTokens: 10_000 },
+        },
+      },
+      expected: 64_000,
+    },
+    {
+      name: "a caller's limit over both",
+      config: {
+        model: "claude-haiku-5-5",
+        maxOutputTokens: 128_000,
+        providerOptions: { max_tokens: 32_000 },
+      },
+      callLimit: 64,
+      expected: 64,
+    },
+    {
+      name: "a configured max_tokens on a custom Messages endpoint",
+      config: {
+        providerId: "custom" as const,
+        apiFormat: "anthropic-messages" as const,
+        model: "other-model",
+        providerOptions: { max_tokens: 20_000 },
+      },
+      expected: 20_000,
+    },
+  ])("sends $name as the Messages output limit", async (testCase) => {
+    let requestBody: Record<string, unknown> | undefined;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        requestBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        return Response.json(
+          { error: { message: "intentional test response" } },
+          { status: 400 },
+        );
+      }),
+    );
+    const configured = createConfiguredLanguageModel({
+      ...baseConfig,
+      providerId: "anthropic",
+      ...testCase.config,
+    });
+
+    await expect(
+      generateText({
+        model: configured.model,
+        prompt: "Hello",
+        providerOptions: configured.providerOptions,
+        maxOutputTokens: testCase.callLimit,
+        maxRetries: 0,
+      }),
+    ).rejects.toThrow();
+
+    expect(requestBody?.max_tokens).toBe(testCase.expected);
+  });
+
   it.each(["vllm", "llamacpp", "sglang"] as const)(
     "uses the shared OpenAI-compatible transport for %s without requiring a key",
     (providerId) => {

@@ -411,6 +411,7 @@ export async function runChat(
     providerOptions: modelConfig.providerOptions,
     toolCallingEnabled: modelConfig.toolCallingEnabled,
     supportsImageInput,
+    maxOutputTokens: modelCapabilities?.maxOutputTokens,
     reasoningLevel,
     reasoningRequest,
   });

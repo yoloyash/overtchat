@@ -18,6 +18,7 @@ import { openRouterAdapter } from "@/lib/providers/server/adapters/openrouter";
 import { sglangAdapter } from "@/lib/providers/server/adapters/sglang";
 import { vllmAdapter } from "@/lib/providers/server/adapters/vllm";
 import { ProviderConfigurationError } from "@/lib/providers/server/errors";
+import { requiredOutputLimitMiddleware } from "@/lib/providers/server/output-budget";
 import { connectionHeaders } from "@/lib/providers/server/request-headers";
 import type {
   ProviderAdapter,
@@ -92,6 +93,9 @@ export function createConfiguredLanguageModel(
       middleware: [
         extractReasoningMiddleware({ tagName: "thought" }),
         extractReasoningMiddleware({ tagName: "think" }),
+        ...(resolved.requiresOutputLimit
+          ? [requiredOutputLimitMiddleware(config.maxOutputTokens)]
+          : []),
       ],
     }),
     providerOptions:

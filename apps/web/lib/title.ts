@@ -8,6 +8,7 @@ import {
   getTaskModelConfig,
   type ModelConfigRow,
 } from "@/lib/db/modelConfigs";
+import { resolveModelCapabilities } from "@/lib/providers/server/model-catalog";
 import { estimateGenerationCost } from "@/lib/providers/server/model-cost";
 import { createConfiguredLanguageModel } from "@/lib/providers/server/registry";
 
@@ -24,7 +25,7 @@ type TitleModelConfig = Pick<
   | "pricing"
   | "providerOptions"
 > &
-  Partial<Pick<ModelConfigRow, "headers">>;
+  Partial<Pick<ModelConfigRow, "headers" | "discoveredCapabilities">>;
 
 interface EnsureChatTitleInput {
   chatId: string;
@@ -106,6 +107,11 @@ async function generateChatTitle({
       chatId,
       model: modelConfig.model,
       providerOptions: modelConfig.providerOptions,
+      maxOutputTokens: resolveModelCapabilities(
+        modelConfig.discoveredCapabilities,
+        modelConfig.providerId,
+        modelConfig.model,
+      )?.maxOutputTokens,
     });
     const result = await generateText({
       model,

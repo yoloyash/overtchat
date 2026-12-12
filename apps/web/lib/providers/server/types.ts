@@ -23,6 +23,8 @@ export interface ProviderModelConfig extends ProviderConnection {
   /** App capability policy; provider adapters do not infer this from model IDs. */
   toolCallingEnabled?: boolean;
   supportsImageInput?: boolean;
+  /** The model's output limit, for transports that must send one. */
+  maxOutputTokens?: number;
   /** Per-chat override. Provider adapters decide whether and how to consume it. */
   reasoningLevel?: ChatReasoningLevel;
   /** Administrator-configured request fields for `reasoningLevel`. */
@@ -40,6 +42,8 @@ export interface ResolvedLanguageModel {
     options: Record<string, unknown>,
   ) => Record<string, unknown>;
   promptCacheKind?: "anthropic" | "openai";
+  /** The API rejects a request without an output limit. */
+  requiresOutputLimit?: boolean;
 }
 
 export interface DiscoveredModel {

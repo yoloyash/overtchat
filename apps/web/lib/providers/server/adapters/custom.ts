@@ -83,6 +83,7 @@ function createCustomLanguageModel(
         }),
         providerOptionsKey: "custom",
         promptCacheKind: "anthropic",
+        requiresOutputLimit: true,
       };
     case "openai-images":
       throw new ProviderConfigurationError(

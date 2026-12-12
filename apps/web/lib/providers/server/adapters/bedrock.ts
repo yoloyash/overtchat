@@ -55,6 +55,7 @@ export const bedrockAdapter: ProviderAdapter = {
           }),
           providerOptionsKey: "bedrock",
           promptCacheKind: "anthropic",
+          requiresOutputLimit: true,
         };
       case "openai-responses":
         return {
