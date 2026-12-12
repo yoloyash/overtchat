@@ -35,6 +35,10 @@ vi.mock("./CodeExecutionFiles", () => ({
   CodeExecutionFiles: ({ files }: { files: CodeExecutionFile[] }) => <figure>{files[0].name}</figure>,
   useSaveFile: () => ({ saving: null, save: mocks.save }),
 }));
+vi.mock("@/lib/api", () => ({
+  getApiBase: () => "https://chat.test",
+  getAuthCookie: async () => "better-auth.session_token=abc",
+}));
 
 import { CodeBlock } from "./CodeBlock";
 import { MarkdownBody } from "./MarkdownBody";
@@ -109,6 +113,16 @@ it("shows a run's file for an image or a line that is only its link", () => {
 it("gives each file link on a shared line a paragraph, so each shows its file", () => {
   const props = render(<MarkdownBody text="[a](chart.png) [b](report.csv)" codeFiles={files} />);
   expect(props.markdown).toBe("[a](chart.png)\n\n[b](report.csv)");
+});
+
+it("loads an image that names a run's file with the auth cookie", async () => {
+  const { resolveImageSource } = render(<MarkdownBody text="" codeFiles={files} />);
+  expect(await resolveImageSource!(image("chart.png", "Chart"))).toEqual({
+    uri: "https://chat.test/api/uploads/chart",
+    headers: { Cookie: "better-auth.session_token=abc" },
+  });
+  expect(await resolveImageSource!(image("https://example.org/a.png", "A"))).toBeUndefined();
+  expect(await resolveImageSource!(image("missing.png", "Missing"))).toBeUndefined();
 });
 
 it("shows a file no run returned as its name, and nothing when it has none", () => {

@@ -14,11 +14,13 @@ describe("code file links on mobile", () => {
     expect(separateFileLinks(reply)).toBe(reply);
   });
 
-  it("leaves links in sentences, lists, web links and code alone", () => {
+  it("leaves links in sentences, indented lists, web links and code alone", () => {
     for (const reply of [
       "See [the table](totals.csv) for details.",
-      "- [report](report.docx)",
+      "  - [report](report.docx)",
       "  [report](report.docx)",
+      "- [report](report.docx) is ready",
+      "- [a](a.csv) [Docs](https://example.com)",
       "[Docs](https://example.com/a.csv)",
       "[a](a.csv) [Docs](https://example.com)",
       "```\n[a](a.csv) [b](b.csv)\n```",
@@ -26,6 +28,14 @@ describe("code file links on mobile", () => {
     ]) {
       expect(separateFileLinks(reply)).toBe(reply);
     }
+  });
+
+  it("gives a list item that holds only file links its own paragraph", () => {
+    expect(separateFileLinks("Files:\n- [deck.pptx](deck.pptx)\n- ![Preview](preview.png)")).toBe(
+      "Files:\n\n[deck.pptx](deck.pptx)\n\n![Preview](preview.png)",
+    );
+    expect(separateFileLinks("1. [deck.pptx](deck.pptx)")).toBe("[deck.pptx](deck.pptx)");
+    expect(separateFileLinks("- [a](a.csv) [b](b.csv)")).toBe("[a](a.csv)\n\n[b](b.csv)");
   });
 
   it("separates links again after a code block closes", () => {
