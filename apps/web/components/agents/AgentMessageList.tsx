@@ -33,9 +33,11 @@ import {
 } from "@/components/chat/MessageActions";
 import { toast } from "@/components/ui/toast";
 import {
+  MODEL_TEXT_REMARK_PLUGINS,
   STREAMDOWN_DEFAULT_REMARK_PLUGINS,
   STREAMDOWN_PLUGINS,
 } from "@/lib/chat/markdown";
+import { streamingMathText } from "@/lib/chat/math-delimiters";
 import { remarkAgentLinks } from "@/lib/agents/links";
 import {
   agentActivitySequencePosition,
@@ -88,6 +90,11 @@ type UnknownRecord = Record<string, unknown>;
 
 const AGENT_REMARK_PLUGINS = [
   ...STREAMDOWN_DEFAULT_REMARK_PLUGINS,
+  remarkAgentLinks,
+];
+// An agent's replies and plans, where it writes formulas as a chat model does.
+const AGENT_REPLY_REMARK_PLUGINS = [
+  ...MODEL_TEXT_REMARK_PLUGINS,
   remarkAgentLinks,
 ];
 
@@ -559,7 +566,7 @@ function AgentTranscriptRow({
     return (
       <div className="group/assistant relative text-sm leading-relaxed">
         <div data-chat-find-text="">
-          <Markdown streaming={active}>{item.text}</Markdown>
+          <Markdown math streaming={active}>{item.text}</Markdown>
         </div>
         {actionBar}
       </div>
@@ -721,7 +728,7 @@ function AgentPlanCard({
           <p className="text-muted-foreground">{item.explanation}</p>
         )}
         {item.text ? (
-          <Markdown>{item.text}</Markdown>
+          <Markdown math>{item.text}</Markdown>
         ) : item.steps.length > 0 ? (
           <ol className="space-y-2">
             {item.steps.map((step, index) => (
@@ -1086,9 +1093,12 @@ function UserMessageText({
 function Markdown({
   children,
   streaming = false,
+  math = false,
 }: {
   children: string;
   streaming?: boolean;
+  /** Read `$...$`, `\\(...\\)` and `\\[...\\]` as formulas. */
+  math?: boolean;
 }) {
   const markdownLabels = useMarkdownLabels();
   return (
@@ -1096,12 +1106,12 @@ function Markdown({
       translations={markdownLabels}
       className={cn(AGENT_MARKDOWN_CLASSES, streaming && "motion-stream-blocks")}
       plugins={STREAMDOWN_PLUGINS}
-      remarkPlugins={AGENT_REMARK_PLUGINS}
+      remarkPlugins={math ? AGENT_REPLY_REMARK_PLUGINS : AGENT_REMARK_PLUGINS}
       allowedTags={AGENT_MARKDOWN_ALLOWED_TAGS}
       components={AGENT_MARKDOWN_COMPONENTS}
       isAnimating={streaming}
     >
-      {children}
+      {math && streaming ? streamingMathText(children) : children}
     </Streamdown>
   );
 }

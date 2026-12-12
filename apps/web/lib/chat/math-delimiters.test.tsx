@@ -70,6 +70,46 @@ describe("dollar math", () => {
     expect(formulas("under $20,000$ miles")).toEqual(["20,000"]);
   });
 
+  it("leaves a price that goes on in words as text", () => {
+    for (const prose of [
+      "I have $5 and you have 10$ left.",
+      "If it sells near $200, pts/$ is high.",
+      "Save $5 with sed s/foo$/bar/",
+    ]) {
+      expect(formulas(prose), prose).toEqual([]);
+      expect(text(prose), prose).toBe(prose);
+    }
+  });
+
+  it("reads a formula that opens on a number", () => {
+    for (const formula of [
+      "5 + 2",
+      "10 \\times 20",
+      "24 / 4",
+      "2k + 1",
+      "3x + 1",
+      "16:9",
+      "5!",
+      "0.5\\theta",
+      "8 \\text{ GPUs} \\times 24 \\text{ GB}",
+    ]) {
+      expect(formulas(`so $${formula}$ holds`), formula).toEqual([formula]);
+    }
+  });
+
+  it("leaves shell variables and plain words as text", () => {
+    for (const prose of [
+      "Check $HOME then foo$",
+      "Use $PATH with /^foo$/",
+      "the $sign, then some words and another$ sign",
+    ]) {
+      expect(formulas(prose), prose).toEqual([]);
+      expect(text(prose), prose).toBe(prose);
+    }
+    expect(formulas("so $AB \\parallel CD$ and $NP = P$")).toEqual(["AB \\parallel CD", "NP = P"]);
+    expect(formulas("where $x \\text{ is odd and positive}$")).toEqual(["x \\text{ is odd and positive}"]);
+  });
+
   it("keeps an escaped dollar inside the formula", () => {
     expect(formulas("$\\$97.85 \\div 450 = \\$0.2174$")).toEqual(["\\$97.85 \\div 450 = \\$0.2174"]);
   });
@@ -102,6 +142,14 @@ describe("bracket math", () => {
   it("keeps commands and escapes that are part of the formula", () => {
     expect(formulas("\\[\\left[ a \\right] \\\\ b\\]")).toEqual(["D:\\left[ a \\right] \\\\ b"]);
     expect(formulas("\\(\\text{a\\_b}\\)")).toEqual(["\\text{a\\_b}"]);
+  });
+
+  it("leaves a citation in escaped brackets as text", () => {
+    expect(formulas("See \\[1, 2\\] and \\[3-5\\].")).toEqual([]);
+    expect(text("See \\[1, 2\\] and \\[3-5\\].")).toBe("See [1, 2] and [3-5].");
+    expect(formulas("- [\\[2026\\] A guide](https://example.com/guide)")).toEqual([]);
+    expect(text("- [\\[2026\\] A guide](https://example.com/guide)")).toBe("[2026] A guide");
+    expect(formulas("\\[2 + 2\\] and \\(2026\\)")).toEqual(["D:2 + 2", "2026"]);
   });
 
   it("leaves empty and unclosed brackets as text", () => {
