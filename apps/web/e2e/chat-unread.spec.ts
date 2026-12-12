@@ -245,4 +245,11 @@ test("a closed project carries the mark of the chats inside it", async ({ page }
   await expect(dots(page)).toHaveCount(1);
   await expect.poll(() => unread("new")).toBe(false);
   expect(unread("never")).toBe(true);
+
+  // An app from before the mark reports no look, so its reading a chat is
+  // taken as one. This page reports its own, and its reading is not.
+  expect((await page.request.get("/api/chat/never/messages?openui=1&tracksSeen=1")).ok()).toBeTruthy();
+  expect(unread("never")).toBe(true);
+  expect((await page.request.get("/api/chat/never/messages?openui=1")).ok()).toBeTruthy();
+  expect(unread("never")).toBe(false);
 });
