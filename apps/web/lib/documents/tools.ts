@@ -5,6 +5,7 @@ import {
   collectDocumentVersions,
   CREATE_DOCUMENT_TOOL_NAME,
   DOCUMENT_TYPES,
+  documentText,
   isDocumentOutput,
   MAX_DOCUMENT_LENGTH,
   UPDATE_DOCUMENT_TOOL_NAME,
@@ -178,7 +179,10 @@ export function createDocumentTools({
           if ((content === undefined) === (from_file === undefined)) {
             throw new Error("Provide exactly one of content or from_file.");
           }
-          const text = content ?? (await fileText(from_file!));
+          const text = documentText(
+            type,
+            content ?? (await fileText(from_file!)),
+          );
           if (text.length > MAX_DOCUMENT_LENGTH) {
             throw new Error(
               `Documents are limited to ${MAX_DOCUMENT_LENGTH} characters.`,
@@ -245,9 +249,17 @@ export function createDocumentTools({
             throw new Error("Provide edits, content, or a new title.");
           }
           const current = resolve(id);
-          let next = content ?? current.content;
+          // The model may copy citation anchors from text it wrote earlier.
+          // The saved document has none, so edits are matched without them.
+          const text = (value: string) => documentText(current.type, value);
+          let next = content === undefined ? current.content : text(content);
           for (const [index, edit] of (edits ?? []).entries()) {
-            next = applyEdit(next, edit, index, current);
+            next = applyEdit(
+              next,
+              { find: text(edit.find), replace: text(edit.replace) },
+              index,
+              current,
+            );
           }
           if (next.length > MAX_DOCUMENT_LENGTH) {
             throw new Error(
@@ -282,7 +294,8 @@ function applyEdit(
   index: number,
   document: DocumentOutput,
 ): string {
-  const first = content.indexOf(edit.find);
+  // Text that was only a citation anchor has nothing left to find.
+  const first = edit.find ? content.indexOf(edit.find) : -1;
   const label = `Edit ${index + 1}`;
   if (first < 0) {
     throw new Error(

@@ -246,6 +246,59 @@ describe("document tools", () => {
     expect(created.id).toBe("plan-2");
   });
 
+  it("saves Markdown documents without web citation anchors", async () => {
+    const documentTools = tools();
+    const created = await create(documentTools, {
+      title: "Report",
+      type: "markdown",
+      content: "Fast.\\ue202turn0search3 Cheap.\ue202turn1search0",
+    });
+    expect(created.content).toBe("Fast. Cheap.");
+
+    // The model still remembers the anchors it wrote.
+    const edited = await update(documentTools, {
+      id: "report",
+      edits: [
+        { find: "Fast.\\ue202turn0search3", replace: "Quick.\\ue202turn0search3" },
+      ],
+    });
+    expect(edited.content).toBe("Quick. Cheap.");
+    const replaced = await update(documentTools, {
+      id: "report",
+      content: "Slow.\ue202turn0search0",
+    });
+    expect(replaced.content).toBe("Slow.");
+    await expect(
+      update(documentTools, {
+        id: "report",
+        edits: [{ find: "\\ue202turn0search0", replace: "" }],
+      }),
+    ).rejects.toThrow(/Edit 1: the find text does not occur/);
+
+    const code = await create(documentTools, {
+      title: "Parser",
+      type: "code",
+      language: "ts",
+      content: 'const marker = "\\ue202turn0search0";',
+    });
+    expect(code.content).toBe('const marker = "\\ue202turn0search0";');
+  });
+
+  it("cleans a version saved with anchors before it is revised", async () => {
+    const saved = {
+      id: "plan",
+      title: "Plan",
+      type: "markdown" as const,
+      version: 1,
+      content: "One.\ue202turn0search0 Two.",
+    };
+    const next = await update(tools([savedVersion(saved, "c1")]), {
+      id: "plan",
+      edits: [{ find: "Two.", replace: "Three." }],
+    });
+    expect(next.content).toBe("One. Three.");
+  });
+
   it("applies parallel revisions one after another", async () => {
     const documentTools = tools();
     await create(documentTools, { title: "Count", type: "markdown", content: "0" });

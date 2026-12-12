@@ -192,6 +192,15 @@ describe("Citation Regex Patterns", () => {
       expect(cleaned).toContain("Quoted line.");
     });
 
+    it("removes a group whose first anchor has no marker of its own", () => {
+      expect(
+        stripCitationMarkers("Fact. \ue200turn1search2\ue202turn2search5\ue201 Next."),
+      ).toBe("Fact. Next.");
+      expect(
+        stripCitationMarkers("Fact. \\ue200\\ue202turn1search2\\ue202turn2search5\\ue201"),
+      ).toBe("Fact.");
+    });
+
     it("removes legacy brace-form citations", () => {
       expect(stripCitationMarkers("Fact. \\ue202turn0search{4}")).toBe("Fact.");
     });
