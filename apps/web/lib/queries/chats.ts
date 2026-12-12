@@ -152,6 +152,8 @@ export async function fetchChatMessagesPage(
 ): Promise<ChatMessagesPage | null> {
   const params = new URLSearchParams({
     openui: "1",
+    // Reading a chat here is not a look: the page reports its own.
+    tracksSeen: "1",
     ...(cursor ? { cursor } : {}),
     limit: String(limit),
   });
