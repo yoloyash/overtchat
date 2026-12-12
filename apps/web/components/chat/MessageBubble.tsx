@@ -44,6 +44,7 @@ import { speakableText, textOf } from "@/lib/chat/message";
 import { stripCitationMarkers, type CitationRefType } from "@/lib/citations";
 import { unicodeCitation } from "@/lib/citations-remark";
 import { CODE_FILE_ALLOWED_TAGS, CODE_FILE_TAG, codeFileLinks } from "@/lib/chat/code-file-links";
+import { CALLOUT_ALLOWED_TAGS, chatCallouts } from "@/lib/chat/callouts";
 import type { MessageStats } from "@/lib/chat/stats";
 import { motionClasses } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -63,6 +64,7 @@ import { GeneratedImageCard } from "./GeneratedImageCard";
 import { GmailEmailCard } from "./GmailEmailCard";
 import { MemoryArtifact } from "./MemoryArtifact";
 import { OpenUICard } from "./OpenUICard";
+import { RICH_MARKDOWN_COMPONENTS } from "./RichMarkdown";
 import { StatsPopover } from "./StatsPopover";
 import {
   MessageActions,
@@ -75,12 +77,14 @@ const REPLY_REMARK_PLUGINS = [
   ...MODEL_TEXT_REMARK_PLUGINS,
   unicodeCitation,
   codeFileLinks,
+  chatCallouts,
 ];
 const REPLY_ALLOWED_TAGS = {
   citation: ["turn", "reftype", "index", "citationid"],
   "composite-citation": ["citations", "citationid"],
   "highlighted-text": ["citationid"],
   ...CODE_FILE_ALLOWED_TAGS,
+  ...CALLOUT_ALLOWED_TAGS,
 };
 
 function CodeFileElement(props: Record<string, unknown>) {
@@ -305,6 +309,7 @@ function AssistantBubble({
   );
   const citationComponents = useMemo(
     () => ({
+      ...RICH_MARKDOWN_COMPONENTS,
       citation: (props: Record<string, unknown>) => (
         <Citation
           turn={props.turn as string | number | undefined}

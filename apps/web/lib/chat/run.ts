@@ -193,6 +193,9 @@ export interface ChatExecutionOptions {
   unattended?: { title: string };
 }
 
+/** Smallest context window at which the Visual profile loads Interactive UI by itself. */
+const VISUAL_INTERACTIVE_UI_MIN_CONTEXT = 32_000;
+
 export async function runChat(
   req: Request,
   principal: ChatPrincipal,
@@ -342,13 +345,24 @@ export async function runChat(
             : null,
       })
     : [];
+  const contextWindow = resolveModelContextWindow(
+    modelConfig.contextWindow,
+    modelConfig.discoveredContextWindow,
+    modelConfig.providerId,
+    modelConfig.model,
+  );
+  // The Visual profile asks for Interactive UI itself, which brings the
+  // component library and Rich Blocks. A small context has no room for it.
+  const visualInteractiveUi =
+    parsedRequest.responseProfile === "visual" &&
+    (!contextWindow || contextWindow >= VISUAL_INTERACTIVE_UI_MIN_CONTEXT);
   // What the composer asked for with this message: a connector, or an
   // interactive answer. The message remembers it, so the chat keeps it.
   const requestedSkills = (
     [
       [gmailEnabled, "gmail"],
       [calendarEnabled, "calendar"],
-      [forceOpenUI, "interactive_ui"],
+      [forceOpenUI || visualInteractiveUi, "interactive_ui"],
     ] as const
   ).flatMap(([requested, id]) =>
     requested && skills.some((skill) => skill.id === id) ? [id] : [],
@@ -357,7 +371,11 @@ export async function runChat(
     messages = withSubmittedOpenUIAction(messages, parsedRequest.openuiAction);
     messages = withSkillRequests(messages, requestedSkills);
     messages = messages.map((message, index) => index === messages.length - 1
-      ? withTurnResponseStyle(message, parsedRequest.responseStyle ?? "text")
+      ? withTurnResponseStyle(
+          message,
+          parsedRequest.responseStyle ?? "text",
+          parsedRequest.responseProfile,
+        )
       : message);
   }
   const continueMessage = continuing ? messages.at(-1) : undefined;
@@ -415,12 +433,6 @@ export async function runChat(
     reasoningRequest,
   });
   const provider = getProvider(modelConfig.providerId);
-  const contextWindow = resolveModelContextWindow(
-    modelConfig.contextWindow,
-    modelConfig.discoveredContextWindow,
-    modelConfig.providerId,
-    modelConfig.model,
-  );
   if (manualCompaction && !contextWindow) {
     throw new ChatRequestError(
       "Set this model's context window in Advanced settings to compact this conversation.",
