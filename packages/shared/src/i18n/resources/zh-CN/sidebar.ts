@@ -11,6 +11,7 @@ export const sidebar: Translation["sidebar"] = {
     agents: "智能体",
     needsYou_other: "{{label}}，有 {{count}} 项需要处理",
     unreadToReview: "{{label}}，有 {{count}} 项已完成待查看",
+    unreadChats_other: "{{label}}，有 {{count}} 个未读对话",
   },
   nav: {
     newChat: "新建对话",
@@ -50,6 +51,7 @@ export const sidebar: Translation["sidebar"] = {
   },
   chat: {
     newResult: "新结果",
+    newReply: "新回复",
     scheduledTask: "定时任务",
     generatingFor: "正在为 {{title}} 生成回复",
     actionsLabel: "对话操作",
@@ -77,6 +79,7 @@ export const sidebar: Translation["sidebar"] = {
   projects: {
     collapse: "收起",
     expand: "展开",
+    unreadChats_other: "{{count}} 个未读对话",
     createDialog: {
       description: "为项目起个名字。创建后可以添加指令。",
       nameLabel: "名称",

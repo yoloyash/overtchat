@@ -27,6 +27,8 @@ export type ChatListItem = {
   updatedAt: number;
   /** The scheduled task whose run started this chat, when one did. */
   scheduledTaskName?: string;
+  /** A reply ended here that the owner has not had in front of them. */
+  unread?: boolean;
 };
 
 export type ActiveChatIdsResponse = {
@@ -97,6 +99,23 @@ export function setActiveChatInCache(
   });
 }
 
+/** Tells the server the chat is in front of its owner, and drops its dot here. */
+export async function markChatSeen(
+  queryClient: QueryClient,
+  chatId: string,
+): Promise<void> {
+  queryClient.setQueryData<ChatListItem[]>(chatKeys.list(), (chats) =>
+    chats?.map((chat) =>
+      chat.id === chatId && chat.unread ? { ...chat, unread: false } : chat,
+    ),
+  );
+  const response = await fetch(
+    apiUrl(`/api/chats/${encodeURIComponent(chatId)}/seen`),
+    { method: "POST" },
+  );
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+}
+
 export function useChatUsage(id: string, enabled = true) {
   return useQuery({
     queryKey: chatKeys.usage(id),
@@ -133,6 +152,8 @@ export async function fetchChatMessagesPage(
 ): Promise<ChatMessagesPage | null> {
   const params = new URLSearchParams({
     openui: "1",
+    // Reading a chat here is not a look: the page reports its own.
+    tracksSeen: "1",
     ...(cursor ? { cursor } : {}),
     limit: String(limit),
   });

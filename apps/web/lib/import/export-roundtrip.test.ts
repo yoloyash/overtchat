@@ -23,6 +23,8 @@ raw.exec(`
     pinned INTEGER NOT NULL DEFAULT 0,
     scheduled_task_name TEXT,
     mcp_server_ids TEXT,
+    last_reply_at INTEGER,
+    last_seen_at INTEGER,
     kind TEXT DEFAULT 'text' NOT NULL,
     active_stream_id TEXT,
     created_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)),

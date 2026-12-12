@@ -19,6 +19,8 @@ const runNow = await import("./[id]/run/route");
 const history = await import("./[id]/runs/route");
 const activity = await import("./activity/route");
 const seen = await import("./seen/route");
+const chatSeen = await import("@/app/api/chats/[id]/seen/route");
+const chatList = await import("@/app/api/chats/route");
 
 const url = "http://localhost/api/scheduled-tasks";
 const json = (method: string, body?: unknown) =>
@@ -196,5 +198,44 @@ describe("scheduled tasks API", () => {
     expect(await runs.json()).toMatchObject({
       runs: [{ id: run.id, status: "success", chatId: "c", seen: true }],
     });
+  });
+
+  it("reads a chat's reply and its runs together, whichever way the look is reported", async () => {
+    const { body } = await create();
+    const unreadChats = async () =>
+      ((await (await chatList.GET(json("GET"))).json()).chats as { id: string; unread?: boolean }[])
+        .filter((chat) => chat.unread)
+        .map((chat) => chat.id);
+    const newRuns = async () => (await (await activity.GET(json("GET"))).json()).runs.length;
+    mocks.runScheduledTask.mockImplementation(async (claim: ClaimedRun) => {
+      raw.exec(`INSERT OR IGNORE INTO chats (id, user_id, title) VALUES ('c', 'a', 'Morning news');
+        UPDATE chats SET last_reply_at = 2000, last_seen_at = 1000 WHERE id = 'c'`);
+      store.setRunChat(claim.runId, "c");
+      store.finishRun(claim.runId, { status: "success" });
+    });
+    const run = async () => {
+      mocks.runScheduledTask.mockClear();
+      expect((await runNow.POST(json("POST"), of(body.task.id))).status).toBe(202);
+      await vi.waitFor(() => expect(mocks.runScheduledTask).toHaveBeenCalledOnce());
+      expect(await unreadChats()).toEqual(["c"]);
+      expect(await newRuns()).toBe(1);
+    };
+
+    await run();
+    expect((await chatSeen.POST(json("POST"), of("c"))).status).toBe(204);
+    expect(await unreadChats()).toEqual([]);
+    expect(await newRuns()).toBe(0);
+
+    // An app from before chats kept their own marker reports only the run.
+    await run();
+    expect((await seen.POST(json("POST", { chatId: "c" }))).status).toBe(204);
+    expect(await unreadChats()).toEqual([]);
+    expect(await newRuns()).toBe(0);
+
+    // Somebody else's chat, or none, is not there to be read.
+    mocks.getSession.mockResolvedValue({ user: { id: "b" } });
+    expect((await chatSeen.POST(json("POST"), of("c"))).status).toBe(404);
+    mocks.getSession.mockResolvedValue(null);
+    expect((await chatSeen.POST(json("POST"), of("c"))).status).toBe(401);
   });
 });

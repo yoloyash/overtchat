@@ -82,10 +82,17 @@ export function SidebarClient({ isAdmin }: { isAdmin: boolean }) {
   const activeChats = useMemo(() => new Set(activeChatIds), [activeChatIds]);
   const scheduledTasksSupported = useScheduledTasksSupported();
   const { data: scheduledRuns } = useScheduledTaskRunActivity();
-  const unreadChats = useMemo(
+  const unreadRunChats = useMemo(
     () => unreadRunChatIds(scheduledRuns),
     [scheduledRuns],
   );
+  // A run's result is unread until its chat is opened, on any server; a
+  // reply's own marker comes with the chat.
+  const unreadChats = useMemo(() => {
+    const ids = new Set(unreadRunChats);
+    for (const chat of chats) if (chat.unread) ids.add(chat.id);
+    return ids;
+  }, [chats, unreadRunChats]);
 
   // Run after React commits the refetched lists, when the destination row exists.
   useLayoutEffect(() => {
@@ -214,10 +221,10 @@ export function SidebarClient({ isAdmin }: { isAdmin: boolean }) {
           >
             <CalendarClock className="size-4 shrink-0 text-muted-foreground" />
             <span className="min-w-0 flex-1 truncate">{t("scheduled.page.title")}</span>
-            {unreadChats.size > 0 && (
+            {unreadRunChats.size > 0 && (
               <span
                 role="img"
-                aria-label={t("sidebar.nav.newResults", { count: unreadChats.size })}
+                aria-label={t("sidebar.nav.newResults", { count: unreadRunChats.size })}
                 className="size-1.5 rounded-full bg-green-600 dark:bg-green-500"
               />
             )}
@@ -305,7 +312,7 @@ export function SidebarClient({ isAdmin }: { isAdmin: boolean }) {
       </div>
 
       {isAdmin ? (
-        <AdminSidebarBody chat={chatSidebar} />
+        <AdminSidebarBody chat={chatSidebar} unreadChats={unreadChats.size} />
       ) : (
         <div className="flex-1 overflow-y-auto px-2 pb-2">{chatSidebar}</div>
       )}
@@ -319,7 +326,13 @@ export function SidebarClient({ isAdmin }: { isAdmin: boolean }) {
 }
 
 /** Admins switch between chats and agents; agent state shows in both. */
-function AdminSidebarBody({ chat }: { chat: React.ReactNode }) {
+function AdminSidebarBody({
+  chat,
+  unreadChats,
+}: {
+  chat: React.ReactNode;
+  unreadChats: number;
+}) {
   const mode = useSidebarMode();
   const { data: connections = [], isPending } = useAgentConnections();
   const agentCounts = useMemo(
@@ -328,7 +341,11 @@ function AdminSidebarBody({ chat }: { chat: React.ReactNode }) {
   );
   return (
     <>
-      <SidebarModeToggle mode={mode} agentCounts={agentCounts} />
+      <SidebarModeToggle
+        mode={mode}
+        agentCounts={agentCounts}
+        unreadChats={unreadChats}
+      />
       <div className="flex-1 overflow-y-auto px-2 pb-2">
         {mode === "agents" ? (
           <AgentsSidebar connections={connections} isPending={isPending} />
