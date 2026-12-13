@@ -707,6 +707,25 @@ export function ChatArea({
     },
     generation,
   });
+  // The queue owns the draft until admission. Only project it into the
+  // transcript, never into SDK history, persistence or the request body.
+  const preview = !streaming && chatQueue.previewId === chatQueue.messages[0]?.id
+    ? chatQueue.messages[0]
+    : undefined;
+  const visibleMessages = useMemo<UIMessage[]>(() => {
+    if (!preview) return messages;
+    return [
+      ...messages,
+      {
+        id: preview.id,
+        role: "user",
+        parts: [
+          ...preview.files,
+          ...(preview.text ? [{ type: "text" as const, text: preview.text }] : []),
+        ],
+      },
+    ];
+  }, [messages, preview]);
 
   const fileDrop = useFileDropZone({
     disabled: voiceActive,
@@ -1030,8 +1049,8 @@ export function ChatArea({
   // Temporary mode is only switchable before the first message, matching the
   // header toggle's visibility rule.
   const canToggleTemporary =
-    Boolean(isNew) && messages.length === 0 && !voiceActive && !renderEmptyState;
-  const showEmptyState = messages.length === 0 && !voiceActive;
+    Boolean(isNew) && visibleMessages.length === 0 && !voiceActive && !renderEmptyState;
+  const showEmptyState = visibleMessages.length === 0 && !voiceActive;
   let contextUsage: { usedTokens: number; contextWindow?: number } | undefined;
   if (contextMeterEnabled) {
     for (let index = messages.length - 1; index >= 0; index -= 1) {
@@ -1158,7 +1177,9 @@ export function ChatArea({
       onToggleMcpServer={(id) =>
         setMcpChoice(toggleChatMcpServer(mcpServers, id))
       }
-      chatQueue={chatQueue}
+      chatQueue={
+        preview ? { ...chatQueue, messages: chatQueue.messages.slice(1) } : chatQueue
+      }
       onSubmit={handleSubmit}
       onStop={handleStop}
       onStartVoice={() => setVoiceActive(true)}
@@ -1244,14 +1265,14 @@ export function ChatArea({
       ) : (
         <>
           <MessageList
-            messages={messages}
+            messages={visibleMessages}
             streaming={streaming}
             status={status}
             inferenceActivity={inferenceActivity}
             contextStatus={contextStatus}
             error={error}
             reconnecting={reconnecting}
-            configured={configured && !voiceActive}
+            configured={configured && !voiceActive && !preview}
             speech={speech}
             showStats={messageStatsEnabled}
             storedStats={storedStats}

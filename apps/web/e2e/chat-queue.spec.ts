@@ -43,6 +43,7 @@ async function setup(page: Page, url = endpoint, model = "queue-fixture") {
     data: { defaultModelId: modelConfig.id },
   });
   await page.reload();
+  await expect(page.getByRole("combobox")).not.toHaveAttribute("placeholder", "Loading model…");
 }
 async function submit(page: Page, text: string) {
   const input = page.getByRole("combobox");
@@ -113,6 +114,50 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   server.closeAllConnections();
   await new Promise<void>((resolve) => server.close(() => resolve()));
+});
+
+test("an idle submission appears in the transcript before the status check returns", async ({
+  page,
+}) => {
+  await setup(page);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/chat/*/stream/status", async (route) => {
+    await gate;
+    await route.continue();
+  });
+  const checking = page.waitForRequest("**/api/chat/*/stream/status");
+  await page.getByRole("combobox").fill("Show immediately");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await checking;
+  const bubble = page.getByText("Show immediately", { exact: true });
+  try {
+    await expect(bubble).toBeVisible();
+    await expect(queueRows(page)).toHaveCount(0);
+    expect(requests).toHaveLength(0);
+  } finally {
+    release();
+  }
+  await expect.poll(() => requests.length).toBe(1);
+  await expect(bubble).toHaveCount(1);
+  expect(requests[0].messages.filter((m) => m.role === "user")).toHaveLength(1);
+  pending.shift()!();
+});
+
+test("a remote generation puts the draft back in the editable queue", async ({
+  page,
+}) => {
+  await setup(page);
+  await page.route("**/api/chat/*/stream/status", (route) =>
+    route.fulfill({ json: { active: true, status: "running", streamId: "remote" } }),
+  );
+  await submit(page, "Wait for remote");
+  await expect(queueRows(page)).toContainText("Wait for remote");
+  await expect(page.getByText("Wait for remote", { exact: true })).toHaveCount(1);
+  await expect(queueRows(page).getByLabel("Edit queued message", { exact: true })).toBeEnabled();
+  expect(requests).toHaveLength(0);
 });
 
 for (const touch of [false, true]) {
