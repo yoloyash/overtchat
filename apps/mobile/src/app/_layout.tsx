@@ -52,6 +52,7 @@ import { getAuthClient } from "@/lib/auth/client";
 import { LAUNCH_SESSION_WAIT_MS, sessionKnown } from "@/lib/auth/launch";
 import { useServerUrl } from "@/lib/server-url";
 import { useTheme } from "@/lib/theme";
+import { useResponsiveOrientation } from "@/lib/useResponsiveOrientation";
 
 export { RouteErrorBoundary as ErrorBoundary } from "@/components/RouteErrorBoundary";
 
@@ -86,6 +87,7 @@ if (SENTRY_DSN) {
 function RootLayout() {
   const { colors, scheme } = useTheme();
   const navigationRef = useNavigationContainerRef();
+  useResponsiveOrientation();
 
   useEffect(() => {
     if (navigationRef)
