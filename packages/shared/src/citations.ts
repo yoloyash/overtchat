@@ -40,8 +40,9 @@ export const STANDALONE_PATTERN =
 export const CLEANUP_REGEX =
   /\\ue200|\\ue201|\\ue202|\\ue203|\\ue204|\\ue206||||||/g;
 
+// A group's first anchor is sometimes written without a marker of its own.
 export const INVALID_CITATION_REGEX =
-  /\s*(?:\\ue202|)turn\{?\d+\}?(search|news|image|video|ref|file)\{?\d+\}?/g;
+  /\s*(?:(?:\\ue200|)(?:\\ue202|)?|\\ue202|)turn\{?\d+\}?(search|news|image|video|ref|file)\{?\d+\}?/g;
 
 export type CitationRefType =
   | "search"
