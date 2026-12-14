@@ -29,11 +29,10 @@ import type {
  * A backslash and the character after it count as one, so `\$` is a dollar
  * inside the formula.
  *
- * Two more checks read what is between the dollars, for the spans those rules
- * let through ("I have $5 and you have 10$", "$HOME is set, as is PATH$"):
- * - one that opens on a number and goes on in words is a price;
- * - one that opens on a shell variable's name, or holds plain words and no
- *   math symbol, is not a formula.
+ * One more check reads what is between the dollars, for the spans those rules
+ * let through ("I have $5 and you have 10$", "$HOME is set, as is PATH$"): a
+ * span of several words that opens on a shell variable's name, or holds plain
+ * words and no math symbol, is not a formula.
  *
  * `\(...\)` is an inline formula and `\[...\]` a display one. Either may run
  * over several lines of a paragraph and must hold more than spaces. A display
@@ -48,15 +47,6 @@ declare module "micromark-util-types" {
     chatMathMarker: "chatMathMarker";
     chatMathData: "chatMathData";
   }
-}
-
-// What may follow a number that opens a formula: "$5 + 2$", "$10 \times 20$".
-const ARITHMETIC = /^[\\+\-*/=<>|~≤≥≠≈×÷±∈∉⊂⊃⊆⊇∪∩→←↔⇒⇔·∙⋅]/;
-
-/** A span that opens on a number and goes on in words: "$5 and you have 10$". */
-function readsAsPrice(body: string): boolean {
-  const afterNumber = /^\d[\d.,]*[ \t]+(.*)$/.exec(body)?.[1];
-  return afterNumber !== undefined && !ARITHMETIC.test(afterNumber);
 }
 
 const VARIABLE_NAME = /^[A-Z_][A-Z0-9_]+\s+(.*)$/;
@@ -118,7 +108,7 @@ function tokenizeDollarMath(
     }
     if (code === codes.dollarSign) {
       if (markdownSpace(last) || depth !== 0) return nok(code);
-      if (readsAsPrice(body) || readsAsShellOrProse(body)) return nok(code);
+      if (readsAsShellOrProse(body)) return nok(code);
       effects.exit("chatMathData");
       effects.enter("chatMathMarker");
       effects.consume(code);
