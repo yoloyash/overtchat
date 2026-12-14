@@ -5,6 +5,7 @@ import type { UIMessage } from "ai";
 import { groupMessageParts, isManualCompactionMessage } from "@overtchat/shared";
 import { stripCitationMarkers } from "@/lib/citations";
 import { textOf } from "@/lib/chat/message";
+import { remarkMathDelimiters } from "@/lib/chat/math-delimiters";
 
 export const CHAT_FIND_MAX_QUERY_LENGTH = 200;
 
@@ -27,6 +28,7 @@ type MarkdownNode = {
 const markdownParser = remark().use([
   ...Object.values(defaultRemarkPlugins),
   math.remarkPlugin,
+  remarkMathDelimiters,
 ]);
 
 // Rendered as non-text (images, KaTeX, raw HTML) or not rendered at all.
@@ -130,7 +132,8 @@ function markdownFindSegments(markdown: string): string[] {
     for (const child of node.children ?? []) visit(child);
     if (block) flush();
   };
-  visit(markdownParser.parse(markdown) as MarkdownNode);
+  // Run the plugins too: a display formula splits the paragraph it is in.
+  visit(markdownParser.runSync(markdownParser.parse(markdown)) as MarkdownNode);
   flush();
   return segments;
 }

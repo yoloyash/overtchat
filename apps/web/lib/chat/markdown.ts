@@ -25,10 +25,11 @@ export const MESSAGE_MARKDOWN_PLUGINS = {
 export const STREAMDOWN_DEFAULT_REMARK_PLUGINS =
   Object.values(defaultRemarkPlugins);
 
-// A chat model's replies and documents. Models write math as `$...$`,
-// `\(...\)` and `\[...\]`. Thinking text, agent transcripts and files stay on
-// the defaults: there a dollar is far more often shorthand for a price
-// ("2.5 CFM/$") or a shell variable than the edge of a formula.
+// A model's replies and documents, and an agent's replies and plans. Models
+// write math as `$...$`, `\(...\)` and `\[...\]`. Thinking text, the rest of an
+// agent transcript and files stay on the defaults: there a dollar is far more
+// often shorthand for a price ("2.5 CFM/$") or a shell variable than the edge
+// of a formula.
 export const MODEL_TEXT_REMARK_PLUGINS = [
   ...STREAMDOWN_DEFAULT_REMARK_PLUGINS,
   remarkMathDelimiters,
