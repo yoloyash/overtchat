@@ -1,4 +1,5 @@
 import { withResponseStyle, withTurnResponseStyle } from "@/lib/chat/response-style";
+import { withReplayableToolCalls } from "@/lib/chat/tool-replay";
 import { notifyChatComplete } from "@/lib/notifications/chat";
 import {
   consumeStream,
@@ -578,18 +579,20 @@ export async function runChat(
   });
   const convertedMessages = ensureSkillDocuments(
     await convertToModelMessages(
-      withBridgedToolCalls(
-        withSkillDocuments(
-          withOpenUIActionContext(
-            withRecentOpenUIPrograms(withResponseStyle(inlined)),
+      withReplayableToolCalls(
+        withBridgedToolCalls(
+          withSkillDocuments(
+            withOpenUIActionContext(
+              withRecentOpenUIPrograms(withResponseStyle(inlined)),
+            ),
+            skills,
           ),
-          skills,
+          replayedToolNames,
+        ).map((message) =>
+          message.role === "assistant"
+            ? { ...message, parts: joinContinuationTextParts(message.parts) }
+            : message,
         ),
-        replayedToolNames,
-      ).map((message) =>
-        message.role === "assistant"
-          ? { ...message, parts: joinContinuationTextParts(message.parts) }
-          : message,
       ),
       {
         tools: {
