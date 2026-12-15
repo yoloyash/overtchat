@@ -152,8 +152,10 @@ test.beforeAll(async () => {
     }
     replies += 1;
     res.setHeader("Content-Type", "text/event-stream");
-    const prompt = JSON.stringify(body.messages.at(-1));
-    if (prompt.includes("Markdown")) {
+    // The profile also mentions Markdown. Only the user's text selects the fixture.
+    const { content } = body.messages.at(-1);
+    const prompt = Array.isArray(content) ? content[0]?.text : content;
+    if (prompt === "Markdown") {
       send(res, `## Reply ${replies}\n\n**Ready** with \`code\` and [a link](https://example.com):\n\n`);
       pending.push(() => send(res, "| Name | Value |\n| --- | --- |\n| a | 1 |", true));
       return;

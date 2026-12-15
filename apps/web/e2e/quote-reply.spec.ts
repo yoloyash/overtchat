@@ -127,6 +127,9 @@ test("selected transcript text is quoted in the next message", async ({
   await page.goto("/chat/quote-chat");
   const advice = page.getByText(ADVICE, { exact: true });
   await expect(advice).toBeVisible();
+  await page.getByRole("button", { name: "Response style: Auto" }).click();
+  await page.getByRole("menuitemradio", { name: /^Brief/ }).click();
+  await expect(page.getByRole("button", { name: "Response style: Brief" })).toBeVisible();
 
   const reply = page.getByRole("button", { name: "Reply", exact: true });
   const composer = page.getByRole("combobox");
@@ -172,7 +175,10 @@ test("selected transcript text is quoted in the next message", async ({
   expect(requests).toHaveLength(1);
   expect(requests[0].messages.at(-1)).toEqual({
     role: "user",
-    content: `> ${ADVICE}\n\n> wipes\n\nWhy not?`,
+    content: [
+      { type: "text", text: `> ${ADVICE}\n\n> wipes\n\nWhy not?` },
+      { type: "text", text: expect.stringContaining("Use at most five short bullets") },
+    ],
   });
 
   // The sent message shows its quotes apart from the reply, also after a reload.

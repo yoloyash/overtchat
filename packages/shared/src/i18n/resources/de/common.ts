@@ -64,6 +64,13 @@ export const common = {
     copyLink: "Link kopieren",
     copied: "Kopiert",
     openLink: "Link öffnen",
+    callouts: {
+      note: "Hinweis",
+      tip: "Tipp",
+      important: "Wichtig",
+      warning: "Warnung",
+      caution: "Achtung",
+    },
   },
   toastRegionLabel: "Benachrichtigungen",
   relativeTime: {

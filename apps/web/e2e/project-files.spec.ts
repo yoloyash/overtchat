@@ -371,7 +371,7 @@ test("# in the composer attaches one project file to the message", async ({ page
   const user = text(request.messages.find((message) => message.role === "user"));
   expect(user).toContain("<source>handbook.txt</source>");
   expect(user).toContain("Included the first");
-  expect(user).toMatch(/Summarize this$/);
+  expect(user).toMatch(/Summarize this\n+\[Response style\]\n/);
   const system = text(request.messages.find((message) => message.role === "system"));
   expect(system).toContain("- handbook.txt\n- Launch plan.md");
   await page.waitForURL("**/chat/**");

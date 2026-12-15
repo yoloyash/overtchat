@@ -105,7 +105,9 @@ test.beforeAll(async () => {
         `data: ${JSON.stringify({ id: "documents", object: "chat.completion.chunk", created: 1, model: "documents-test", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`,
       );
     const users = payload.messages.filter((message) => message.role === "user");
-    const prompt = text(users.at(-1)).toLowerCase();
+    // Route the fixture by the user's request, not the format examples in the style.
+    const content = users.at(-1)?.content;
+    const prompt = (Array.isArray(content) ? content[0]?.text : content)?.toLowerCase() ?? "";
     const scripted = Object.entries(requests).find(([key]) => prompt.includes(key))?.[1];
     if (payload.messages.at(-1)?.role === "tool" || !scripted || !toolNames(payload).includes(scripted.name)) {
       event({ role: "assistant", content: scripted?.reply ?? "No document tools." }, null);
