@@ -29,16 +29,14 @@ export function MarkdownTable({
 }) {
   const { colors, fonts, radii } = useTheme();
   const columns = table.header.length;
-  const weights = Array.from({ length: columns }, (_, c) =>
-    Math.min(
-      MAX_WEIGHT,
-      Math.max(
-        MIN_WEIGHT,
-        shownText(table.header[c] ?? "").length,
-        ...table.rows.map((row) => shownText(row[c] ?? "").length),
-      ),
-    ),
-  );
+  const weights = table.header.map((header, c) => {
+    let longest = Math.max(MIN_WEIGHT, shownText(header).length);
+    for (const row of table.rows) {
+      if (longest >= MAX_WEIGHT) break;
+      longest = Math.max(longest, shownText(row[c] ?? "").length);
+    }
+    return Math.min(MAX_WEIGHT, longest);
+  });
   const aligns: TableAlign[] = Array.from(
     { length: columns },
     (_, c) => table.align[c] ?? (isNumericColumn(table, c) ? "right" : "left"),

@@ -140,6 +140,19 @@ it("hands a table to the renderer as its own block that wraps", () => {
   expect(props.renderers!.code!({ kind: "code", id: "c", placement: "root", language: "ts", code: "a", isComplete: true })).toBeUndefined();
 });
 
+it("keeps the reply's file lookup when opening a file in a table cell", () => {
+  const text = "| Name | File |\n| --- | --- |\n| Plot | [chart](chart.png) |";
+  const props = render(<MarkdownBody text={text} codeFiles={files} />);
+  const code = props.markdown.split("\n")[1];
+  show(props.renderers!.code!({ kind: "code", id: "c", placement: "root", language: "table-wrap", code, isComplete: true }));
+  const cell = mocks.props as EnrichedMarkdownTextProps;
+  expect(cell.markdown).toBe("[chart](chart.png)");
+  cell.onLinkPress!({ url: "chart.png" });
+  expect(mocks.save).toHaveBeenCalledWith(chart);
+  show(cell.renderers!.link!(link("chart.png", "chart")));
+  expect(container.querySelector("figure")?.textContent).toBe("Chart.png");
+});
+
 it("keeps a table in reasoning as written", () => {
   const table = "| a | b |\n| --- | --- |\n| 1 | 2 |";
   expect(render(<MarkdownBody text={table} variant="thinking" />).markdown).toBe(table);

@@ -66,8 +66,9 @@ function alignOf(cell: string): TableAlign | null {
 
 /** A fence longer than any run of backticks in the body, so the body cannot end it. */
 function fenceFor(body: string): string {
-  const longest = Math.max(0, ...(body.match(/`+/g) ?? []).map((run) => run.length));
-  return "`".repeat(Math.max(3, longest + 1));
+  let longest = 2;
+  for (const run of body.matchAll(/`+/g)) longest = Math.max(longest, run[0].length);
+  return "`".repeat(longest + 1);
 }
 
 /**
@@ -82,33 +83,37 @@ export function tableBlocks(markdown: string): string {
 
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
-    const fenceMark = FENCE.exec(line)?.[1];
-    if (fenceMark) {
-      if (fence === null) fence = fenceMark[0];
-      else if (fenceMark[0] === fence) fence = null;
+    const mark = FENCE.exec(line);
+    if (mark) {
+      if (fence === null) fence = mark[1];
+      else if (mark[1].startsWith(fence) && !line.slice(mark[0].length).trim()) fence = null;
       out.push(line);
       continue;
     }
-    if (fence !== null || !isRow(line) || !isDelimiterRow(lines[i + 1] ?? "")) {
+    if (fence !== null || /^(?: {4}|\t)/.test(line) || !isRow(line) || !isDelimiterRow(lines[i + 1] ?? "")) {
       out.push(line);
       continue;
     }
 
     const header = cellsOf(line);
     const delimiter = cellsOf(lines[i + 1]);
+    if (header.length !== delimiter.length) {
+      out.push(line);
+      continue;
+    }
     let end = i + 2;
     const rows: string[][] = [];
     while (end < lines.length && isRow(lines[end]) && !FENCE.test(lines[end])) {
       rows.push(cellsOf(lines[end]));
       end += 1;
     }
-    const columns = Math.max(header.length, delimiter.length);
-    if (columns < 2 || rows.length === 0) {
+    const columns = header.length;
+    if (rows.length === 0) {
       out.push(...lines.slice(i, end));
     } else {
       const table: ParsedTable = {
-        header: Array.from({ length: columns }, (_, c) => header[c] ?? ""),
-        align: Array.from({ length: columns }, (_, c) => alignOf(delimiter[c] ?? "")),
+        header,
+        align: delimiter.map(alignOf),
         rows: rows.map((row) => Array.from({ length: columns }, (_, c) => row[c] ?? "")),
       };
       const body = JSON.stringify(table);
@@ -132,9 +137,11 @@ export function readTable(language: string, code: string): ParsedTable | null {
     const { header, align, rows } = value as Partial<ParsedTable>;
     const strings = (list: unknown): list is string[] =>
       Array.isArray(list) && list.every((cell) => typeof cell === "string");
-    if (!strings(header) || !Array.isArray(rows) || !rows.every(strings)) return null;
-    if (!Array.isArray(align)) return null;
-    return { header, align: align as ParsedTable["align"], rows };
+    if (!strings(header) || !header.length || !Array.isArray(rows) || !rows.length) return null;
+    if (!rows.every((row) => strings(row) && row.length === header.length)) return null;
+    if (!Array.isArray(align) || align.length !== header.length ||
+        !align.every((a) => a === null || a === "left" || a === "center" || a === "right")) return null;
+    return { header, align, rows };
   } catch {
     return null;
   }

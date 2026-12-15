@@ -71,6 +71,18 @@ describe("tableBlocks", () => {
     expect(tableBlocks(fenced)).toBe(fenced);
   });
 
+  it("does not end a long fence at a shorter example fence", () => {
+    const fenced = `\`\`\`\`md\n\`\`\`\n${prices}\n\`\`\`\n\`\`\`\``;
+    expect(tableBlocks(fenced)).toBe(fenced);
+    expect(tableIn(tableBlocks(`${fenced}\n\n${prices}`)).header[0]).toBe("Shop");
+  });
+
+  it("leaves a mismatched header and an indented code example alone", () => {
+    for (const source of ["a | b | c\n---|---\n1 | 2", "    a | b\n    ---|---\n    1 | 2"]) {
+      expect(tableBlocks(source)).toBe(source);
+    }
+  });
+
   it("waits for the delimiter row and for a first row while a reply is being written", () => {
     for (const partial of ["| A | B |", "| A | B |\n| --- | --- |"]) {
       expect(tableBlocks(partial)).toBe(partial);
@@ -93,6 +105,13 @@ describe("readTable", () => {
   });
 
   it("refuses damaged content", () => {
+    for (const item of [
+      { header: ["Shop"], align: ["invalid"], rows: [["A"]] },
+      { header: ["Shop"], align: [], rows: [["A"]] },
+      { header: ["Shop"], align: [null], rows: [["A", "B"]] },
+    ]) {
+      expect(readTable("table-wrap", JSON.stringify(item))).toBeNull();
+    }
     for (const code of ["", "not json", "[]", "{}", '{"header":[1],"align":[],"rows":[]}', '{"header":["a"],"align":[],"rows":[1]}']) {
       expect(readTable("table-wrap", code)).toBeNull();
     }

@@ -110,12 +110,13 @@ export const MarkdownBody = memo(function MarkdownBody({
     return {
       image: ({ url, altText }) => fileBlock(url, altText),
       link: ({ url, label }) => fileBlock(url, label),
-      code: ({ language, code }) => {
+      code: ({ language, code, isComplete }) => {
+        if (variant !== "body" || !isComplete) return undefined;
         const table = readTable(language, code);
-        return table ? <TableBlock table={table} /> : undefined;
+        return table ? <TableBlock table={table} codeFiles={codeFiles} /> : undefined;
       },
     };
-  }, [codeFiles, missingStyle]);
+  }, [codeFiles, missingStyle, variant]);
 
   return (
     <EnrichedMarkdownText
@@ -137,11 +138,16 @@ export const MarkdownBody = memo(function MarkdownBody({
 });
 
 /** A reply's table; a cell that holds Markdown is drawn by the Markdown view itself. */
-function TableBlock({ table }: { table: ParsedTable }) {
+function TableBlock({ table, codeFiles }: {
+  table: ParsedTable;
+  codeFiles: ReadonlyMap<string, CodeExecutionFile>;
+}) {
   return (
     <MarkdownTable
       table={table}
-      renderCell={(text) => <MarkdownBody text={text} variant="cell" math={false} />}
+      renderCell={(text) => (
+        <MarkdownBody text={text} variant="cell" math={false} codeFiles={codeFiles} />
+      )}
     />
   );
 }
