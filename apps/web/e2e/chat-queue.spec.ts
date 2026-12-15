@@ -9,6 +9,13 @@ let requests: { messages: { role: string; content: unknown }[] }[] = [];
 let pending: (() => void)[] = [];
 let fail = false;
 
+function autoPrompt(text: string) {
+  return [
+    { type: "text", text },
+    { type: "text", text: expect.stringMatching(/^\n\[Response style\]\nFor this response only: lead with the answer,[\s\S]+\[\/Response style\]$/) },
+  ];
+}
+
 async function setup(page: Page, url = endpoint, model = "queue-fixture") {
   resetE2eDatabase();
   requests = [];
@@ -143,7 +150,7 @@ for (const touch of [false, true]) {
     await page.getByRole("button", { name: "Save queued message" }).click();
     await expect.poll(() => requests.length).toBe(2);
     await expect(page.getByRole("combobox")).toHaveValue("Unsent draft");
-    expect(requests[1].messages.at(-1)?.content).toBe("Edited second");
+    expect(requests[1].messages.at(-1)?.content).toEqual(autoPrompt("Edited second"));
     pending[1]();
     await expect.poll(() => requests.length).toBe(3);
     pending[2]();
@@ -169,7 +176,7 @@ test("Send now cancels the active turn, keeps its partial answer, and promotes t
   await submit(page, "Now");
   await queueRows(page).last().getByLabel("Send now").click();
   await expect.poll(() => requests.length).toBe(2);
-  expect(requests[1].messages.at(-1)?.content).toBe("Now");
+  expect(requests[1].messages.at(-1)?.content).toEqual(autoPrompt("Now"));
   expect(requests[1].messages).toContainEqual({
     role: "assistant",
     content: "Partial 1. ",
@@ -356,7 +363,7 @@ test("a restored connection leaves the queue running and sends the follow-up onc
   ).not.toBeVisible();
   pending[0]();
   await expect.poll(() => requests.length).toBe(2);
-  expect(requests[1].messages.at(-1)?.content).toBe("After recovery");
+  expect(requests[1].messages.at(-1)?.content).toEqual(autoPrompt("After recovery"));
   pending[1]();
   await expect.poll(async () => (await messages(page)).length).toBe(4);
   expect(requests).toHaveLength(2);
