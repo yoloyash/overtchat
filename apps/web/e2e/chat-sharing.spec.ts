@@ -49,6 +49,18 @@ async function setup(page: Page) {
   });
   expect(documentResponse.ok()).toBe(true);
   const document = await documentResponse.json();
+  const questionFileResponse = await page.request.post("/api/uploads", {
+    multipart: {
+      file: {
+        name: "question-brief.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from("Question-only contents"),
+      },
+    },
+  });
+  expect(questionFileResponse.ok()).toBe(true);
+  const questionFile = await questionFileResponse.json();
+  questionFile.id = questionFile.url.split("/").at(-1);
   const db = openE2eDatabase();
   try {
     const owner = db.prepare("SELECT id FROM user LIMIT 1").get() as {
@@ -128,6 +140,30 @@ async function setup(page: Page) {
             `\n\nRead <a href="${document.url}">original notes</a>.`,
         },
         {
+          type: "tool-ask_question",
+          toolCallId: "question",
+          state: "output-available",
+          input: {
+            questions: [
+              {
+                title: "Which brief?",
+                fields: [{ type: "file", label: "Brief" }],
+              },
+            ],
+          },
+          output: {
+            status: "answered",
+            answers: [[{ uploads: [questionFile.url] }]],
+            files: [
+              {
+                url: questionFile.url,
+                filename: "question-brief.txt",
+                mediaType: "text/plain",
+              },
+            ],
+          },
+        },
+        {
           type: "tool-generate_image",
           toolCallId: "image",
           state: "output-available",
@@ -182,7 +218,7 @@ async function setup(page: Page) {
   } finally {
     db.close();
   }
-  return { image, document };
+  return { image, document, questionFile };
 }
 
 test("creates, previews, updates and revokes a complete chat; anonymous readers can view rich content and files", async ({
@@ -190,7 +226,7 @@ test("creates, previews, updates and revokes a complete chat; anonymous readers 
   browser,
 }, testInfo) => {
   test.setTimeout(90_000);
-  const { image, document } = await setup(page);
+  const { image, document, questionFile } = await setup(page);
   await page.goto("/chat/sharing-chat");
   await page.getByRole("button", { name: "Share chat", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Share chat" });
@@ -301,6 +337,19 @@ test("creates, previews, updates and revokes a complete chat; anonymous readers 
     const attachment = await anonymous.request.get(new URL(fileUrl!, url).href);
     expect(attachment.status()).toBe(200);
     expect(await attachment.text()).toBe("Shared attachment contents");
+    const questionLink = reader.getByRole("link", {
+      name: "question-brief.txt",
+      exact: true,
+    });
+    await expect(questionLink).toHaveAttribute(
+      "href",
+      `/api/share/${id}/files/${questionFile.id}`,
+    );
+    await questionLink.click();
+    await expect(
+      reader.getByText("Question-only contents", { exact: true }),
+    ).toBeVisible();
+    await reader.getByRole("button", { name: "Close file" }).click();
     const bytes = await anonymous.request.get(
       new URL(`/api/share/${id}/files/${image.id}`, url).href,
     );

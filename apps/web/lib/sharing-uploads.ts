@@ -9,6 +9,7 @@ import {
   type ASTNode,
 } from "@openuidev/lang-core";
 import {
+  answeredQuestion,
   isCodeExecutionPart,
   isImageToolPart,
   isOpenUIToolPart,
@@ -297,6 +298,36 @@ export function mapUploadReferences(
             })),
           },
         };
+      }
+      const answered = answeredQuestion(part);
+      if (answered && Array.isArray(answered.files)) {
+        // Answers name their files by URL, so both move together.
+        const url = (value: unknown) =>
+          typeof value === "string" ? uploadUrl(value, replace) : value;
+        return {
+          ...part,
+          output: {
+            ...answered,
+            answers: Array.isArray(answered.answers)
+              ? answered.answers.map((row) =>
+                  Array.isArray(row)
+                    ? row.map((value) =>
+                        value &&
+                        typeof value === "object" &&
+                        "uploads" in value &&
+                        Array.isArray(value.uploads)
+                          ? { ...value, uploads: value.uploads.map(url) }
+                          : value,
+                      )
+                    : row,
+                )
+              : answered.answers,
+            files: answered.files.map((file) => ({
+              ...file,
+              url: url(file?.url),
+            })),
+          },
+        } as UIMessage["parts"][number];
       }
       if (isOpenUIToolPart(part)) {
         return {

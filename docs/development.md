@@ -599,6 +599,30 @@ E2E_PORT=4791 npm run test:e2e -w apps/web -- settings.spec.ts
 Validate splash behavior with a release build, since Expo development clients
 do not reproduce all native splash properties.
 
+### Chat question validation
+
+For a saved text chat on Web, Desktop, Android, or iOS, use a model with
+tool calling enabled. Ask it to call `ask_question` with a multiple-choice
+question and a second question requesting a file and a free-text detail.
+Go back after choosing an answer, verify it is retained, then send all
+answers. Check that the model continues the same reply, can read the
+uploaded document, and that the chat shows a readable summary after reload.
+Share the chat and export it as Markdown: both show the answers, and the
+shared link opens a file attached through a question.
+
+Reload while a question is open to exercise reply recovery. Try skipping,
+stopping the reply, and picking a file type the model cannot read. While a
+question waits, the chat is busy as during any reply: new messages queue,
+and sharing, editing, and regenerating wait. The wait expires after 15
+minutes. A server restart interrupts this reply just as it interrupts other
+active replies. Clients without question support, temporary chats, voice,
+and unattended runs do not offer the tool.
+
+```sh
+npm run test -w apps/web -- lib/chat/question-tools.test.ts 'app/api/chat/[id]/questions/route.test.ts' lib/sharing.test.ts lib/export/markdown.test.ts
+E2E_PORT=4791 npm run test:e2e -w apps/web -- reply-reconnect.spec.ts -g 'a question can be rejoined'
+```
+
 ### Interactive UI validation
 
 The `@openuidev/*` packages are pinned exactly because their spec, parser, and

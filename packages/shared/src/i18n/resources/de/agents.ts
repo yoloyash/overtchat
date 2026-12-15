@@ -46,6 +46,8 @@ export const agents = {
     tabsLabel: "Fragen",
     tabLabel: "Frage {{index}} von {{total}}: {{label}}",
     answered: "Beantwortet",
+    yourAnswer: "Deine Antwort: {{answer}}",
+    optionsCount: "Optionen ({{count}})",
     noFields: "Der Agent hat keine Antwortfelder bereitgestellt.",
     otherPlaceholder: "Andere (Antwort eingeben)",
     answerPlaceholder: "Gib deine Antwort ein",

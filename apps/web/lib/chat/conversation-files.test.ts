@@ -66,6 +66,54 @@ describe("conversationFiles", () => {
     ]);
   });
 
+  it("lists a question's attached file as a chat upload", () => {
+    const files = conversationFiles([
+      message("a1", "assistant", [
+        {
+          type: "tool-ask_question",
+          toolCallId: "ask",
+          state: "output-available",
+          input: {
+            questions: [
+              { title: "Document", fields: [{ type: "file", label: "Document" }] },
+            ],
+          },
+          output: {
+            status: "answered",
+            answers: [[{ uploads: ["/api/uploads/brief"] }]],
+            files: [
+              {
+                url: "/api/uploads/brief",
+                filename: "brief.txt",
+                mediaType: "text/plain",
+              },
+            ],
+          },
+        },
+        {
+          type: "tool-ask_question",
+          toolCallId: "malformed",
+          state: "output-available",
+          input: {
+            questions: [
+              { title: "Other", fields: [{ type: "text", label: "Detail" }] },
+            ],
+          },
+          output: { status: "answered", answers: [] },
+        },
+      ]),
+    ], i18n.t);
+
+    expect(files.uploads).toEqual([
+      {
+        id: "brief",
+        url: "/api/uploads/brief",
+        name: "brief.txt",
+        mediaType: "text/plain",
+      },
+    ]);
+  });
+
   it("lists a document once, at its latest version and where it last changed", () => {
     const files = conversationFiles([
       message("a1", "assistant", [document("first", "doc", 1), document("other", "doc-2", 1, "Other")]),
