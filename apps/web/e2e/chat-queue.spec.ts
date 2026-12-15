@@ -146,6 +146,88 @@ test("an idle submission appears in the transcript before the status check retur
   pending.shift()!();
 });
 
+test("a later submission stays one bubble from the status check through the send", async ({
+  page,
+}) => {
+  await setup(page);
+  await submit(page, "First");
+  await expect.poll(() => requests.length).toBe(1);
+  pending.shift()!();
+  await expect(page.getByText("Partial 1. Finished.")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Stop generating", exact: true }),
+  ).toHaveCount(0);
+
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/chat/*/stream/status", async (route) => {
+    await gate;
+    await route.continue();
+  });
+  const checking = page.waitForRequest("**/api/chat/*/stream/status");
+  await submit(page, "Second");
+  await checking;
+  const item = page
+    .locator("[data-transcript-item]")
+    .filter({ hasText: "Second" });
+  try {
+    await expect(item).toBeVisible();
+    // It reads as a turn in progress, and can be stopped like one.
+    await expect(
+      page.getByRole("status", { name: "Assistant is responding" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Stop generating", exact: true }),
+    ).toBeVisible();
+    expect(requests).toHaveLength(1);
+    // A mark on the element is lost if the bubble is ever taken down and put
+    // back, however briefly.
+    await item.evaluate((element) => element.setAttribute("data-kept", ""));
+  } finally {
+    release();
+  }
+  await expect.poll(() => requests.length).toBe(2);
+  await expect(page.getByText("Partial 2.")).toBeVisible();
+  await expect(item).toHaveCount(1);
+  await expect(item).toHaveAttribute("data-kept", "");
+  pending.shift()!();
+});
+
+test("stopping during the status check puts the draft back in the editable queue", async ({
+  page,
+}) => {
+  await setup(page);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/chat/*/stream/status", async (route) => {
+    await gate;
+    await route.continue().catch(() => undefined);
+  });
+  const checking = page.waitForRequest("**/api/chat/*/stream/status");
+  await submit(page, "Not yet");
+  await checking;
+  try {
+    await page
+      .getByRole("button", { name: "Stop generating", exact: true })
+      .click();
+    await expect(queueRows(page)).toContainText("Not yet");
+    await expect(page.getByText("Not yet", { exact: true })).toHaveCount(1);
+    await expect(
+      queueRows(page).getByLabel("Edit queued message", { exact: true }),
+    ).toBeEnabled();
+    await expect(
+      page.getByRole("button", { name: "Stop generating", exact: true }),
+    ).toHaveCount(0);
+  } finally {
+    release();
+  }
+  expect(requests).toHaveLength(0);
+});
+
 test("a remote generation puts the draft back in the editable queue", async ({
   page,
 }) => {

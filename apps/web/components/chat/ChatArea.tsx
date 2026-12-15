@@ -77,7 +77,7 @@ import {
   messagesForChatRequest,
 } from "@/lib/chat/history";
 import { useMessageTimes } from "@/lib/chat/message-times";
-import { useChatQueue } from "@/lib/chat/useChatQueue";
+import { queuedUserMessage, useChatQueue } from "@/lib/chat/useChatQueue";
 import { replyLifecycle } from "@/lib/chat/replyLifecycle";
 import { useChatGeneration } from "@/lib/chat/useChatGeneration";
 import {
@@ -709,23 +709,18 @@ export function ChatArea({
   });
   // The queue owns the draft until admission. Only project it into the
   // transcript, never into SDK history, persistence or the request body.
-  const preview = !streaming && chatQueue.previewId === chatQueue.messages[0]?.id
-    ? chatQueue.messages[0]
-    : undefined;
+  const preview = chatQueue.preview;
+  const previewQueued =
+    preview !== null && chatQueue.messages[0]?.id === preview.id;
+  /** The draft is on screen as a sent message, but nothing has been sent. */
+  const awaitingAdmission = previewQueued && !streaming;
+  // An admitted draft is sent under its own id. The chat reports its messages
+  // a moment later than the queue lets go, so the draft stays until then.
   const visibleMessages = useMemo<UIMessage[]>(() => {
-    if (!preview) return messages;
-    return [
-      ...messages,
-      {
-        id: preview.id,
-        role: "user",
-        parts: [
-          ...preview.files,
-          ...(preview.text ? [{ type: "text" as const, text: preview.text }] : []),
-        ],
-      },
-    ];
-  }, [messages, preview]);
+    if (!preview || (previewQueued && !awaitingAdmission)) return messages;
+    if (messages.some((message) => message.id === preview.id)) return messages;
+    return [...messages, queuedUserMessage(preview)];
+  }, [messages, preview, previewQueued, awaitingAdmission]);
 
   const fileDrop = useFileDropZone({
     disabled: voiceActive,
@@ -734,6 +729,9 @@ export function ChatArea({
 
   function handleStop() {
     chatQueue.queue.pause();
+    // Pausing puts an unsent draft back in the queue; the server has nothing
+    // to stop.
+    if (awaitingAdmission) return;
     setInferenceActivity(null);
     setContextStatus(null);
     void generation.cancel().catch(() => {
@@ -1074,7 +1072,7 @@ export function ChatArea({
     <Composer
       ref={composerRef}
       configured={configured}
-      streaming={streaming}
+      streaming={streaming || awaitingAdmission}
       searchAvailable={searchAvailable && !voiceActive}
       searchUnavailableReason={
         voiceActive
@@ -1125,7 +1123,7 @@ export function ChatArea({
           !voiceActive
             ? {
                 onCompact: handleCompact,
-                unavailableReason: streaming
+                unavailableReason: streaming || awaitingAdmission
                   ? t("chat.composer.unavailable.waitForResponse")
                   : !configured
                     ? modelLoading
@@ -1178,7 +1176,9 @@ export function ChatArea({
         setMcpChoice(toggleChatMcpServer(mcpServers, id))
       }
       chatQueue={
-        preview ? { ...chatQueue, messages: chatQueue.messages.slice(1) } : chatQueue
+        awaitingAdmission
+          ? { ...chatQueue, messages: chatQueue.messages.slice(1) }
+          : chatQueue
       }
       onSubmit={handleSubmit}
       onStop={handleStop}
@@ -1267,12 +1267,12 @@ export function ChatArea({
           <MessageList
             messages={visibleMessages}
             streaming={streaming}
-            status={status}
+            status={awaitingAdmission ? "submitted" : status}
             inferenceActivity={inferenceActivity}
             contextStatus={contextStatus}
-            error={error}
+            error={awaitingAdmission ? undefined : error}
             reconnecting={reconnecting}
-            configured={configured && !voiceActive && !preview}
+            configured={configured && !voiceActive && !awaitingAdmission}
             speech={speech}
             showStats={messageStatsEnabled}
             storedStats={storedStats}
