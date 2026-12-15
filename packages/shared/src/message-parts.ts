@@ -45,6 +45,7 @@ const ACTIVITY_TYPES = new Set([
   "tool-fetch_url",
   "tool-read_file",
   "tool-search_files",
+  "tool-read_document",
   "tool-run_python",
 ]);
 

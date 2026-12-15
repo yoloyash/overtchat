@@ -1175,6 +1175,7 @@ describe("chat route setup boundary", () => {
         "fetch_url",
         "create_document",
         "update_document",
+        "read_document",
       ]);
       expect(Object.keys(mocks.agentSettings[0].tools as object)).toEqual(
         expect.arrayContaining(["create_document", "update_document"]),

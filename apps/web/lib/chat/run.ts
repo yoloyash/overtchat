@@ -568,7 +568,12 @@ export async function runChat(
     parsedRequest.documentsSupported === true &&
     toolCallingEnabled &&
     parsedRequest.responseStyle !== "voice";
-  const documentTools = createDocumentTools({ userId, messages, files: chatFiles });
+  const documentTools = createDocumentTools({
+    userId,
+    messages,
+    files: chatFiles,
+    chunkTokens: readChunkTokens(contextBudget?.inputTokens),
+  });
   const codeTools = createCodeExecutionTools({
     userId,
     files: chatFiles,

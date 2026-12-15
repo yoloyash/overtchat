@@ -169,7 +169,8 @@ immutable uploads, never document text, and are rehydrated during replay. See
 Model-created documents are the saved results of their tool calls in
 `lib/documents/tools.ts`: each result is a complete version. Keep them in
 message parts rather than a separate table so history operations stay
-consistent. See [documents](../../docs/development.md#model-created-documents-validation).
+consistent. A `read_document` result stores the version and character range it
+read, never the text, and is rehydrated from that version during replay. See [documents](../../docs/development.md#model-created-documents-validation).
 
 `lib/sandbox` calls the optional code sandbox over HTTP; the app never runs
 model code itself. Files a run returns become the user's uploads, and run
