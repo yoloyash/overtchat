@@ -4,11 +4,14 @@ import { parseHTML } from "linkedom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { EnrichedMarkdownTextProps } from "react-native-enriched-markdown";
 import type { CodeExecutionFile } from "@overtchat/shared";
+import { accentPalettesRgb } from "@overtchat/shared/theme.rn";
 
 const mocks = vi.hoisted(() => ({
   props: undefined as unknown,
   openURL: vi.fn(() => Promise.resolve()),
   save: vi.fn(),
+  palette: undefined as typeof accentPalettesRgb.olive.light | undefined,
+  scheme: "dark" as "light" | "dark",
 }));
 
 vi.mock("react-native", () => ({
@@ -29,7 +32,11 @@ vi.mock("@/lib/theme", () => {
     radii: {},
     scheme: "dark",
   };
-  return { useTheme: () => theme };
+  return {
+    useTheme: () => mocks.palette
+      ? { ...theme, colors: mocks.palette, scheme: mocks.scheme }
+      : theme,
+  };
 });
 vi.mock("./CodeExecutionFiles", () => ({
   CodeExecutionFiles: ({ files }: { files: CodeExecutionFile[] }) => <figure>{files[0].name}</figure>,
@@ -53,6 +60,7 @@ beforeEach(() => {
   root = createRoot(container);
   mocks.openURL.mockClear();
   mocks.save.mockClear();
+  mocks.palette = undefined;
 });
 
 afterEach(() => act(() => root.unmount()));
@@ -156,6 +164,18 @@ it("sets a reply's headings apart from its text and keeps reasoning compact", ()
 
   const thinking = render(<MarkdownBody text="# a" variant="thinking" />).markdownStyle!;
   expect(thinking.h2!.fontSize).toBe(19);
+  expect(thinking.list!.itemSpacing!).toBeLessThan(markdownStyle!.list!.itemSpacing!);
+});
+
+it("keeps adjacent table rows distinct across the light and dark palettes", () => {
+  for (const [name, palette] of Object.entries(accentPalettesRgb)) {
+    for (const scheme of ["light", "dark"] as const) {
+      mocks.palette = palette[scheme];
+      mocks.scheme = scheme;
+      const { table } = render(<MarkdownBody key={`${name}-${scheme}`} text="a | b" />).markdownStyle!;
+      expect(table!.rowOddBackgroundColor, `${name} ${scheme}`).not.toBe(table!.rowEvenBackgroundColor);
+    }
+  }
 });
 
 it("fences code with more backticks than the code contains", () => {

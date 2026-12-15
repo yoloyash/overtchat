@@ -161,7 +161,7 @@ function buildStyle({
     marginBottom,
   });
   return {
-    paragraph: { ...text, marginTop: 0, marginBottom: 12 },
+    paragraph: { ...text, marginTop: 0, marginBottom: thinking ? 10 : 12 },
     // Steps clear enough to tell a section from a paragraph at a glance.
     // Reasoning keeps its compact headings.
     h1: thinking ? heading(22, 28, 12, 8) : heading(25, 31, 22, 10),
@@ -175,7 +175,7 @@ function buildStyle({
     link: { color: colors.primary, underline: true },
     linkVariants: {
       [`^${CITATION_SCHEME}`]: {
-        color: colors.foreground,
+        color: colors.accentForeground,
         backgroundColor: colors.accent,
         fontFamily: fonts.sansMedium,
         underline: false,
@@ -186,9 +186,9 @@ function buildStyle({
       ...text,
       bulletColor: color,
       markerColor: color,
-      marginTop: 6,
-      marginBottom: 8,
-      itemSpacing: 8,
+      marginTop: thinking ? 4 : 6,
+      marginBottom: thinking ? 4 : 8,
+      itemSpacing: thinking ? 4 : 8,
     },
     taskList: {
       checkedColor: colors.primary,
@@ -233,9 +233,10 @@ function buildStyle({
       fontSize: fontSize - 1,
       headerFontFamily: fonts.sansSemiBold,
       headerBackgroundColor: colors.accent,
-      headerTextColor: colors.foreground,
+      headerTextColor: colors.accentForeground,
       rowEvenBackgroundColor: colors.background,
-      rowOddBackgroundColor: colors.card,
+      // In light themes the card and page have the same background.
+      rowOddBackgroundColor: dark ? colors.card : colors.muted,
       borderColor: colors.input,
       borderWidth: 1,
       borderRadius: radii.sm,
