@@ -9,6 +9,7 @@ import {
   type CalendarToolPart,
   type CodeExecutionPart,
   type GmailToolPart,
+  type ReadDocumentPart,
   type ReadFilePart,
   type SearchFilesPart,
 } from "@overtchat/shared";
@@ -182,6 +183,45 @@ it("summarizes and expands file reads and searches", async () => {
   expect(text).toContain("…The zebra protocol access code is ZX-41.");
   expect(text).toContain("118k–122k of 122k chars");
   expect(container.querySelector('[data-icon="file-search-outline"]')).not.toBeNull();
+});
+
+const documentRead: ReadDocumentPart = {
+  type: "tool-read_document",
+  toolCallId: "document-read",
+  state: "output-available",
+  input: { id: "match-report", offset: 24_000 },
+  output: {
+    id: "match-report",
+    title: "Match report",
+    version: 3,
+    offset: 24_000,
+    end: 48_200,
+    totalCharacters: 60_385,
+    nextOffset: 48_200,
+  },
+};
+
+it("shows a read of a document the model wrote as a step", async () => {
+  expect(groupMessageParts([documentRead] as never)).toMatchObject([{ kind: "activity" }]);
+  await act(async () => {
+    root.render(<ChainOfThought parts={[documentRead]} active={false} />);
+  });
+  expect(container.textContent).toContain("Read Match report");
+  expect(container.querySelector('[data-icon="document-text-outline"]')).not.toBeNull();
+  await act(async () => {
+    (container.querySelector("button") as unknown as { click(): void }).click();
+  });
+  expect(container.textContent).toContain("24k–48k of 60k chars");
+
+  await act(async () => {
+    root.render(
+      <ChainOfThought
+        parts={[{ ...documentRead, state: "input-available", output: undefined }]}
+        active
+      />,
+    );
+  });
+  expect(container.textContent).toContain("Reading match-report");
 });
 
 it("shows live labels and failures", async () => {

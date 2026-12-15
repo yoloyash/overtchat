@@ -42,13 +42,14 @@ import {
   isCalendarToolPart,
   isCodeExecutionPart,
   isGmailToolPart,
-  isReadFilePart,
+  isReadStepPart,
   isScheduledTaskToolPart,
   isSearchFilesPart,
   isToolSettled,
   isViewSkillToolPart,
   readFileRangeLabel,
-  type ReadFilePart,
+  readStepName,
+  type ReadStepPart,
   scheduledTaskActivityLabel,
   type ScheduledTaskToolPart,
   type SearchFilesPart,
@@ -80,7 +81,7 @@ type ReasoningPart = { type: "reasoning"; text: string; state?: string };
 export type ActivityPart =
   | WebSearchPart
   | FetchUrlPart
-  | ReadFilePart
+  | ReadStepPart
   | SearchFilesPart
   | CodeExecutionPart
   | GmailToolPart
@@ -102,8 +103,8 @@ function isReasoning(p: ActivityPart): p is ReasoningPart {
 function isMcpTool(p: ActivityPart): p is DynamicToolUIPart {
   return p.type === "dynamic-tool" && parseMcpToolName(p.toolName) !== null;
 }
-function isFileTool(p: ActivityPart): p is ReadFilePart | SearchFilesPart {
-  return isReadFilePart(p) || isSearchFilesPart(p);
+function isFileTool(p: ActivityPart): p is ReadStepPart | SearchFilesPart {
+  return isReadStepPart(p) || isSearchFilesPart(p);
 }
 function isTool(
   p: ActivityPart,
@@ -283,7 +284,7 @@ function Step({
         ? Search
         : isFetchUrl(part)
           ? Globe
-          : isReadFilePart(part)
+          : isReadStepPart(part)
             ? FileText
             : isSearchFilesPart(part)
               ? FileSearch
@@ -309,7 +310,7 @@ function Step({
           <SearchStep part={part} />
         ) : isFetchUrl(part) ? (
           <FetchStep part={part} />
-        ) : isReadFilePart(part) ? (
+        ) : isReadStepPart(part) ? (
           <ReadFileStep part={part} />
         ) : isSearchFilesPart(part) ? (
           <SearchFilesStep part={part} />
@@ -623,10 +624,10 @@ function FetchStep({ part }: { part: FetchUrlPart }) {
   );
 }
 
-function ReadFileStep({ part }: { part: ReadFilePart }) {
+function ReadFileStep({ part }: { part: ReadStepPart }) {
   const { t } = useTranslation();
   const output = part.output;
-  const name = output?.file ?? part.input?.file ?? t("chat.activity.fileFallback");
+  const name = readStepName(part) ?? t("chat.activity.fileFallback");
   return (
     <div className="space-y-1.5">
       <div className="flex items-baseline justify-between gap-3">
@@ -822,8 +823,8 @@ function activeLabel(last: ActivityPart | undefined, t: TFunction): string {
       ? t("chat.activity.readingDomain", { domain: cleanDomain(url) })
       : t("chat.activity.readingPage");
   }
-  if (isReadFilePart(last)) {
-    const file = last.input?.file;
+  if (isReadStepPart(last)) {
+    const file = readStepName(last);
     return file
       ? t("chat.activity.readingNamedFile", { file })
       : t("chat.activity.readingFile");
@@ -873,10 +874,10 @@ function settledLabel(
     }
     return t("chat.activity.pageFetchIncomplete");
   }
-  if (lastTool && isReadFilePart(lastTool)) {
+  if (lastTool && isReadStepPart(lastTool)) {
     if (lastTool.state === "output-error") return t("chat.activity.fileReadFailed");
     if (lastTool.state === "output-available") {
-      const file = lastTool.output?.file ?? lastTool.input?.file;
+      const file = readStepName(lastTool);
       return file
         ? t("chat.activity.readNamedFile", { file })
         : t("chat.activity.readFile");
