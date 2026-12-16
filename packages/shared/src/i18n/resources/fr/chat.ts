@@ -18,7 +18,14 @@ export const chat: Translation["chat"] = {
     scheduledTitle: "Lancée par la tâche planifiée « {{name}} »",
     scheduledLabel: "Tâche planifiée : {{name}}",
   },
+  routing: {
+    chip: "Auto · {{tier}}",
+    tier: { easy: "Facile", medium: "Moyen", hard: "Difficile" },
+    fallback: "repli",
+    rough: "estimé",
+  },
   composer: {
+    autoUnavailable: "Auto demande un modèle de décision et des niveaux dans Réglages → Modèles → Routage.",
     resumeVoicePlaceholder: "Reprenez la voix pour continuer",
     replyPlaceholder: "Répondre…",
     messagePlaceholderWithProject:

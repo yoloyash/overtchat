@@ -314,6 +314,8 @@ export const app = {
     ariaLabel: "Benachrichtigungen",
   },
   modelPicker: {
+    auto: "Auto",
+    autoDescription: "Wählt pro Nachricht ein Modell",
     selectModel: "Modell auswählen",
     noModels: "Keine Modelle konfiguriert",
     triggerWithThinking: "{{label}}, Reasoning-Stufe: {{level}}",

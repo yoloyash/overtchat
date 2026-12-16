@@ -19,6 +19,7 @@ import type {
   ModelReasoningControls,
 } from "@overtchat/shared";
 import { formatQuotedMessage } from "@overtchat/shared";
+
 import {
   AlertCircle,
   AudioLines,
@@ -47,6 +48,7 @@ import {
 import { Menu } from "@base-ui/react/menu";
 import { Button } from "@/components/ui/button";
 import { ModelPicker } from "@/components/ModelPicker";
+
 import { LibraryPicker } from "@/components/library/LibraryPicker";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
@@ -131,6 +133,11 @@ interface ComposerProps {
   onToggleConnector?: (id: ComposerConnector["id"]) => void;
   /** The MCP servers the user may use, as this chat has them on or off. */
   mcpServers?: readonly ChatMcpServer[];
+  /** The model picker's Auto row: the chat follows the router instead. */
+  autoSelected: boolean;
+  onSelectAuto: () => void;
+  autoAvailable: boolean;
+  autoUnavailableReason?: string;
   /** Why this chat cannot use MCP servers, when it cannot. */
   mcpUnavailableReason?: string;
   onToggleMcpServer?: (id: string) => void;
@@ -184,6 +191,10 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   connectors = NO_CONNECTORS,
   onToggleConnector,
   mcpServers = NO_MCP_SERVERS,
+  autoSelected,
+  onSelectAuto,
+  autoAvailable,
+  autoUnavailableReason,
   mcpUnavailableReason,
   onToggleMcpServer,
   imageAvailable, imageModel, imageSupportsQuality, imageConfiguredSize, imageOptions, onImageOptions,
@@ -1116,6 +1127,10 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
                 models={models}
                 selectedId={selectedModelId}
                 onSelect={commandActions.onSelectModel}
+                autoSelected={autoSelected}
+                onSelectAuto={onSelectAuto}
+                autoAvailable={autoAvailable}
+                autoUnavailableReason={autoUnavailableReason}
                 reasoningControls={reasoningControls}
                 reasoningLevel={reasoningLevel}
                 onSelectReasoningLevel={onSelectReasoningLevel}

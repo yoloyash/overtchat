@@ -16,7 +16,14 @@ export const chat: Translation["chat"] = {
     scheduledTitle: "由定时任务“{{name}}”启动",
     scheduledLabel: "定时任务：{{name}}",
   },
+  routing: {
+    chip: "自动 · {{tier}}",
+    tier: { easy: "简单", medium: "中等", hard: "困难" },
+    fallback: "已降级",
+    rough: "粗略判断",
+  },
   composer: {
+    autoUnavailable: "自动模式需要决策模型和各档位，请在设置 → 模型 → 路由 中配置。",
     resumeVoicePlaceholder: "恢复语音以继续",
     replyPlaceholder: "回复…",
     messagePlaceholderWithProject: "输入消息… 输入 / 查看命令，输入 # 选择项目文件",

@@ -27,6 +27,40 @@ export const models: Translation["models"] = {
     sameAsChatModel: "Identique au modèle de chat",
     notInChat: "Absent des chats",
   },
+  routing: {
+    title: "Routage automatique",
+    description:
+      "Un chat en Auto utilise pour chaque message le niveau qui lui convient. En manuel, il garde le modèle choisi dans la barre de saisie.",
+    enableTitle: "Router chaque message",
+    enableDescription:
+      "Le routeur classe chaque message et choisit un modèle. Désactivé, le chat garde le modèle choisi dans la barre de saisie.",
+    notReady: "Choisissez {{parts}} avant d'activer Auto.",
+    decisionTitle: "Modèle de décision",
+    decisionDescription:
+      "Un petit modèle rapide qui ne choisit que le niveau. Il doit pouvoir appeler des outils.",
+    needsTools: "Ce modèle ne peut pas appeler d'outils.",
+    notSet: "Non défini",
+    tiers: {
+      easy: {
+        title: "Facile",
+        description: "Réponses courtes : faits, traductions, petites modifications.",
+      },
+      medium: {
+        title: "Moyen",
+        description: "Tâches en plusieurs étapes et explications.",
+      },
+      hard: {
+        title: "Difficile",
+        description: "Analyse, planification et longs travaux en plusieurs parties.",
+      },
+    },
+    testDescription:
+      "Envoyer un message au modèle de décision sans rien enregistrer.",
+    testPlaceholder: "Message à tester",
+    testAction: "Classer",
+    testResult: "{{tier}} · {{model}} · {{latency}} ms · {{confidence}} % sûr",
+    saveFailed: "Impossible d'enregistrer les réglages de routage",
+  },
   item: {
     taskBadge: "Tâche",
     imageBadge: "Image",

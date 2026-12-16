@@ -324,6 +324,8 @@ export const app: Translation["app"] = {
     ariaLabel: "Alertes",
   },
   modelPicker: {
+    auto: "Auto",
+    autoDescription: "Choisit un modèle par message",
     selectModel: "Sélectionner un modèle",
     noModels: "Aucun modèle configuré",
     triggerWithThinking: "{{label}}, réflexion {{level}}",

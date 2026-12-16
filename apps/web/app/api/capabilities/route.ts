@@ -24,6 +24,9 @@ export async function GET(request: Request) {
       chatMarkdownExport: true,
       chatForking: true,
       chatMcpServers: true,
+      // A chat can follow the router: the model picker offers Auto, and the
+      // server decides a tier per turn from the user's routing settings.
+      autoRouting: true,
       scheduledTasks: true,
       images: getImageCapability(),
       voice: getVoiceCapability(),

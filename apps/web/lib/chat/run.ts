@@ -28,10 +28,12 @@ import {
 } from "@/lib/chat/context-checkpoint";
 import {
   CONTEXT_STATUS_DATA_TYPE,
+  ROUTING_DATA_TYPE,
   isManualCompactionMessage,
   canContinueMessage,
   joinContinuationTextParts,
   type ContextStatus,
+  type ModelSelectionMode,
 } from "@overtchat/shared";
 import {
   configuredOutputTokens,
@@ -128,6 +130,7 @@ import {
   createCodeExecutionTools,
 } from "@/lib/sandbox/tools";
 import { getModelConfig, modelConfigForUser } from "@/lib/db/modelConfigs";
+import { resolveTurnRouting } from "@/lib/chat/routing/turn";
 import { getProject } from "@/lib/db/projects";
 import { listProjectChatFiles } from "@/lib/db/project-files";
 import { getActivePersonalization } from "@/lib/db/personalization";
@@ -238,7 +241,26 @@ export async function runChat(
     }
   }
 
-  const storedModelConfig = await getModelConfig(modelConfigId);
+  const existingChat = temporary ? null : await getChat(chatId, userId);
+
+  const requestedModelConfig = await getModelConfig(modelConfigId);
+  // A chat is manual or auto. Manual runs the model the request names; auto
+  // hands the turn to the router, which classifies it and resolves the tier to
+  // a model. A request may switch the mode, and the chat keeps it from then on.
+  const selectionMode: ModelSelectionMode =
+    parsedRequest.modelSelectionMode ??
+    (existingChat?.modelSelectionMode as ModelSelectionMode | undefined) ??
+    "manual";
+  const routing =
+    selectionMode === "auto"
+      ? await resolveTurnRouting({
+          userId,
+          chatId,
+          messages: requestMessages,
+          action,
+        })
+      : null;
+  const storedModelConfig = routing?.modelConfig ?? requestedModelConfig;
   // A per-user model runs on this user's own key and endpoint where set.
   const modelConfig =
     storedModelConfig && modelConfigForUser(storedModelConfig, userId);
@@ -246,7 +268,6 @@ export async function runChat(
     return new Response("Model config not found", { status: 404 });
   }
 
-  const existingChat = temporary ? null : await getChat(chatId, userId);
   let staleStreamId: string | null = null;
   if (existingChat?.activeStreamId) {
     const activeGeneration = await getChatGeneration(
@@ -569,6 +590,10 @@ export async function runChat(
     parsedRequest.documentsSupported === true &&
     toolCallingEnabled &&
     parsedRequest.responseStyle !== "voice";
+  const webSearchAvailable =
+    getServerCapability("search").provider !== "disabled";
+  const webToolsEnabled =
+    toolCallingEnabled && webSearchEnabled && webSearchAvailable;
   const documentTools = createDocumentTools({
     userId,
     messages,
@@ -638,10 +663,6 @@ export async function runChat(
     promptCacheStrategy?.kind === "openai"
       ? withOpenAIPromptCacheKey(providerOptions, promptCacheKeyForChat(chatId))
       : providerOptions;
-  const webSearchAvailable =
-    getServerCapability("search").provider !== "disabled";
-  const webToolsEnabled =
-    toolCallingEnabled && webSearchEnabled && webSearchAvailable;
   const systemParts = [
     modelConfig.systemPrompt,
     activePersonalization
@@ -698,7 +719,9 @@ export async function runChat(
     cancelRegistry.register(streamId, controller);
     try {
       const commitResult = commitChatTurn({
-        modelConfigId,
+        // A tier can win over a model the request named that no longer
+        // exists; the chat keeps whatever model it already had.
+        modelConfigId: requestedModelConfig ? modelConfigId : undefined,
         chatId,
         userId,
         projectId: resolvedProjectId,
@@ -709,6 +732,7 @@ export async function runChat(
         voiceSessionId: options.voiceSessionId,
         truncateFromMessageId,
         mcpServerIds: parsedRequest.mcpServerIds,
+        modelSelectionMode: parsedRequest.modelSelectionMode ?? undefined,
         ...(options.unattended
           ? {
               title: options.unattended.title,
@@ -1058,10 +1082,11 @@ export async function runChat(
       // errors are recorded by observeChatStream before conversion.
       onError: streamErrorText,
       messageMetadata: ({ part }) => {
+        const routingMetadata = routing ? { routing: routing.decision } : {};
         if (part.type === "start" && manualCompaction)
-          return { contextStatus: "manual-compacting" };
+          return { contextStatus: "manual-compacting", ...routingMetadata };
         if (part.type === "start" && imageGeneration)
-          return { imageGeneration };
+          return { imageGeneration, ...routingMetadata };
         if (part.type !== "finish") return undefined;
 
         const finishedAt = Date.now();
@@ -1155,6 +1180,7 @@ export async function runChat(
         }
 
         return {
+          ...routingMetadata,
           ...(!manualCompaction ? { stats } : {}),
           ...(contextCheckpoint ? { contextCheckpoint } : {}),
           ...(contextManager?.status
@@ -1238,6 +1264,7 @@ export async function runChat(
               ? { usage: completedGenerationUsage }
               : {}),
             ...(imageUsage.length > 0 ? { imageUsage } : {}),
+            ...(routing?.usage ? { routingUsage: routing.usage } : {}),
           });
           if (
             completed &&
@@ -1281,6 +1308,14 @@ export async function runChat(
             transient: true,
           });
         for (const status of pendingContextStatuses) emitContextStatus(status);
+        // The chip renders as soon as the decision exists, before any token,
+        // and the same decision is kept on the reply's metadata for reloads.
+        if (routing) {
+          writer.write({
+            type: ROUTING_DATA_TYPE,
+            data: routing.decision,
+          });
+        }
         emitInferenceActivity = (activity) => {
           writer.write({
             type: INFERENCE_ACTIVITY_DATA_TYPE,

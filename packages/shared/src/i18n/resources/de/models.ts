@@ -22,6 +22,40 @@ export const models = {
     sameAsChatModel: "Wie Chat-Modell",
     notInChat: "Nicht im Chat",
   },
+  routing: {
+    title: "Auto-Routing",
+    description:
+      "Ein Chat auf Auto nutzt für jede Nachricht die passende Stufe. Manuelle Chats behalten das im Composer gewählte Modell.",
+    enableTitle: "Jede Nachricht einordnen",
+    enableDescription:
+      "Der Router ordnet jede Nachricht ein und wählt ein Modell. Aus bleibt der Chat beim Modell aus dem Composer.",
+    notReady: "Wähle {{parts}}, bevor Auto läuft.",
+    decisionTitle: "Entscheidungsmodell",
+    decisionDescription:
+      "Ein kleines, schnelles Modell, das nur die Stufe bestimmt. Es muss Tools aufrufen können.",
+    needsTools: "Dieses Modell kann keine Tools aufrufen.",
+    notSet: "Nicht gesetzt",
+    tiers: {
+      easy: {
+        title: "Einfach",
+        description: "Kurze Antworten: Fakten, Übersetzungen, kleine Änderungen.",
+      },
+      medium: {
+        title: "Mittel",
+        description: "Mehrschrittige Aufgaben und Erklärungen.",
+      },
+      hard: {
+        title: "Schwer",
+        description: "Analyse, Planung und lange mehrteilige Aufgaben.",
+      },
+    },
+    testDescription:
+      "Eine Nachricht durch das Entscheidungsmodell schicken, ohne etwas zu speichern.",
+    testPlaceholder: "Nachricht zum Testen",
+    testAction: "Einordnen",
+    testResult: "{{tier}} · {{model}} · {{latency}} ms · {{confidence}}% sicher",
+    saveFailed: "Routing-Einstellungen konnten nicht gespeichert werden",
+  },
   item: {
     taskBadge: "Aufgabe",
     imageBadge: "Bild",

@@ -16,6 +16,12 @@ import type {
   ModelUserCredentialInput,
 } from "@/lib/model-config/schema";
 import { readReasoningOverride } from "@/lib/model-config/reasoning-override";
+import {
+  LEGACY_TASK_MODEL_ROLE,
+  assignModelRole,
+  clearRoleAssignmentsForModel,
+} from "@/lib/db/modelRoleAssignments";
+import { modelRole } from "@/lib/model-config/roles";
 
 export type { ModelConfigInput };
 export type ModelConfigRow = typeof modelConfigs.$inferSelect;
@@ -103,59 +109,17 @@ export async function getModelConfig(
   return row ?? null;
 }
 
-export function getTaskModelConfig(): ModelConfigRow | null {
-  return (
-    db
-      .select()
-      .from(modelConfigs)
-      .where(
-        and(
-          eq(modelConfigs.taskModel, true),
-          eq(modelConfigs.modelType, "chat"),
-        ),
-      )
-      .limit(1)
-      .get() ?? null
-  );
-}
-
 export type SetTaskModelResult =
   | { status: "updated"; modelConfig: ModelConfigRow | null }
   | { status: "not_found" }
   | { status: "per_user" };
 
+/**
+ * Kept for clients that still write the task model this way. The role
+ * registry is the source of truth, and `model_configs.task_model` follows it.
+ */
 export function setTaskModelConfig(id: string | null): SetTaskModelResult {
-  return db.transaction((tx) => {
-    const target = id
-      ? tx
-          .select()
-          .from(modelConfigs)
-          .where(eq(modelConfigs.id, id))
-          .limit(1)
-          .get()
-      : null;
-    if (id && (!target || target.modelType === "image"))
-      return { status: "not_found" };
-    // Task work (titles) has no single user to bill, so it needs a shared connection.
-    if (target?.credentialScope === "user") return { status: "per_user" };
-
-    tx.update(modelConfigs)
-      .set({ taskModel: false, updatedAt: new Date() })
-      .where(eq(modelConfigs.taskModel, true))
-      .run();
-
-    if (!target) return { status: "updated", modelConfig: null };
-
-    const updated = tx
-      .update(modelConfigs)
-      .set({ taskModel: true, updatedAt: new Date() })
-      .where(eq(modelConfigs.id, target.id))
-      .returning()
-      .get();
-    return updated
-      ? { status: "updated", modelConfig: updated }
-      : { status: "not_found" };
-  });
+  return assignModelRole(modelRole(LEGACY_TASK_MODEL_ROLE), id);
 }
 
 export async function createModelConfig(
@@ -217,14 +181,12 @@ export async function updateModelConfig(
   input: ModelConfigInput,
 ): Promise<ModelConfigRow | null> {
   return db.transaction((tx) => {
-    if (
-      !tx
-        .select({ id: modelConfigs.id })
-        .from(modelConfigs)
-        .where(eq(modelConfigs.id, id))
-        .get()
-    )
-      return null;
+    const existing = tx
+      .select()
+      .from(modelConfigs)
+      .where(eq(modelConfigs.id, id))
+      .get();
+    if (!existing) return null;
     if (input.modelType === "image" && input.enabled) {
       tx.update(modelConfigs)
         .set({ enabled: false, updatedAt: new Date() })
@@ -236,12 +198,18 @@ export async function updateModelConfig(
         )
         .run();
     }
+    // An image model or one per user cannot serve any role, so nothing may go
+    // on pointing at it.
+    const credentialScope = input.credentialScope ?? existing.credentialScope;
+    if (input.modelType === "image" || credentialScope === "user") {
+      clearRoleAssignmentsForModel(id, tx);
+    }
     return (
       tx
         .update(modelConfigs)
         .set({
           ...input,
-          ...(input.modelType === "image" || input.credentialScope === "user"
+          ...(input.modelType === "image" || credentialScope === "user"
             ? { taskModel: false }
             : {}),
           updatedAt: new Date(),

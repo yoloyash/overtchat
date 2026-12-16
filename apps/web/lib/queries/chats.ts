@@ -142,6 +142,8 @@ export type ChatMessagesPage = {
   scheduledTaskName?: string;
   /** The MCP servers the user chose for this chat, once they have. */
   mcpServerIds?: string[];
+  /** The difficulty tier the user chose, once they have. Absent on an older server. */
+  modelSelectionMode?: string | null;
 };
 
 /** Fetches one page of a chat's history, newest first. Null when the chat does not exist. */

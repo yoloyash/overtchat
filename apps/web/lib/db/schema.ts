@@ -14,12 +14,14 @@ import {
   CHAT_KINDS,
   SCHEDULED_TASK_RUN_STATUSES,
   SCHEDULED_TASK_RUN_TRIGGERS,
+  MODEL_SELECTION_MODES,
   type ChatGenerationStatus,
   type ChatKind,
   type ModelCapabilities,
   type ScheduledTaskRunStatus,
   type ScheduledTaskRunTrigger,
   type TaskSchedule,
+  type RoutingSettings,
 } from "@overtchat/shared";
 import {
   API_FORMAT_IDS,
@@ -496,6 +498,14 @@ export const chats = sqliteTable(
     // The name of the scheduled task whose run started this chat. Kept as
     // text so the chat still says where it came from once the task, or the
     // record of that run, is gone.
+    // How this chat picks its model. `manual` runs on `modelConfigId`; `auto`
+    // lets the server classify each turn and resolve it to a tier model.
+    // Every chat starts manual, which is exactly the old behavior.
+    modelSelectionMode: text("model_selection_mode", {
+      enum: MODEL_SELECTION_MODES,
+    })
+      .default("manual")
+      .notNull(),
     scheduledTaskName: text("scheduled_task_name"),
     // The MCP servers the user chose for this chat. Null until they choose,
     // and the chat then follows the servers they have on in their settings.
@@ -609,7 +619,9 @@ export const generationUsage = sqliteTable(
     messageId: text("message_id").references(() => messages.id, {
       onDelete: "set null",
     }),
-    context: text("context", { enum: ["chat", "title", "image"] })
+    context: text("context", {
+      enum: ["chat", "title", "image", "routing"],
+    })
       .default("chat")
       .notNull(),
     occurredAt: integer("occurred_at", { mode: "timestamp_ms" }).notNull(),
@@ -900,6 +912,9 @@ export const userModelPreferences = sqliteTable("user_model_preferences", {
   defaultModelId: text("default_model_id").references(() => modelConfigs.id, {
     onDelete: "set null",
   }),
+  // Auto routing: the decision model, the tier-to-model map, and the tool
+  // sub-model. Settings are per user and never a per-message choice.
+  routing: text("routing", { mode: "json" }).$type<RoutingSettings>(),
 });
 
 export const modelConfigs = sqliteTable(
@@ -991,6 +1006,30 @@ export const modelConfigUserCredentials = sqliteTable(
     primaryKey({ columns: [table.modelConfigId, table.userId] }),
     index("model_config_user_credentials_userId_idx").on(table.userId),
   ],
+);
+
+/**
+ * The model a role resolves to. Roles are named slots rather than columns:
+ * the automated task that titles a chat, and the difficulty tiers a chat can
+ * carry. `role` is the primary key, so a role points at one model or none, and
+ * it is validated in code rather than by a CHECK constraint — a row written by
+ * a newer build is skipped on read instead of breaking an older one.
+ *
+ * Deleting a model takes its assignments with it; nothing else may dangle.
+ */
+export const modelRoleAssignments = sqliteTable(
+  "model_role_assignments",
+  {
+    role: text("role").primaryKey(),
+    modelConfigId: text("model_config_id")
+      .notNull()
+      .references(() => modelConfigs.id, { onDelete: "cascade" }),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .$onUpdate(() => /* @__PURE__ */ new Date())
+      .notNull(),
+  },
+  (table) => [index("model_role_assignments_modelConfigId_idx").on(table.modelConfigId)],
 );
 
 export const mcpServers = sqliteTable("mcp_servers", {

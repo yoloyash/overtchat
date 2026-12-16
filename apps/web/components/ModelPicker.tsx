@@ -8,7 +8,7 @@ import type {
   ModelReasoningControls,
   ModelReasoningLevel,
 } from "@overtchat/shared";
-import { Brain, Check, ChevronDown, Loader2 } from "lucide-react";
+import { Brain, Check, ChevronDown, Loader2, Sparkles } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ModelSearch } from "@/components/ModelSearch";
 import { ModelBrandIcon } from "@/components/ModelBrandIcon";
@@ -25,6 +25,12 @@ interface Props {
   models: PublicModelConfig[] | null;
   selectedId: string;
   onSelect: (id: string) => void;
+  /** Whether this chat follows the router instead of the model named here. */
+  autoSelected?: boolean;
+  onSelectAuto?: () => void;
+  /** Auto needs the capability and a configured router; both are checked here. */
+  autoAvailable?: boolean;
+  autoUnavailableReason?: string;
   reasoningControls?: ModelReasoningControls;
   reasoningLevel: ChatReasoningLevel;
   onSelectReasoningLevel: (level: ChatReasoningLevel) => void;
@@ -48,6 +54,10 @@ export function ModelPicker({
   models,
   selectedId,
   onSelect,
+  autoSelected = false,
+  onSelectAuto,
+  autoAvailable = false,
+  autoUnavailableReason,
   reasoningControls,
   reasoningLevel,
   onSelectReasoningLevel,
@@ -69,11 +79,13 @@ export function ModelPicker({
 
   const label = loading
     ? t("common.states.loading")
-    : selected
-      ? selected.label
-      : models && models.length > 0
-        ? t("app.modelPicker.selectModel")
-        : t("app.modelPicker.noModels");
+    : autoSelected
+      ? t("app.modelPicker.auto")
+      : selected
+        ? selected.label
+        : models && models.length > 0
+          ? t("app.modelPicker.selectModel")
+          : t("app.modelPicker.noModels");
 
   const filteredModels = useMemo(() => {
     const list = models ?? [];
@@ -117,10 +129,14 @@ export function ModelPicker({
           />
         }
       >
-        <ModelBrandIcon
-          iconId={selected?.modelIconId ?? selected?.providerIconId}
-          className="size-4"
-        />
+        {autoSelected ? (
+          <Sparkles className="size-4" />
+        ) : (
+          <ModelBrandIcon
+            iconId={selected?.modelIconId ?? selected?.providerIconId}
+            className="size-4"
+          />
+        )}
         <span className="min-w-0 truncate text-foreground">{label}</span>
         {effectiveReasoningLevel && (
           <>
@@ -143,7 +159,7 @@ export function ModelPicker({
               "p-1.5",
             )}
           >
-            {thinkingOptions.length > 0 && (
+            {thinkingOptions.length > 0 && !autoSelected && (
               <div className="mb-1 border-b px-1 pb-1.5">
                 <div className="flex items-center gap-1.5 px-1.5 py-1 text-xs font-medium text-muted-foreground">
                   <Brain className="size-3.5" />
@@ -225,6 +241,35 @@ export function ModelPicker({
               }
             />
 
+            {onSelectAuto ? (
+              <div className="mb-1 border-b pb-1">
+                <Menu.Item
+                  disabled={!autoAvailable}
+                  aria-label={t("app.modelPicker.auto")}
+                  aria-description={
+                    autoUnavailableReason ?? t("app.modelPicker.autoDescription")
+                  }
+                  onClick={onSelectAuto}
+                  className={cn(
+                    "flex min-h-10 cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[disabled]:cursor-not-allowed data-[disabled]:opacity-60",
+                    autoSelected && "bg-accent text-accent-foreground",
+                  )}
+                >
+                  <Sparkles className="size-4 shrink-0" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">
+                      {t("app.modelPicker.auto")}
+                    </span>
+                    <span className="block truncate text-[11px] text-muted-foreground">
+                      {autoUnavailableReason ?? t("app.modelPicker.autoDescription")}
+                    </span>
+                  </span>
+                  <span className="flex size-4 shrink-0 items-center justify-center">
+                    {autoSelected && <Check className="size-3.5" />}
+                  </span>
+                </Menu.Item>
+              </div>
+            ) : null}
             <div>
               {filteredModels.length === 0 ? (
                 <div className="px-2 py-6 text-center text-xs text-muted-foreground">

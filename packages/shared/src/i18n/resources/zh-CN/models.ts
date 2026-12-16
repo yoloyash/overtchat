@@ -22,6 +22,40 @@ export const models: Translation["models"] = {
     sameAsChatModel: "与对话模型相同",
     notInChat: "未在对话中启用",
   },
+  routing: {
+    title: "自动路由",
+    description:
+      "设为自动的会话会按每条消息的难度使用相应档位。手动会话仍使用输入框中选定的模型。",
+    enableTitle: "为每条消息路由",
+    enableDescription:
+      "路由器会判断每条消息并选出模型。关闭后，会话仍使用输入框中选定的模型。",
+    notReady: "启用自动前，请选择 {{parts}}。",
+    decisionTitle: "决策模型",
+    decisionDescription:
+      "只负责判断档位的小型快速模型，必须支持工具调用。",
+    needsTools: "该模型不支持工具调用。",
+    notSet: "未设置",
+    tiers: {
+      easy: {
+        title: "简单",
+        description: "简短回答：事实、翻译、小幅修改。",
+      },
+      medium: {
+        title: "中等",
+        description: "多步骤任务与解释。",
+      },
+      hard: {
+        title: "困难",
+        description: "分析、规划以及较长的多部分工作。",
+      },
+    },
+    testDescription:
+      "把一条消息送进决策模型试跑一次，不会保存任何内容。",
+    testPlaceholder: "用于测试的消息",
+    testAction: "判断",
+    testResult: "{{tier}} · {{model}} · {{latency}} 毫秒 · {{confidence}}% 置信",
+    saveFailed: "无法保存路由设置",
+  },
   item: {
     taskBadge: "任务",
     imageBadge: "图像",

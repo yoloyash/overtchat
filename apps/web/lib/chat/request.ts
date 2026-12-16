@@ -1,7 +1,10 @@
 import { safeValidateUIMessages, type UIMessage } from "ai";
 import {
   REASONING_EFFORTS,
+  MODEL_SELECTION_MODES,
+  isModelSelectionMode,
   readOpenUIAction,
+  type ModelSelectionMode,
   type OpenUIAction,
   IMAGE_SIZES, IMAGE_QUALITIES, type ImageGenerationOptions,
   type ChatReasoningLevel,
@@ -59,6 +62,11 @@ const ChatRequestEnvelopeSchema = z.object({
     .array(z.string().trim().min(1).max(200))
     .max(MAX_CHAT_MCP_SERVERS)
     .optional(),
+  // How the user chose to pick this chat's model: `manual` runs the model the
+  // client names, `auto` lets the server route each turn. Absent keeps what
+  // the chat had, and a value this server does not know is ignored rather
+  // than rejected, so a newer client still works here.
+  modelSelectionMode: z.enum(MODEL_SELECTION_MODES).nullish(),
   documentsSupported: z.boolean().optional().default(false),
   codeExecutionSupported: z.boolean().optional().default(false),
   // The client shows an email a model wrote as a card the user sends from.
@@ -107,6 +115,8 @@ export interface ParsedChatRequest {
   calendarEnabled?: boolean;
   /** Absent when the client made no choice for the chat. */
   mcpServerIds?: string[];
+  /** Absent when the client made no choice; null clears the chat's mode. */
+  modelSelectionMode?: ModelSelectionMode | null;
   documentsSupported?: boolean;
   codeExecutionSupported?: boolean;
   gmailComposeSupported?: boolean;
@@ -143,6 +153,7 @@ export function chatRequestFingerprint({
   gmailEnabled = false,
   calendarEnabled = false,
   mcpServerIds,
+  modelSelectionMode,
   documentsSupported = false,
   codeExecutionSupported = false,
   gmailComposeSupported = false,
@@ -175,6 +186,7 @@ export function chatRequestFingerprint({
         // Left out when off, so requests from before it existed hash the same.
         ...(scheduledTasksSupported ? { scheduledTasksSupported } : {}),
         ...(mcpServerIds ? { mcpServerIds } : {}),
+        ...(modelSelectionMode ? { modelSelectionMode } : {}),
         imageGeneration,
         timeZone: timeZone ?? null,
         projectId: projectId ?? null,
@@ -248,6 +260,7 @@ export async function parseChatRequest(
     throw new ChatRequestError("Invalid interactive UI action");
   }
   const { searchEnabled } = envelope.data;
+  const modelSelectionMode = readSelectionMode(envelope.data.modelSelectionMode);
   const forceSearch = envelope.data.forceSearch ?? searchEnabled ?? false;
   return {
     messages: validated.data,
@@ -265,6 +278,7 @@ export async function parseChatRequest(
     ...(envelope.data.mcpServerIds
       ? { mcpServerIds: [...new Set(envelope.data.mcpServerIds)] }
       : {}),
+    ...(modelSelectionMode !== undefined ? { modelSelectionMode } : {}),
     documentsSupported: envelope.data.documentsSupported,
     codeExecutionSupported: envelope.data.codeExecutionSupported,
     gmailComposeSupported: envelope.data.gmailComposeSupported,
@@ -277,6 +291,19 @@ export async function parseChatRequest(
     temporary: envelope.data.temporary,
     responseStyle: envelope.data.responseStyle,
   };
+}
+
+/**
+ * Reads the selection mode a request asks the chat to carry. `null` clears it
+ * back to manual, a known mode sets it, and anything else is treated as if the
+ * client had said nothing, never as an error.
+ */
+function readSelectionMode(
+  requested: string | null | undefined,
+): ModelSelectionMode | null | undefined {
+  if (requested === null) return null;
+  if (requested === undefined) return undefined;
+  return isModelSelectionMode(requested) ? requested : undefined;
 }
 
 function legacyChatRequestAction({

@@ -36,6 +36,8 @@ import {
 import { motionClasses } from "@/lib/motion";
 import type { useSpeech } from "@/lib/useSpeech";
 import { ChatFindBar } from "./ChatFindBar";
+import { RoutingChip } from "./RoutingChip";
+import { readMessageRouting } from "@/lib/chat/routing/message";
 import { MessageBubble } from "./MessageBubble";
 import { QuoteSelectionButton } from "./QuoteSelectionButton";
 import { useChatFind } from "./useChatFind";
@@ -74,6 +76,7 @@ export function MessageList({
   onQuote,
   onEdit,
   onReconnect,
+  routingModelLabel,
 }: {
   messages: UIMessage[];
   streaming: boolean;
@@ -105,6 +108,8 @@ export function MessageList({
   onQuote?: (text: string) => void;
   onEdit: (id: string, text: string, files: FileUIPart[]) => void;
   onReconnect: () => void;
+  /** Names the model Auto chose, when the picker knows it. */
+  routingModelLabel?: (modelConfigId: string) => string | null;
 }) {
   const { t } = useTranslation();
   const openuiStates = useMemo(() => collectOpenUIStates(messages), [messages]);
@@ -239,6 +244,7 @@ export function MessageList({
             const message = messages[item.index];
             if (message) {
               const isLast = item.index === messages.length - 1;
+              const routing = readMessageRouting(message);
               const savedContextStatus = (
                 message.metadata as Record<string, unknown> | undefined
               )?.contextStatus;
@@ -264,6 +270,12 @@ export function MessageList({
               );
               content = (
                 <>
+                  {message.role === "assistant" && routing ? (
+                    <RoutingChip
+                      decision={routing}
+                      modelLabel={routingModelLabel?.(routing.modelConfigId) ?? null}
+                    />
+                  ) : null}
                   {message.role === "assistant" && contextIndicator}
                   {!isManualCompactionMessage(message) && (
                     <MessageBubble

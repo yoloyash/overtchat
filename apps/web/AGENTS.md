@@ -229,7 +229,19 @@ Use the result as an update source, restore the application tables, and only
 then generate a migration.
 
 `instrumentation.ts` is the Node.js startup boundary for migrations, capability
-defaults, and maintenance. The production build uses standalone output; add
+defaults, and maintenance.
+
+Model roles live in `lib/model-config/roles.ts`: the code owns the id list, the
+database only stores which model an id points at (`model_role_assignments`, one
+row per role). A role added to or removed from the registry is a migration
+concern, so keep ids stable and treat an unknown stored id as unassigned.
+The only role is `title`, a task role that generates chat titles. A chat carries
+`chats.model_selection_mode` (`manual` or `auto`); in auto the router resolves
+the turn's tier from the user's routing settings (`lib/chat/routing/`), streams
+the decision as a `data-routing` part, stores it on the assistant message, and
+records the decision model's spend as a `generation_usage` row with
+`context = 'routing'`. `model_configs.task_model` is only a mirror for bundled
+clients and is never the source of truth. The production build uses standalone output; add
 runtime files that imports cannot trace to `next.config.ts`.
 
 ## Client conventions

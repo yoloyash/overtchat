@@ -32,9 +32,11 @@ import {
   type ImageGenerationOptions,
   type ChatReasoningLevel,
   type ChatRequestAction,
+  type ModelSelectionMode,
 } from "@overtchat/shared";
 import { useSelectedModel } from "@/lib/model-config/client";
 import { useModelConfigs } from "@/lib/queries/modelConfigs";
+import { useRoutingSettings } from "@/lib/queries/routing";
 import { useOptionalProject } from "@/lib/queries/projects";
 import { ProjectSaveProvider } from "@/components/projects/ProjectSaveContext";
 import { useProjectFiles } from "@/lib/queries/project-files";
@@ -158,6 +160,8 @@ interface Props {
   initialModelId?: string | null;
   /** The MCP servers the user chose for this chat, once they have. */
   initialMcpServerIds?: string[];
+  /** The difficulty tier the user chose for this chat, once they have. */
+  initialModelSelectionMode?: ModelSelectionMode | null;
   isNew?: boolean;
   projectId?: string | null;
   /** The scheduled task whose run started this chat, when one did. */
@@ -179,6 +183,7 @@ export function ChatArea({
   initialMessageCursor,
   initialModelId,
   initialMcpServerIds,
+  initialModelSelectionMode,
   isNew,
   projectId,
   scheduledTaskName,
@@ -600,6 +605,17 @@ export function ChatArea({
     [availableMcpServers, mcpChoice, mcpChoiceSupported],
   );
 
+  // Auto is a row in the model picker: the chat carries whichever model the
+  // router picks per turn, and the model named beside it is only the fallback.
+  const autoChoiceSupported =
+    capabilitiesData?.capabilities.autoRouting === true;
+  const { data: routingSettings } = useRoutingSettings(autoChoiceSupported);
+  const autoAvailable =
+    autoChoiceSupported && routingSettings?.configured === true;
+  const [selectionMode, setSelectionMode] = useState<ModelSelectionMode>(
+    initialModelSelectionMode ?? "manual",
+  );
+
   const requestBody = (
     action: ChatRequestAction,
     forceSearch = false,
@@ -621,6 +637,8 @@ export function ChatArea({
     calendarEnabled: connectorRequested("calendar"),
     // Sent once the user has chosen for this chat, which then keeps it.
     ...(mcpChoice ? { mcpServerIds: mcpChoice } : {}),
+    // Sent once the chat is set to Auto or back; older servers ignore it.
+    ...(autoChoiceSupported ? { modelSelectionMode: selectionMode } : {}),
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     chatId,
     clientRequestId: generateId(),
@@ -987,6 +1005,8 @@ export function ChatArea({
   }
 
   function handleSelectModelAfterVoice(modelId: string) {
+    // Choosing a model is choosing manual; Auto clears the moment a person picks.
+    setSelectionMode("manual");
     setSearchRequested(false);
     setOpenuiRequested(false);
     setImageOptions(undefined);
@@ -1175,6 +1195,14 @@ export function ChatArea({
       onToggleMcpServer={(id) =>
         setMcpChoice(toggleChatMcpServer(mcpServers, id))
       }
+      autoSelected={selectionMode === "auto"}
+      onSelectAuto={() => setSelectionMode("auto")}
+      autoAvailable={autoAvailable}
+      autoUnavailableReason={
+        autoChoiceSupported && !autoAvailable
+          ? t("chat.composer.autoUnavailable")
+          : undefined
+      }
       chatQueue={
         awaitingAdmission
           ? { ...chatQueue, messages: chatQueue.messages.slice(1) }
@@ -1306,6 +1334,9 @@ export function ChatArea({
             }
             onEdit={handleEdit}
             onReconnect={handleReconnect}
+            routingModelLabel={(id) =>
+              models?.find((model) => model.id === id)?.label ?? null
+            }
           />
 
           <div className="px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">

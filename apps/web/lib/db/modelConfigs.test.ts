@@ -53,6 +53,12 @@ raw.exec(`
   CREATE UNIQUE INDEX model_configs_taskModel_idx
     ON model_configs (task_model)
     WHERE task_model = true;
+  CREATE TABLE model_role_assignments (
+    role TEXT PRIMARY KEY NOT NULL,
+    model_config_id TEXT NOT NULL REFERENCES model_configs(id) ON DELETE CASCADE,
+    updated_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer))
+  );
+  CREATE INDEX model_role_assignments_modelConfigId_idx ON model_role_assignments (model_config_id);
   CREATE TABLE user (id TEXT PRIMARY KEY NOT NULL);
   CREATE TABLE model_config_user_credentials (
     model_config_id TEXT NOT NULL REFERENCES model_configs(id) ON DELETE CASCADE,
@@ -66,13 +72,16 @@ raw.exec(`
 `);
 
 let modelConfigDb: typeof import("./modelConfigs");
+let roleDb: typeof import("./modelRoleAssignments");
 
 beforeAll(async () => {
   modelConfigDb = await import("./modelConfigs");
+  roleDb = await import("./modelRoleAssignments");
 });
 
 beforeEach(() => {
   raw.exec(`
+    DELETE FROM model_role_assignments;
     DELETE FROM model_configs;
     INSERT INTO model_configs (id, label, base_url, model, enabled)
     VALUES
@@ -206,14 +215,14 @@ describe("task model assignment", () => {
         taskModel: true,
       },
     });
-    expect(modelConfigDb.getTaskModelConfig()?.id).toBe("hidden-model");
+    expect(roleDb.getRoleModelConfig("title")?.id).toBe("hidden-model");
   });
 
   it("atomically replaces the previous assignment", () => {
     modelConfigDb.setTaskModelConfig("chat-model");
     modelConfigDb.setTaskModelConfig("hidden-model");
 
-    expect(modelConfigDb.getTaskModelConfig()?.id).toBe("hidden-model");
+    expect(roleDb.getRoleModelConfig("title")?.id).toBe("hidden-model");
     expect(
       raw
         .prepare(
@@ -229,7 +238,7 @@ describe("task model assignment", () => {
     expect(modelConfigDb.setTaskModelConfig("missing")).toEqual({
       status: "not_found",
     });
-    expect(modelConfigDb.getTaskModelConfig()?.id).toBe("chat-model");
+    expect(roleDb.getRoleModelConfig("title")?.id).toBe("chat-model");
   });
 
   it("clears back to the active chat model fallback", () => {
@@ -239,7 +248,7 @@ describe("task model assignment", () => {
       status: "updated",
       modelConfig: null,
     });
-    expect(modelConfigDb.getTaskModelConfig()).toBeNull();
+    expect(roleDb.getRoleModelConfig("title")).toBeNull();
   });
 
   it("returns to fallback when the assigned model is deleted", async () => {
@@ -247,7 +256,33 @@ describe("task model assignment", () => {
 
     await modelConfigDb.deleteModelConfig("hidden-model");
 
-    expect(modelConfigDb.getTaskModelConfig()).toBeNull();
+    expect(roleDb.getRoleModelConfig("title")).toBeNull();
+  });
+});
+
+describe("task role assignment rules", () => {
+  beforeEach(() => {
+    raw.exec(
+      "INSERT INTO model_configs (id, label, base_url, model, enabled) VALUES ('second-model', 'Second', 'https://example.test/v1', 'second', true)",
+    );
+  });
+
+  it("refuses a per-user model and leaves the role as it was", () => {
+    roleDb.setRoleModelConfig("title", "chat-model");
+    raw.exec(
+      "UPDATE model_configs SET credential_scope = 'user' WHERE id = 'second-model'",
+    );
+    expect(roleDb.setRoleModelConfig("title", "second-model")).toEqual({
+      status: "per_user",
+    });
+    expect(roleDb.getRoleModelConfig("title")?.id).toBe("chat-model");
+  });
+
+  it("skips a role this build no longer knows", () => {
+    expect(roleDb.setRoleModelConfig("tier_deep", "second-model")).toEqual({
+      status: "unknown_role",
+    });
+    expect(roleDb.getRoleModelConfig("tier_deep")).toBeNull();
   });
 });
 
@@ -274,7 +309,7 @@ describe("image model selection", () => {
     expect((await modelConfigDb.getModelConfig("chat-model"))?.enabled).toBe(
       true,
     );
-    expect(modelConfigDb.getTaskModelConfig()?.id).toBe("chat-model");
+    expect(roleDb.getRoleModelConfig("title")?.id).toBe("chat-model");
     await modelConfigDb.updateModelConfig(first.id, input);
     expect((await modelConfigDb.getModelConfig(second.id))?.enabled).toBe(
       false,
@@ -317,7 +352,7 @@ describe("image model selection", () => {
   it("clears a task assignment when a chat model becomes an image model", async () => {
     modelConfigDb.setTaskModelConfig("chat-model");
     await modelConfigDb.updateModelConfig("chat-model", input);
-    expect(modelConfigDb.getTaskModelConfig()).toBeNull();
+    expect(roleDb.getRoleModelConfig("title")).toBeNull();
     expect(modelConfigDb.getImageModelConfig()?.id).toBe("chat-model");
   });
 });
@@ -413,7 +448,7 @@ describe("per-user credentials", () => {
 
   it("never makes a per-user model the task model", async () => {
     expect(modelConfigDb.setTaskModelConfig("chat-model")).toEqual({ status: "per_user" });
-    expect(modelConfigDb.getTaskModelConfig()).toBeNull();
+    expect(roleDb.getRoleModelConfig("title")).toBeNull();
 
     raw.exec("UPDATE model_configs SET credential_scope = 'shared' WHERE id = 'chat-model'");
     expect(modelConfigDb.setTaskModelConfig("chat-model").status).toBe("updated");
@@ -426,7 +461,7 @@ describe("per-user credentials", () => {
       credentialScope: "user",
     });
     expect((await modelConfigDb.updateModelConfig("chat-model", input))?.taskModel).toBe(false);
-    expect(modelConfigDb.getTaskModelConfig()).toBeNull();
+    expect(roleDb.getRoleModelConfig("title")).toBeNull();
   });
 });
 

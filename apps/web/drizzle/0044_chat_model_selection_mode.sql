@@ -1,0 +1,1 @@
+ALTER TABLE `chats` ADD `model_selection_mode` text DEFAULT 'manual' NOT NULL;

@@ -232,6 +232,24 @@ function messageRows(chatId: string) {
     .orderBy(sql`${messages}.rowid`);
 }
 
+/**
+ * The metadata of the chat's latest reply, or null when it has none. Used to
+ * reuse a routed decision when a reply is regenerated or the chat continues,
+ * so re-running a turn does not re-classify it.
+ */
+export function lastAssistantMetadata(
+  chatId: string,
+): Record<string, unknown> | null {
+  const row = db
+    .select({ metadata: messages.metadata })
+    .from(messages)
+    .where(and(eq(messages.chatId, chatId), eq(messages.role, "assistant")))
+    .orderBy(sql`${messages}.rowid DESC`)
+    .limit(1)
+    .get();
+  return row?.metadata ?? null;
+}
+
 export async function getMessages(chatId: string): Promise<UIMessage[]> {
   return (await messageRows(chatId)).map(toUIMessage);
 }

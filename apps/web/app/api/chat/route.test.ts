@@ -225,7 +225,9 @@ vi.mock("@/lib/db/personalization", () => ({
 vi.mock("@/lib/title", () => ({
   ensureChatTitle: mocks.ensureChatTitle,
 }));
-vi.mock("@/lib/providers/catalog", () => ({
+vi.mock("@/lib/providers/catalog", async (importOriginal) => ({
+  // The schema imports the provider id list, so the stub has to keep it.
+  ...(await importOriginal<typeof import("@/lib/providers/catalog")>()),
   getProvider: mocks.getProvider,
   modelIconForModel: mocks.modelIconForModel,
 }));

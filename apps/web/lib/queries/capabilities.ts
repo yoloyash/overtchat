@@ -13,6 +13,8 @@ interface PublicCapabilitiesResponse {
     chatForking?: boolean;
     /** Absent on a server from before a chat could choose its MCP servers. */
     chatMcpServers?: boolean;
+    /** Absent on a server from before a chat could follow the router. */
+    autoRouting?: boolean;
     /** Absent on a server from before scheduled tasks. */
     scheduledTasks?: boolean;
     voice: VoiceCapability;

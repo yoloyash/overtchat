@@ -295,6 +295,27 @@
       "when": 1796949501176,
       "tag": "0041_chat_unread",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "6",
+      "when": 1797047762605,
+      "tag": "0042_model_routing_tiers",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "6",
+      "when": 1797304366200,
+      "tag": "0043_drop_chat_difficulty_tier",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "6",
+      "when": 1797304390818,
+      "tag": "0044_chat_model_selection_mode",
+      "breakpoints": true
     }
   ]
 }

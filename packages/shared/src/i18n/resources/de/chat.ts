@@ -15,7 +15,14 @@ export const chat = {
     scheduledTitle: "Gestartet durch die geplante Aufgabe „{{name}}“",
     scheduledLabel: "Geplante Aufgabe: {{name}}",
   },
+  routing: {
+    chip: "Auto · {{tier}}",
+    tier: { easy: "Einfach", medium: "Mittel", hard: "Schwer" },
+    fallback: "ausgewichen",
+    rough: "geschätzt",
+  },
   composer: {
+    autoUnavailable: "Auto braucht ein Entscheidungsmodell und Stufen unter Einstellungen → Modelle → Routing.",
     resumeVoicePlaceholder: "Sprachunterhaltung fortsetzen",
     replyPlaceholder: "Antworten…",
     messagePlaceholderWithProject:

@@ -62,6 +62,28 @@ describe("chat request parsing", () => {
     expect(chatRequestFingerprint({ ...unchosen, mcpServerIds: [] })).not.toBe(chatRequestFingerprint(unchosen));
     await expect(parseChatRequest(request({ ...validBody, mcpServerIds: "home" }))).rejects.toBeInstanceOf(ChatRequestError);
   });
+  it("takes a model selection mode and ignores anything else", async () => {
+    const unchosen = await parseChatRequest(request(validBody));
+    expect(unchosen).not.toHaveProperty("modelSelectionMode");
+
+    const chosen = await parseChatRequest(
+      request({ ...validBody, modelSelectionMode: "auto" }),
+    );
+    expect(chosen.modelSelectionMode).toBe("auto");
+    // The mode is part of the request, so a retry in another mode is not a duplicate.
+    expect(
+      chatRequestFingerprint({ ...unchosen, modelSelectionMode: "auto" }),
+    ).not.toBe(chatRequestFingerprint(unchosen));
+
+    // A mode this build does not know is a client bug, not a newer feature:
+    // reject it instead of silently running the turn in manual mode.
+    for (const modelSelectionMode of ["tier_deep", "AUTO"]) {
+      await expect(
+        parseChatRequest(request({ ...validBody, modelSelectionMode })),
+      ).rejects.toBeInstanceOf(ChatRequestError);
+    }
+  });
+
   it("validates image options and binds them to the idempotency fingerprint", async () => {
     const initial = await parseChatRequest(request({ ...validBody, imageGeneration: { size: "1024x1024", quality: "low" } }));
     expect(initial.imageGeneration).toEqual({ size: "1024x1024", quality: "low" });

@@ -14,7 +14,14 @@ export const chat = {
     scheduledTitle: "Started by the scheduled task “{{name}}”",
     scheduledLabel: "Scheduled task: {{name}}",
   },
+  routing: {
+    chip: "Auto · {{tier}}",
+    tier: { easy: "Easy", medium: "Medium", hard: "Hard" },
+    fallback: "fell back",
+    rough: "guessed",
+  },
   composer: {
+    autoUnavailable: "Auto needs a decision model and tiers in Settings → Models → Routing.",
     resumeVoicePlaceholder: "Resume voice to continue",
     replyPlaceholder: "Reply…",
     messagePlaceholderWithProject: "Message… / for commands, # for project files",

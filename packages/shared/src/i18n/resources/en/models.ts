@@ -22,6 +22,40 @@ export const models = {
     sameAsChatModel: "Same as chat model",
     notInChat: "Not in chat",
   },
+  routing: {
+    title: "Auto routing",
+    description:
+      "A chat set to Auto runs each message on the tier that fits it. Manual chats keep the model picked in the composer.",
+    enableTitle: "Route each message",
+    enableDescription:
+      "The router classifies every message and picks a model for it. Off, chats run on the model picked in the composer.",
+    notReady: "Choose {{parts}} before Auto can run.",
+    decisionTitle: "Decision model",
+    decisionDescription:
+      "A small, fast model that only picks the tier. It must be able to call tools.",
+    needsTools: "This model cannot call tools.",
+    notSet: "Not set",
+    tiers: {
+      easy: {
+        title: "Easy",
+        description: "Short answers: facts, translations, small edits.",
+      },
+      medium: {
+        title: "Medium",
+        description: "Multi-step tasks and explanations.",
+      },
+      hard: {
+        title: "Hard",
+        description: "Analysis, planning, and long multi-part work.",
+      },
+    },
+    testDescription:
+      "Send one message through the decision model without saving anything.",
+    testPlaceholder: "Message to test",
+    testAction: "Classify",
+    testResult: "{{tier}} · {{model}} · {{latency}} ms · {{confidence}}% confident",
+    saveFailed: "Could not save the routing settings",
+  },
   item: {
     taskBadge: "Task",
     imageBadge: "Image",

@@ -52,6 +52,7 @@ import {
 } from "../SettingsRows";
 import { HealthBadge } from "./HealthBadge";
 import { motionClasses } from "@/lib/motion";
+import { RoutingSection } from "./RoutingSection";
 
 const ACTIVE_CHAT_MODEL = "__active-chat-model__";
 
@@ -247,6 +248,8 @@ export function ModelsPanel() {
           </SettingsRow>
         </SettingsSection>
       )}
+
+      {models.length > 0 && <RoutingSection models={models} />}
 
       {models.length > 0 && (
         <div className="flex flex-col gap-3 @2xl:flex-row @2xl:items-center @2xl:justify-between">

@@ -181,6 +181,56 @@ export function useSetTaskModel() {
   });
 }
 
+/** One role and the model it points at, or null when nobody assigned it. */
+export interface ModelRoleRow {
+  role: string;
+  kind: "task" | "tier";
+  modelConfigId: string | null;
+}
+
+export function useModelRoles() {
+  return useQuery({
+    queryKey: modelConfigKeys.roles(),
+    queryFn: async (): Promise<ModelRoleRow[]> => {
+      const r = await fetch(apiUrl("/api/model-configs/roles"), {
+        headers: adminHeaders(),
+      });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const json = (await r.json()) as { roles: ModelRoleRow[] };
+      return json.roles;
+    },
+  });
+}
+
+/** Points a role at a model, or clears it with a null id. */
+export function useSetModelRole() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      role,
+      modelConfigId,
+    }: {
+      role: string;
+      modelConfigId: string | null;
+    }) => {
+      const r = await fetch(
+        apiUrl(`/api/model-configs/roles/${encodeURIComponent(role)}`),
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", ...adminHeaders() },
+          body: JSON.stringify({ modelConfigId }),
+        },
+      );
+      if (!r.ok) {
+        const j = (await r.json().catch(() => ({}))) as { error?: string };
+        throw new Error(j.error ?? `HTTP ${r.status}`);
+      }
+    },
+    onSuccess: () => invalidateAll(qc),
+  });
+}
+
+
 export type ModelHealth =
   | { ok: true; elapsedMs: number }
   | { ok: false; error: string; elapsedMs: number };

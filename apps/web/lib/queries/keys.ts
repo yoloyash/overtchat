@@ -113,6 +113,8 @@ export const modelConfigKeys = {
   health: (id: string) => [...modelConfigKeys.all(), "health", id] as const,
   credentials: (id: string) =>
     [...modelConfigKeys.all(), "credentials", id] as const,
+  roles: () => [...modelConfigKeys.all(), "roles"] as const,
+  routing: () => [...modelConfigKeys.all(), "routing"] as const,
 };
 
 export const modelPreferenceKeys = {

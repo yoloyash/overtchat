@@ -147,5 +147,7 @@ function chatAreaProps(
     initialMessageCursor: page.nextCursor,
     scheduledTaskName: page.scheduledTaskName,
     initialMcpServerIds: page.mcpServerIds,
+    initialModelSelectionMode:
+      page.modelSelectionMode === "auto" ? ("auto" as const) : null,
   };
 }
