@@ -51,6 +51,7 @@ import {
 } from "@/lib/queries/scheduledTasks";
 import { useTheme } from "@/lib/theme";
 import { useAppActive } from "@/lib/useAppActive";
+import { useWindowControlsInset } from "@/lib/windowControls";
 import { toastError } from "@/lib/toast";
 import { useChatActions } from "@/components/chat/useChatActions";
 import { AgentsDrawer } from "./AgentsDrawer";
@@ -164,6 +165,7 @@ export function AppDrawer({
   // that is no longer on screen: opening the drawer asks what is new, and so
   // does coming back to an app whose drawer was left open.
   const appActive = useAppActive();
+  const windowControls = useWindowControlsInset();
   const reading = open && appActive;
   useEffect(() => {
     if (!reading) return;
@@ -318,7 +320,15 @@ export function AppDrawer({
   }
 
   return (
-    <SafeAreaView edges={["top", "bottom"]} style={[styles.root, { backgroundColor: colors.card }]}>
+    <SafeAreaView
+      edges={["top", "bottom"]}
+      // The drawer's top-left corner is the window's: its first row starts
+      // below an iPad's window controls.
+      style={[
+        styles.root,
+        { backgroundColor: colors.card, paddingTop: windowControls.top },
+      ]}
+    >
       {isAdmin && (
         <DrawerModeToggle
           mode={mode}
