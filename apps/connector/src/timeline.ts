@@ -17,6 +17,7 @@ import {
   type AgentRuntimeEnvelope,
   type AgentRuntimeSnapshot,
   type AgentSessionSync,
+  limitSnapshotRows,
   omitSnapshotImageData,
   reconcileAgentRuntimeSnapshot,
   windowAgentSnapshot,
@@ -704,9 +705,9 @@ export class ConnectorTimelineStore {
         events.push(parsed.envelope);
         tailBytes += Buffer.byteLength(`${line}\n`);
       }
-      // A timeline saved before tool results dropped their image bytes is
-      // rewritten without them the first time it is read.
-      const bounded = omitSnapshotImageData(snapshot);
+      // A timeline saved before tool results dropped their image bytes, or
+      // before rows had a size limit, is rewritten the first time it is read.
+      const bounded = limitSnapshotRows(omitSnapshotImageData(snapshot));
       const repair = unterminatedFinalRecord || bounded !== snapshot;
       snapshot = bounded;
       const state: TimelineState = {

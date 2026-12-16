@@ -31,6 +31,8 @@ import {
   agentProviderMetadata,
   isAgentProviderId,
   isAgentProviderNotice,
+  limitRuntimeEventRows,
+  limitTranscriptRows,
   omitRuntimeEventImageData,
   omitTranscriptImageData,
   reconcileSubmittedUserMessages,
@@ -229,6 +231,11 @@ function wait(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
+/** A provider's rows as the transcript keeps them. */
+function transcriptRows(messages: unknown[]): unknown[] {
+  return limitTranscriptRows(omitTranscriptImageData(messages));
+}
+
 function messageRole(message: unknown): string | null {
   return message && typeof message === "object" &&
     typeof Reflect.get(message, "role") === "string"
@@ -416,7 +423,7 @@ export class AgentSessionRuntime {
     client.onEvent((event) => {
       if (this.adapter.sessionMoveEvent?.(event)) void this.checkMovedSession();
       // Before the event reaches the transcript, a client or the timeline.
-      event = omitRuntimeEventImageData(event);
+      event = limitRuntimeEventRows(omitRuntimeEventImageData(event));
       // Provider-native reset/branch commands explicitly replace history. This
       // adapter signal stays internal; clients receive an ordinary full snapshot.
       if (event.type === "overtchat_history_replace" && Array.isArray(event.messages)) {
@@ -1253,7 +1260,7 @@ export class AgentSessionRuntime {
     const { messages } = await this.client.getMessages();
     this.messages = reconcileSubmittedUserMessages(
       this.messages,
-      omitTranscriptImageData(messages),
+      transcriptRows(messages),
     );
     await this.refreshState();
   }
@@ -2434,11 +2441,11 @@ export class AgentRuntimeRegistry {
           .then((commands) => runtimeCommands(adapter, commands))
           .catch(() => runtimeCommands(adapter, [])),
       ]);
-    const provided = omitTranscriptImageData(messageData.messages);
+    const provided = transcriptRows(messageData.messages);
     return {
       state,
       messages: transcript && !hydrateHistory
-        ? omitTranscriptImageData(transcript)
+        ? transcriptRows(transcript)
         : reconcileSubmittedUserMessages(transcript ?? [], provided),
       submissionHistory: provided,
       models,
