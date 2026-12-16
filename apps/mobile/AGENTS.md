@@ -129,6 +129,13 @@ landscape. From 840 points of width the drawer is a sidebar beside the content
 that `SidebarButton` hides and brings back, and conversations keep to the
 reading column in `src/lib/layout.ts`.
 
+On iPadOS 26 and later an app in a resizable window has the system's window
+controls over its top-left corner, and the safe area does not include them. A
+native header moves its buttons aside by itself. Anything drawn in JavaScript
+at that corner (the drawer header's button, the drawer's first row) takes its
+offset from `useWindowControlsInset` in `src/lib/windowControls.ts`, which
+reads the local module in `modules/window-controls`.
+
 Navigation headers and safe-area behavior are owned by Expo Router. Android
 drawer behavior currently relies on `predictiveBackGestureEnabled: false` in
 `app.json`; test gestures and system-bar insets before changing navigation.

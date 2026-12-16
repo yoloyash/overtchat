@@ -6,8 +6,11 @@ import { SidebarButton } from "@/components/drawer/SidebarButton";
 import { useWideLayout } from "@/lib/layout";
 import { useTabletSidebarPinned } from "@/lib/sidebarPref";
 import { useTheme } from "@/lib/theme";
+import { useWindowControlsInset } from "@/lib/windowControls";
 
 export { RouteErrorBoundary as ErrorBoundary } from "@/components/RouteErrorBoundary";
+
+const SIDEBAR_WIDTH = 300;
 
 export default function DrawerLayout() {
   const { t } = useTranslation();
@@ -16,12 +19,19 @@ export default function DrawerLayout() {
   const tabletSidebarPinned = useTabletSidebarPinned();
   // Beside the content on a wide screen, unless the user has hidden it.
   const sidebarPinned = wide && tabletSidebarPinned;
+  // An iPad's window controls cover the window's top-left corner. That is
+  // the header's button unless the sidebar stands there instead.
+  const windowControls = useWindowControlsInset();
+  const headerInset = Math.max(
+    0,
+    windowControls.left - (sidebarPinned ? SIDEBAR_WIDTH : 0),
+  );
   return (
     <Drawer
       screenOptions={{
         drawerType: sidebarPinned ? "permanent" : "front",
         swipeEdgeWidth: sidebarPinned ? 0 : 32,
-        drawerStyle: { backgroundColor: colors.card, width: 300 },
+        drawerStyle: { backgroundColor: colors.card, width: SIDEBAR_WIDTH },
         overlayColor: sidebarPinned ? "transparent" : "rgba(0,0,0,0.4)",
         headerStyle: { backgroundColor: colors.background },
         headerTintColor: colors.foreground,
@@ -29,6 +39,7 @@ export default function DrawerLayout() {
         // The library's own labels for these two are English only.
         overlayAccessibilityLabel: t("sidebar.mobile.closeMenu"),
         headerLeft: ({ tintColor }) => <SidebarButton tintColor={tintColor} />,
+        headerLeftContainerStyle: { paddingLeft: headerInset },
       }}
       // Android Back returns to the screen the user came from, so leaving an
       // agent conversation lands on the list or chat that opened it.
