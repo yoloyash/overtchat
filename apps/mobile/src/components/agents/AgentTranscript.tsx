@@ -44,6 +44,7 @@ import { useFormatLocale } from "@/components/I18nProvider";
 import { MarkdownBody } from "@/components/chat/MarkdownBody";
 import { record, text } from "@/lib/agents/model";
 import { createTranscriptStabilizer } from "@/lib/agents/transcript";
+import { readingColumn } from "@/lib/layout";
 import { useTheme } from "@/lib/theme";
 import type { useSpeech } from "@/lib/useSpeech";
 import { AgentForkMenu } from "./AgentForkMenu";
@@ -411,7 +412,10 @@ export function AgentTranscript({
       return (
         <Animated.View
           entering={disclosing && item.type === "activity" ? revealWork : undefined}
-          style={{ paddingTop: rowSpacing(item, items[position - 1]) }}
+          style={[
+            readingColumn,
+            { paddingTop: rowSpacing(item, items[position - 1]) },
+          ]}
         >
           {runHeaderVisible && position === activeTurnStart && (
             <View style={{ paddingBottom: item.type === "activity" ? 10 : 18 }}>
@@ -794,8 +798,8 @@ function ImplementPlanButton({
 
 const styles = StyleSheet.create({
   content: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 20 },
-  tail: { gap: 12, paddingTop: 12 },
-  history: { alignItems: "center", gap: 6, paddingBottom: 16 },
+  tail: { ...readingColumn, gap: 12, paddingTop: 12 },
+  history: { ...readingColumn, alignItems: "center", gap: 6, paddingBottom: 16 },
   actions: {
     flexDirection: "row",
     alignItems: "center",

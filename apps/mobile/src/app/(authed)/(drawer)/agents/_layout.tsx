@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { Stack } from "expo-router";
-import { DrawerToggleButton } from "expo-router/build/react-navigation/drawer";
+import { SidebarButton } from "@/components/drawer/SidebarButton";
 import { useTheme } from "@/lib/theme";
 
 export { RouteErrorBoundary as ErrorBoundary } from "@/components/RouteErrorBoundary";
@@ -28,7 +28,7 @@ export default function AgentsLayout() {
         name="index"
         options={{
           title: t("agents.mobile.newSession.title"),
-          headerLeft: () => <DrawerToggleButton tintColor={colors.foreground} accessibilityLabel={t("sidebar.mobile.openMenu")} />,
+          headerLeft: () => <SidebarButton tintColor={colors.foreground} />,
         }}
       />
       <Stack.Screen name="history" options={{ title: t("agents.history.title") }} />

@@ -86,7 +86,8 @@
         }
       ],
       "expo-notifications",
-      "./plugins/withAndroidGradleHeap"
+      "./plugins/withAndroidGradleHeap",
+      "./plugins/withAndroidTabletRotation"
     ],
     "experiments": {
       "typedRoutes": true,

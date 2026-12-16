@@ -91,6 +91,7 @@ import { useChatMessages } from "@/lib/queries/chatMessages";
 import { fetchAgentConnections } from "@/lib/queries/agents";
 import { hasSeveralAgentFolders, recentAgentSetups } from "@/lib/agents/setups";
 import { writeAgentDraft } from "@/lib/agents/drafts";
+import { composerColumn } from "@/lib/layout";
 import { useModelConfigs } from "@/lib/queries/modelConfigs";
 import { useOptionalProject } from "@/lib/queries/projects";
 import type { ChatListItem } from "@/lib/queries/chats";
@@ -1417,6 +1418,7 @@ const styles = StyleSheet.create({
   emptyTitle: { fontSize: 24, textAlign: "center" },
   emptySub: { fontSize: 14, textAlign: "center" },
   composerWrap: {
+    ...composerColumn,
     paddingHorizontal: 12,
     paddingTop: 8,
     gap: 8,

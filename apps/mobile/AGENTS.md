@@ -120,6 +120,15 @@ replaces every part of the message being written with a new object, so rows
 drawn from parts compare them by content (`src/lib/equal.ts`), and handlers
 passed to memoized children go through `useStableEvent`.
 
+`orientation` stays `portrait` in `app.json`. That keeps iPhones and Android
+phones in portrait from the launch screen on, while iPads rotate regardless.
+`plugins/withAndroidTabletRotation.js` lifts the lock on Android screens 600dp
+and wider as the activity starts. Judge a tablet by the screen's shortest
+side, never by the app's window: a window loses the taskbar's height in
+landscape. From 840 points of width the drawer is a sidebar beside the content
+that `SidebarButton` hides and brings back, and conversations keep to the
+reading column in `src/lib/layout.ts`.
+
 Navigation headers and safe-area behavior are owned by Expo Router. Android
 drawer behavior currently relies on `predictiveBackGestureEnabled: false` in
 `app.json`; test gestures and system-bar insets before changing navigation.
