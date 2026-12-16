@@ -51,6 +51,7 @@ export const common = {
     exitFullscreen: "Exit fullscreen",
     copyTable: "Copy table",
     copyTableAsMarkdown: "Copy table as Markdown",
+    copyAsMarkdown: "Copy as Markdown",
     copyTableAsCsv: "Copy table as CSV",
     copyTableAsTsv: "Copy table as TSV",
     downloadTable: "Download table",

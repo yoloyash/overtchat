@@ -8,20 +8,17 @@ import type { CodeExecutionFile } from "@overtchat/shared";
 const mocks = vi.hoisted(() => ({
   props: undefined as unknown,
   openURL: vi.fn(() => Promise.resolve()),
-  copy: vi.fn(async (_text: string) => true),
   save: vi.fn(),
 }));
 
-vi.mock("expo-clipboard", () => ({ setStringAsync: mocks.copy }));
-vi.mock("@/lib/toast", () => ({ toastSuccess: vi.fn(), toastError: vi.fn() }));
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock("react-i18next", () => {
+  // One function for every call, as the real hook returns while the language is unchanged.
+  const t = (key: string) => key;
+  return { useTranslation: () => ({ t }) };
+});
 vi.mock("react-native", () => ({
   Linking: { openURL: mocks.openURL },
   Text: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
-  View: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
-  Pressable: ({ children, onPress }: { children?: ReactNode; onPress: () => void }) =>
-    <button onClick={onPress}>{children}</button>,
-  StyleSheet: { create: (value: unknown) => value },
 }));
 vi.mock("react-native-enriched-markdown", () => ({
   EnrichedMarkdownText: (props: unknown) => {
@@ -61,7 +58,6 @@ beforeEach(() => {
   root = createRoot(container);
   mocks.openURL.mockClear();
   mocks.save.mockClear();
-  mocks.copy.mockClear();
 });
 
 afterEach(() => act(() => root.unmount()));
@@ -81,37 +77,32 @@ const image = (url: string, altText: string) =>
 const link = (url: string, label: string) =>
   ({ kind: "link", id: "l", placement: "root", url, label, title: "" }) as const;
 
-const codeBlock = (language: string, code: string, isComplete = true) =>
-  ({ kind: "code", id: "c", placement: "root", language, code, isComplete }) as const;
-
-it("enables native selection on finished replies without replacing their link handling", () => {
-  const props = render(<MarkdownBody text="[site](https://example.org)" variant="reply" />);
+it("lets a finished reply be selected, and a held block be copied, with its links still opening", () => {
+  const props = render(<MarkdownBody text="[site](https://example.org)" selectable />);
   expect(props.selectable).toBe(true);
+  expect(props.enableBlockContextMenu).toBe(true);
   props.onLinkPress!({ url: "https://example.org" });
   expect(mocks.openURL).toHaveBeenCalledWith("https://example.org");
-  expect(render(<MarkdownBody text="Streaming" variant="reply" streaming />).selectable).toBe(false);
-  expect(render(<MarkdownBody text="Thinking" variant="thinking" />).selectable).toBe(false);
 });
 
-it("copies hard-wrapped prose separately and keeps the original native code block", async () => {
-  const line = "This is a longer line from a draft that the model split at a fixed width";
-  const list = `- ${line}\n  stays indented.`;
-  const signature = `${line}\n-- \nSam`;
-  const original = `Hello,\n\n${line}\nwhile writing it.\n\n${list}\n\n${signature}`;
-  const props = render(<MarkdownBody text="" variant="reply" />);
-  expect(props.renderers!.code!(codeBlock("python", original))).toBeUndefined();
-  expect(props.renderers!.code!(codeBlock("text", original, false))).toBeUndefined();
-  expect(props.renderers!.code!(codeBlock("", "Hello,\nThanks,\nSam"))).toBeUndefined();
-  show(props.renderers!.code!(codeBlock("text", original)));
-  expect((mocks.props as EnrichedMarkdownTextProps).markdown).toBe(`\`\`\`text\n${original}\n\`\`\``);
+it("keeps selection off while a reply is written, and where nothing asks for it", () => {
+  for (const props of [
+    render(<MarkdownBody text="Streaming" selectable streaming />),
+    render(<MarkdownBody text="Thinking" variant="thinking" />),
+    render(<MarkdownBody text="Body" />),
+  ]) {
+    expect(props.selectable).toBe(false);
+    expect(props.enableBlockContextMenu).toBe(false);
+  }
+});
 
-  const action = container.querySelector("button") as unknown as HTMLButtonElement;
-  expect(action.textContent).toBe("chat.mobile.messages.copyAsProse");
-  await act(async () => action.click());
-  expect(mocks.copy).toHaveBeenCalledExactlyOnceWith(
-    `Hello,\n\n${line} while writing it.\n\n${list}\n\n${signature}`,
-  );
-  expect(action.textContent).toBe("chat.mobile.messages.copyAsProse");
+it("names the copy menus from the catalog and leaves the Markdown copy out of a selection", () => {
+  const props = render(<MarkdownBody text="Text" selectable />);
+  expect(props.selectionMenuConfig).toEqual({
+    copy: { label: "common.actions.copy" },
+    copyAsMarkdown: { enabled: false, label: "common.markdown.copyAsMarkdown" },
+    copyImageUrl: { enabled: false },
+  });
 });
 
 it("turns a citation into a link that opens its source", () => {
