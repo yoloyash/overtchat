@@ -162,15 +162,22 @@ export class AgentSessionStream {
       ) {
         throw new Error(i18n.t("agents.mobile.errors.invalidSession"));
       }
-      commit(
-        replicaFromOpenResult(
+      let opened: AgentSessionReplica;
+      try {
+        opened = replicaFromOpenResult(
           {
             ...(data.snapshot ? { snapshot: data.snapshot } : {}),
             ...(isAgentSessionSync(data.sync) ? { sync: data.sync } : {}),
           },
           this.replica,
-        ),
-      );
+        );
+      } catch (error) {
+        // The same cursor would be answered with the same events again, so
+        // the retry reads the session whole.
+        if (this.replica?.cursor) this.replica = { ...this.replica, cursor: null };
+        throw error;
+      }
+      commit(opened);
       const params = new URLSearchParams({ sync: "1", state: "1" });
       if (this.replica?.cursor)
         params.set("after", formatAgentRuntimeCursor(this.replica.cursor));
