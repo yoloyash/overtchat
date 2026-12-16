@@ -276,7 +276,7 @@ function DocumentBody({
         {source ? (
           <CodeBlock code={document.content} language={sourceLanguage(document)} streaming={writing} />
         ) : (
-          <MarkdownBody text={document.content} />
+          <MarkdownBody text={document.content} selectable />
         )}
         {document.type === "mermaid" ? (
           <Text style={[styles.note, { color: colors.mutedForeground, fontFamily: fonts.sansRegular }]}>

@@ -26,7 +26,7 @@ vi.mock("react-native", () => {
 vi.mock("react-native-popover-view", () => ({
   default: ({ children, isVisible }: { children: ReactNode; isVisible: boolean }) =>
     isVisible ? <div>{children}</div> : null,
-  PopoverPlacement: { TOP: "top", BOTTOM: "bottom" },
+  PopoverPlacement: { TOP: "top" },
 }));
 
 import { MessageActions } from "./MessageActions";
@@ -104,46 +104,29 @@ it("leaves handoff out where the reader cannot start an agent", async () => {
   expect(button(HAND_OFF_LABEL)).toBeNull();
 });
 
-it("lists the fork in a reply's long-press menu", async () => {
-  const onSelect = vi.fn();
-  const onClose = vi.fn();
-  await render(
-    <MessageMenu
-      from={null}
-      visible
-      actions={["copy", "regenerate", "fork"]}
-      placement="bottom"
-      onSelect={onSelect}
-      onClose={onClose}
-    />,
-  );
-
-  const item = [...container.querySelectorAll("button")].find(
-    (candidate) => candidate.textContent === FORK_LABEL,
-  );
-  await act(async () => item!.click());
-  expect(onSelect).toHaveBeenCalledExactlyOnceWith("fork");
-  expect(onClose).toHaveBeenCalledOnce();
+it("copies the whole reply from its toolbar", async () => {
+  const onCopy = vi.fn();
+  await render(<MessageActions copied={false} onCopy={onCopy} />);
+  await act(async () => button("Copy message")!.click());
+  expect(onCopy).toHaveBeenCalledOnce();
 });
 
-it("lists handoff in a reply's long-press menu", async () => {
+it("keeps copy and edit in the menu for the user's own message", async () => {
   const onSelect = vi.fn();
   const onClose = vi.fn();
   await render(
     <MessageMenu
       from={null}
       visible
-      actions={["copy", "regenerate", "handOff"]}
-      placement="bottom"
+      actions={["copy", "edit"]}
       onSelect={onSelect}
       onClose={onClose}
     />,
   );
 
-  const item = [...container.querySelectorAll("button")].find(
-    (candidate) => candidate.textContent === HAND_OFF_LABEL,
-  );
-  await act(async () => item!.click());
-  expect(onSelect).toHaveBeenCalledExactlyOnceWith("handOff");
+  const items = [...container.querySelectorAll("button")];
+  expect(items.map((item) => item.textContent)).toEqual(["Copy", "Edit"]);
+  await act(async () => items[1].click());
+  expect(onSelect).toHaveBeenCalledExactlyOnceWith("edit");
   expect(onClose).toHaveBeenCalledOnce();
 });

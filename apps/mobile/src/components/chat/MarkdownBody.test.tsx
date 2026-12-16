@@ -11,6 +11,11 @@ const mocks = vi.hoisted(() => ({
   save: vi.fn(),
 }));
 
+vi.mock("react-i18next", () => {
+  // One function for every call, as the real hook returns while the language is unchanged.
+  const t = (key: string) => key;
+  return { useTranslation: () => ({ t }) };
+});
 vi.mock("react-native", () => ({
   Linking: { openURL: mocks.openURL },
   Text: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
@@ -71,6 +76,34 @@ const image = (url: string, altText: string) =>
   ({ kind: "image", id: "i", placement: "root", url, altText, title: "", occurrenceId: "o" }) as const;
 const link = (url: string, label: string) =>
   ({ kind: "link", id: "l", placement: "root", url, label, title: "" }) as const;
+
+it("lets a finished reply be selected, and a held block be copied, with its links still opening", () => {
+  const props = render(<MarkdownBody text="[site](https://example.org)" selectable />);
+  expect(props.selectable).toBe(true);
+  expect(props.enableBlockContextMenu).toBe(true);
+  props.onLinkPress!({ url: "https://example.org" });
+  expect(mocks.openURL).toHaveBeenCalledWith("https://example.org");
+});
+
+it("keeps selection off while a reply is written, and where nothing asks for it", () => {
+  for (const props of [
+    render(<MarkdownBody text="Streaming" selectable streaming />),
+    render(<MarkdownBody text="Thinking" variant="thinking" />),
+    render(<MarkdownBody text="Body" />),
+  ]) {
+    expect(props.selectable).toBe(false);
+    expect(props.enableBlockContextMenu).toBe(false);
+  }
+});
+
+it("names the copy menus from the catalog and leaves the Markdown copy out of a selection", () => {
+  const props = render(<MarkdownBody text="Text" selectable />);
+  expect(props.selectionMenuConfig).toEqual({
+    copy: { label: "common.actions.copy" },
+    copyAsMarkdown: { enabled: false, label: "common.markdown.copyAsMarkdown" },
+    copyImageUrl: { enabled: false },
+  });
+});
 
 it("turns a citation into a link that opens its source", () => {
   const props = render(

@@ -609,7 +609,7 @@ const TranscriptItem = memo(function TranscriptItem({
     case "assistant_text":
       return (
         <View>
-          <MarkdownBody math={false} text={item.text} />
+          <MarkdownBody math={false} text={item.text} selectable={!active} />
           {actions}
         </View>
       );
@@ -691,7 +691,7 @@ const TranscriptItem = memo(function TranscriptItem({
                 .map((part) => text(part.text))
                 .join("\n")
             : "";
-      return body ? <MarkdownBody math={false} text={body} /> : null;
+      return body ? <MarkdownBody math={false} text={body} selectable /> : null;
     }
   }
 });

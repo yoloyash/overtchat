@@ -50,8 +50,10 @@ Advanced MCP and agent workspace setup can open the matching web settings page.
   run returned replaces an image, or a line that is only its link, through
   `renderers`. Tables and code blocks pan sideways in native scrollers, so
   keep `MarkdownBody` out of any `Pressable`: on Android a `Pressable` that
-  takes the touch keeps every later move from them. A reply's long press is a
-  gesture-handler gesture for that reason (`ReplyText` in `MessageBubble`).
+  takes the touch keeps every later move from them. `selectable` turns on
+  native text selection and the copy menu a held table or code block opens;
+  both need the long press, so a reply's actions are buttons under it and
+  nothing around a selectable body listens for one.
 - `MessageList` stays at its end through `src/lib/chat/endFollower.ts`, which
   holds whether the list follows and moves it each time the content is laid
   out at a new height. Leave FlashList's `autoscrollToBottomThreshold` off: it

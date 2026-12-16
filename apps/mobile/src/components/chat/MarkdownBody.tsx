@@ -1,10 +1,12 @@
 import { memo, useCallback, useMemo } from "react";
+import { useTranslation } from "react-i18next";
 import { Linking, Text } from "react-native";
 import {
   EnrichedMarkdownText,
   type LinkPressEvent,
   type MarkdownRenderers,
   type MarkdownStyle,
+  type TextSelectionMenuConfig,
 } from "react-native-enriched-markdown";
 import { codeFileLinkName, type CodeExecutionFile } from "@overtchat/shared";
 import { useTheme } from "@/lib/theme";
@@ -42,6 +44,7 @@ export const MarkdownBody = memo(function MarkdownBody({
   codeFiles = NO_FILES,
   streaming = false,
   math = true,
+  selectable = false,
 }: {
   text: string;
   variant?: Variant;
@@ -52,11 +55,19 @@ export const MarkdownBody = memo(function MarkdownBody({
   streaming?: boolean;
   /** Read `$...$` and `$$...$$` as formulas. Thinking text never does. */
   math?: boolean;
+  /**
+   * The reader can select part of the text, and hold a table, code block or
+   * formula to copy it. Off while the text is still being written. Nothing
+   * around a selectable body may take its long press.
+   */
+  selectable?: boolean;
 }) {
   const { colors, fonts, radii, scheme } = useTheme();
   const { save } = useSaveFile();
+  const { t } = useTranslation();
 
   const formulas = math && variant !== "thinking";
+  const selects = selectable && !streaming;
   const shown = streaming && formulas ? holdTrailingDollar(text) : text;
   const markdown = useMemo(
     () => separateFileLinks(sourceLookup ? applyCitationsToMarkdown(shown, sourceLookup) : shown),
@@ -107,15 +118,27 @@ export const MarkdownBody = memo(function MarkdownBody({
     };
   }, [codeFiles, missingStyle]);
 
+  // The labels of the selection menu and of the menu a held block opens. The
+  // selection menu leaves out the Markdown copy: it would carry the citation
+  // scheme of a cited source's link.
+  const selectionMenuConfig = useMemo<TextSelectionMenuConfig>(
+    () => ({
+      copy: { label: t("common.actions.copy") },
+      copyAsMarkdown: { enabled: false, label: t("common.markdown.copyAsMarkdown") },
+      copyImageUrl: { enabled: false },
+    }),
+    [t],
+  );
+
   return (
     <EnrichedMarkdownText
       markdown={markdown}
       markdownStyle={markdownStyle}
       flavor="github"
       md4cFlags={formulas ? MD4C_FLAGS : MD4C_FLAGS_NO_MATH}
-      // The bubble around a reply owns long presses and copying.
-      selectable={false}
-      enableBlockContextMenu={false}
+      selectable={selects}
+      selectionMenuConfig={selectionMenuConfig}
+      enableBlockContextMenu={selects}
       enableLinkPreview={false}
       enableTaskListItemToggle={false}
       streamingAnimation={streaming}
