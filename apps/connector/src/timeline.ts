@@ -11,6 +11,8 @@ import {
 } from "node:fs/promises";
 import path from "node:path";
 import {
+  AGENT_SESSION_STATE_EVENT,
+  agentSessionStateChanges,
   applyAgentRuntimeEnvelope,
   isAgentRuntimeEnvelope,
   type AgentRuntimeCursor,
@@ -32,6 +34,8 @@ const FORMAT = 1;
 const COMMIT_DELAY_MS = 25;
 const MAX_TAIL_EVENTS = 500;
 const MAX_TAIL_BYTES = 8 * 1024 * 1024;
+/** A catch-up smaller than this is sent without weighing it against a reset. */
+const SMALL_CATCH_UP_BYTES = 64 * 1024;
 
 type CheckpointRecord = {
   format: 1;
@@ -58,7 +62,13 @@ type TimelineState = {
   snapshot: AgentRuntimeSnapshot;
   events: AgentRuntimeEnvelope[];
   tailBytes: number;
-  subscribers: Set<(envelope: AgentRuntimeEnvelope) => void>;
+  subscribers: Set<TimelineSubscriber>;
+};
+
+type TimelineSubscriber = {
+  deliver: (envelope: AgentRuntimeEnvelope) => void;
+  /** Whether it applies session state events; otherwise it is sent snapshots. */
+  stateEvents: boolean;
 };
 
 type PendingCommit = {
@@ -171,6 +181,36 @@ function canonicalizeCommit(
           : Date.now(),
     },
   };
+}
+
+function isStateEvent(envelope: AgentRuntimeEnvelope): boolean {
+  return (
+    envelope.type === "runtime_event" &&
+    envelope.data.type === AGENT_SESSION_STATE_EVENT
+  );
+}
+
+/**
+ * The snapshot a group of coalesced commits ends on, when the group changed
+ * only the session's state: every snapshot in it says its rows are the ones
+ * the timeline already has. A row count that disagrees means they drifted
+ * apart, and the snapshot is then taken whole, which puts that right.
+ */
+function stateOnlySnapshot(
+  group: PendingCommit[],
+  held: AgentRuntimeSnapshot,
+): AgentRuntimeSnapshot | null {
+  const last = group.at(-1)!.envelope;
+  if (
+    last.type !== "snapshot" ||
+    !group.every(
+      ({ envelope }) =>
+        envelope.type === "snapshot" && envelope.rows === "unchanged",
+    )
+  ) {
+    return null;
+  }
+  return last.data.messages.length === held.messages.length ? last.data : null;
 }
 
 /** Whether a snapshot shows nothing in progress. */
@@ -309,7 +349,7 @@ export class ConnectorTimelineStore {
         await this.writeCheckpoint(replacement);
         this.assertHealthy();
         this.states.set(sessionId, replacement);
-        this.notify(replacement, [envelope]);
+        this.notify(replacement, [envelope], [snapshot]);
         return {
           epoch: replacement.epoch,
           sequence: replacement.sequence,
@@ -336,7 +376,7 @@ export class ConnectorTimelineStore {
       state.snapshot = checkpoint.snapshot;
       state.events = checkpoint.events;
       state.tailBytes = checkpoint.tailBytes;
-      this.notify(state, [envelope]);
+      this.notify(state, [envelope], [reconciled]);
       return { epoch: state.epoch, sequence: state.sequence };
     });
   }
@@ -365,9 +405,11 @@ export class ConnectorTimelineStore {
     });
   }
 
+  /** `stateEvents` says whether the reader applies session state events. */
   async sync(
     sessionId: string,
     after?: AgentRuntimeCursor,
+    stateEvents = false,
   ): Promise<AgentSessionSync> {
     this.assertOpen();
     await this.flushPending(sessionId);
@@ -375,7 +417,7 @@ export class ConnectorTimelineStore {
     return this.enqueue(sessionId, async () => {
       const state = await this.requireState(sessionId);
       this.assertHealthy();
-      return this.syncState(state, after);
+      return this.syncState(state, after, stateEvents);
     });
   }
 
@@ -387,6 +429,7 @@ export class ConnectorTimelineStore {
     sessionId: string,
     providerSessionId: string,
     after?: AgentRuntimeCursor,
+    stateEvents = false,
   ): Promise<AgentSessionSync | null> {
     this.assertOpen();
     await this.flushPending(sessionId);
@@ -394,7 +437,7 @@ export class ConnectorTimelineStore {
     return this.enqueue(sessionId, async () => {
       const state = await this.load(sessionId);
       if (!state || state.providerSessionId !== providerSessionId) return null;
-      const sync = this.syncState(state, after);
+      const sync = this.syncState(state, after, stateEvents);
       if (!sync.reset && isResting(state.snapshot)) return sync;
       return {
         reset: true,
@@ -409,7 +452,8 @@ export class ConnectorTimelineStore {
   async subscribe(
     sessionId: string,
     after: AgentRuntimeCursor | undefined,
-    subscriber: (envelope: AgentRuntimeEnvelope) => void,
+    deliver: (envelope: AgentRuntimeEnvelope) => void,
+    stateEvents = false,
   ): Promise<{ sync: AgentSessionSync; unsubscribe: () => void }> {
     this.assertOpen();
     await this.flushPending(sessionId);
@@ -417,9 +461,10 @@ export class ConnectorTimelineStore {
     return this.enqueue(sessionId, async () => {
       const state = await this.requireState(sessionId);
       this.assertHealthy();
+      const subscriber = { deliver, stateEvents };
       state.subscribers.add(subscriber);
       return {
-        sync: this.syncState(state, after),
+        sync: this.syncState(state, after, stateEvents),
         unsubscribe: () => state.subscribers.delete(subscriber),
       };
     });
@@ -521,26 +566,41 @@ export class ConnectorTimelineStore {
       const results = await this.enqueue(sessionId, async () => {
         const state = await this.requireState(sessionId);
         const groups = coalesceCommits(batch.commits);
+        // One entry per group: what it committed, or null for nothing.
+        const committed: Array<AgentRuntimeEnvelope | null> = [];
         const canonical: AgentRuntimeEnvelope[] = [];
+        // The session after each canonical envelope.
+        const snapshots: AgentRuntimeSnapshot[] = [];
         let snapshot = state.snapshot;
         let sequence = state.sequence;
         for (const group of groups) {
           const source = group.at(-1)!.envelope;
+          const stateOnly = stateOnlySnapshot(group, snapshot);
+          const changes = stateOnly
+            ? agentSessionStateChanges(snapshot, stateOnly)
+            : null;
+          if (stateOnly && !changes) {
+            committed.push(null);
+            continue;
+          }
           const envelope = {
             epoch: state.epoch,
             sequence: ++sequence,
-            type: source.type,
+            type: changes ? "runtime_event" : source.type,
             // Runtime snapshots already own the complete display transcript.
             // Re-merging missing rows here can resurrect compacted/rewound work.
-            data: source.data,
+            data: changes ?? source.data,
           } as AgentRuntimeEnvelope;
           const nextSnapshot = applyAgentRuntimeEnvelope(snapshot, envelope);
           if (!nextSnapshot) {
             throw new Error("Unable to apply a Host Connector timeline event.");
           }
           snapshot = nextSnapshot;
+          committed.push(envelope);
           canonical.push(envelope);
+          snapshots.push(snapshot);
         }
+        if (canonical.length === 0) return { groups, committed };
 
         const serialized = canonical.map((envelope) =>
           serializeRecord({ format: FORMAT, type: "event", envelope }),
@@ -570,12 +630,12 @@ export class ConnectorTimelineStore {
         state.snapshot = next.snapshot;
         state.events = next.events;
         state.tailBytes = next.tailBytes;
-        this.notify(state, canonical);
-        return { groups, canonical };
+        this.notify(state, canonical, snapshots);
+        return { groups, committed };
       });
 
       results.groups.forEach((group, index) => {
-        const delivered = results.canonical[index]!;
+        const delivered = results.committed[index] ?? null;
         group.forEach((commit, groupIndex) =>
           commit.resolve(groupIndex === group.length - 1 ? delivered : null),
         );
@@ -594,7 +654,8 @@ export class ConnectorTimelineStore {
 
   private syncState(
     state: TimelineState,
-    after?: AgentRuntimeCursor,
+    after: AgentRuntimeCursor | undefined,
+    stateEvents: boolean,
   ): AgentSessionSync {
     const cursor = { epoch: state.epoch, sequence: state.sequence };
     const reset = (): AgentSessionSync => ({
@@ -623,14 +684,18 @@ export class ConnectorTimelineStore {
     ) {
       return reset();
     }
-    if (
-      events.reduce(
-        (bytes, event) => bytes + Buffer.byteLength(JSON.stringify(event)),
-        0,
-      ) >
-      8 * 1024 * 1024
-    )
-      return reset();
+    if (!stateEvents && events.some(isStateEvent)) return reset();
+    const eventBytes = events.reduce(
+      (bytes, event) => bytes + Buffer.byteLength(JSON.stringify(event)),
+      0,
+    );
+    if (eventBytes > 8 * 1024 * 1024) return reset();
+    // The tail can span many turns. A reader far enough behind is answered
+    // with the session itself once that is the smaller of the two.
+    if (eventBytes > SMALL_CATCH_UP_BYTES) {
+      const answer = reset();
+      if (eventBytes > Buffer.byteLength(JSON.stringify(answer))) return answer;
+    }
     return {
       reset: false,
       cursor,
@@ -847,14 +912,28 @@ export class ConnectorTimelineStore {
       : envelope;
   }
 
+  /** `snapshots` holds the session after each envelope. */
   private notify(
     state: TimelineState,
     envelopes: AgentRuntimeEnvelope[],
+    snapshots: AgentRuntimeSnapshot[],
   ): void {
-    for (const envelope of envelopes) {
+    for (const [index, envelope] of envelopes.entries()) {
+      const stateEvent = isStateEvent(envelope);
       for (const subscriber of state.subscribers) {
         try {
-          subscriber(this.clientEnvelope(envelope));
+          subscriber.deliver(
+            this.clientEnvelope(
+              stateEvent && !subscriber.stateEvents
+                ? {
+                    epoch: envelope.epoch,
+                    sequence: envelope.sequence,
+                    type: "snapshot",
+                    data: snapshots[index]!,
+                  }
+                : envelope,
+            ),
+          );
         } catch (error) {
           console.error("Host Connector timeline subscriber failed.", error);
         }

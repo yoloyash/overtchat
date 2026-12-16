@@ -234,7 +234,7 @@ describe("useAgentSession", () => {
     expect(onMount).toHaveBeenCalledTimes(1);
     expect(FakeEventSource.instances).toHaveLength(1);
     expect(FakeEventSource.instances[0]?.url).toBe(
-      "/api/agent-sessions/session/events?sync=1",
+      "/api/agent-sessions/session/events?sync=1&state=1",
     );
   });
 
@@ -281,6 +281,74 @@ describe("useAgentSession", () => {
       FakeEventSource.instances[1]?.onopen?.(new Event("open"));
     });
     expect(container.textContent).toBe("connected");
+  });
+
+  it("reads the session whole when a catch-up from its cursor cannot be applied", async () => {
+    const cursor = { epoch: "epoch", sequence: 1 };
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        Response.json({ sync: { reset: true, cursor, snapshot: snapshot() } }),
+      )
+      // The events skip a sequence, so they cannot follow the cursor.
+      .mockResolvedValueOnce(
+        Response.json({
+          sync: {
+            reset: false,
+            cursor: { epoch: "epoch", sequence: 3 },
+            events: [
+              {
+                epoch: "epoch",
+                sequence: 3,
+                type: "runtime_event",
+                data: { type: "turn_start" },
+              },
+            ],
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          sync: {
+            reset: true,
+            cursor: { epoch: "epoch", sequence: 3 },
+            snapshot: snapshot(),
+          },
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <StreamStatusProbe sessionId="session" />
+        </QueryClientProvider>,
+      );
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    await act(async () => {
+      FakeEventSource.instances[0]?.onerror?.(new Event("error"));
+      await vi.advanceTimersByTimeAsync(0);
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      await vi.advanceTimersByTimeAsync(1);
+    });
+
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
+      "/api/agent-sessions/session?state=1",
+      "/api/agent-sessions/session?state=1&after=epoch%3A1",
+      "/api/agent-sessions/session?state=1",
+    ]);
+    expect(FakeEventSource.instances.at(-1)?.url).toBe(
+      "/api/agent-sessions/session/events?sync=1&state=1&after=epoch%3A3",
+    );
   });
 
   it.each([401, 403, 404])(

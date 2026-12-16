@@ -201,6 +201,11 @@ runtime or persistence layer.
 Preserve cursor, epoch, and sequence reconciliation when changing the
 agent-session APIs or SSE client.
 
+A client that opens or subscribes with `state=1` receives a change that left
+the transcript rows alone as an `overtchat_session_state` event with the
+changed fields. A client that does not is sent a snapshot in its place; keep
+that path working, since the mobile app has no API-level gate.
+
 A command can have an unknown outcome when the connector disconnects. Do not
 automatically replay it unless the connector command journal makes that
 operation replay-safe.

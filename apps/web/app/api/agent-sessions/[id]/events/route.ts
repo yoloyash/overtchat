@@ -78,6 +78,8 @@ export async function GET(
   try {
     const supportsSessionSync =
       new URL(req.url).searchParams.get("sync") === "1";
+    // A client that does not ask for state events is sent snapshots instead.
+    const stateEvents = new URL(req.url).searchParams.get("state") === "1";
     const after =
       parseAgentRuntimeCursor(req.headers.get("last-event-id")) ??
       parseAgentRuntimeCursor(new URL(req.url).searchParams.get("after"));
@@ -132,6 +134,7 @@ export async function GET(
         enqueue({ type: "sync", sync });
       },
       () => closeStream(),
+      stateEvents,
     );
     if (aborted) {
       subscription.unsubscribe();

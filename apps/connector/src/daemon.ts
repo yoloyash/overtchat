@@ -627,6 +627,7 @@ export class ConnectorDaemon {
         const stored = await this.storedSessionSync(
           request.session,
           request.after,
+          request.stateEvents === true,
         );
         if (stored) return { sync: stored };
         await this.open(request.session);
@@ -634,6 +635,7 @@ export class ConnectorDaemon {
         const sync = await this.timelines.sync(
           request.session.sessionId,
           request.after,
+          request.stateEvents === true,
         );
         return { sync };
       }
@@ -679,6 +681,7 @@ export class ConnectorDaemon {
           request.session.sessionId,
           request.after,
           subscriber,
+          request.stateEvents === true,
         );
         if (!this.accepting) {
           unsubscribe();
@@ -799,6 +802,7 @@ export class ConnectorDaemon {
   private async storedSessionSync(
     descriptor: AgentDaemonSessionDescriptor,
     after: AgentRuntimeCursor | undefined,
+    stateEvents: boolean,
   ): Promise<AgentSessionSync | null> {
     const { sessionId } = descriptor;
     // A provider that could not start reports why through the open itself.
@@ -809,6 +813,7 @@ export class ConnectorDaemon {
       sessionId,
       descriptor.providerSessionId,
       after,
+      stateEvents,
     );
     // A provider that started meanwhile has newer state than the one read.
     if (!sync || this.registry.get(sessionId)) return null;
@@ -1196,9 +1201,9 @@ export class ConnectorDaemon {
     let operation: Promise<AgentRuntimeEnvelope | null>;
     try {
       operation = this.timelines.commit(sessionId, envelope).then((committed) => {
-        if (committed) {
-          this.publishSessionStatus(sessionId, capture.runtime);
-        }
+        // A state change that adds nothing to the timeline commits nothing,
+        // and can still change what the session list shows.
+        this.publishSessionStatus(sessionId, capture.runtime);
         return committed;
       });
     } catch (error) {

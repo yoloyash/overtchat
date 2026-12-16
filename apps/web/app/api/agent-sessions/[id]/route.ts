@@ -95,6 +95,9 @@ export async function GET(
       type: "open_session",
       session: daemonSession(authorized.owned),
       ...(after ? { after } : {}),
+      ...(new URL(req.url).searchParams.get("state") === "1"
+        ? { stateEvents: true }
+        : {}),
     });
     if (result.snapshot && result.snapshot.sessionId !== id) {
       throw new Error("The Host Connector opened a different session.");

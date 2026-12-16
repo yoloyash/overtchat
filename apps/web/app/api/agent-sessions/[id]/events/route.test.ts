@@ -107,9 +107,29 @@ describe("agent session event stream", () => {
       expect.any(Function),
       expect.any(Function),
       expect.any(Function),
+      // A client that does not ask for state events is sent snapshots.
+      false,
     );
     await reader.cancel();
     expect(mocks.unsubscribe).toHaveBeenCalled();
+  });
+
+  it("subscribes to state events for a client that asks for them", async () => {
+    const response = await GET(
+      new Request("http://server.test/events?sync=1&state=1"),
+      context,
+    );
+
+    expect(mocks.subscribeSession).toHaveBeenCalledWith(
+      "connector",
+      sessionDescriptor,
+      undefined,
+      expect.any(Function),
+      expect.any(Function),
+      expect.any(Function),
+      true,
+    );
+    await response.body!.cancel();
   });
 
   it("emits the connector-owned reconciliation before buffered live events", async () => {
