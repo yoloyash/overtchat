@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { i18n } from "@overtchat/shared/i18n";
 import {
   useMutation,
@@ -74,6 +74,47 @@ export function useReadChatReplies(chatId: string, watching: boolean) {
     // A look the server missed is reported again with the next list.
     void markChatSeen(client, chatId).catch(() => undefined);
   }, [chatId, client, unread]);
+}
+
+const ACTIVE_CHATS_POLL_MS = 2_000;
+
+async function fetchActiveChatIds(): Promise<string[]> {
+  const res = await authFetch(`${getApiBase()}/api/chats/active`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const json = (await res.json()) as { activeChatIds: string[] };
+  return json.activeChatIds;
+}
+
+/**
+ * Keeps a chat list that stays on screen in step with replies that end in
+ * chats nobody is on. A list that is opened asks what is new as it opens; a
+ * sidebar that never closes has no such moment. `watching` is true while that
+ * sidebar is in front of the person, and `openChatId` is the chat on screen:
+ * leaving a chat is when its reply can go on unwatched. The server is asked
+ * which chats are writing, again and again only while one is, and the list is
+ * read again when one stops.
+ */
+export function useChatReplyWatch(watching: boolean, openChatId: string | null) {
+  const client = useQueryClient();
+  const { data: activeChatIds, refetch } = useQuery({
+    queryKey: queryKeys.activeChats(),
+    queryFn: fetchActiveChatIds,
+    enabled: watching,
+    refetchInterval: (query) =>
+      (query.state.data?.length ?? 0) > 0 ? ACTIVE_CHATS_POLL_MS : false,
+    retry: false,
+  });
+  useEffect(() => {
+    if (watching) void refetch({ cancelRefetch: false });
+  }, [watching, openChatId, refetch]);
+
+  const writing = useRef<readonly string[]>([]);
+  useEffect(() => {
+    if (!activeChatIds) return;
+    const ended = writing.current.some((id) => !activeChatIds.includes(id));
+    writing.current = activeChatIds;
+    if (ended) void client.invalidateQueries({ queryKey: queryKeys.chats() });
+  }, [activeChatIds, client]);
 }
 
 export function useRenameChat() {
