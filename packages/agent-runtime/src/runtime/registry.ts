@@ -31,6 +31,8 @@ import {
   agentProviderMetadata,
   isAgentProviderId,
   isAgentProviderNotice,
+  omitRuntimeEventImageData,
+  omitTranscriptImageData,
   reconcileSubmittedUserMessages,
 } from "@overtchat/agent-bridge";
 import { agentProviderAdapter } from "@overtchat/agent-runtime/providers/registry";
@@ -413,6 +415,8 @@ export class AgentSessionRuntime {
 
     client.onEvent((event) => {
       if (this.adapter.sessionMoveEvent?.(event)) void this.checkMovedSession();
+      // Before the event reaches the transcript, a client or the timeline.
+      event = omitRuntimeEventImageData(event);
       // Provider-native reset/branch commands explicitly replace history. This
       // adapter signal stays internal; clients receive an ordinary full snapshot.
       if (event.type === "overtchat_history_replace" && Array.isArray(event.messages)) {
@@ -1247,7 +1251,10 @@ export class AgentSessionRuntime {
   private async hydrateHistory(): Promise<void> {
     if (this.refreshPromise) await this.refreshPromise;
     const { messages } = await this.client.getMessages();
-    this.messages = reconcileSubmittedUserMessages(this.messages, messages);
+    this.messages = reconcileSubmittedUserMessages(
+      this.messages,
+      omitTranscriptImageData(messages),
+    );
     await this.refreshState();
   }
 
@@ -2427,12 +2434,13 @@ export class AgentRuntimeRegistry {
           .then((commands) => runtimeCommands(adapter, commands))
           .catch(() => runtimeCommands(adapter, [])),
       ]);
+    const provided = omitTranscriptImageData(messageData.messages);
     return {
       state,
       messages: transcript && !hydrateHistory
-        ? transcript
-        : reconcileSubmittedUserMessages(transcript ?? [], messageData.messages),
-      submissionHistory: messageData.messages,
+        ? omitTranscriptImageData(transcript)
+        : reconcileSubmittedUserMessages(transcript ?? [], provided),
+      submissionHistory: provided,
       models,
       stats,
       commands,

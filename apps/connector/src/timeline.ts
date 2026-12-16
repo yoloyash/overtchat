@@ -17,6 +17,7 @@ import {
   type AgentRuntimeEnvelope,
   type AgentRuntimeSnapshot,
   type AgentSessionSync,
+  omitSnapshotImageData,
   reconcileAgentRuntimeSnapshot,
   windowAgentSnapshot,
   agentHistoryBefore,
@@ -669,7 +670,6 @@ export class ConnectorTimelineStore {
       let sequence = checkpoint.sequence;
       const events: AgentRuntimeEnvelope[] = [];
       let tailBytes = 0;
-      const repair = unterminatedFinalRecord;
       for (let index = 1; index < sourceLines.length; index += 1) {
         const line = sourceLines[index]!;
         const recoverableFinalRecord =
@@ -704,6 +704,11 @@ export class ConnectorTimelineStore {
         events.push(parsed.envelope);
         tailBytes += Buffer.byteLength(`${line}\n`);
       }
+      // A timeline saved before tool results dropped their image bytes is
+      // rewritten without them the first time it is read.
+      const bounded = omitSnapshotImageData(snapshot);
+      const repair = unterminatedFinalRecord || bounded !== snapshot;
+      snapshot = bounded;
       const state: TimelineState = {
         sessionId,
         providerSessionId: checkpoint.providerSessionId,

@@ -638,6 +638,85 @@ describe("connector session timeline", () => {
     });
   });
 
+  it("rewrites a timeline saved with tool result images without their bytes", async () => {
+    const bytes = "QUJD".repeat(8_192);
+    const { directory, file, store } = await createStore();
+    const initial = await store.openSession(
+      SESSION_ID,
+      PROVIDER_SESSION_ID,
+      snapshot(),
+    );
+    const attached = {
+      id: "asked",
+      role: "user",
+      content: [{ type: "image", mimeType: "image/png", data: bytes }],
+    };
+    // Written as a connector from before the bytes were left out wrote it.
+    const saved = store.commit(SESSION_ID, {
+      epoch: "provider-runtime",
+      sequence: 1,
+      type: "snapshot",
+      data: {
+        ...snapshot(),
+        messages: [
+          attached,
+          {
+            role: "toolResult",
+            toolCallId: "call-1",
+            toolName: "Read",
+            content: [
+              { type: "text", text: "Read screen.png" },
+              {
+                type: "image",
+                source: { type: "base64", media_type: "image/png", data: bytes },
+              },
+            ],
+            timestamp: 1,
+          },
+        ],
+      },
+    });
+    await store.flush(SESSION_ID);
+    await saved;
+    await commit(store, {
+      type: "tool_execution_end",
+      toolCallId: "call-2",
+      toolName: "Read",
+      result: {
+        content: [{ type: "image", mimeType: "image/jpeg", data: bytes }],
+      },
+      overtchatRecordedAt: 2,
+    });
+    await store.close();
+    const before = (await stat(file)).size;
+    expect(before).toBeGreaterThan(bytes.length * 3);
+
+    const restored = await reopen(directory);
+    const sync = await restored.storedSync(SESSION_ID, PROVIDER_SESSION_ID);
+    expect(sync).toMatchObject({
+      reset: true,
+      cursor: { epoch: initial.epoch, sequence: 2 },
+    });
+    expect(sync?.reset && sync.snapshot.messages).toEqual([
+      attached,
+      expect.objectContaining({
+        toolCallId: "call-1",
+        content: [
+          { type: "text", text: "Read screen.png" },
+          { type: "image", mimeType: "image/png" },
+        ],
+      }),
+      expect.objectContaining({
+        toolCallId: "call-2",
+        content: [{ type: "image", mimeType: "image/jpeg" }],
+      }),
+    ]);
+    // Only the image a person attached is still on disk.
+    const after = (await stat(file)).size;
+    expect(after).toBeGreaterThan(bytes.length);
+    expect(after).toBeLessThan(bytes.length * 2);
+  });
+
   it("does not duplicate plain provider history across repeated resumes", async () => {
     const { store } = await createStore();
     const messages = [

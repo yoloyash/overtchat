@@ -59,6 +59,13 @@ const text = (content) => {
   return content.filter((part) => part && part.type === "text" && typeof part.text === "string")
     .map((part) => part.text).join("\n").trim();
 };
+// A tool's images are recorded by type; their bytes stay out of the transcript.
+const imageMarkers = (content) => Array.isArray(content)
+  ? content.filter((part) => part && part.type === "image").map((part) => {
+      const mimeType = part.source && part.source.media_type;
+      return typeof mimeType === "string" ? { type: "image", mimeType } : { type: "image" };
+    })
+  : [];
 
 async function files(directory) {
   let projects;
@@ -227,7 +234,10 @@ function normalized(entries, launches = new Map()) {
     if (blocks) {
       for (const part of blocks) {
         if (part?.type !== "tool_result" || typeof part.tool_use_id !== "string") continue;
-        const resultText = typeof part.content === "string" ? part.content : text(part.content) || JSON.stringify(part.content ?? "");
+        const images = imageMarkers(part.content);
+        const resultText = typeof part.content === "string"
+          ? part.content
+          : text(part.content) || (images.length ? "" : JSON.stringify(part.content ?? ""));
         const subagent = subagentParts.get(part.tool_use_id);
         if (subagent) {
           // The result repeats the child's last reply; only its outcome matters.
@@ -238,7 +248,10 @@ function normalized(entries, launches = new Map()) {
           role: "toolResult",
           toolCallId: part.tool_use_id,
           toolName: "Claude tool",
-          content: [{ type: "text", text: clip(resultText) }],
+          content: [
+            ...(resultText || !images.length ? [{ type: "text", text: clip(resultText) }] : []),
+            ...images,
+          ],
           isError: part.is_error === true,
           timestamp,
         });
