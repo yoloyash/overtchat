@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { AgentProviderId } from "@overtchat/agent-bridge";
+import {
+  AGENT_TRANSCRIPT_ROW_CHARACTERS,
+  type AgentProviderId,
+} from "@overtchat/agent-bridge";
 import type { AgentRuntimeEvent } from "@overtchat/agent-runtime/providers/types";
 
 const mocks = vi.hoisted(() => ({
@@ -1185,6 +1188,73 @@ describe("agent runtime", () => {
     expect(JSON.stringify(published)).not.toContain(bytes);
     // What a person attached is theirs to see again.
     expect(JSON.stringify(runtime.snapshot().messages[0])).toContain(bytes);
+    await registry.stopAll();
+  });
+
+  it("limits a finished row's text and leaves a streaming reply as the provider sent it", async () => {
+    const limit = AGENT_TRANSCRIPT_ROW_CHARACTERS;
+    const huge = "x".repeat(limit * 3);
+    mocks.getMessages.mockResolvedValueOnce({
+      messages: [
+        { id: "asked", role: "user", content: huge },
+        {
+          role: "toolResult",
+          toolCallId: "call-1",
+          toolName: "bash",
+          content: [{ type: "text", text: huge }],
+          timestamp: 1,
+        },
+      ],
+    });
+    const registry = new AgentRuntimeRegistry({
+      resolveImages: async () => [],
+    });
+    const runtime = await registry.getOrStart({
+      connectionId: "connection",
+      workspaceId: "workspace",
+      provider: "pi",
+      target: { transport: "local" },
+      executable: "pi",
+      cwd: "/workspace",
+      sessionId: "session",
+      providerSessionId: "provider-session",
+      providerSessionPath: "/sessions/provider-session.jsonl",
+      launchConfig: {},
+    });
+    const text = (id: string) => {
+      const row = runtime
+        .snapshot()
+        .messages.find(
+          (message) =>
+            message &&
+            typeof message === "object" &&
+            (Reflect.get(message, "id") === id ||
+              Reflect.get(message, "toolCallId") === id),
+        ) as { content: string | Array<{ text: string }> };
+      return typeof row.content === "string" ? row.content : row.content[0]!.text;
+    };
+    // History: the person's message whole, the tool output within the limit.
+    expect(text("asked")).toBe(huge);
+    expect(text("call-1").length).toBeLessThanOrEqual(limit);
+    expect(text("call-1")).toMatch(/\n… \[\d+ characters truncated\]$/);
+
+    mocks.eventSubscriber?.({
+      type: "tool_execution_end",
+      toolCallId: "call-2",
+      toolName: "bash",
+      result: { content: [{ type: "text", text: huge }] },
+    });
+    expect(text("call-2").length).toBeLessThanOrEqual(limit);
+
+    const reply = {
+      id: "reply",
+      role: "assistant",
+      content: [{ type: "text", text: huge }],
+    };
+    mocks.eventSubscriber?.({ type: "message_update", message: reply });
+    expect(text("reply")).toBe(huge);
+    mocks.eventSubscriber?.({ type: "message_end", message: reply });
+    expect(text("reply").length).toBeLessThanOrEqual(limit);
     await registry.stopAll();
   });
 

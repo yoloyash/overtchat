@@ -13,9 +13,10 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type {
-  AgentRuntimeEnvelope,
-  AgentRuntimeSnapshot,
+import {
+  AGENT_TRANSCRIPT_ROW_CHARACTERS,
+  type AgentRuntimeEnvelope,
+  type AgentRuntimeSnapshot,
 } from "@overtchat/agent-bridge";
 import { ConnectorTimelineStore } from "./timeline.js";
 
@@ -715,6 +716,54 @@ describe("connector session timeline", () => {
     const after = (await stat(file)).size;
     expect(after).toBeGreaterThan(bytes.length);
     expect(after).toBeLessThan(bytes.length * 2);
+  });
+
+  it("rewrites a timeline saved with an oversized row once, within the limit", async () => {
+    const huge = "x".repeat(AGENT_TRANSCRIPT_ROW_CHARACTERS * 4);
+    const { directory, file, store } = await createStore();
+    await store.openSession(SESSION_ID, PROVIDER_SESSION_ID, snapshot());
+    const asked = { id: "asked", role: "user", content: "Run it" };
+    const saved = store.commit(SESSION_ID, {
+      epoch: "provider-runtime",
+      sequence: 1,
+      type: "snapshot",
+      data: {
+        ...snapshot(),
+        messages: [
+          asked,
+          {
+            role: "toolResult",
+            toolCallId: "call-1",
+            toolName: "bash",
+            content: [{ type: "text", text: huge }],
+            timestamp: 1,
+          },
+        ],
+      },
+    });
+    await store.flush(SESSION_ID);
+    await saved;
+    await store.close();
+    expect((await stat(file)).size).toBeGreaterThan(huge.length);
+
+    const restored = await reopen(directory);
+    const sync = await restored.storedSync(SESSION_ID, PROVIDER_SESSION_ID);
+    const rows = (sync?.reset ? sync.snapshot.messages : []) as Array<{
+      content: string | Array<{ text: string }>;
+    }>;
+    expect(rows[0]).toEqual(asked);
+    const text = (rows[1]!.content as Array<{ text: string }>)[0]!.text;
+    expect(text.length).toBeLessThanOrEqual(AGENT_TRANSCRIPT_ROW_CHARACTERS);
+    expect(text).toMatch(/\n… \[\d+ characters truncated\]$/);
+    await restored.close();
+    const rewritten = await readFile(file, "utf8");
+    expect(rewritten.length).toBeLessThan(AGENT_TRANSCRIPT_ROW_CHARACTERS * 2);
+
+    // Read again, the limited timeline is left as it is.
+    const again = await reopen(directory);
+    await again.storedSync(SESSION_ID, PROVIDER_SESSION_ID);
+    await again.close();
+    expect(await readFile(file, "utf8")).toBe(rewritten);
   });
 
   it("does not duplicate plain provider history across repeated resumes", async () => {
