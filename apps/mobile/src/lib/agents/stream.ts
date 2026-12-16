@@ -142,11 +142,12 @@ export class AgentSessionStream {
     touch();
     try {
       const base = `/api/agent-sessions/${encodeURIComponent(this.options.id)}`;
+      // `state=1` asks for session state events in place of full snapshots.
       const after = this.replica?.cursor
-        ? `?after=${encodeURIComponent(formatAgentRuntimeCursor(this.replica.cursor))}`
+        ? `&after=${encodeURIComponent(formatAgentRuntimeCursor(this.replica.cursor))}`
         : "";
       const response = await this.options.request(
-        base + after,
+        `${base}?state=1${after}`,
         controller.signal,
       );
       const data = (await response.json()) as {
@@ -170,7 +171,7 @@ export class AgentSessionStream {
           this.replica,
         ),
       );
-      const params = new URLSearchParams({ sync: "1" });
+      const params = new URLSearchParams({ sync: "1", state: "1" });
       if (this.replica?.cursor)
         params.set("after", formatAgentRuntimeCursor(this.replica.cursor));
       const stream = await this.options.request(

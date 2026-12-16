@@ -129,7 +129,7 @@ describe("agent foreground transport", () => {
     const h = harness();
     h.client.start();
     await tick();
-    expect(h.request.mock.calls[1][0]).toContain("sync=1&after=epoch%3A0");
+    expect(h.request.mock.calls[1][0]).toContain("sync=1&state=1&after=epoch%3A0");
     const event = {
       epoch: "epoch",
       sequence: 1,
@@ -160,7 +160,7 @@ describe("agent foreground transport", () => {
     await vi.advanceTimersByTimeAsync(1000);
     await tick();
     expect(h.request.mock.calls[2][0]).toBe(
-      "/api/agent-sessions/session?after=epoch%3A0",
+      "/api/agent-sessions/session?state=1&after=epoch%3A0",
     );
     h.client.stop();
   });
@@ -191,7 +191,7 @@ describe("agent foreground transport", () => {
     expect(h.request).toHaveBeenCalledTimes(2);
     h.client.start();
     await tick();
-    expect(h.request.mock.calls[2][0]).toContain("?after=epoch%3A0");
+    expect(h.request.mock.calls[2][0]).toContain("?state=1&after=epoch%3A0");
     expect(h.onStatus.mock.lastCall?.[0]).toBe("connected");
     h.client.stop();
   });
