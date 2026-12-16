@@ -108,13 +108,23 @@ export function agentSessionStateChanges(
       removedState.push(key);
     }
   }
-  const event: AgentSessionStateEvent = {
+  if (
+    Object.keys(session).length === 0 &&
+    Object.keys(state).length === 0 &&
+    removedState.length === 0
+  ) {
+    return null;
+  }
+  // A client also sets its queue from the result of a command it sent, which
+  // can arrive after the event that emptied the queue. Every event restates
+  // the queue, so the next one puts that right.
+  session.queuedMessages = current.queuedMessages;
+  return {
     type: AGENT_SESSION_STATE_EVENT,
-    ...(Object.keys(session).length > 0 ? { session } : {}),
+    session,
     ...(Object.keys(state).length > 0 ? { state } : {}),
     ...(removedState.length > 0 ? { removedState } : {}),
   };
-  return event.session || event.state || event.removedState ? event : null;
 }
 
 export function applyAgentSessionState(

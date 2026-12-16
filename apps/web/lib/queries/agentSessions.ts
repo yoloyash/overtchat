@@ -129,7 +129,13 @@ async function fetchAgentSession(
     ...(data.snapshot ? { snapshot: data.snapshot } : {}),
     ...(sync ? { sync } : {}),
   };
-  return replicaFromOpenResult(result, current);
+  try {
+    return replicaFromOpenResult(result, current);
+  } catch (error) {
+    // The same cursor would be answered with the same events again.
+    if (!current?.cursor || !sync || sync.reset) throw error;
+    return fetchAgentSession(id);
+  }
 }
 
 export function useAgentSession(id: string) {

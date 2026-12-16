@@ -34,6 +34,8 @@ const FORMAT = 1;
 const COMMIT_DELAY_MS = 25;
 const MAX_TAIL_EVENTS = 500;
 const MAX_TAIL_BYTES = 8 * 1024 * 1024;
+/** A catch-up smaller than this is sent without weighing it against a reset. */
+const SMALL_CATCH_UP_BYTES = 64 * 1024;
 
 type CheckpointRecord = {
   format: 1;
@@ -683,14 +685,17 @@ export class ConnectorTimelineStore {
       return reset();
     }
     if (!stateEvents && events.some(isStateEvent)) return reset();
-    if (
-      events.reduce(
-        (bytes, event) => bytes + Buffer.byteLength(JSON.stringify(event)),
-        0,
-      ) >
-      8 * 1024 * 1024
-    )
-      return reset();
+    const eventBytes = events.reduce(
+      (bytes, event) => bytes + Buffer.byteLength(JSON.stringify(event)),
+      0,
+    );
+    if (eventBytes > 8 * 1024 * 1024) return reset();
+    // The tail can span many turns. A reader far enough behind is answered
+    // with the session itself once that is the smaller of the two.
+    if (eventBytes > SMALL_CATCH_UP_BYTES) {
+      const answer = reset();
+      if (eventBytes > Buffer.byteLength(JSON.stringify(answer))) return answer;
+    }
     return {
       reset: false,
       cursor,

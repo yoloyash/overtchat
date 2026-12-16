@@ -47,7 +47,7 @@ describe("session state events", () => {
     ).toBeNull();
   });
 
-  it("carries only the fields and state keys that changed", () => {
+  it("carries the fields and state keys that changed, and always the queue", () => {
     const held = snapshot({
       state: { isStreaming: true, modeId: "default", scratch: 1 },
       error: "Failed.",
@@ -60,7 +60,12 @@ describe("session state events", () => {
 
     expect(agentSessionStateChanges(held, current)).toEqual({
       type: AGENT_SESSION_STATE_EVENT,
-      session: { status: "running", activeTurn: { startedAt: 7 }, error: null },
+      session: {
+        status: "running",
+        activeTurn: { startedAt: 7 },
+        error: null,
+        queuedMessages: [],
+      },
       state: { modeId: "plan", goal: null },
       removedState: ["scratch"],
     });
@@ -102,8 +107,23 @@ describe("session state events", () => {
     const held = snapshot({ status: "running", activeTurn: { startedAt: 7 } });
     const event = agentSessionStateChanges(held, snapshot())!;
 
-    expect(event.session).toEqual({ status: "idle", activeTurn: null });
+    expect(event.session).toEqual({
+      status: "idle",
+      activeTurn: null,
+      queuedMessages: [],
+    });
     expect(applyAgentSessionState(held, event).activeTurn).toBeNull();
+  });
+
+  it("restates the queue, so a replica that set its own is put right", () => {
+    const held = snapshot({ status: "running", activeTurn: { startedAt: 7 } });
+    const event = agentSessionStateChanges(held, snapshot())!;
+    const stale = {
+      ...held,
+      queuedMessages: [{ id: "sent", message: "Next", status: "sending" }],
+    } as AgentRuntimeSnapshot;
+
+    expect(applyAgentSessionState(stale, event).queuedMessages).toEqual([]);
   });
 
   it("rejects an event whose fields have the wrong shape", () => {

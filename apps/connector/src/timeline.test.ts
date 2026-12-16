@@ -1188,7 +1188,7 @@ describe("session state updates", () => {
       type: "runtime_event",
       data: {
         type: "overtchat_session_state",
-        session: { commands: next.commands, error: next.error },
+        session: { commands: next.commands, error: next.error, queuedMessages: [] },
         state: { isStreaming: false, sessionName: "Named" },
         removedState: ["scratch"],
       },
@@ -1288,6 +1288,7 @@ describe("session state updates", () => {
     ).toEqual(["message_end", "overtchat_session_state"]);
     expect(delivered[1]!.data).toEqual({
       type: "overtchat_session_state",
+      session: { queuedMessages: [] },
       state: { turns: 1 },
     });
     await expect(store.readTranscript(SESSION_ID, PROVIDER_SESSION_ID)).resolves.toEqual([
@@ -1295,6 +1296,29 @@ describe("session state updates", () => {
       reply,
     ]);
     subscription.unsubscribe();
+  });
+
+  it("answers a reader far behind with the session once that is smaller than the events", async () => {
+    const { store } = await createStore();
+    const initial = await store.openSession(SESSION_ID, PROVIDER_SESSION_ID, withRows());
+    // A reply streamed as three updates, each carrying the text so far.
+    for (const length of [30_000, 60_000, 90_000]) {
+      await commit(store, {
+        type: "message_update",
+        message: { id: "reply", role: "assistant", content: [{ type: "text", text: "x".repeat(length) }] },
+      });
+    }
+    const two = { epoch: initial.epoch, sequence: 2 };
+
+    // All three updates outweigh the session, which holds the reply once.
+    await expect(store.sync(SESSION_ID, initial, true)).resolves.toMatchObject({
+      reset: true,
+      cursor: { sequence: 3 },
+    });
+    // A larger catch-up that is still smaller than the session is sent as events.
+    const behind = await store.sync(SESSION_ID, two, true);
+    expect(behind.reset).toBe(false);
+    expect(!behind.reset && behind.events.map((event) => event.sequence)).toEqual([3]);
   });
 
   it("takes the snapshot whole when its rows are not the saved ones", async () => {

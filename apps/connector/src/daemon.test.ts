@@ -1667,7 +1667,11 @@ describe("connector daemon command identity", () => {
         type: "runtime_event",
         data: {
           type: "overtchat_session_state",
-          session: { status: "idle", activeTurn: null },
+          session: {
+            status: "idle",
+            activeTurn: null,
+            queuedMessages: settled.queuedMessages,
+          },
           state: { isStreaming: false },
         },
       }),
