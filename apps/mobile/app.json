@@ -3,7 +3,7 @@
     "name": "OvertChat",
     "slug": "overtchat",
     "version": "1.31.0",
-    "orientation": "default",
+    "orientation": "portrait",
     "scheme": "overtchat",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/icon.png",
@@ -86,7 +86,8 @@
         }
       ],
       "expo-notifications",
-      "./plugins/withAndroidGradleHeap"
+      "./plugins/withAndroidGradleHeap",
+      "./plugins/withAndroidTabletRotation"
     ],
     "experiments": {
       "typedRoutes": true,
