@@ -77,7 +77,7 @@ import {
   messagesForChatRequest,
 } from "@/lib/chat/history";
 import { useMessageTimes } from "@/lib/chat/message-times";
-import { useChatQueue } from "@/lib/chat/useChatQueue";
+import { queuedUserMessage, useChatQueue } from "@/lib/chat/useChatQueue";
 import { replyLifecycle } from "@/lib/chat/replyLifecycle";
 import { useChatGeneration } from "@/lib/chat/useChatGeneration";
 import {
@@ -707,6 +707,20 @@ export function ChatArea({
     },
     generation,
   });
+  // The queue owns the draft until admission. Only project it into the
+  // transcript, never into SDK history, persistence or the request body.
+  const preview = chatQueue.preview;
+  const previewQueued =
+    preview !== null && chatQueue.messages[0]?.id === preview.id;
+  /** The draft is on screen as a sent message, but nothing has been sent. */
+  const awaitingAdmission = previewQueued && !streaming;
+  // An admitted draft is sent under its own id. The chat reports its messages
+  // a moment later than the queue lets go, so the draft stays until then.
+  const visibleMessages = useMemo<UIMessage[]>(() => {
+    if (!preview || (previewQueued && !awaitingAdmission)) return messages;
+    if (messages.some((message) => message.id === preview.id)) return messages;
+    return [...messages, queuedUserMessage(preview)];
+  }, [messages, preview, previewQueued, awaitingAdmission]);
 
   const fileDrop = useFileDropZone({
     disabled: voiceActive,
@@ -715,6 +729,9 @@ export function ChatArea({
 
   function handleStop() {
     chatQueue.queue.pause();
+    // Pausing puts an unsent draft back in the queue; the server has nothing
+    // to stop.
+    if (awaitingAdmission) return;
     setInferenceActivity(null);
     setContextStatus(null);
     void generation.cancel().catch(() => {
@@ -1030,8 +1047,8 @@ export function ChatArea({
   // Temporary mode is only switchable before the first message, matching the
   // header toggle's visibility rule.
   const canToggleTemporary =
-    Boolean(isNew) && messages.length === 0 && !voiceActive && !renderEmptyState;
-  const showEmptyState = messages.length === 0 && !voiceActive;
+    Boolean(isNew) && visibleMessages.length === 0 && !voiceActive && !renderEmptyState;
+  const showEmptyState = visibleMessages.length === 0 && !voiceActive;
   let contextUsage: { usedTokens: number; contextWindow?: number } | undefined;
   if (contextMeterEnabled) {
     for (let index = messages.length - 1; index >= 0; index -= 1) {
@@ -1055,7 +1072,7 @@ export function ChatArea({
     <Composer
       ref={composerRef}
       configured={configured}
-      streaming={streaming}
+      streaming={streaming || awaitingAdmission}
       searchAvailable={searchAvailable && !voiceActive}
       searchUnavailableReason={
         voiceActive
@@ -1106,7 +1123,7 @@ export function ChatArea({
           !voiceActive
             ? {
                 onCompact: handleCompact,
-                unavailableReason: streaming
+                unavailableReason: streaming || awaitingAdmission
                   ? t("chat.composer.unavailable.waitForResponse")
                   : !configured
                     ? modelLoading
@@ -1158,7 +1175,11 @@ export function ChatArea({
       onToggleMcpServer={(id) =>
         setMcpChoice(toggleChatMcpServer(mcpServers, id))
       }
-      chatQueue={chatQueue}
+      chatQueue={
+        awaitingAdmission
+          ? { ...chatQueue, messages: chatQueue.messages.slice(1) }
+          : chatQueue
+      }
       onSubmit={handleSubmit}
       onStop={handleStop}
       onStartVoice={() => setVoiceActive(true)}
@@ -1244,14 +1265,14 @@ export function ChatArea({
       ) : (
         <>
           <MessageList
-            messages={messages}
+            messages={visibleMessages}
             streaming={streaming}
-            status={status}
+            status={awaitingAdmission ? "submitted" : status}
             inferenceActivity={inferenceActivity}
             contextStatus={contextStatus}
-            error={error}
+            error={awaitingAdmission ? undefined : error}
             reconnecting={reconnecting}
-            configured={configured && !voiceActive}
+            configured={configured && !voiceActive && !awaitingAdmission}
             speech={speech}
             showStats={messageStatsEnabled}
             storedStats={storedStats}
