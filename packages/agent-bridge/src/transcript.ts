@@ -213,3 +213,102 @@ export function isAgentHistorySearch(
     )
   );
 }
+
+/** Where a tool result held an image, once its bytes are left out. */
+function toolResultImageMarker(block: unknown): unknown | null {
+  if (
+    !block ||
+    typeof block !== "object" ||
+    Reflect.get(block, "type") !== "image"
+  ) {
+    return null;
+  }
+  // Providers put the bytes either on the block or on its `source`.
+  const source = Reflect.get(block, "source");
+  const holder = source && typeof source === "object" ? source : block;
+  if (typeof Reflect.get(holder, "data") !== "string") return null;
+  const mimeType =
+    holder === block
+      ? Reflect.get(block, "mimeType")
+      : Reflect.get(holder, "media_type");
+  return typeof mimeType === "string"
+    ? { type: "image", mimeType }
+    : { type: "image" };
+}
+
+/**
+ * A tool can return images, which a provider carries as base64 inside the
+ * result. The transcript records that each one was there and its type, never
+ * its bytes: a session's transcript is sent again whenever a client opens it,
+ * and a few screenshots outweigh everything else in it.
+ */
+export function omitToolResultImageData(content: unknown): unknown {
+  if (!Array.isArray(content)) return content;
+  let next: unknown[] | undefined;
+  content.forEach((block, index) => {
+    const marker = toolResultImageMarker(block);
+    if (!marker) return;
+    next ??= [...content];
+    next[index] = marker;
+  });
+  return next ?? content;
+}
+
+function omitMessageImageData(message: unknown): unknown {
+  if (
+    !message ||
+    typeof message !== "object" ||
+    Reflect.get(message, "role") !== "toolResult"
+  ) {
+    return message;
+  }
+  const content: unknown = Reflect.get(message, "content");
+  const next = omitToolResultImageData(content);
+  return next === content ? message : { ...message, content: next };
+}
+
+/** Only tool results: an image a person attached is part of their message. */
+export function omitTranscriptImageData(messages: unknown[]): unknown[] {
+  let next: unknown[] | undefined;
+  messages.forEach((message, index) => {
+    const bounded = omitMessageImageData(message);
+    if (bounded === message) return;
+    next ??= [...messages];
+    next[index] = bounded;
+  });
+  return next ?? messages;
+}
+
+export function omitSnapshotImageData(
+  snapshot: AgentRuntimeSnapshot,
+): AgentRuntimeSnapshot {
+  const messages = omitTranscriptImageData(snapshot.messages);
+  return messages === snapshot.messages ? snapshot : { ...snapshot, messages };
+}
+
+/** A provider event, wherever it carries a tool result or transcript rows. */
+export function omitRuntimeEventImageData<
+  Event extends Record<string, unknown>,
+>(event: Event): Event {
+  let next: Record<string, unknown> | undefined;
+  const replace = (key: string, value: unknown) => {
+    if (value === event[key]) return;
+    next ??= { ...event };
+    next[key] = value;
+  };
+  for (const key of ["result", "partialResult"]) {
+    const result = event[key];
+    if (!result || typeof result !== "object") continue;
+    const content: unknown = Reflect.get(result, "content");
+    const bounded = omitToolResultImageData(content);
+    if (bounded !== content) replace(key, { ...result, content: bounded });
+  }
+  if (event.message !== undefined) {
+    replace("message", omitMessageImageData(event.message));
+  }
+  for (const key of ["messages", "toolResults"]) {
+    const rows = event[key];
+    if (Array.isArray(rows)) replace(key, omitTranscriptImageData(rows));
+  }
+  return (next as Event | undefined) ?? event;
+}

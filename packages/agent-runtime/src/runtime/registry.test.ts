@@ -1104,6 +1104,90 @@ describe("agent runtime", () => {
     await registry.stopAll();
   });
 
+  it("keeps a tool result's image out of the transcript, the events and the snapshot", async () => {
+    const bytes = "QUJD".repeat(4_096);
+    mocks.getMessages.mockResolvedValueOnce({
+      messages: [
+        {
+          id: "asked",
+          role: "user",
+          content: [
+            { type: "text", text: "What is on screen?" },
+            { type: "image", mimeType: "image/png", data: bytes },
+          ],
+        },
+        {
+          role: "toolResult",
+          toolCallId: "call-1",
+          toolName: "read",
+          content: [
+            { type: "text", text: "Read screen.png" },
+            { type: "image", mimeType: "image/png", data: bytes },
+          ],
+          timestamp: 1,
+        },
+      ],
+    });
+    const registry = new AgentRuntimeRegistry({
+      resolveImages: async () => [],
+    });
+    const runtime = await registry.getOrStart({
+      connectionId: "connection",
+      workspaceId: "workspace",
+      provider: "pi",
+      target: { transport: "local" },
+      executable: "pi",
+      cwd: "/workspace",
+      sessionId: "session",
+      providerSessionId: "provider-session",
+      providerSessionPath: "/sessions/provider-session.jsonl",
+      launchConfig: {},
+    });
+    const published: unknown[] = [];
+    runtime.observe((envelope) => published.push(envelope));
+
+    mocks.eventSubscriber?.({
+      type: "tool_execution_end",
+      toolCallId: "call-2",
+      toolName: "Read",
+      result: {
+        content: [
+          {
+            type: "image",
+            source: { type: "base64", media_type: "image/jpeg", data: bytes },
+          },
+        ],
+      },
+    });
+
+    const results = runtime
+      .snapshot()
+      .messages.filter(
+        (message) =>
+          message &&
+          typeof message === "object" &&
+          Reflect.get(message, "role") === "toolResult",
+      );
+    expect(results).toEqual([
+      expect.objectContaining({
+        toolCallId: "call-1",
+        content: [
+          { type: "text", text: "Read screen.png" },
+          { type: "image", mimeType: "image/png" },
+        ],
+      }),
+      expect.objectContaining({
+        toolCallId: "call-2",
+        content: [{ type: "image", mimeType: "image/jpeg" }],
+      }),
+    ]);
+    expect(JSON.stringify(results)).not.toContain(bytes);
+    expect(JSON.stringify(published)).not.toContain(bytes);
+    // What a person attached is theirs to see again.
+    expect(JSON.stringify(runtime.snapshot().messages[0])).toContain(bytes);
+    await registry.stopAll();
+  });
+
   it("persists the sending state before invoking the provider", async () => {
     let releaseSave: (() => void) | undefined;
     mocks.saveQueue.mockImplementationOnce(

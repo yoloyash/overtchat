@@ -6,6 +6,10 @@ import {
   agentHistoryOffset,
   agentHistoryPage,
   isAgentHistorySearch,
+  omitRuntimeEventImageData,
+  omitSnapshotImageData,
+  omitToolResultImageData,
+  omitTranscriptImageData,
   windowAgentSnapshot,
 } from "./transcript";
 import { prependAgentHistoryPage } from "./replica";
@@ -206,3 +210,101 @@ describe("agent transcript search", () => {
   });
 });
 
+
+describe("tool result images", () => {
+  const bytes = "QUJD".repeat(2_048);
+  const nested = {
+    type: "image",
+    source: { type: "base64", media_type: "image/png", data: bytes },
+  };
+  const flat = { type: "image", mimeType: "image/jpeg", data: bytes };
+  const result = (content: unknown) => ({
+    role: "toolResult",
+    toolCallId: "call",
+    toolName: "Read",
+    content,
+  });
+
+  it("keeps each image's place and type without its bytes", () => {
+    expect(
+      omitToolResultImageData([
+        { type: "text", text: "before" },
+        nested,
+        flat,
+        { type: "image", data: bytes },
+      ]),
+    ).toEqual([
+      { type: "text", text: "before" },
+      { type: "image", mimeType: "image/png" },
+      { type: "image", mimeType: "image/jpeg" },
+      { type: "image" },
+    ]);
+  });
+
+  it("returns what it was given when there is nothing to leave out", () => {
+    const content = [
+      { type: "text", text: "output" },
+      { type: "image", mimeType: "image/png" },
+      { type: "image", mimeType: "image/png", url: "/api/uploads/one" },
+    ];
+    expect(omitToolResultImageData(content)).toBe(content);
+    expect(omitToolResultImageData("output")).toBe("output");
+    const messages = [result(content), { role: "assistant", content: [] }];
+    expect(omitTranscriptImageData(messages)).toBe(messages);
+    const event = { type: "tool_execution_end", result: { content } };
+    expect(omitRuntimeEventImageData(event)).toBe(event);
+  });
+
+  it("leaves an image a person attached in their message", () => {
+    const asked = { role: "user", content: [{ type: "text", text: "Look" }, flat] };
+    const answered = result([flat]);
+    const bounded = omitTranscriptImageData([asked, answered]);
+    expect(bounded[0]).toBe(asked);
+    expect(bounded[1]).toEqual(result([{ type: "image", mimeType: "image/jpeg" }]));
+
+    const saved = { ...snapshot(), messages: [asked, answered] };
+    expect(omitSnapshotImageData(saved).messages).toEqual(bounded);
+    expect(omitSnapshotImageData(snapshot())).toEqual(snapshot());
+  });
+
+  it("covers every place a provider event carries a tool result", () => {
+    const marker = { type: "image", mimeType: "image/png" };
+    expect(
+      omitRuntimeEventImageData({
+        type: "tool_execution_update",
+        toolCallId: "call",
+        partialResult: { content: [nested], details: { lines: 3 } },
+      }),
+    ).toEqual({
+      type: "tool_execution_update",
+      toolCallId: "call",
+      partialResult: { content: [marker], details: { lines: 3 } },
+    });
+    expect(
+      omitRuntimeEventImageData({
+        type: "tool_execution_end",
+        result: { content: [nested] },
+      }),
+    ).toEqual({ type: "tool_execution_end", result: { content: [marker] } });
+    expect(
+      omitRuntimeEventImageData({ type: "message_end", message: result([nested]) }),
+    ).toEqual({ type: "message_end", message: result([marker]) });
+    expect(
+      omitRuntimeEventImageData({
+        type: "turn_end",
+        message: { role: "assistant", content: [] },
+        toolResults: [result([nested])],
+      }),
+    ).toEqual({
+      type: "turn_end",
+      message: { role: "assistant", content: [] },
+      toolResults: [result([marker])],
+    });
+    expect(
+      omitRuntimeEventImageData({
+        type: "agent_end",
+        messages: [result([nested])],
+      }),
+    ).toEqual({ type: "agent_end", messages: [result([marker])] });
+  });
+});
