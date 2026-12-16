@@ -234,7 +234,7 @@ describe("useAgentSession", () => {
     expect(onMount).toHaveBeenCalledTimes(1);
     expect(FakeEventSource.instances).toHaveLength(1);
     expect(FakeEventSource.instances[0]?.url).toBe(
-      "/api/agent-sessions/session/events?sync=1",
+      "/api/agent-sessions/session/events?sync=1&state=1",
     );
   });
 

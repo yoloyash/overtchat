@@ -1123,3 +1123,229 @@ describe("connector session timeline", () => {
     });
   });
 });
+
+describe("session state updates", () => {
+  const rows = [
+    { role: "user", content: "hello", timestamp: 1 },
+    { role: "assistant", content: [{ type: "text", text: "hi" }], timestamp: 2 },
+  ];
+
+  function withRows(
+    state: Record<string, unknown> = { isStreaming: false },
+  ): AgentRuntimeSnapshot {
+    return {
+      ...snapshot(SESSION_ID, state),
+      messages: rows,
+      commands: [{ name: "help", source: "builtin" }],
+    } as AgentRuntimeSnapshot;
+  }
+
+  /** A snapshot the runtime publishes after a change that left its rows alone. */
+  function stateOnly(data: AgentRuntimeSnapshot): AgentRuntimeEnvelope {
+    return {
+      epoch: "provider-runtime",
+      sequence: 1,
+      type: "snapshot",
+      data,
+      rows: "unchanged",
+    };
+  }
+
+  async function commitEnvelope(
+    store: ConnectorTimelineStore,
+    envelope: AgentRuntimeEnvelope,
+  ): Promise<AgentRuntimeEnvelope | null> {
+    const pending = store.commit(SESSION_ID, envelope);
+    await store.flush(SESSION_ID);
+    return pending;
+  }
+
+  it("records a state change as the changed fields and keeps the rows out of it", async () => {
+    const { directory, file, store } = await createStore();
+    const initial = await store.openSession(
+      SESSION_ID,
+      PROVIDER_SESSION_ID,
+      withRows({ isStreaming: true, sessionName: "Draft", scratch: 1 }),
+    );
+    const checkpoint = await readFile(file, "utf8");
+    const current: AgentRuntimeEnvelope[] = [];
+    const older: AgentRuntimeEnvelope[] = [];
+    const subscriptions = [
+      await store.subscribe(SESSION_ID, initial, (envelope) => current.push(envelope), true),
+      await store.subscribe(SESSION_ID, initial, (envelope) => older.push(envelope)),
+    ];
+
+    const next = {
+      ...withRows({ isStreaming: false, sessionName: "Named" }),
+      commands: [{ name: "help", source: "builtin" }, { name: "review", source: "skill" }],
+      error: "The provider reported a problem.",
+    } as AgentRuntimeSnapshot;
+    const committed = await commitEnvelope(store, stateOnly(next));
+
+    expect(committed).toEqual({
+      epoch: initial.epoch,
+      sequence: 1,
+      type: "runtime_event",
+      data: {
+        type: "overtchat_session_state",
+        session: { commands: next.commands, error: next.error },
+        state: { isStreaming: false, sessionName: "Named" },
+        removedState: ["scratch"],
+      },
+    });
+    expect(current).toEqual([committed]);
+    // A subscriber that did not ask for state events is sent the session.
+    expect(older).toEqual([
+      { epoch: initial.epoch, sequence: 1, type: "snapshot", data: next },
+    ]);
+    // The change is appended; the saved rows are not written again.
+    const saved = await readFile(file, "utf8");
+    expect(saved.startsWith(checkpoint)).toBe(true);
+    expect(saved.slice(checkpoint.length)).not.toContain('"hello"');
+
+    for (const subscription of subscriptions) subscription.unsubscribe();
+    await store.close();
+    const restored = await reopen(directory);
+    await expect(restored.sync(SESSION_ID)).resolves.toEqual({
+      reset: true,
+      cursor: { epoch: initial.epoch, sequence: 1 },
+      snapshot: next,
+    });
+    // Catching up: the events for a reader that applies them, a reset otherwise.
+    await expect(restored.sync(SESSION_ID, initial, true)).resolves.toEqual({
+      reset: false,
+      cursor: { epoch: initial.epoch, sequence: 1 },
+      events: [committed],
+    });
+    await expect(restored.sync(SESSION_ID, initial)).resolves.toMatchObject({
+      reset: true,
+      snapshot: next,
+    });
+  });
+
+  it("clears a field the session no longer has", async () => {
+    const { store } = await createStore();
+    const initial = await store.openSession(SESSION_ID, PROVIDER_SESSION_ID, {
+      ...withRows(),
+      error: "The provider reported a problem.",
+    });
+
+    const committed = await commitEnvelope(store, stateOnly(withRows()));
+
+    expect(committed).toMatchObject({
+      type: "runtime_event",
+      data: { type: "overtchat_session_state", session: { error: null } },
+    });
+    const sync = await store.sync(SESSION_ID);
+    expect(sync).toMatchObject({ reset: true, cursor: { epoch: initial.epoch, sequence: 1 } });
+    expect(sync.reset && "error" in sync.snapshot).toBe(false);
+  });
+
+  it("commits nothing when the state is already the saved one", async () => {
+    const { file, store } = await createStore();
+    const initial = await store.openSession(SESSION_ID, PROVIDER_SESSION_ID, withRows());
+    const saved = await readFile(file, "utf8");
+    const delivered: AgentRuntimeEnvelope[] = [];
+    const subscription = await store.subscribe(SESSION_ID, initial, (envelope) =>
+      delivered.push(envelope),
+    );
+
+    await expect(commitEnvelope(store, stateOnly(withRows()))).resolves.toBeNull();
+
+    expect(delivered).toEqual([]);
+    await expect(readFile(file, "utf8")).resolves.toBe(saved);
+    await expect(store.sync(SESSION_ID, initial)).resolves.toEqual({
+      reset: false,
+      cursor: initial,
+      events: [],
+    });
+    subscription.unsubscribe();
+  });
+
+  it("applies a state change after the row events committed with it", async () => {
+    const { store } = await createStore();
+    const initial = await store.openSession(SESSION_ID, PROVIDER_SESSION_ID, withRows());
+    const reply = { role: "assistant", content: [{ type: "text", text: "done" }], timestamp: 3 };
+    const delivered: AgentRuntimeEnvelope[] = [];
+    const subscription = await store.subscribe(
+      SESSION_ID,
+      initial,
+      (envelope) => delivered.push(envelope),
+      true,
+    );
+
+    void store.commit(SESSION_ID, runtimeEvent({ type: "message_end", message: reply }));
+    void store.commit(
+      SESSION_ID,
+      stateOnly({ ...withRows({ isStreaming: false, turns: 1 }), messages: [...rows, reply] }),
+    );
+    await store.flush(SESSION_ID);
+
+    expect(
+      delivered.map((envelope) =>
+        envelope.type === "runtime_event" ? envelope.data.type : envelope.type,
+      ),
+    ).toEqual(["message_end", "overtchat_session_state"]);
+    expect(delivered[1]!.data).toEqual({
+      type: "overtchat_session_state",
+      state: { turns: 1 },
+    });
+    await expect(store.readTranscript(SESSION_ID, PROVIDER_SESSION_ID)).resolves.toEqual([
+      ...rows,
+      reply,
+    ]);
+    subscription.unsubscribe();
+  });
+
+  it("takes the snapshot whole when its rows are not the saved ones", async () => {
+    const { file, store } = await createStore();
+    const initial = await store.openSession(SESSION_ID, PROVIDER_SESSION_ID, withRows());
+    const delivered: AgentRuntimeEnvelope[] = [];
+    const subscription = await store.subscribe(
+      SESSION_ID,
+      initial,
+      (envelope) => delivered.push(envelope),
+      true,
+    );
+    const drifted = { ...withRows({ isStreaming: false, turns: 1 }), messages: [rows[0]] };
+
+    await commitEnvelope(store, stateOnly(drifted));
+
+    expect(delivered).toEqual([
+      { epoch: initial.epoch, sequence: 1, type: "snapshot", data: drifted },
+    ]);
+    expect(await readFile(file, "utf8")).not.toContain('"hi"');
+    subscription.unsubscribe();
+  });
+
+  it("takes the snapshot whole when one committed with it replaced the rows", async () => {
+    const { store } = await createStore();
+    const initial = await store.openSession(SESSION_ID, PROVIDER_SESSION_ID, withRows());
+    const delivered: AgentRuntimeEnvelope[] = [];
+    const subscription = await store.subscribe(
+      SESSION_ID,
+      initial,
+      (envelope) => delivered.push(envelope),
+      true,
+    );
+    const replaced = [
+      { role: "user", content: "other", timestamp: 5 },
+      { role: "assistant", content: [{ type: "text", text: "branch" }], timestamp: 6 },
+    ];
+    const next = { ...withRows({ isStreaming: false, turns: 1 }), messages: replaced };
+
+    void store.commit(SESSION_ID, {
+      epoch: "provider-runtime",
+      sequence: 1,
+      type: "snapshot",
+      data: { ...withRows(), messages: replaced },
+    });
+    void store.commit(SESSION_ID, stateOnly(next));
+    await store.flush(SESSION_ID);
+
+    expect(delivered).toEqual([
+      { epoch: initial.epoch, sequence: 1, type: "snapshot", data: next },
+    ]);
+    subscription.unsubscribe();
+  });
+});
