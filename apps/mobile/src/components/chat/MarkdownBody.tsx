@@ -7,6 +7,7 @@ import {
   type MarkdownStyle,
 } from "react-native-enriched-markdown";
 import { codeFileLinkName, type CodeExecutionFile } from "@overtchat/shared";
+import { getApiBase, getAuthCookie } from "@/lib/api";
 import { useTheme } from "@/lib/theme";
 import {
   applyCitationsToMarkdown,
@@ -107,6 +108,23 @@ export const MarkdownBody = memo(function MarkdownBody({
     };
   }, [codeFiles, missingStyle]);
 
+  // An image inside a sentence, a table or a nested list is drawn natively,
+  // so it needs the authed URL of the file it names. A paragraph that holds
+  // only the image is replaced above. The cookie is read inside the resolver
+  // because it runs once per image, possibly before the session has loaded.
+  const resolveImageSource = useCallback(
+    async ({ url }: { url: string }) => {
+      const name = codeFileLinkName(url);
+      const file = name === null ? undefined : codeFiles.get(name.toLowerCase());
+      if (!file) return undefined;
+      return {
+        uri: `${getApiBase()}${file.url}`,
+        headers: { Cookie: await getAuthCookie() },
+      };
+    },
+    [codeFiles],
+  );
+
   return (
     <EnrichedMarkdownText
       markdown={markdown}
@@ -121,6 +139,7 @@ export const MarkdownBody = memo(function MarkdownBody({
       streamingAnimation={streaming}
       streamingConfig={STREAMING}
       onLinkPress={onLinkPress}
+      resolveImageSource={resolveImageSource}
       renderers={renderers}
     />
   );
