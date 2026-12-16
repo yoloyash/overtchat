@@ -395,6 +395,9 @@ describe("run_python", () => {
     const description = tools([]).run_python.description!;
     expect(description).toContain("/mnt/data/uploads/<name>");
     expect(description).toContain("/mnt/data/outputs/");
+    expect(description).toContain(
+      "Only the uploads/, outputs/ and tmp/ directories exist under /mnt/data",
+    );
     expect(description).toContain("Installed packages: pandas, matplotlib.");
     expect(description).toContain("Command-line tools: pdftotext.");
     expect(codeExecutionPrompt(info)).toContain(

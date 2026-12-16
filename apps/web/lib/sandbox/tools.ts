@@ -84,7 +84,7 @@ Use run_python to compute exact numbers, analyze data files, edit images, and cr
 function toolDescription(info: SandboxInfo | undefined): string {
   const packages = info ? Object.keys(info.packages).join(", ") : "";
   const tools = info?.tools.length ? ` Command-line tools: ${info.tools.join(", ")}.` : "";
-  return `Run Python 3 in an isolated sandbox without network access. Files from this conversation are read-only in ${SANDBOX_UPLOADS_DIR}/<name>. Save files to ${SANDBOX_OUTPUTS_DIR}/ to keep them; plt.show() saves charts there. Each call starts fresh, so re-read files instead of relying on earlier variables; files saved by earlier calls are in ${SANDBOX_UPLOADS_DIR}. Print what you need to see.${
+  return `Run Python 3 in an isolated sandbox without network access. Files from this conversation are read-only in ${SANDBOX_UPLOADS_DIR}/<name>. Save files to ${SANDBOX_OUTPUTS_DIR}/ to keep them; plt.show() saves charts there. Each call starts fresh, so re-read files instead of relying on earlier variables; files saved by earlier calls are in ${SANDBOX_UPLOADS_DIR}. Only the uploads/, outputs/ and tmp/ directories exist under /mnt/data; anything else (e.g. a work/ dir) needs os.makedirs(path, exist_ok=True) in each call, and nothing outside outputs/ reaches the next call, tmp/ scratch included. Print what you need to see.${
     packages ? ` Installed packages: ${packages}.` : ""
   }${tools}`;
 }
