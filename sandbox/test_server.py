@@ -370,6 +370,14 @@ class HttpTests(unittest.TestCase):
     def test_health(self):
         self.assertEqual(self.request("/healthz"), (200, {"status": "ok", "tier": "slim"}))
 
+    def test_serves_a_bundled_guide(self):
+        status, body = self.request("/skills/charts")
+        self.assertEqual(status, 200)
+        self.assertEqual(body["name"], "charts")
+        self.assertIn("# Charts", body["content"])
+        self.assertEqual(self.request("/skills/not-there")[0], 404)
+        self.assertEqual(self.request("/skills/charts", token="wrong")[0], 401)
+
     def test_requires_the_token(self):
         self.assertEqual(self.request("/run", {"code": "1"}, token="wrong")[0], 401)
 
