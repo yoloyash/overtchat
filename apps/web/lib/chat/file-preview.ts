@@ -3,6 +3,7 @@ import type { CodeExecutionFile } from "@overtchat/shared";
 export type FilePreview =
   | { kind: "image" }
   | { kind: "pdf" }
+  | { kind: "pptx" }
   | { kind: "table"; delimiter: "," | "\t" }
   | { kind: "markdown" }
   | { kind: "html" }
@@ -34,6 +35,9 @@ export function filePreview(file: Pick<CodeExecutionFile, "mediaType">): FilePre
   const type = file.mediaType;
   if (IMAGE_TYPES.has(type)) return { kind: "image" };
   if (type === "application/pdf") return { kind: "pdf" };
+  if (type === "application/vnd.openxmlformats-officedocument.presentationml.presentation") {
+    return { kind: "pptx" };
+  }
   if (type === "text/csv") return { kind: "table", delimiter: "," };
   if (type === "text/tab-separated-values") return { kind: "table", delimiter: "\t" };
   if (type === "text/markdown") return { kind: "markdown" };

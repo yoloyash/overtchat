@@ -4,6 +4,7 @@ import {
   FileImage,
   FileSpreadsheet,
   FileText,
+  Presentation,
 } from "lucide-react";
 import type { AttachmentCategory } from "@/lib/chat/attachments";
 
@@ -41,6 +42,8 @@ export function MediaIcon({
     return <FileText className={className} />;
   if (mediaType?.includes("wordprocessingml"))
     return <FileText className={className} />;
+  if (mediaType?.includes("presentationml"))
+    return <Presentation className={className} />;
   if (mediaType?.includes("spreadsheetml") || mediaType === "text/csv")
     return <FileSpreadsheet className={className} />;
   if (mediaType?.startsWith("text/"))

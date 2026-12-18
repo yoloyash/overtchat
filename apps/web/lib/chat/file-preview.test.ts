@@ -8,6 +8,7 @@ describe("file previews", () => {
         "image/png",
         "image/svg+xml",
         "application/pdf",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
         "text/csv",
         "text/tab-separated-values",
         "text/markdown",
@@ -25,6 +26,9 @@ describe("file previews", () => {
       "image/png": { kind: "image" },
       "image/svg+xml": { kind: "image" },
       "application/pdf": { kind: "pdf" },
+      "application/vnd.openxmlformats-officedocument.presentationml.presentation": {
+        kind: "pptx",
+      },
       "text/csv": { kind: "table", delimiter: "," },
       "text/tab-separated-values": { kind: "table", delimiter: "\t" },
       "text/markdown": { kind: "markdown" },
