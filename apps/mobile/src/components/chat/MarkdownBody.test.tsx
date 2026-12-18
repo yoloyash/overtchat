@@ -19,6 +19,8 @@ vi.mock("react-i18next", () => {
 vi.mock("react-native", () => ({
   Linking: { openURL: mocks.openURL },
   Text: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
+  View: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  StyleSheet: { create: (value: unknown) => value, hairlineWidth: 1 },
 }));
 vi.mock("react-native-enriched-markdown", () => ({
   EnrichedMarkdownText: (props: unknown) => {
@@ -155,6 +157,38 @@ it("leaves web images and links to the native renderer", () => {
   const { renderers } = render(<MarkdownBody text="" codeFiles={files} />);
   expect(renderers!.image!(image("https://example.org/a.png", "A"))).toBeUndefined();
   expect(renderers!.link!(link("https://example.org", "site"))).toBeUndefined();
+});
+
+it("hands a table to the renderer as its own block that wraps", () => {
+  const table = "| Shop | Preis |\n| --- | --: |\n| baby-online-kaufhaus.de | 56,99 € |";
+  const props = render(<MarkdownBody text={table} />);
+  expect(props.markdown.startsWith("```table-wrap\n")).toBe(true);
+  expect(props.markdown).not.toContain("| ---");
+
+  const code = JSON.stringify({ header: ["Shop", "Preis"], align: [null, "right"], rows: [["baby-online-kaufhaus.de", "56,99 €"]] });
+  show(props.renderers!.code!({ kind: "code", id: "c", placement: "root", language: "table-wrap", code, isComplete: true }));
+  expect(container.textContent).toContain("baby-online-kaufhaus.de");
+  expect(container.textContent).toContain("56,99 €");
+  // Any other fence stays native.
+  expect(props.renderers!.code!({ kind: "code", id: "c", placement: "root", language: "ts", code: "a", isComplete: true })).toBeUndefined();
+});
+
+it("keeps the reply's file lookup when opening a file in a table cell", () => {
+  const text = "| Name | File |\n| --- | --- |\n| Plot | [chart](chart.png) |";
+  const props = render(<MarkdownBody text={text} codeFiles={files} />);
+  const code = props.markdown.split("\n")[1];
+  show(props.renderers!.code!({ kind: "code", id: "c", placement: "root", language: "table-wrap", code, isComplete: true }));
+  const cell = mocks.props as EnrichedMarkdownTextProps;
+  expect(cell.markdown).toBe("[chart](chart.png)");
+  cell.onLinkPress!({ url: "chart.png" });
+  expect(mocks.save).toHaveBeenCalledWith(chart);
+  show(cell.renderers!.link!(link("chart.png", "chart")));
+  expect(container.querySelector("figure")?.textContent).toBe("Chart.png");
+});
+
+it("keeps a table in reasoning as written", () => {
+  const table = "| a | b |\n| --- | --- |\n| 1 | 2 |";
+  expect(render(<MarkdownBody text={table} variant="thinking" />).markdown).toBe(table);
 });
 
 it("keeps its handlers when only the text grows, so earlier blocks are not redrawn", () => {
