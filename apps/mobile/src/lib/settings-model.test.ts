@@ -19,7 +19,10 @@ const existing: SettingsModelConfig = {
   contextWindow: 12345,
   discoveredContextWindow: 9999,
   discoveredCapabilities: { toolCalling: true },
-  reasoningOverride: { requests: { on: { think: true }, off: {} } },
+  reasoningOverride: {
+    defaultLevel: "on",
+    requests: { on: { think: true }, off: {} },
+  },
   systemPrompt: "Keep me",
   providerOptions: { openai: { store: false } },
   catalogPricing: null,
@@ -59,6 +62,23 @@ describe("native model edits", () => {
       "",
     );
     expect(input.reasoningOverride).toEqual(existing.reasoningOverride);
+  });
+  it("rejects an invalid thinking default", () => {
+    expect(() =>
+      parseModelDraft(
+        {
+          ...modelDraft(existing),
+          reasoningOverride: {
+            requests: {
+              on: { chat_template_kwargs: { enable_thinking: true } },
+              off: { chat_template_kwargs: { enable_thinking: false } },
+            },
+          },
+        },
+        "",
+        "",
+      ),
+    ).toThrow(i18n.t("models.thinking.missingDefaultLevel"));
   });
   it("moves image models to a supported provider and format", () => {
     const anthropic = changeModelProvider(modelDraft(existing), "anthropic");
