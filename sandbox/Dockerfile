@@ -2,8 +2,8 @@
 
 # Two published tiers share this file:
 #   slim (default): Python data, chart, image and document libraries,
-#                   poppler with its CJK CMaps, and Noto CJK fonts.
-#   full:           slim plus pandoc, LibreOffice, Tesseract OCR, ffmpeg and
+#                   poppler with its CJK CMaps, Noto CJK fonts, and Tesseract OCR.
+#   full:           slim plus pandoc, LibreOffice, ffmpeg and
 #                   scientific libraries.
 ARG PYTHON_IMAGE=python:3.12-slim-bookworm
 
@@ -23,6 +23,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       libseccomp2 poppler-utils poppler-data fonts-noto-cjk \
+      tesseract-ocr tesseract-ocr-eng tesseract-ocr-deu tesseract-ocr-osd \
  && rm -rf /var/lib/apt/lists/*
 
 RUN python -m venv /opt/overtchat/venv
@@ -70,8 +71,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       pandoc \
       libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui \
-      tesseract-ocr tesseract-ocr-eng ffmpeg \
-      fonts-liberation fonts-dejavu-core \
+      ffmpeg fonts-liberation fonts-dejavu-core \
  && rm -rf /var/lib/apt/lists/*
 
 COPY requirements-full.txt /tmp/requirements-full.txt

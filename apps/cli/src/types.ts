@@ -56,7 +56,7 @@ export type VoiceConfig = {
   installed: boolean;
 };
 
-// The full tier adds pandoc, LibreOffice, OCR and ffmpeg to the slim one.
+// The full tier adds pandoc, LibreOffice and ffmpeg to the slim one.
 export type SandboxTier = "slim" | "full";
 
 export type SandboxConfig = {

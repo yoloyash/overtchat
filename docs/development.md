@@ -377,6 +377,7 @@ and `read_file`/`search_files` read the rest; see `apps/web/AGENTS.md`.
 
 ```sh
 npm run test -w apps/web -- lib/chat/chat-files.test.ts lib/chat/document-text.test.ts lib/chat/file-tools.test.ts lib/db/uploads-inline.test.ts app/api/chat/route.test.ts
+npm run test -w apps/web -- lib/extract.test.ts app/api/uploads/route.test.ts lib/sandbox/pdf-ocr.test.ts
 npm run test -w apps/mobile -- src/components/chat/ChainOfThought.test.tsx
 E2E_PORT=4791 npm run test:e2e -w apps/web -- attachment-reading.spec.ts
 ```
@@ -384,6 +385,30 @@ E2E_PORT=4791 npm run test:e2e -w apps/web -- attachment-reading.spec.ts
 Set `ATTACHMENT_READING_LIVE_URL` to include a live tool-calling model, which
 must find a fact beyond the included prefix. On Android and iOS, expand a
 message's activity and check the file read and search steps.
+
+PDF uploads use the existing code sandbox only for pages with no extracted
+text. Both tiers render one page at a time with `pdftoppm` and use Debian's
+Tesseract models, with quarter-turn correction when orientation detection
+succeeds. OCR waits up to three seconds for a sandbox slot and uses a
+55-second request deadline, including the health check. An older Full image
+doesn't support the shorter queue wait, so it gets a shorter execution budget.
+Other sandbox callers retain their existing queue behavior. Failures log
+stage and exit status, without document or program
+output. Mixed PDFs retain readable pages, and the extracted text marks any
+pages that could not be read. Callers other than the upload route keep their
+text-only behavior.
+
+To check the real upload path, point `SANDBOX_URL` at a built Slim sandbox (see
+[Code sandbox validation](#code-sandbox-validation)). Upload `scan.pdf` and
+`mixed.pdf` from `apps/web/app/api/uploads/fixtures/` and verify the chat can
+read the text from both pages. Stop the test sandbox and retry `mixed.pdf`:
+the upload should still succeed and the first page should remain readable. To
+exercise the rotation fixture against a real sandbox from the route tests, set
+`PDF_OCR_TEST_SANDBOX_URL` and, if configured, `PDF_OCR_TEST_SANDBOX_TOKEN`.
+
+To check the queue behavior behind a reverse proxy, use a test sandbox with
+`SANDBOX_MAX_RUNS=1` and occupy that slot with a long code run. A pure scan
+should return 429 promptly; a mixed PDF should still return its existing text.
 
 ### Model-created documents validation
 
