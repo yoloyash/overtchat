@@ -15,7 +15,7 @@ import {
 } from "@overtchat/shared";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useFormatLocale } from "@/components/I18nProvider";
@@ -26,7 +26,8 @@ import { formatMessageTime } from "@/lib/messageTime";
 import { useTheme } from "@/lib/theme";
 import type { useSpeech } from "@/lib/useSpeech";
 import { AttachmentChip } from "./AttachmentChip";
-import { type ActivityPart, ChainOfThought } from "./ChainOfThought";
+import { type ActivityPart, ChainOfThought, ResponsePending } from "./ChainOfThought";
+import { ResponseStatusContext } from "./ResponseTimer";
 import { DocumentCard } from "./DocumentCard";
 import { EditBubble } from "./EditBubble";
 import { MarkdownBody } from "./MarkdownBody";
@@ -90,6 +91,8 @@ function MessageBubbleView({
 }) {
   const { colors, radii, fonts } = useTheme();
   const { t } = useTranslation();
+  const responseStatus = useContext(ResponseStatusContext);
+  const showResponseStatus = streaming && responseStatus?.visible !== false;
   const locale = useFormatLocale();
   const preferences = useChatPreferences();
   const stats = preferences.messageStats ? readMessageStats(message) : null;
@@ -223,11 +226,15 @@ function MessageBubbleView({
   }
 
   const hasAnyText = text.trim().length > 0;
+  const segments = groupMessageParts(message.parts);
+  const awaitingOutput =
+    showResponseStatus && !hasAnyText && segments.every((seg) => seg.kind === "text");
   const showActions = !streaming && hasAnyText;
   return (
     <View style={styles.assistantRow}>
       <View style={styles.assistantInner}>
-        {groupMessageParts(message.parts).map((seg, i, segs) => {
+        {awaitingOutput ? <ResponsePending /> : null}
+        {segments.map((seg, i, segs) => {
           const isLast = i === segs.length - 1;
           if (seg.kind === "text") {
             return (
@@ -296,7 +303,7 @@ function MessageBubbleView({
             trailing.type === "reasoning"
               ? (trailing as { state?: string }).state === "done"
               : isToolSettled(trailing as Parameters<typeof isToolSettled>[0]);
-          const active = streaming && isLast && !trailingDone;
+          const active = showResponseStatus && isLast && !trailingDone;
           return (
             <ChainOfThought
               key={`a-${seg.startIndex}`}
@@ -333,10 +340,6 @@ function MessageBubbleView({
               .join(" · ")}
           </Text>
         )}
-        {streaming && !hasAnyText ? (
-          // eslint-disable-next-line i18next/no-literal-string -- Streaming cursor glyph
-          <Text style={{ color: colors.mutedForeground }}>▍</Text>
-        ) : null}
         {showActions ? (
           <MessageActions
             copied={copied}
