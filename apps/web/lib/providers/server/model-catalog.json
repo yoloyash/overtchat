@@ -3141,6 +3141,42 @@
         ]
       }
     },
+    "gemini-helium": {
+      "context": 1048576,
+      "output": 65536,
+      "cost": {
+        "cache_read": 0.075,
+        "input": 1.5,
+        "input_audio": 1.5,
+        "output": 7.5
+      },
+      "input_modalities": [
+        "text",
+        "image",
+        "video",
+        "audio",
+        "pdf"
+      ],
+      "output_modalities": [
+        "text"
+      ],
+      "attachment": true,
+      "tool_call": true,
+      "reasoning": true,
+      "structured_output": true,
+      "temperature": true,
+      "reasoning_controls": {
+        "toggle": false,
+        "defaultLevel": "high",
+        "efforts": [
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ]
+      }
+    },
     "gemini-pro-latest": {
       "context": 1048576,
       "output": 65536,
@@ -5218,7 +5254,7 @@
       "tool_call": true,
       "reasoning": true,
       "structured_output": true,
-      "temperature": true
+      "temperature": false
     },
     "global.openai.gpt-5.6-sol": {
       "context": 1050000,
@@ -5259,7 +5295,7 @@
       "tool_call": true,
       "reasoning": true,
       "structured_output": true,
-      "temperature": true
+      "temperature": false
     },
     "global.openai.gpt-5.6-terra": {
       "context": 1050000,
@@ -5300,7 +5336,7 @@
       "tool_call": true,
       "reasoning": true,
       "structured_output": true,
-      "temperature": true
+      "temperature": false
     },
     "global.openai.gpt-6-astra": {
       "context": 1050000,
@@ -5382,7 +5418,7 @@
       "tool_call": true,
       "reasoning": true,
       "structured_output": true,
-      "temperature": true
+      "temperature": false
     },
     "global.openai.gpt-6-sol": {
       "context": 1050000,
@@ -5423,7 +5459,7 @@
       "tool_call": true,
       "reasoning": true,
       "structured_output": true,
-      "temperature": true
+      "temperature": false
     },
     "global.openai.gpt-6.1-sol": {
       "context": 1050000,
@@ -5505,7 +5541,7 @@
       "tool_call": true,
       "reasoning": true,
       "structured_output": true,
-      "temperature": true
+      "temperature": false
     },
     "global.openai.gpt-6.2-astra": {
       "context": 1050000,
@@ -5863,6 +5899,41 @@
       "structured_output": false,
       "temperature": true
     },
+    "in.anthropic.claude-haiku-5-5": {
+      "context": 1000000,
+      "output": 128000,
+      "cost": {
+        "cache_read": 0.011,
+        "cache_write": 0.1375,
+        "input": 0.11,
+        "output": 0.55,
+        "tiers": [
+          {
+            "cache_read": 0.055,
+            "cache_write": 0.6875,
+            "input": 0.55,
+            "output": 2.75,
+            "tier": {
+              "size": 100000,
+              "type": "context"
+            }
+          }
+        ]
+      },
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "output_modalities": [
+        "text"
+      ],
+      "attachment": true,
+      "tool_call": true,
+      "reasoning": true,
+      "structured_output": true,
+      "temperature": false
+    },
     "in.anthropic.claude-opus-5": {
       "context": 1000000,
       "output": 128000,
@@ -5992,7 +6063,7 @@
       "tool_call": true,
       "reasoning": true,
       "structured_output": true,
-      "temperature": true
+      "temperature": false
     },
     "in.openai.gpt-5.6-terra": {
       "context": 1050000,
@@ -6033,7 +6104,7 @@
       "tool_call": true,
       "reasoning": true,
       "structured_output": true,
-      "temperature": true
+      "temperature": false
     },
     "jp.amazon.nova-2-lite-v1:0": {
       "context": 1000000,
@@ -8185,7 +8256,7 @@
       "tool_call": true,
       "reasoning": true,
       "structured_output": true,
-      "temperature": true
+      "temperature": false
     },
     "us.openai.gpt-5.5": {
       "context": 1050000,
@@ -8206,7 +8277,7 @@
       "tool_call": true,
       "reasoning": true,
       "structured_output": true,
-      "temperature": true
+      "temperature": false
     },
     "us.openai.gpt-5.6-luna": {
       "context": 1050000,
@@ -8247,7 +8318,7 @@
       "tool_call": true,
       "reasoning": true,
       "structured_output": true,
-      "temperature": true
+      "temperature": false
     },
     "us.openai.gpt-5.6-sol": {
       "context": 1050000,
@@ -8288,7 +8359,7 @@
       "tool_call": true,
       "reasoning": true,
       "structured_output": true,
-      "temperature": true
+      "temperature": false
     },
     "us.openai.gpt-5.6-terra": {
       "context": 1050000,
@@ -8329,7 +8400,7 @@
       "tool_call": true,
       "reasoning": true,
       "structured_output": true,
-      "temperature": true
+      "temperature": false
     },
     "us.openai.gpt-6-astra": {
       "context": 1050000,
@@ -8411,7 +8482,7 @@
       "tool_call": true,
       "reasoning": true,
       "structured_output": true,
-      "temperature": true
+      "temperature": false
     },
     "us.openai.gpt-6-sol": {
       "context": 1050000,
@@ -8452,7 +8523,7 @@
       "tool_call": true,
       "reasoning": true,
       "structured_output": true,
-      "temperature": true
+      "temperature": false
     },
     "us.openai.gpt-6.1-sol": {
       "context": 1050000,
@@ -8534,7 +8605,7 @@
       "tool_call": true,
       "reasoning": true,
       "structured_output": true,
-      "temperature": true
+      "temperature": false
     },
     "us.openai.gpt-6.2-astra": {
       "context": 1050000,
