@@ -26,7 +26,7 @@ export async function GET(req: Request) {
   }
   return Response.json({
     connections: withConnectorSessionDirectory(
-      await listAgentConnections(session.user.id),
+      await listAgentConnections(session.user.id, new URL(req.url).searchParams.get("includeArchived") === "1"),
     ),
   });
 }

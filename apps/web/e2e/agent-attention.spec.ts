@@ -286,7 +286,7 @@ test("a right click on a session row offers its actions", async ({ page }) => {
 test("the Agents home explains how to start when no folder is connected", async ({
   page,
 }) => {
-  await page.context().route("**/api/agent-connections", (route) =>
+  await page.context().route((url) => url.pathname === "/api/agent-connections", (route) =>
     route.fulfill({ json: { connections: [] } }),
   );
   await page.goto(await setupUrl());

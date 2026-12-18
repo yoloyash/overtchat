@@ -132,7 +132,7 @@ export function workspaceAgents(
 /** The sessions in a folder whose title or first message contains the search. */
 export function matchingSessions(group: WorkspaceGroup, search: string) {
   const query = search.trim().toLowerCase();
-  if (!query) return group.sessions;
+  if (!query) return group.sessions.filter(({ session }) => session.archivedAt == null);
   return group.sessions.filter(({ session }) =>
     `${session.name ?? ""} ${session.firstMessage ?? ""}`
       .toLowerCase()

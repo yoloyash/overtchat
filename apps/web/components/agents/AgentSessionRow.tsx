@@ -35,10 +35,9 @@ export function agentSessionRowTitle(
   entry: AgentAttentionItem,
   t: TFunction,
 ): string {
-  return (
-    agentSessionDisplayTitle(entry.item.session) ||
-    t("agents.session.newSession")
-  );
+  const { session } = entry.item;
+  const title = agentSessionDisplayTitle(session) || t("agents.session.newSession");
+  return session.archivedAt == null ? title : `${title} · ${t("agents.session.archived")}`;
 }
 
 /** The second line of a row: what the session is asking, or where it runs. */

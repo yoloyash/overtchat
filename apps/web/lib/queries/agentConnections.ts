@@ -59,7 +59,7 @@ async function responseError(response: Response): Promise<Error> {
 }
 
 async function fetchAgentConnections(): Promise<AgentConnectionListItem[]> {
-  const response = await fetch(apiUrl("/api/agent-connections"));
+  const response = await fetch(apiUrl("/api/agent-connections?includeArchived=1"));
   if (!response.ok) throw await responseError(response);
   const data = (await response.json()) as {
     connections: AgentConnectionListItem[];
