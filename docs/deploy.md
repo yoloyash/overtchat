@@ -644,6 +644,9 @@ Service URLs must be reachable **from the app container**:
 - Search uses bundled SearXNG by default; choose another provider under
   **Settings → Services → Search**. Keenable logs requests under its default
   policy, with or without an API key.
+- SpecStream search needs a SpecStream API key and bills each search to that
+  account. If it fails, OvertChat falls back to SearXNG and the free providers,
+  as it does for Brave and Keenable.
 - MCP: configure under **Settings → Tools**. STDIO commands run in the container.
 - Coding-agent executables and credentials belong on the Host Connector machine
   or selected SSH host. Configure connections on the web before using them on

@@ -94,6 +94,10 @@ function ServiceForm({ capability }: { capability: AdminServerCapability }) {
             value: "searxng",
             label: t("services.capabilities.search.providers.searxng"),
           },
+          {
+            value: "specstream",
+            label: t("services.capabilities.search.providers.specstream"),
+          },
         ]
       : [
           {
@@ -162,7 +166,9 @@ function ServiceForm({ capability }: { capability: AdminServerCapability }) {
             keyboardType="url"
           />
         )}
-        {["brave", "keenable", "openai-compatible"].includes(draft.provider) && (
+        {["brave", "keenable", "specstream", "openai-compatible"].includes(
+          draft.provider,
+        ) && (
           <Field
             editable={!action.busy}
             label={t("services.fields.apiKeyTitle")}
