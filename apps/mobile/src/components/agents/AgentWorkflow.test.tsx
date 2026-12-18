@@ -2097,6 +2097,50 @@ describe("agents drawer and navigation", () => {
     expect(mocks.sync).toHaveBeenCalledTimes(1);
   });
 
+  it("renames a session from a row's context menu", async () => {
+    setupSessions();
+    mocks.send.mockResolvedValueOnce({});
+    await renderAgentsDrawer();
+    await longPress("Done 0, Codex, Project · My computer");
+    await click("Rename session");
+    const field = container.querySelector(
+      'input[aria-label="Session name"]',
+    ) as HTMLInputElement;
+    expect(field.value).toBe("Done 0");
+    await act(async () => {
+      field.value = "Renamed from the drawer";
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await click("Save");
+    expect(mocks.send).toHaveBeenLastCalledWith({
+      type: "set_session_name",
+      name: "Renamed from the drawer",
+    });
+    expect(toastSuccess).toHaveBeenCalledWith("Renamed");
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it("hides rename for a provider without native session names", async () => {
+    mocks.connections = [
+      connection("hermes", [
+        {
+          id: "hermes-workspace",
+          path: "/project",
+          name: "Hermes project",
+          sessions: [chat("Hermes chat")],
+        },
+      ]),
+    ];
+    await renderAgentsDrawer();
+    await longPress("Hermes chat, Hermes, Hermes project · My computer");
+    expect(
+      container.querySelector('[role="menu"] button[aria-label="Rename session"]'),
+    ).toBeNull();
+    expect(
+      container.querySelector('[role="menu"] button[aria-label="Open workspace"]'),
+    ).not.toBeNull();
+  });
+
   it("lists pinned sessions first in either grouping and pins from a row", async () => {
     setupSessions();
     await renderAgentsDrawer();
