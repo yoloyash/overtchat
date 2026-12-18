@@ -1367,6 +1367,29 @@ describe("native agent screen workflows", () => {
       modeId: "full",
     });
   });
+  it("remembers model and effort changes for the next session, but only once applied", async () => {
+    await render();
+    await click("Model, effort, and permissions");
+    mocks.send.mockRejectedValueOnce(new Error("Model unavailable"));
+    await click("Model");
+    await click("Second model");
+    expect(mocks.storage.has("overtchat.agentCreatePreferences")).toBe(false);
+    await click("Model");
+    await click("Second model");
+    expect(
+      JSON.parse(mocks.storage.get("overtchat.agentCreatePreferences")!),
+    ).toEqual({ providerPreferences: { codex: { model: "second" } } });
+    await click("Reasoning effort");
+    await click("High");
+    expect(
+      JSON.parse(mocks.storage.get("overtchat.agentCreatePreferences")!),
+    ).toEqual({
+      providerPreferences: {
+        // The mock session keeps reporting its first model.
+        codex: { model: "first", thinkingByModel: { first: "high" } },
+      },
+    });
+  });
   it("submits the provider's approval value and leaves dismissed requests pending", async () => {
     mocks.snapshot!.pendingInteraction = {
       type: "interaction_request",
@@ -1513,6 +1536,86 @@ describe("native agent screen workflows", () => {
         model: "second",
         thinkingOptionId: "high",
         modeId: "safe",
+      },
+    });
+  });
+  it("starts from the model, effort, and permissions last chosen for the agent", async () => {
+    mocks.catalog = {
+      provider: "codex",
+      models: [model, { ...model, id: "second", label: "Second model" }],
+      modes: [
+        { id: "safe", label: "Safe" },
+        { id: "full", label: "Full access", dangerous: true },
+      ],
+      defaultModeId: "safe",
+    };
+    mocks.storage.set(
+      "overtchat.agentCreatePreferences",
+      JSON.stringify({
+        providerPreferences: {
+          codex: {
+            model: "second",
+            mode: "full",
+            thinkingByModel: { first: "low", second: "high" },
+          },
+          claude: { model: "first", thinkingByModel: { first: "low" } },
+        },
+      }),
+    );
+    await renderNewAgent();
+    await input("Hello");
+    await click("Send message");
+    expect(mocks.api.mock.calls[0][1]).toEqual({
+      provider: "codex",
+      launchConfig: {
+        model: "second",
+        thinkingOptionId: "high",
+        modeId: "full",
+      },
+    });
+  });
+  it("falls back to the catalog defaults when the remembered model is gone", async () => {
+    mocks.storage.set(
+      "overtchat.agentCreatePreferences",
+      JSON.stringify({
+        providerPreferences: {
+          codex: { model: "retired", thinkingByModel: { retired: "high" } },
+        },
+      }),
+    );
+    await renderNewAgent();
+    await input("Hello");
+    await click("Send message");
+    expect(mocks.api.mock.calls[0][1]).toEqual({
+      provider: "codex",
+      launchConfig: { model: "first", thinkingOptionId: "low", modeId: "safe" },
+    });
+  });
+  it("remembers the choices a new session starts with for the next one", async () => {
+    mocks.catalog = {
+      provider: "codex",
+      models: [model, { ...model, id: "second", label: "Second model" }],
+      modes: [{ id: "safe", label: "Safe" }],
+      defaultModeId: "safe",
+    };
+    await renderNewAgent();
+    await input("Hello");
+    await click("Model, effort, and permissions");
+    await click("Model");
+    await click("Second model");
+    await click("Reasoning effort");
+    await click("High");
+    await click("Done");
+    await click("Send message");
+    expect(
+      JSON.parse(mocks.storage.get("overtchat.agentCreatePreferences")!),
+    ).toEqual({
+      providerPreferences: {
+        codex: {
+          model: "second",
+          mode: "safe",
+          thinkingByModel: { second: "high" },
+        },
       },
     });
   });
