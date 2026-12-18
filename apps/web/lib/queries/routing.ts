@@ -55,12 +55,13 @@ export function useSetRoutingSettings() {
 }
 
 export interface RoutingTestResult {
-  tier: "easy" | "medium" | "hard";
-  confidence: number;
+  modelConfigId: string;
+  modelLabel?: string | null;
+  ruleFired: "pattern" | "condition" | "default";
+  score: number | null;
+  matchedRuleId: string | null;
   reason: string;
   latencyMs: number;
-  modelConfigId: string | null;
-  fallbackFrom: string | null;
 }
 
 export function useTestRouting() {

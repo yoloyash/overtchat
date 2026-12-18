@@ -25,35 +25,68 @@ export const models = {
   routing: {
     title: "Auto-Routing",
     description:
-      "Ein Chat auf Auto nutzt für jede Nachricht die passende Stufe. Manuelle Chats behalten das im Composer gewählte Modell.",
-    enableTitle: "Jede Nachricht einordnen",
+      "Ein Chat auf Auto nutzt für jede Nachricht das Modell, das Musterregeln, Bedingungen und Standard wählen. Manuelle Chats behalten das im Composer gewählte Modell.",
+    enableTitle: "Jede Nachricht routen",
     enableDescription:
-      "Der Router ordnet jede Nachricht ein und wählt ein Modell. Aus bleibt der Chat beim Modell aus dem Composer.",
+      "Der Router löst jede Nachricht über Regeln auf und wählt ein Zielmodell. Aus bleibt der Chat beim Modell aus dem Composer.",
     notReady: "Wähle {{parts}}, bevor Auto läuft.",
-    decisionTitle: "Entscheidungsmodell",
-    decisionDescription:
-      "Ein kleines, schnelles Modell, das nur die Stufe bestimmt. Es muss Tools aufrufen können.",
-    needsTools: "Dieses Modell kann keine Tools aufrufen.",
     notSet: "Nicht gesetzt",
-    tiers: {
-      easy: {
-        title: "Einfach",
-        description: "Kurze Antworten: Fakten, Übersetzungen, kleine Änderungen.",
-      },
-      medium: {
-        title: "Mittel",
-        description: "Mehrschrittige Aufgaben und Erklärungen.",
-      },
-      hard: {
-        title: "Schwer",
-        description: "Analyse, Planung und lange mehrteilige Aufgaben.",
-      },
+    decisionTitle: "Bewertungsmodell",
+    decisionDescription:
+      "Ein kleines, schnelles gemeinsames Chat-Modell, das Bedingungen bewertet. Es antwortet nie selbst im Chat.",
+    defaultTitle: "Standardmodell",
+    defaultDescription:
+      "Wird genutzt, wenn keine Regel passt oder das Ziel einer Regel diese Nachricht nicht annehmen kann.",
+    thresholdTitle: "Standard-Schwelle",
+    thresholdDescription:
+      "Wahrscheinlichkeitsschwelle, wenn eine Bedingung keine eigene setzt (0–1).",
+    engineTitle: "Bewertungs-Engine",
+    engineDescription: "Wie das Bewertungsmodell nach Bedingungswerten gefragt wird.",
+    engine: {
+      structured_outputs: "Strukturierte Ausgaben",
+      decisions_api: "JSON-Antwort",
     },
+    timeoutTitle: "Bewertungs-Timeout",
+    timeoutDescription: "Maximale Millisekunden für eine Bewertung, bevor zurückgefallen wird.",
+    truncationTitle: "Prompt-Kürzung",
+    truncationDescription:
+      "Neueste Nachrichten und Zeichen pro Nachricht (in der Mitte gekürzt).",
+    maxMessages: "Max. Nachrichten",
+    maxChars: "Max. Zeichen",
+    promptTitle: "Prompt-Vorlage",
+    promptDescription:
+      "Anweisungen für das Bewertungsmodell. {{history}} wird zum gekürzten Gesprächsverlauf; Bedingungen werden automatisch angehängt.",
+    patternsTitle: "Musterregeln",
+    patternsDescription:
+      "Regex-Regeln ohne Groß-/Kleinschreibung, vor Bedingungen geprüft. Das letzte passende Muster gewinnt; keine Bewertung.",
+    addPattern: "Muster hinzufügen",
+    noPatterns: "Keine Musterregeln.",
+    patternId: "Regel-ID",
+    patternRegex: "Muster",
+    patternRegexPlaceholder: "z. B. (quick|regex)",
+    patternScope: "Bereich",
+    scope: { latest: "Letzte Nutzernachricht", branch: "Gesprächsverlauf" },
+    targetModel: "Zielmodell",
+    removePattern: "Musterregel entfernen",
+    patternRequired: "Musterregeln brauchen eine ID und einen gültigen Regex.",
+    conditionsTitle: "Bedingungsregeln",
+    conditionsDescription:
+      "Bedingungen in Klartext, in einem Aufruf bei Temperatur 0 bewertet. Die erste Bedingung auf oder über der Schwelle gewinnt.",
+    addCondition: "Bedingung hinzufügen",
+    noConditions: "Keine Bedingungen; keine passende Regel nutzt den Standard.",
+    conditionId: "Bedingungs-ID",
+    conditionText: "Bedingung",
+    conditionTextPlaceholder: "Wann gilt diese Bedingung?",
+    conditionThreshold: "Schwelle",
+    useDefaultModel: "Standardmodell nutzen",
+    removeCondition: "Bedingungsregel entfernen",
+    conditionRequired: "Bedingungen brauchen eine ID und Text.",
     testDescription:
-      "Eine Nachricht durch das Entscheidungsmodell schicken, ohne etwas zu speichern.",
+      "Eine Nachricht durch denselben Resolver und Bewertungsaufruf wie im Chat schicken, ohne etwas zu speichern.",
     testPlaceholder: "Nachricht zum Testen",
-    testAction: "Einordnen",
-    testResult: "{{tier}} · {{model}} · {{latency}} ms · {{confidence}}% sicher",
+    testAction: "Route testen",
+    testResult: "{{rule}} · {{model}} · Wert {{score}} · {{latency}} ms",
+    testReason: "Begründung: {{reason}}",
     saveFailed: "Routing-Einstellungen konnten nicht gespeichert werden",
   },
   item: {

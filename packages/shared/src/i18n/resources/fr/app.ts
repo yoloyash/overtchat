@@ -325,7 +325,7 @@ export const app: Translation["app"] = {
   },
   modelPicker: {
     auto: "Auto",
-    autoDescription: "Choisit un modèle par message",
+    autoDescription: "Choisit un modèle par message selon vos règles et le défaut",
     selectModel: "Sélectionner un modèle",
     noModels: "Aucun modèle configuré",
     triggerWithThinking: "{{label}}, réflexion {{level}}",

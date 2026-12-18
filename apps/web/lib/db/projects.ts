@@ -1,6 +1,8 @@
 import "server-only";
 import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
+import { ROUTER_MODEL_CONFIG_ID } from "@overtchat/shared";
+import { ensureRouterModelConfig } from "@/lib/db/modelConfigs";
 import { isSelectableChatModel } from "@/lib/db/modelPreferences";
 import { chats, projects, scheduledTasks } from "@/lib/db/schema";
 import type { ProjectListItem } from "@/lib/queries/projects";
@@ -85,6 +87,9 @@ export async function updateProject(
   }
   return db.transaction((tx) => {
     if (input.defaultModelId !== undefined) {
+      if (input.defaultModelId === ROUTER_MODEL_CONFIG_ID) {
+        ensureRouterModelConfig(tx);
+      }
       if (
         input.defaultModelId !== null &&
         !isSelectableChatModel(tx, input.defaultModelId)

@@ -1,37 +1,59 @@
 import "server-only";
-import { generateText, type LanguageModelUsage } from "ai";
+import { generateObject, generateText, type LanguageModelUsage } from "ai";
+import { z } from "zod";
+import {
+  DEFAULT_DECISION_TIMEOUT_MS,
+  type RouterConditionRule,
+  type RouterConfigRow,
+  type RouterMessageInput,
+} from "@overtchat/shared";
 import { estimateGenerationCost } from "@/lib/providers/server/model-cost";
 import { createConfiguredLanguageModel } from "@/lib/providers/server/registry";
 import type { ModelConfigRow } from "@/lib/db/modelConfigs";
 import type { CompletedGenerationUsage } from "@/lib/db/chatTurns";
-import { buildClassifierPrompt, parseClassification, ROUTING_INSTRUCTIONS } from "./prompt";
-import type { ClassifyRequest, Classification, RoutingFacts } from "./types";
+import {
+  buildScoringPrompt,
+  conditionScoresFromObject,
+  parseConditionScores,
+} from "./prompt";
+import type { ConditionScoringOutcome } from "./types";
 
-export interface ClassifyTurnResult {
-  classification: Classification | null;
-  usage: CompletedGenerationUsage | null;
-  latencyMs: number;
-  error: string | null;
-}
+const CONDITION_SCORES_SCHEMA = z.object({
+  scores: z.array(
+    z.object({
+      conditionId: z.string(),
+      score: z.number().min(0).max(1),
+      reason: z.string().optional(),
+    }),
+  ),
+});
+
+const DECISIONS_API_INSTRUCTION =
+  "Answer with JSON only, shaped as {\"scores\":[{\"conditionId\":\"<id>\",\"score\":0..1,\"reason\":\"short\"}]}.";
 
 /**
- * Runs the decision model once for one turn.
- *
- * The call is bounded by the caller's timeout and capped at a handful of
- * tokens: a classifier that answers slowly must not hold the turn open, and a
- * classifier that answers verbosely is still parsed from its JSON.
+ * Scores every condition once. One model call, temperature 0, bounded by the
+ * configured timeout. The structured-outputs engine asks for a JSON schema;
+ * the decisions-api engine asks for JSON in one text completion. Any failure
+ * returns `scores: null` so the resolver can fall back to the default model.
  */
-export async function classifyTurn({
+export async function scoreConditions({
   config,
-  facts,
-  timeoutMs,
+  routerConfig,
+  branch,
+  latestUserMessage,
+  conditions,
+  timeoutMs = DEFAULT_DECISION_TIMEOUT_MS,
   signal,
 }: {
   config: ModelConfigRow;
-  facts: RoutingFacts;
-  timeoutMs: number;
+  routerConfig: RouterConfigRow;
+  branch: readonly RouterMessageInput[];
+  latestUserMessage: RouterMessageInput | null;
+  conditions: readonly RouterConditionRule[];
+  timeoutMs?: number;
   signal?: AbortSignal;
-}): Promise<ClassifyTurnResult> {
+}): Promise<ConditionScoringOutcome> {
   const startedAt = Date.now();
   const controller = new AbortController();
   const abort = () => controller.abort();
@@ -54,29 +76,69 @@ export async function classifyTurn({
       supportsImageInput: false,
       reasoningLevel: "default",
     });
+
+    const prompt = buildScoringPrompt({
+      routerConfig,
+      branch,
+      latestUserMessage,
+      conditions,
+    });
+    const engine = routerConfig.scoringEngine ?? "structured_outputs";
+
+    if (engine === "structured_outputs") {
+      const result = await generateObject({
+        model,
+        ...(providerOptions ? { providerOptions } : {}),
+        schema: CONDITION_SCORES_SCHEMA,
+        schemaName: "condition_scores",
+        schemaDescription:
+          "One probability from 0 to 1 for each condition, with a short reason.",
+        prompt,
+        maxOutputTokens: 900,
+        temperature: 0,
+        seed: routerConfig.scoringSeed ?? 0,
+        maxRetries: 0,
+        abortSignal: controller.signal,
+      });
+      const latencyMs = Date.now() - startedAt;
+      const usage = toUsage(config, result.usage, result.finishReason);
+      const parsed = conditionScoresFromObject(result.object, conditions);
+      return {
+        scores: parsed?.scores ?? null,
+        reasons: parsed?.reasons,
+        usage,
+        latencyMs,
+        error: parsed ? null : "Scoring response did not contain usable condition scores.",
+      };
+    }
+
     const result = await generateText({
       model,
       ...(providerOptions ? { providerOptions } : {}),
-      instructions: ROUTING_INSTRUCTIONS,
-      prompt: buildClassifierPrompt(facts),
-      maxOutputTokens: 160,
+      prompt: `${prompt}\n\n${DECISIONS_API_INSTRUCTION}`,
+      maxOutputTokens: 900,
       temperature: 0,
+      seed: routerConfig.scoringSeed ?? 0,
+      maxRetries: 0,
       abortSignal: controller.signal,
     });
     const latencyMs = Date.now() - startedAt;
     const usage = toUsage(config, result.usage, result.finishReason);
+    const parsed = parseConditionScores(result.text, conditions);
     return {
-      classification: parseClassification(result.text),
+      scores: parsed?.scores ?? null,
+      reasons: parsed?.reasons,
       usage,
       latencyMs,
-      error: null,
+      error: parsed ? null : "Scoring response did not contain usable condition scores.",
     };
   } catch (error) {
     return {
-      classification: null,
+      scores: null,
       usage: null,
       latencyMs: Date.now() - startedAt,
-      error: error instanceof Error ? error.message : "Classifier failed.",
+      error:
+        error instanceof Error ? error.message : "Condition scoring failed.",
     };
   } finally {
     clearTimeout(timer);
@@ -107,18 +169,5 @@ function toUsage(
     totalTokens: usage.totalTokens,
     finishReason,
     ...(cost ?? {}),
-  };
-}
-
-/** Exposed for the routing panel's test box, which calls one model once. */
-export function classifierFor(config: ModelConfigRow): ClassifyRequest {
-  return async ({ facts, signal }) => {
-    const result = await classifyTurn({
-      config,
-      facts,
-      timeoutMs: 8000,
-      signal,
-    });
-    return result.classification;
   };
 }

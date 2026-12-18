@@ -59,7 +59,7 @@ export function getRoleModelConfig(role: string): ModelConfigRow | null {
   const definition = modelRoleDefinition(role);
   if (!definition) return null;
   const model = selectAssignedModel(definition.id)?.model ?? null;
-  if (!model || model.modelType !== "chat") return null;
+  if (!model || model.modelType !== "chat" || model.isRouter) return null;
   return model;
 }
 
@@ -76,7 +76,7 @@ export function listRoleAssignments(): RoleAssignment[] {
   const assignments: RoleAssignment[] = [];
   for (const row of rows) {
     const definition = modelRoleDefinition(row.role);
-    if (!definition) continue;
+    if (!definition || row.model.isRouter) continue;
     assignments.push({
       role: definition.id,
       kind: definition.kind,
@@ -124,7 +124,8 @@ export function assignModelRole(
           .limit(1)
           .get() ?? null)
       : null;
-    if (id && (!target || target.modelType === "image")) {
+    // The synthetic Auto/router row is never a role target.
+    if (id && (!target || target.modelType !== "chat" || target.isRouter)) {
       return { status: "not_found" };
     }
     // Automated work (titles, tiers) has no single user to bill, so it needs a

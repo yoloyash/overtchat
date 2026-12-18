@@ -29,6 +29,7 @@ import {
   toggleChatMcpServer,
   imageOptionsFromMetadata,
   ChatReplyTransport,
+  ROUTER_MODEL_CONFIG_ID,
   type ImageGenerationOptions,
   type ChatReasoningLevel,
   type ChatRequestAction,
@@ -208,14 +209,35 @@ export function ChatArea({
     projectId,
   );
 
-  const configured = (models?.length ?? 0) > 0 && Boolean(selectedId);
-  const modelLoading = models === null || (models.length > 0 && !selectedId);
-  const selectedModel = models?.find((model) => model.id === selectedId);
+  // Auto is the router row itself, not a second switch beside the model list.
+  // Older auto chats stored a real model beside the mode; once the router row
+  // exists they display as Auto, and the request names the row.
+  const [selectionModeState, setSelectionModeState] = useState<ModelSelectionMode>(
+    initialModelSelectionMode === "auto" ||
+      initialModelId === ROUTER_MODEL_CONFIG_ID
+      ? "auto"
+      : "manual",
+  );
+  useEffect(() => {
+    if (selectedId === ROUTER_MODEL_CONFIG_ID) setSelectionModeState("auto");
+  }, [selectedId]);
+  const selectionMode: ModelSelectionMode =
+    selectedId === ROUTER_MODEL_CONFIG_ID ? "auto" : selectionModeState;
+  const autoRowAvailable =
+    models?.some((model) => model.id === ROUTER_MODEL_CONFIG_ID) ?? false;
+  const selectedIdForChat =
+    selectionMode === "auto" && autoRowAvailable
+      ? ROUTER_MODEL_CONFIG_ID
+      : selectedId;
+
+  const configured = (models?.length ?? 0) > 0 && Boolean(selectedIdForChat);
+  const modelLoading = models === null || (models.length > 0 && !selectedIdForChat);
+  const selectedModel = models?.find((model) => model.id === selectedIdForChat);
   const reasoningControls = selectedModel?.capabilities?.reasoningControls;
   const [reasoningLevels, setReasoningLevels] = useLocalStorage<
     Record<string, ChatReasoningLevel>
   >(REASONING_LEVELS_STORAGE_KEY, {});
-  const storedReasoningLevel = reasoningLevels[selectedId];
+  const storedReasoningLevel = reasoningLevels[selectedIdForChat];
   const reasoningLevel: ChatReasoningLevel =
     storedReasoningLevel !== "default" &&
     modelSupportsChatReasoningLevel(
@@ -243,6 +265,18 @@ export function ChatArea({
   const openuiUnavailableReason = t("chat.composer.unavailable.openuiModel");
   const [openuiRequested, setOpenuiRequested] = useState(false);
   const { data: capabilitiesData } = usePublicCapabilities();
+  const autoChoiceSupported =
+    capabilitiesData?.capabilities.autoRouting === true;
+  const { data: routingSettings } = useRoutingSettings(autoChoiceSupported);
+  const autoAvailable =
+    autoChoiceSupported && routingSettings?.configured === true;
+  const autoUnavailableReason = autoChoiceSupported && !autoAvailable
+    ? routingSettings?.missingParts?.length
+      ? t("chat.composer.autoMissing", {
+          parts: routingSettings.missingParts.join(", "),
+        })
+      : t("chat.composer.autoUnavailable")
+    : undefined;
   const imageCapability = capabilitiesData?.capabilities.images;
   const forkingSupported = capabilitiesData?.capabilities.chatForking === true;
   const imageAvailable = Boolean(imageCapability?.available && modelSupportsSearch);
@@ -605,16 +639,6 @@ export function ChatArea({
     [availableMcpServers, mcpChoice, mcpChoiceSupported],
   );
 
-  // Auto is a row in the model picker: the chat carries whichever model the
-  // router picks per turn, and the model named beside it is only the fallback.
-  const autoChoiceSupported =
-    capabilitiesData?.capabilities.autoRouting === true;
-  const { data: routingSettings } = useRoutingSettings(autoChoiceSupported);
-  const autoAvailable =
-    autoChoiceSupported && routingSettings?.configured === true;
-  const [selectionMode, setSelectionMode] = useState<ModelSelectionMode>(
-    initialModelSelectionMode ?? "manual",
-  );
 
   const requestBody = (
     action: ChatRequestAction,
@@ -623,7 +647,7 @@ export function ChatArea({
     forceOpenUI = false,
   ) => ({
     ...(imageAvailable && imageRequest ? { imageGeneration: imageRequest } : {}),
-    modelConfigId: selectedId,
+    modelConfigId: selectedIdForChat,
     webSearchEnabled,
     forceSearch: searchAvailable && forceSearch,
     openuiSupported: true,
@@ -1005,8 +1029,8 @@ export function ChatArea({
   }
 
   function handleSelectModelAfterVoice(modelId: string) {
-    // Choosing a model is choosing manual; Auto clears the moment a person picks.
-    setSelectionMode("manual");
+    // Choosing a plain model is choosing manual; choosing the router row is Auto.
+    setSelectionModeState(modelId === ROUTER_MODEL_CONFIG_ID ? "auto" : "manual");
     setSearchRequested(false);
     setOpenuiRequested(false);
     setImageOptions(undefined);
@@ -1115,7 +1139,7 @@ export function ChatArea({
       onImageOptions={setImageOptions}
       dropActive={fileDrop.active}
       models={models}
-      selectedModelId={selectedId}
+      selectedModelId={selectedIdForChat}
       reasoningControls={reasoningControls}
       reasoningLevel={reasoningLevel}
       voiceInstalled={voiceCapability?.installed ?? false}
@@ -1164,9 +1188,9 @@ export function ChatArea({
       }}
       onSelectReasoningLevel={(level) => {
         if (voiceActive) void endVoice().then((ended) => {
-          if (ended) setReasoningLevels({ ...reasoningLevels, [selectedId]: level });
+          if (ended) setReasoningLevels({ ...reasoningLevels, [selectedIdForChat]: level });
         });
-        else setReasoningLevels({ ...reasoningLevels, [selectedId]: level });
+        else setReasoningLevels({ ...reasoningLevels, [selectedIdForChat]: level });
       }}
       onToggleSearch={() => {
         if (searchAvailable && !voiceActive) setSearchRequested((selected) => !selected);
@@ -1195,14 +1219,8 @@ export function ChatArea({
       onToggleMcpServer={(id) =>
         setMcpChoice(toggleChatMcpServer(mcpServers, id))
       }
-      autoSelected={selectionMode === "auto"}
-      onSelectAuto={() => setSelectionMode("auto")}
       autoAvailable={autoAvailable}
-      autoUnavailableReason={
-        autoChoiceSupported && !autoAvailable
-          ? t("chat.composer.autoUnavailable")
-          : undefined
-      }
+      autoUnavailableReason={autoUnavailableReason}
       chatQueue={
         awaitingAdmission
           ? { ...chatQueue, messages: chatQueue.messages.slice(1) }
@@ -1346,7 +1364,7 @@ export function ChatArea({
                   ref={voiceSessionRef}
                   chatId={chatId}
                   projectId={projectId ?? null}
-                  modelConfigId={selectedId}
+                  modelConfigId={selectedIdForChat}
                   modelLabel={selectedModel.label}
                   webSearchEnabled={searchAvailable}
                   reasoningLevel={reasoningLevel}

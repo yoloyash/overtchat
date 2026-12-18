@@ -45,11 +45,13 @@ raw.exec(`
     enabled INTEGER DEFAULT true NOT NULL,
     task_model INTEGER DEFAULT false NOT NULL,
     credential_scope TEXT DEFAULT 'shared' NOT NULL,
+    is_router INTEGER DEFAULT 0 NOT NULL,
     sort_order INTEGER DEFAULT 0 NOT NULL,
     created_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)),
     updated_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer))
   );
   CREATE UNIQUE INDEX model_configs_activeImage_idx ON model_configs (enabled) WHERE model_type = 'image' AND enabled = true;
+  CREATE UNIQUE INDEX model_configs_router_idx ON model_configs (is_router) WHERE is_router = 1;
   CREATE UNIQUE INDEX model_configs_taskModel_idx
     ON model_configs (task_model)
     WHERE task_model = true;
@@ -60,6 +62,11 @@ raw.exec(`
   );
   CREATE INDEX model_role_assignments_modelConfigId_idx ON model_role_assignments (model_config_id);
   CREATE TABLE user (id TEXT PRIMARY KEY NOT NULL);
+  CREATE TABLE user_model_preferences (
+    user_id TEXT PRIMARY KEY NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    default_model_id TEXT REFERENCES model_configs(id) ON DELETE SET NULL,
+    routing TEXT
+  );
   CREATE TABLE model_config_user_credentials (
     model_config_id TEXT NOT NULL REFERENCES model_configs(id) ON DELETE CASCADE,
     user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,

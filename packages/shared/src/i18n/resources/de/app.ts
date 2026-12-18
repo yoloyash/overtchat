@@ -315,7 +315,7 @@ export const app = {
   },
   modelPicker: {
     auto: "Auto",
-    autoDescription: "Wählt pro Nachricht ein Modell",
+    autoDescription: "Wählt pro Nachricht ein Modell aus Regeln und Standard",
     selectModel: "Modell auswählen",
     noModels: "Keine Modelle konfiguriert",
     triggerWithThinking: "{{label}}, Reasoning-Stufe: {{level}}",

@@ -131,6 +131,7 @@ import {
 } from "@/lib/sandbox/tools";
 import { getModelConfig, modelConfigForUser } from "@/lib/db/modelConfigs";
 import { resolveTurnRouting } from "@/lib/chat/routing/turn";
+import { getRoutingSettings } from "@/lib/chat/routing/settings";
 import { getProject } from "@/lib/db/projects";
 import { listProjectChatFiles } from "@/lib/db/project-files";
 import { getActivePersonalization } from "@/lib/db/personalization";
@@ -243,28 +244,94 @@ export async function runChat(
 
   const existingChat = temporary ? null : await getChat(chatId, userId);
 
+  // Reconstruct the branch before routing so a retry, regenerate, edit, or
+  // continue scores the messages the model will actually answer.
+  let messages = requestMessages;
+  let truncateFromMessageId: string | undefined;
+  let persistUserMessage = action.type === "submit" || action.type === "retry";
+  if (existingChat) {
+    try {
+      const reconstructed = reconstructPersistedMessages({
+        storedMessages: await getMessages(chatId),
+        requestMessages,
+        action,
+      });
+      messages = reconstructed.messages;
+      truncateFromMessageId = reconstructed.truncateFromMessageId;
+      persistUserMessage = reconstructed.persistUserMessage;
+    } catch (error) {
+      if (error instanceof ChatHistoryConflictError) {
+        throw new ChatRequestError(error.message, 409);
+      }
+      throw error;
+    }
+  } else if (
+    !temporary &&
+    (action.type === "edit" ||
+      action.type === "regenerate" ||
+      manualCompaction ||
+      continuing)
+  ) {
+    throw new ChatRequestError(
+      "Chat history changed; refresh and try again",
+      409,
+    );
+  }
+
   const requestedModelConfig = await getModelConfig(modelConfigId);
   // A chat is manual or auto. Manual runs the model the request names; auto
-  // hands the turn to the router, which classifies it and resolves the tier to
-  // a model. A request may switch the mode, and the chat keeps it from then on.
+  // hands the turn to the router, which resolves it fresh each turn: pattern
+  // rules, one condition-scoring call, then the default model. A request may
+  // switch the mode, and the chat keeps it from then on.
   const selectionMode: ModelSelectionMode =
-    parsedRequest.modelSelectionMode ??
-    (existingChat?.modelSelectionMode as ModelSelectionMode | undefined) ??
-    "manual";
+    parsedRequest.modelSelectionMode === null
+      ? "manual"
+      : parsedRequest.modelSelectionMode ??
+        (existingChat?.modelSelectionMode as ModelSelectionMode | undefined) ??
+        "manual";
   const routing =
     selectionMode === "auto"
       ? await resolveTurnRouting({
           userId,
           chatId,
-          messages: requestMessages,
+          messages,
           action,
+          webSearchEnabled,
+          forceSearch,
+          imageGeneration,
+          gmailEnabled,
+          calendarEnabled,
+          forceOpenUI,
+          openuiEnabled,
         })
       : null;
-  const storedModelConfig = routing?.modelConfig ?? requestedModelConfig;
+  let storedModelConfig = routing?.modelConfig ?? requestedModelConfig;
+  // Compaction is housekeeping, not a routed turn: no scoring call, no rule.
+  // An auto chat still needs a real model for it, so the configured default
+  // answers compaction the same way an unmatched routed turn would. When
+  // Auto cannot run at all (off, unconfigured), the default is also the
+  // honest fallback rather than rejecting the synthetic router row.
+  if (
+    selectionMode === "auto" &&
+    !routing &&
+    storedModelConfig?.isRouter
+  ) {
+    const settings = getRoutingSettings(userId);
+    storedModelConfig = settings.defaultModelConfigId
+      ? await getModelConfig(settings.defaultModelConfigId)
+      : null;
+  }
   // A per-user model runs on this user's own key and endpoint where set.
   const modelConfig =
     storedModelConfig && modelConfigForUser(storedModelConfig, userId);
-  if (!modelConfig || modelConfig.modelType === "image" || !modelConfig.enabled) {
+  if (
+    !modelConfig ||
+    modelConfig.modelType === "image" ||
+    !modelConfig.enabled ||
+    // The synthetic Auto row has no connection of its own; running it means
+    // the router did not resolve a real model this turn.
+    modelConfig.isRouter
+  ) {
     return new Response("Model config not found", { status: 404 });
   }
 
@@ -301,38 +368,6 @@ export async function runChat(
     ? null
     : await getActivePersonalization(userId);
   const personalizationEnabled = activePersonalization !== null;
-
-  let messages = requestMessages;
-  let truncateFromMessageId: string | undefined;
-  let persistUserMessage = action.type === "submit" || action.type === "retry";
-  if (existingChat) {
-    try {
-      const reconstructed = reconstructPersistedMessages({
-        storedMessages: await getMessages(chatId),
-        requestMessages,
-        action,
-      });
-      messages = reconstructed.messages;
-      truncateFromMessageId = reconstructed.truncateFromMessageId;
-      persistUserMessage = reconstructed.persistUserMessage;
-    } catch (error) {
-      if (error instanceof ChatHistoryConflictError) {
-        throw new ChatRequestError(error.message, 409);
-      }
-      throw error;
-    }
-  } else if (
-    !temporary &&
-    (action.type === "edit" ||
-      action.type === "regenerate" ||
-      manualCompaction ||
-      continuing)
-  ) {
-    throw new ChatRequestError(
-      "Chat history changed; refresh and try again",
-      409,
-    );
-  }
 
   const toolCallingEnabled = modelConfig.toolCallingEnabled !== false;
   // Clients advertise a renderer for interactive UI; voice answers stay spoken.
@@ -661,7 +696,7 @@ export async function runChat(
     modelIconForModel(modelConfig.model) ?? provider.iconId ?? undefined;
   const requestProviderOptions =
     promptCacheStrategy?.kind === "openai"
-      ? withOpenAIPromptCacheKey(providerOptions, promptCacheKeyForChat(chatId))
+      ? withOpenAIPromptCacheKey(providerOptions, promptCacheKeyForChat(chatId, modelConfig.id))
       : providerOptions;
   const systemParts = [
     modelConfig.systemPrompt,
@@ -732,7 +767,7 @@ export async function runChat(
         voiceSessionId: options.voiceSessionId,
         truncateFromMessageId,
         mcpServerIds: parsedRequest.mcpServerIds,
-        modelSelectionMode: parsedRequest.modelSelectionMode ?? undefined,
+        modelSelectionMode: selectionMode,
         ...(options.unattended
           ? {
               title: options.unattended.title,
@@ -1264,7 +1299,9 @@ export async function runChat(
               ? { usage: completedGenerationUsage }
               : {}),
             ...(imageUsage.length > 0 ? { imageUsage } : {}),
-            ...(routing?.usage ? { routingUsage: routing.usage } : {}),
+            ...(assistantMessage && routing?.usage
+              ? { routingUsage: routing.usage }
+              : {}),
           });
           if (
             completed &&

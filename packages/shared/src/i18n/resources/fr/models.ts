@@ -30,35 +30,69 @@ export const models: Translation["models"] = {
   routing: {
     title: "Routage automatique",
     description:
-      "Un chat en Auto utilise pour chaque message le niveau qui lui convient. En manuel, il garde le modèle choisi dans la barre de saisie.",
+      "Un chat en Auto utilise pour chaque message le modèle choisi par ses règles de motif, ses conditions et son modèle par défaut. En manuel, il garde le modèle choisi dans la barre de saisie.",
     enableTitle: "Router chaque message",
     enableDescription:
-      "Le routeur classe chaque message et choisit un modèle. Désactivé, le chat garde le modèle choisi dans la barre de saisie.",
+      "Le routeur résout chaque message selon ses règles et choisit un modèle cible. Désactivé, le chat garde le modèle choisi dans la barre de saisie.",
     notReady: "Choisissez {{parts}} avant d'activer Auto.",
-    decisionTitle: "Modèle de décision",
-    decisionDescription:
-      "Un petit modèle rapide qui ne choisit que le niveau. Il doit pouvoir appeler des outils.",
-    needsTools: "Ce modèle ne peut pas appeler d'outils.",
     notSet: "Non défini",
-    tiers: {
-      easy: {
-        title: "Facile",
-        description: "Réponses courtes : faits, traductions, petites modifications.",
-      },
-      medium: {
-        title: "Moyen",
-        description: "Tâches en plusieurs étapes et explications.",
-      },
-      hard: {
-        title: "Difficile",
-        description: "Analyse, planification et longs travaux en plusieurs parties.",
-      },
+    decisionTitle: "Modèle de notation",
+    decisionDescription:
+      "Un petit modèle de chat partagé et rapide qui note les conditions. Il ne répond jamais lui-même dans le chat.",
+    defaultTitle: "Modèle par défaut",
+    defaultDescription:
+      "Utilisé quand aucune règle ne correspond, ou quand la cible d'une règle ne peut pas prendre ce message.",
+    thresholdTitle: "Seuil par défaut",
+    thresholdDescription:
+      "Seuil de probabilité de secours quand une condition n'a pas le sien (0–1).",
+    engineTitle: "Moteur de notation",
+    engineDescription: "Comment le modèle de notation est interrogé pour les scores.",
+    engine: {
+      structured_outputs: "Sorties structurées",
+      decisions_api: "Réponse JSON",
     },
+    timeoutTitle: "Délai de notation",
+    timeoutDescription:
+      "Millisecondes maximales pour un appel de notation avant le repli.",
+    truncationTitle: "Troncature du prompt",
+    truncationDescription:
+      "Messages les plus récents gardés, et caractères gardés par message (tronqués au milieu).",
+    maxMessages: "Messages max",
+    maxChars: "Caractères max",
+    promptTitle: "Modèle de prompt",
+    promptDescription:
+      "Instructions pour le modèle de notation. {{history}} devient la branche de conversation tronquée ; les conditions sont ajoutées automatiquement.",
+    patternsTitle: "Règles de motif",
+    patternsDescription:
+      "Regex insensible à la casse, vérifiées avant les conditions. Le dernier motif correspondant gagne ; aucun appel de notation.",
+    addPattern: "Ajouter un motif",
+    noPatterns: "Aucune règle de motif.",
+    patternId: "ID de règle",
+    patternRegex: "Motif",
+    patternRegexPlaceholder: "ex. (quick|regex)",
+    patternScope: "Portée",
+    scope: { latest: "Dernier message utilisateur", branch: "Branche de conversation" },
+    targetModel: "Modèle cible",
+    removePattern: "Retirer la règle de motif",
+    patternRequired: "Une règle de motif demande un ID et une regex valide.",
+    conditionsTitle: "Règles de condition",
+    conditionsDescription:
+      "Conditions en langage clair, notées en un appel à température 0. La première condition au-dessus ou égale à son seuil gagne.",
+    addCondition: "Ajouter une condition",
+    noConditions: "Aucune condition ; sans règle correspondante, le défaut s'applique.",
+    conditionId: "ID de condition",
+    conditionText: "Condition",
+    conditionTextPlaceholder: "Quand cette condition s'applique-t-elle ?",
+    conditionThreshold: "Seuil",
+    useDefaultModel: "Utiliser le modèle par défaut",
+    removeCondition: "Retirer la règle de condition",
+    conditionRequired: "Une condition demande un ID et un texte.",
     testDescription:
-      "Envoyer un message au modèle de décision sans rien enregistrer.",
+      "Envoyer un message au même résolveur et au même appel de notation qu'un tour de chat, sans rien enregistrer.",
     testPlaceholder: "Message à tester",
-    testAction: "Classer",
-    testResult: "{{tier}} · {{model}} · {{latency}} ms · {{confidence}} % sûr",
+    testAction: "Tester la route",
+    testResult: "{{rule}} · {{model}} · score {{score}} · {{latency}} ms",
+    testReason: "Raison : {{reason}}",
     saveFailed: "Impossible d'enregistrer les réglages de routage",
   },
   item: {

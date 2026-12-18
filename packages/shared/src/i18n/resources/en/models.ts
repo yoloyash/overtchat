@@ -25,35 +25,69 @@ export const models = {
   routing: {
     title: "Auto routing",
     description:
-      "A chat set to Auto runs each message on the tier that fits it. Manual chats keep the model picked in the composer.",
+      "A chat set to Auto runs each message on the model chosen by its pattern rules, conditions, and default. Manual chats keep the model picked in the composer.",
     enableTitle: "Route each message",
     enableDescription:
-      "The router classifies every message and picks a model for it. Off, chats run on the model picked in the composer.",
+      "The router resolves every message from its rules and picks a target model. Off, chats run on the model picked in the composer.",
     notReady: "Choose {{parts}} before Auto can run.",
-    decisionTitle: "Decision model",
-    decisionDescription:
-      "A small, fast model that only picks the tier. It must be able to call tools.",
-    needsTools: "This model cannot call tools.",
     notSet: "Not set",
-    tiers: {
-      easy: {
-        title: "Easy",
-        description: "Short answers: facts, translations, small edits.",
-      },
-      medium: {
-        title: "Medium",
-        description: "Multi-step tasks and explanations.",
-      },
-      hard: {
-        title: "Hard",
-        description: "Analysis, planning, and long multi-part work.",
-      },
+    decisionTitle: "Scoring model",
+    decisionDescription:
+      "A small, fast shared chat model that scores conditions. It never answers the chat itself.",
+    defaultTitle: "Default model",
+    defaultDescription:
+      "Used whenever no rule matches, or a rule's target cannot take this message.",
+    thresholdTitle: "Default threshold",
+    thresholdDescription:
+      "Fallback probability threshold when a condition does not set its own (0–1).",
+    engineTitle: "Scoring engine",
+    engineDescription: "How the scoring model is asked for condition scores.",
+    engine: {
+      structured_outputs: "Structured outputs",
+      decisions_api: "JSON completion",
     },
+    timeoutTitle: "Scoring timeout",
+    timeoutDescription:
+      "Maximum milliseconds for one scoring call before falling back.",
+    truncationTitle: "Prompt truncation",
+    truncationDescription:
+      "Newest messages kept, and characters kept per message (middle-truncated).",
+    maxMessages: "Max messages",
+    maxChars: "Max chars",
+    promptTitle: "Prompt template",
+    promptDescription:
+      "Instructions for the scoring model. {{history}} becomes the truncated conversation branch; conditions are appended automatically.",
+    patternsTitle: "Pattern rules",
+    patternsDescription:
+      "Case-insensitive regex rules checked before conditions. The last matching pattern wins; no scoring call is made.",
+    addPattern: "Add pattern",
+    noPatterns: "No pattern rules.",
+    patternId: "Rule id",
+    patternRegex: "Pattern",
+    patternRegexPlaceholder: "e.g. (quick|regex)",
+    patternScope: "Scope",
+    scope: { latest: "Latest user message", branch: "Conversation branch" },
+    targetModel: "Target model",
+    removePattern: "Remove pattern rule",
+    patternRequired: "Pattern rules need an id and a valid regular expression.",
+    conditionsTitle: "Condition rules",
+    conditionsDescription:
+      "Plain-language conditions scored in one call at temperature 0. The first condition at or above its threshold wins.",
+    addCondition: "Add condition",
+    noConditions: "No conditions; no matching rule uses the default.",
+    conditionId: "Condition id",
+    conditionText: "Condition",
+    conditionTextPlaceholder: "When does this condition apply?",
+    conditionThreshold: "Threshold",
+    useDefaultModel: "Use default model",
+    removeCondition: "Remove condition rule",
+    conditionRequired: "Conditions need an id and text.",
     testDescription:
-      "Send one message through the decision model without saving anything.",
+      "Send one message through the same resolver and scoring call as a chat turn, without saving anything.",
     testPlaceholder: "Message to test",
-    testAction: "Classify",
-    testResult: "{{tier}} · {{model}} · {{latency}} ms · {{confidence}}% confident",
+    testAction: "Test route",
+    testResult: "{{rule}} · {{model}} · score {{score}} · {{latency}} ms",
+    testReason: "Reason: {{reason}}",
     saveFailed: "Could not save the routing settings",
   },
   item: {

@@ -1,18 +1,24 @@
 import "server-only";
 import {
   routingConfigured,
-  ROUTING_TIERS,
+  type RouterConfigRow,
+  type RouterMessageInput,
   type RoutingDecision,
-  type RoutingTier,
 } from "@overtchat/shared";
-import { getModelConfig, listModelConfigs, modelConfigForUser, type ModelConfigRow } from "@/lib/db/modelConfigs";
+import {
+  getModelConfig,
+  listModelConfigs,
+  modelConfigForUser,
+  type ModelConfigRow,
+} from "@/lib/db/modelConfigs";
 import type { CompletedGenerationUsage } from "@/lib/db/chatTurns";
-import { cacheDecision, clearDecisionCache, decisionCacheKey, readCachedDecision } from "./cache";
-import { classifyTurn } from "./classify";
-import { resolveTierModel, type RoutingNeeds } from "./eligibility";
-import { heuristicClassification, stabilizeTier } from "./heuristic";
-import { getRoutingSettings, routingSettingsKey } from "./settings";
-import type { ClassifyRequest, Classification, RoutingFacts } from "./types";
+import {
+  defaultConditionScorer,
+  resolveRouterModel,
+} from "./resolve";
+import { eligibility, type RoutingNeeds } from "./eligibility";
+import { clearRoutingSettingsCache, getRoutingSettings } from "./settings";
+import type { ConditionScorer, ConditionScoringOutcome, RoutingFacts } from "./types";
 
 export interface RouteTurnInput {
   userId: string;
@@ -24,24 +30,28 @@ export interface RouteTurnInput {
   toolsAvailable: boolean;
   historyMessages: number;
   continuation: boolean;
-  /** The tier of the chat's last classified turn, for step limiting. */
-  previousTier: RoutingTier | null;
-  /** A `/easy`-style hint. Overrides the classifier for this one message. */
-  hint?: RoutingTier;
+  /** The conversation branch as the router sees it. */
+  branch?: readonly RouterMessageInput[];
+  /** The latest user message; defaults to `text`. */
+  latestUserMessage?: RouterMessageInput | null;
   signal?: AbortSignal;
-  /** Injected in tests so routing runs without a provider. */
-  classify?: ClassifyRequest;
+  /** Injected in tests so scoring runs without a provider. */
+  scorer?: ConditionScorer;
 }
 
 export interface RouteTurnResult {
   decision: RoutingDecision;
-  /** The tier's model, already carrying this user's credential where needed. */
+  /** The resolved target model, already carrying this user's credential. */
   modelConfig: ModelConfigRow;
   usage: CompletedGenerationUsage | null;
 }
 
 /** A rough estimate; it only has to rule out contexts that plainly cannot fit. */
-export function estimateInputTokens(facts: { text: string; previousText: string | null; images: number }): number {
+export function estimateInputTokens(facts: {
+  text: string;
+  previousText: string | null;
+  images: number;
+}): number {
   const characters = facts.text.length + (facts.previousText?.length ?? 0);
   return Math.ceil(characters / 4) + facts.images * 1500 + 2000;
 }
@@ -67,141 +77,107 @@ function needsOf(facts: RoutingFacts, toolsAvailable: boolean): RoutingNeeds {
   };
 }
 
+/** Branch used when the caller only passed text and the previous message. */
+function branchFromInput(input: RouteTurnInput): RouterMessageInput[] {
+  if (input.branch) return [...input.branch];
+  const branch: RouterMessageInput[] = [];
+  if (input.previousText) {
+    branch.push({ role: "user", content: input.previousText });
+  }
+  if (input.text) branch.push({ role: "user", content: input.text });
+  return branch;
+}
+
 /**
- * Classifies one turn and resolves the tier to a model.
+ * Resolves one turn's model. Every turn resolves fresh: there is no decision
+ * cache. Pattern rules, then one condition-scoring call, then the default.
  *
  * Returns null — meaning "run the turn exactly as a manual chat would" — when
- * routing is off, unconfigured, or no tier resolves to a model this request
- * can use. A null is never an error; it is the old behavior.
+ * routing is off, unconfigured, the scoring model is unusable, or the resolved
+ * model cannot answer this request. A null is never an error; it is the old
+ * behavior for a manual chat.
  */
-export async function routeTurn(input: RouteTurnInput): Promise<RouteTurnResult | null> {
+export async function routeTurn(
+  input: RouteTurnInput,
+): Promise<RouteTurnResult | null> {
   const settings = getRoutingSettings(input.userId);
-  if (!settings.enabled || !routingConfigured(settings) || !settings.decisionModelConfigId) {
+  if (
+    !settings.enabled ||
+    !routingConfigured(settings) ||
+    !settings.decisionModelConfigId
+  ) {
     return null;
   }
 
   const facts = factsOf(input);
   const needs = needsOf(facts, input.toolsAvailable);
-  const models = new Map(
-    (await listModelConfigs()).map((row) => [row.id, modelConfigForUser(row, input.userId)] as const),
-  );
-
-  const decisionModel = models.get(settings.decisionModelConfigId);
-  if (!decisionModel || decisionModel.modelType !== "chat" || !decisionModel.enabled) {
-    return null;
-  }
-
-  // No configured tier can answer this request at all: skip the classifier
-  // rather than paying for a decision that cannot change the turn.
-  const anyTierUsable = ROUTING_TIERS.some(
-    (tier) =>
-      settings.tiers[tier] !== null &&
-      resolveTierModel(settings, tier, models, needs, input.userId) !== null,
-  );
-  if (!anyTierUsable) return null;
-
-  let classification: Classification | null = null;
-  let source: RoutingDecision["source"] = "classifier";
-  let usage: CompletedGenerationUsage | null = null;
-  let latencyMs = 0;
-
-  if (input.hint) {
-    classification = {
-      tier: input.hint,
-      confidence: 1,
-      reason: "Chosen by the message's tier hint.",
-    };
-    source = "user_hint";
-  } else {
-    const key = decisionCacheKey({
-      decisionModelConfigId: decisionModel.id,
-      settingsKey: routingSettingsKey(settings),
-      text: facts.text,
-    });
-    classification = readCachedDecision(key);
-    if (classification) {
-      latencyMs = 0;
-    } else if (input.classify) {
-      classification = await input.classify({
-        facts,
-        signal: input.signal ?? new AbortController().signal,
-      });
-    } else {
-      const result = await classifyTurn({
-        config: decisionModel,
-        facts,
-        timeoutMs: settings.decisionTimeoutMs,
-        signal: input.signal,
-      });
-      classification = result.classification;
-      usage = result.usage;
-      latencyMs = result.latencyMs;
-    }
-    if (classification) {
-      if (latencyMs > 0) cacheDecision(key, classification);
-    } else {
-      classification = heuristicClassification(facts);
-      source = "heuristic";
+  const rows = await listModelConfigs();
+  const rowsById = new Map<string, ModelConfigRow>();
+  const availableModelIds = new Set<string>();
+  for (const row of rows) {
+    rowsById.set(row.id, row);
+    if (eligibility(row, input.userId, needs).eligible) {
+      availableModelIds.add(row.id);
     }
   }
 
-  const stabilized = stabilizeTier(
-    classification.tier,
-    input.hint ? null : input.previousTier,
-    classification.confidence,
-  );
-  const chosen = resolveTierModel(
-    settings,
-    stabilized.tier,
-    models,
-    needs,
-    input.userId,
-  );
-  if (!chosen) return null;
-
-  const modelConfig = models.get(chosen.modelConfigId) ?? (await getModelConfig(chosen.modelConfigId));
-  if (!modelConfig) return null;
-
-  const requested = settings.tiers[stabilized.tier]?.modelConfigId;
-  const decision: RoutingDecision = {
-    tier: stabilized.tier,
-    confidence: classification.confidence,
-    reason: stabilized.stepped
-      ? `${classification.reason} Kept one step from the previous turn.`
-      : classification.reason,
-    source,
-    decisionModelConfigId: decisionModel.id,
-    modelConfigId: chosen.modelConfigId,
-    ...(requested && requested !== chosen.modelConfigId
-      ? { fallbackFrom: requested }
-      : {}),
-    latencyMs,
+  const routerConfig: RouterConfigRow = {
+    ...settings,
+    userId: input.userId,
   };
-  return { decision, modelConfig: modelConfigForUser(modelConfig, input.userId), usage };
+
+  const scoringCapture: { outcome: ConditionScoringOutcome | null } = {
+    outcome: null,
+  };
+  const captureScorer: ConditionScorer = async (request) => {
+    const outcome = input.scorer
+      ? await input.scorer(request)
+      : await defaultConditionScorer(request);
+    scoringCapture.outcome = outcome;
+    return outcome;
+  };
+
+  const resolved = await resolveRouterModel(
+    {
+      routerConfig,
+      branch: branchFromInput(input),
+      latestUserMessage: input.latestUserMessage ?? input.text,
+      availableModelIds,
+      signal: input.signal,
+    },
+    captureScorer,
+  );
+
+  if (!resolved.modelConfigId) return null;
+  const targetRow = rowsById.get(resolved.modelConfigId);
+  if (!targetRow) return null;
+
+  const decision: RoutingDecision = {
+    modelConfigId: resolved.modelConfigId,
+    ruleFired: resolved.ruleFired,
+    score: resolved.score,
+    matchedRuleId: resolved.matchedRuleId,
+    reason: resolved.reason,
+    decisionModelConfigId: settings.decisionModelConfigId,
+    latencyMs: scoringCapture.outcome?.latencyMs ?? 0,
+  };
+  return {
+    decision,
+    modelConfig: modelConfigForUser(targetRow, input.userId),
+    usage: scoringCapture.outcome?.usage ?? null,
+  };
 }
 
-/** The tier of the chat's previous turn, read from the last reply's metadata. */
-export function previousTierOf(
-  messages: readonly { id: string; role: string; metadata?: unknown }[],
-  before?: string,
-): RoutingTier | null {
-  const ordered = before
-    ? messages.filter((message) => message.id !== before)
-    : messages;
-  for (let index = ordered.length - 1; index >= 0; index -= 1) {
-    const message = ordered[index];
-    if (message.role !== "assistant") continue;
-    const routing = (message.metadata as { routing?: { tier?: unknown } } | undefined)?.routing;
-    const tier = routing?.tier;
-    if (typeof tier === "string" && (ROUTING_TIERS as readonly string[]).includes(tier)) {
-      return tier as RoutingTier;
-    }
-    return null;
-  }
-  return null;
-}
-
-/** Settings changes invalidate both caches; a deleted model must not linger. */
+/** Kept for callers/tests that reset the settings cache after a change. */
 export function resetRoutingCaches(): void {
-  clearDecisionCache();
+  clearRoutingSettingsCache();
+}
+
+/** Reads the last reply's stored decision, for display/debugging. */
+export async function resolvedModelForDecision(
+  decision: RoutingDecision,
+): Promise<ModelConfigRow | null> {
+  const row = await getModelConfig(decision.modelConfigId);
+  if (!row || !row.enabled || row.modelType !== "chat" || row.isRouter) return null;
+  return row;
 }

@@ -25,35 +25,65 @@ export const models: Translation["models"] = {
   routing: {
     title: "自动路由",
     description:
-      "设为自动的会话会按每条消息的难度使用相应档位。手动会话仍使用输入框中选定的模型。",
+      "设为自动的会话会按每条消息由模式规则、条件和默认模型选出模型。手动会话仍使用输入框中选定的模型。",
     enableTitle: "为每条消息路由",
     enableDescription:
-      "路由器会判断每条消息并选出模型。关闭后，会话仍使用输入框中选定的模型。",
+      "路由器根据规则解析每条消息并选出目标模型。关闭后，会话仍使用输入框中选定的模型。",
     notReady: "启用自动前，请选择 {{parts}}。",
-    decisionTitle: "决策模型",
-    decisionDescription:
-      "只负责判断档位的小型快速模型，必须支持工具调用。",
-    needsTools: "该模型不支持工具调用。",
     notSet: "未设置",
-    tiers: {
-      easy: {
-        title: "简单",
-        description: "简短回答：事实、翻译、小幅修改。",
-      },
-      medium: {
-        title: "中等",
-        description: "多步骤任务与解释。",
-      },
-      hard: {
-        title: "困难",
-        description: "分析、规划以及较长的多部分工作。",
-      },
+    decisionTitle: "评分模型",
+    decisionDescription:
+      "负责给条件打分的小型快速共享聊天模型，不直接回答会话。",
+    defaultTitle: "默认模型",
+    defaultDescription:
+      "没有规则匹配，或规则目标无法处理这条消息时使用。",
+    thresholdTitle: "默认阈值",
+    thresholdDescription: "条件未单独设置阈值时使用的概率阈值（0–1）。",
+    engineTitle: "评分引擎",
+    engineDescription: "如何向评分模型获取条件分数。",
+    engine: {
+      structured_outputs: "结构化输出",
+      decisions_api: "JSON 回复",
     },
-    testDescription:
-      "把一条消息送进决策模型试跑一次，不会保存任何内容。",
+    timeoutTitle: "评分超时",
+    timeoutDescription: "单次评分调用的最大毫秒数，超时则回退。",
+    truncationTitle: "提示词截断",
+    truncationDescription: "保留最新的消息数以及每条消息保留的字符数（从中间截断）。",
+    maxMessages: "最大消息数",
+    maxChars: "最大字符数",
+    promptTitle: "提示词模板",
+    promptDescription:
+      "给评分模型的说明。{{history}} 会替换为截断后的会话分支；条件会自动追加。",
+    patternsTitle: "模式规则",
+    patternsDescription:
+      "不区分大小写的正则规则，先于条件检查。最后一个匹配的模式生效，不调用评分。",
+    addPattern: "添加模式",
+    noPatterns: "没有模式规则。",
+    patternId: "规则 ID",
+    patternRegex: "模式",
+    patternRegexPlaceholder: "例如 (quick|regex)",
+    patternScope: "范围",
+    scope: { latest: "最新用户消息", branch: "会话分支" },
+    targetModel: "目标模型",
+    removePattern: "删除模式规则",
+    patternRequired: "模式规则需要 ID 和有效正则表达式。",
+    conditionsTitle: "条件规则",
+    conditionsDescription:
+      "自然语言条件，在温度为 0 的单次调用中评分。首个达到或超过阈值的条件生效。",
+    addCondition: "添加条件",
+    noConditions: "没有条件；无匹配规则时使用默认模型。",
+    conditionId: "条件 ID",
+    conditionText: "条件",
+    conditionTextPlaceholder: "该条件何时适用？",
+    conditionThreshold: "阈值",
+    useDefaultModel: "使用默认模型",
+    removeCondition: "删除条件规则",
+    conditionRequired: "条件需要 ID 和文本。",
+    testDescription: "用与聊天回合相同的解析和评分流程测试一条消息，不保存任何内容。",
     testPlaceholder: "用于测试的消息",
-    testAction: "判断",
-    testResult: "{{tier}} · {{model}} · {{latency}} 毫秒 · {{confidence}}% 置信",
+    testAction: "测试路由",
+    testResult: "{{rule}} · {{model}} · 分数 {{score}} · {{latency}} 毫秒",
+    testReason: "原因：{{reason}}",
     saveFailed: "无法保存路由设置",
   },
   item: {

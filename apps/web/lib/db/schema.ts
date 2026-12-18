@@ -962,6 +962,12 @@ export const modelConfigs = sqliteTable(
     credentialScope: text("credential_scope", { enum: MODEL_CREDENTIAL_SCOPES })
       .default("shared")
       .notNull(),
+    /**
+     * The synthetic Auto row. It is listed like any model config so Auto can
+     * be chosen and set as a default; it is never called directly, never a
+     * routing target, and never used by background tasks.
+     */
+    isRouter: integer("is_router", { mode: "boolean" }).default(false).notNull(),
     sortOrder: integer("sort_order").default(0).notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
       .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
@@ -978,6 +984,9 @@ export const modelConfigs = sqliteTable(
     uniqueIndex("model_configs_taskModel_idx")
       .on(table.taskModel)
       .where(sql`${table.taskModel} = true`),
+    uniqueIndex("model_configs_router_idx")
+      .on(table.isRouter)
+      .where(sql`${table.isRouter} = true`),
   ],
 );
 

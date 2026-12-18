@@ -20,21 +20,29 @@ export function RoutingChip({
     <p
       className="my-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
       data-routing-chip=""
-      data-tier={decision.tier}
+      data-rule-fired={decision.ruleFired}
+      data-score={decision.score ?? undefined}
       title={decision.reason}
     >
       <span className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5">
         <Sparkles className="size-3" aria-hidden="true" />
         {t("chat.routing.chip", {
-          tier: t(`chat.routing.tier.${decision.tier}`),
+          rule: t(`chat.routing.rule.${decision.ruleFired}`),
         })}
       </span>
       {modelLabel ? <span className="truncate">{modelLabel}</span> : null}
+      {decision.score !== null ? (
+        <span className="text-[11px]">
+          {t("chat.routing.score", { score: decision.score.toFixed(2) })}
+        </span>
+      ) : null}
+      {decision.matchedRuleId ? (
+        <span className="text-[11px] text-muted-foreground/80">
+          {t("chat.routing.ruleId", { id: decision.matchedRuleId })}
+        </span>
+      ) : null}
       {decision.fallbackFrom ? (
         <span className="text-[11px]">{t("chat.routing.fallback")}</span>
-      ) : null}
-      {decision.source === "heuristic" ? (
-        <span className="text-[11px]">{t("chat.routing.rough")}</span>
       ) : null}
     </p>
   );

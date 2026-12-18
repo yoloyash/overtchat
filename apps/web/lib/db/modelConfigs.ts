@@ -9,6 +9,8 @@ import {
   resolveModelCapabilities,
   resolveModelContextWindow,
 } from "@/lib/providers/server/model-catalog";
+import { ROUTER_MODEL_CONFIG_ID } from "@overtchat/shared";
+import { clearRoutingReferencesForModel } from "@/lib/chat/routing/cleanup";
 import type {
   AdminModelConfig,
   AdminModelUserCredential,
@@ -25,6 +27,43 @@ import { modelRole } from "@/lib/model-config/roles";
 
 export type { ModelConfigInput };
 export type ModelConfigRow = typeof modelConfigs.$inferSelect;
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * Makes sure the synthetic Auto/router row exists. The migration seeds it;
+ * this also repairs a database whose model list was cleared, so Auto can still
+ * be chosen and set as a default.
+ */
+export function ensureRouterModelConfig(tx?: Tx): ModelConfigRow {
+  const handle = tx ?? db;
+  const existing = handle
+    .select()
+    .from(modelConfigs)
+    .where(eq(modelConfigs.id, ROUTER_MODEL_CONFIG_ID))
+    .get();
+  if (existing) return existing;
+  return handle
+    .insert(modelConfigs)
+    .values({
+      id: ROUTER_MODEL_CONFIG_ID,
+      label: "Auto",
+      modelType: "chat",
+      providerId: "custom",
+      apiFormat: "openai-chat",
+      baseUrl: "http://router.local/v1",
+      apiKey: null,
+      model: "router",
+      toolCallingEnabled: false,
+      enabled: true,
+      taskModel: false,
+      credentialScope: "shared",
+      isRouter: true,
+      sortOrder: -1,
+    })
+    .returning()
+    .get();
+}
 
 export function toAdminModelConfig(row: ModelConfigRow): AdminModelConfig {
   return {
@@ -65,6 +104,7 @@ export function toAdminModelConfig(row: ModelConfigRow): AdminModelConfig {
     toolCallingEnabled: row.toolCallingEnabled,
     enabled: row.enabled,
     taskModel: row.taskModel,
+    ...(row.isRouter ? { isRouter: true } : {}),
     credentialScope: row.credentialScope,
     sortOrder: row.sortOrder,
   };
@@ -142,6 +182,7 @@ export async function createModelConfig(
       .values({
         id: crypto.randomUUID(),
         ...input,
+        isRouter: false,
         sortOrder:
           (tx
             .select({ last: max(modelConfigs.sortOrder) })
@@ -168,6 +209,7 @@ export function createModelConfigs(inputs: ModelConfigInput[]): ModelConfigRow[]
         .values({
           id: crypto.randomUUID(),
           ...input,
+          isRouter: false,
           sortOrder: last + 1 + index,
         })
         .returning()
@@ -180,13 +222,15 @@ export async function updateModelConfig(
   id: string,
   input: ModelConfigInput,
 ): Promise<ModelConfigRow | null> {
-  return db.transaction((tx) => {
+  let previousScope: string | null = null;
+  const updated = db.transaction((tx): ModelConfigRow | null => {
     const existing = tx
       .select()
       .from(modelConfigs)
       .where(eq(modelConfigs.id, id))
       .get();
-    if (!existing) return null;
+    if (!existing || existing.isRouter) return null;
+    previousScope = existing.credentialScope;
     if (input.modelType === "image" && input.enabled) {
       tx.update(modelConfigs)
         .set({ enabled: false, updatedAt: new Date() })
@@ -209,7 +253,8 @@ export async function updateModelConfig(
         .update(modelConfigs)
         .set({
           ...input,
-          ...(input.modelType === "image" || credentialScope === "user"
+          isRouter: false,
+          ...(input.modelType === "image" || credentialScope !== "shared"
             ? { taskModel: false }
             : {}),
           updatedAt: new Date(),
@@ -219,6 +264,17 @@ export async function updateModelConfig(
         .get() ?? null
     );
   });
+  // Routing references to a model that stopped being usable are cleared too.
+  if (
+    updated &&
+    previousScope !== null &&
+    (updated.modelType === "image" ||
+      updated.credentialScope !== "shared" ||
+      updated.enabled === false)
+  ) {
+    clearRoutingReferencesForModel(id);
+  }
+  return updated;
 }
 
 export function getImageModelConfig(): ModelConfigRow | null {
@@ -238,7 +294,10 @@ export function getImageModelConfig(): ModelConfigRow | null {
 }
 
 export async function deleteModelConfig(id: string): Promise<void> {
+  // The synthetic Auto row is managed by the router and cannot be deleted.
+  if (id === ROUTER_MODEL_CONFIG_ID) return;
   await db.delete(modelConfigs).where(eq(modelConfigs.id, id));
+  clearRoutingReferencesForModel(id);
 }
 
 // --- per-user credentials --------------------------------------------------

@@ -1,15 +1,22 @@
-import type { RoutingTier } from "@overtchat/shared";
+import type {
+  RouterConfigRow,
+  RouterConditionRule,
+  RouterMessageInput,
+  RouterRuleFired,
+  RouterResolutionResult,
+} from "@overtchat/shared";
+import type { CompletedGenerationUsage } from "@/lib/db/chatTurns";
 
 /**
  * What the router is allowed to look at.
  *
  * The facts are deliberately small: the text of the message being answered,
- * the message before it for follow-ups, whether attachments came with it, and
- * whether tools are available this turn. Anything a person chose by hand —
- * a message-level hint aside — stays out of the classifier's view.
+ * the message before it, whether attachments came with it, and whether tools
+ * are available this turn. Anything a person chose by hand stays out of the
+ * scoring model's view unless it is part of the conversation branch.
  */
 export interface RoutingFacts {
-  /** The message being answered, with any tier hint already removed. */
+  /** The message being answered. */
   text: string;
   /** The user message before it, when one exists and the turn continues it. */
   previousText: string | null;
@@ -22,14 +29,38 @@ export interface RoutingFacts {
   estimatedInputTokens: number;
 }
 
-export interface Classification {
-  tier: RoutingTier;
-  confidence: number;
-  reason: string;
+/** One condition's score from a single scoring call. */
+export interface ConditionScore {
+  conditionId: string;
+  score: number;
+  reason?: string;
 }
 
-/** Injected so tests can classify without a model. */
-export type ClassifyRequest = (input: {
-  facts: RoutingFacts;
-  signal: AbortSignal;
-}) => Promise<Classification | null>;
+/**
+ * The outcome of one scoring call. `scores` is null when the call failed or
+ * returned nothing usable; scoring failure falls back to the default model
+ * rather than failing the turn.
+ */
+export interface ConditionScoringOutcome {
+  scores: Record<string, number> | null;
+  reasons?: Record<string, string>;
+  usage: CompletedGenerationUsage | null;
+  latencyMs: number;
+  error: string | null;
+}
+
+/** What the resolver hands the scorer for one scoring call. */
+export interface ConditionScoringRequest {
+  routerConfig: RouterConfigRow;
+  branch: readonly RouterMessageInput[];
+  latestUserMessage: RouterMessageInput | null;
+  conditions: readonly RouterConditionRule[];
+  signal?: AbortSignal;
+}
+
+/** Injected so tests can score conditions without a provider. */
+export type ConditionScorer = (
+  input: ConditionScoringRequest,
+) => Promise<ConditionScoringOutcome>;
+
+export type { RouterResolutionResult, RouterRuleFired };

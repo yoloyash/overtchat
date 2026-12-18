@@ -25,9 +25,6 @@ interface Props {
   models: PublicModelConfig[] | null;
   selectedId: string;
   onSelect: (id: string) => void;
-  /** Whether this chat follows the router instead of the model named here. */
-  autoSelected?: boolean;
-  onSelectAuto?: () => void;
   /** Auto needs the capability and a configured router; both are checked here. */
   autoAvailable?: boolean;
   autoUnavailableReason?: string;
@@ -54,8 +51,6 @@ export function ModelPicker({
   models,
   selectedId,
   onSelect,
-  autoSelected = false,
-  onSelectAuto,
   autoAvailable = false,
   autoUnavailableReason,
   reasoningControls,
@@ -79,13 +74,13 @@ export function ModelPicker({
 
   const label = loading
     ? t("common.states.loading")
-    : autoSelected
-      ? t("app.modelPicker.auto")
-      : selected
-        ? selected.label
-        : models && models.length > 0
-          ? t("app.modelPicker.selectModel")
-          : t("app.modelPicker.noModels");
+    : selected
+      ? selected.isRouter
+        ? t("app.modelPicker.auto")
+        : selected.label
+      : models && models.length > 0
+        ? t("app.modelPicker.selectModel")
+        : t("app.modelPicker.noModels");
 
   const filteredModels = useMemo(() => {
     const list = models ?? [];
@@ -129,7 +124,7 @@ export function ModelPicker({
           />
         }
       >
-        {autoSelected ? (
+        {selected?.isRouter ? (
           <Sparkles className="size-4" />
         ) : (
           <ModelBrandIcon
@@ -159,7 +154,7 @@ export function ModelPicker({
               "p-1.5",
             )}
           >
-            {thinkingOptions.length > 0 && !autoSelected && (
+            {thinkingOptions.length > 0 && !selected?.isRouter && (
               <div className="mb-1 border-b px-1 pb-1.5">
                 <div className="flex items-center gap-1.5 px-1.5 py-1 text-xs font-medium text-muted-foreground">
                   <Brain className="size-3.5" />
@@ -241,35 +236,6 @@ export function ModelPicker({
               }
             />
 
-            {onSelectAuto ? (
-              <div className="mb-1 border-b pb-1">
-                <Menu.Item
-                  disabled={!autoAvailable}
-                  aria-label={t("app.modelPicker.auto")}
-                  aria-description={
-                    autoUnavailableReason ?? t("app.modelPicker.autoDescription")
-                  }
-                  onClick={onSelectAuto}
-                  className={cn(
-                    "flex min-h-10 cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[disabled]:cursor-not-allowed data-[disabled]:opacity-60",
-                    autoSelected && "bg-accent text-accent-foreground",
-                  )}
-                >
-                  <Sparkles className="size-4 shrink-0" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate">
-                      {t("app.modelPicker.auto")}
-                    </span>
-                    <span className="block truncate text-[11px] text-muted-foreground">
-                      {autoUnavailableReason ?? t("app.modelPicker.autoDescription")}
-                    </span>
-                  </span>
-                  <span className="flex size-4 shrink-0 items-center justify-center">
-                    {autoSelected && <Check className="size-3.5" />}
-                  </span>
-                </Menu.Item>
-              </div>
-            ) : null}
             <div>
               {filteredModels.length === 0 ? (
                 <div className="px-2 py-6 text-center text-xs text-muted-foreground">
@@ -282,37 +248,58 @@ export function ModelPicker({
                   />
                 </div>
               ) : (
-                filteredModels.map((m) => (
-                  <Menu.Item
-                    key={m.id}
-                    aria-label={m.label}
-                    aria-description={
-                      defaultModelId === m.id
-                        ? t("app.modelPicker.defaultModelDescription")
-                        : undefined
-                    }
-                    onClick={() => onSelect(m.id)}
-                    className={cn(
-                      "flex min-h-10 cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground",
-                      m.id === selectedId && "bg-accent text-accent-foreground",
-                    )}
-                  >
-                    <ModelBrandIcon
-                      iconId={m.modelIconId ?? m.providerIconId}
-                    />
-                    <span className="min-w-0 flex-1 truncate">{m.label}</span>
-                    {defaultModelId === m.id && (
-                      <span className="shrink-0 text-[11px] text-muted-foreground">
-                        {t("app.modelPicker.defaultBadge")}
-                      </span>
-                    )}
-                    <span className="flex size-4 shrink-0 items-center justify-center">
-                      {m.id === selectedId && (
-                        <Check className="size-3.5 text-muted-foreground" />
+                filteredModels.map((m) => {
+                  const router = m.isRouter === true;
+                  const routerDisabled = router && !autoAvailable;
+                  const description = router
+                    ? autoAvailable
+                      ? t("app.modelPicker.autoDescription")
+                      : autoUnavailableReason ?? t("app.modelPicker.autoDescription")
+                    : defaultModelId === m.id
+                      ? t("app.modelPicker.defaultModelDescription")
+                      : undefined;
+                  return (
+                    <Menu.Item
+                      key={m.id}
+                      disabled={routerDisabled}
+                      aria-label={router ? t("app.modelPicker.auto") : m.label}
+                      aria-description={description}
+                      onClick={() => onSelect(m.id)}
+                      className={cn(
+                        "flex min-h-10 cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[disabled]:cursor-not-allowed data-[disabled]:opacity-60",
+                        m.id === selectedId && "bg-accent text-accent-foreground",
                       )}
-                    </span>
-                  </Menu.Item>
-                ))
+                    >
+                      {router ? (
+                        <Sparkles className="size-4 shrink-0" />
+                      ) : (
+                        <ModelBrandIcon
+                          iconId={m.modelIconId ?? m.providerIconId}
+                        />
+                      )}
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate">
+                          {router ? t("app.modelPicker.auto") : m.label}
+                        </span>
+                        {router ? (
+                          <span className="block truncate text-[11px] text-muted-foreground">
+                            {description}
+                          </span>
+                        ) : null}
+                      </span>
+                      {defaultModelId === m.id && (
+                        <span className="shrink-0 text-[11px] text-muted-foreground">
+                          {t("app.modelPicker.defaultBadge")}
+                        </span>
+                      )}
+                      <span className="flex size-4 shrink-0 items-center justify-center">
+                        {m.id === selectedId && (
+                          <Check className="size-3.5 text-muted-foreground" />
+                        )}
+                      </span>
+                    </Menu.Item>
+                  );
+                })
               )}
             </div>
           </Menu.Popup>

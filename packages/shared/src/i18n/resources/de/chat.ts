@@ -16,13 +16,15 @@ export const chat = {
     scheduledLabel: "Geplante Aufgabe: {{name}}",
   },
   routing: {
-    chip: "Auto · {{tier}}",
-    tier: { easy: "Einfach", medium: "Mittel", hard: "Schwer" },
+    chip: "Auto · {{rule}}",
+    rule: { pattern: "Muster", condition: "Bedingung", default: "Standard" },
+    score: "Wert {{score}}",
+    ruleId: "Regel {{id}}",
     fallback: "ausgewichen",
-    rough: "geschätzt",
   },
   composer: {
-    autoUnavailable: "Auto braucht ein Entscheidungsmodell und Stufen unter Einstellungen → Modelle → Routing.",
+    autoUnavailable: "Auto braucht ein Bewertungsmodell und ein Standardmodell unter Einstellungen → Modelle → Routing.",
+    autoMissing: "Auto braucht noch {{parts}} unter Einstellungen → Modelle → Routing.",
     resumeVoicePlaceholder: "Sprachunterhaltung fortsetzen",
     replyPlaceholder: "Antworten…",
     messagePlaceholderWithProject:

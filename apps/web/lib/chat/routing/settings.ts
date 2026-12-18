@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import {
   parseRoutingSettings,
   ROUTING_TIERS,
@@ -8,15 +8,15 @@ import {
 } from "@overtchat/shared";
 import { db } from "@/lib/db/client";
 import { modelConfigs, userModelPreferences } from "@/lib/db/schema";
-import { modelConfigForUser } from "@/lib/db/modelConfigs";
 
 /**
  * Settings are cached in memory per user and thrown away whenever they change.
  * The router reads them on every turn, and a stale copy would silently route
- * to a model an administrator just disabled.
+ * to a model an administrator just disabled. Decisions are never cached: each
+ * turn resolves fresh.
  */
 const settingsCache = new Map<string, RoutingSettings>();
-/** Bumped on every write; it is part of the decision cache key. */
+/** Bumped on every write; exposed to clients so they know settings changed. */
 let settingsEpoch = 0;
 
 export function routingSettingsEpoch(): number {
@@ -27,21 +27,6 @@ export function clearRoutingSettingsCache(userId?: string): void {
   settingsEpoch += 1;
   if (userId) settingsCache.delete(userId);
   else settingsCache.clear();
-}
-
-/** A stable short key for the decision cache, without hashing secrets. */
-export function routingSettingsKey(settings: RoutingSettings): string {
-  return [
-    settingsEpoch,
-    settings.decisionModelConfigId ?? "-",
-    settings.decisionTimeoutMs,
-    ROUTING_TIERS.map((tier) => {
-      const entry = settings.tiers[tier];
-      return entry
-        ? `${tier}:${entry.modelConfigId}/${entry.fallbackModelConfigIds.join("+")}`
-        : `${tier}:-`;
-    }).join(","),
-  ].join("|");
 }
 
 /** Reads a user's routing settings. */
@@ -61,52 +46,133 @@ export function getRoutingSettings(userId: string): RoutingSettings {
 
 export type RoutingSettingsErrors = Record<string, string>;
 
+type TargetRole = "scoring model" | "route target" | "default model";
+
+function validateTarget(
+  id: string,
+  role: TargetRole,
+  errors: RoutingSettingsErrors,
+): void {
+  const row = db
+    .select({
+      id: modelConfigs.id,
+      enabled: modelConfigs.enabled,
+      modelType: modelConfigs.modelType,
+      credentialScope: modelConfigs.credentialScope,
+      isRouter: modelConfigs.isRouter,
+    })
+    .from(modelConfigs)
+    .where(eq(modelConfigs.id, id))
+    .get();
+
+  if (!row) {
+    errors[id] = `This ${role} is missing.`;
+    return;
+  }
+  if (row.isRouter) {
+    errors[id] = `The router's Auto entry cannot be used as a ${role}.`;
+    return;
+  }
+  if (row.modelType !== "chat") {
+    errors[id] = "Image models cannot be used in routing.";
+    return;
+  }
+  if (row.credentialScope && row.credentialScope !== "shared") {
+    errors[id] = "Per-user models cannot be used in routing.";
+    return;
+  }
+  if (!row.enabled) {
+    errors[id] = `This ${role} is disabled.`;
+  }
+}
+
 /**
- * Saves settings for one user. Every model id must name an enabled chat model,
- * so a typo cannot be stored and fail later at request time. A tier with no
- * model is allowed: Auto simply skips it when routing.
+ * Saves settings for one user. Every model id must name an enabled, shared
+ * chat model — image models, per-user models, and the Auto/router entry itself
+ * are rejected as scoring model, route targets, and default model. A tier with
+ * no model is allowed for older clients; the resolver does not use tiers.
  */
 export function setRoutingSettings(
   userId: string,
   settings: RoutingSettings,
 ): RoutingSettingsErrors | null {
   const errors: RoutingSettingsErrors = {};
-  const ids = new Set<string>();
-  if (settings.decisionModelConfigId) ids.add(settings.decisionModelConfigId);
+  const targets = new Set<string>();
+
+  if (settings.decisionModelConfigId) {
+    targets.add(settings.decisionModelConfigId);
+  }
+  if (settings.defaultModelConfigId) {
+    targets.add(settings.defaultModelConfigId);
+  }
+  for (const pattern of settings.patterns) {
+    targets.add(pattern.targetModelConfigId);
+  }
+  for (const condition of settings.conditions) {
+    if (condition.targetModelConfigId) targets.add(condition.targetModelConfigId);
+  }
   for (const tier of ROUTING_TIERS) {
     const entry = settings.tiers[tier];
     if (!entry) continue;
-    ids.add(entry.modelConfigId);
-    for (const id of entry.fallbackModelConfigIds) ids.add(id);
+    targets.add(entry.modelConfigId);
+    for (const id of entry.fallbackModelConfigIds) targets.add(id);
   }
 
-  for (const id of ids) {
-    const row = db
-      .select({ id: modelConfigs.id })
-      .from(modelConfigs)
-      .where(
-        and(
-          eq(modelConfigs.id, id),
-          eq(modelConfigs.enabled, true),
-          eq(modelConfigs.modelType, "chat"),
-        ),
-      )
-      .get();
-    if (!row) errors[id] = "This model is missing or disabled.";
+  for (const id of targets) {
+    const role: TargetRole =
+      id === settings.decisionModelConfigId
+        ? "scoring model"
+        : id === settings.defaultModelConfigId
+          ? "default model"
+          : "route target";
+    validateTarget(id, role, errors);
   }
-  if (Object.keys(errors).length > 0) return errors;
 
   if (settings.decisionModelConfigId) {
-    const decisionModel = db
+    const decisionRow = db
       .select()
       .from(modelConfigs)
       .where(eq(modelConfigs.id, settings.decisionModelConfigId))
       .get();
-    if (decisionModel && modelConfigForUser(decisionModel, userId).apiKey === null) {
-      errors[settings.decisionModelConfigId] =
-        "Add your key for this model before using it as the decision model.";
+    if (decisionRow) {
+      if (decisionRow.isRouter) {
+        errors[decisionRow.id] =
+          "The router's Auto entry cannot be used as the scoring model.";
+      } else if (decisionRow.modelType !== "chat") {
+        errors[decisionRow.id] = "Image models cannot be used as the scoring model.";
+      } else if (
+        decisionRow.credentialScope &&
+        decisionRow.credentialScope !== "shared"
+      ) {
+        errors[decisionRow.id] =
+          "The scoring model must use a shared connection.";
+      } else if (decisionRow.apiKey === null) {
+        errors[decisionRow.id] =
+          "Add a key for this model before using it as the scoring model.";
+      } else if (!decisionRow.enabled) {
+        errors[decisionRow.id] = "The scoring model is disabled.";
+      }
     }
   }
+
+  const patternIds = new Set<string>();
+  for (const pattern of settings.patterns) {
+    if (patternIds.has(pattern.id)) {
+      errors.patterns = "Pattern rule ids must be unique.";
+      break;
+    }
+    patternIds.add(pattern.id);
+  }
+  const conditionIds = new Set<string>();
+  for (const condition of settings.conditions) {
+    if (conditionIds.has(condition.id)) {
+      errors.conditions = "Condition ids must be unique.";
+      break;
+    }
+    conditionIds.add(condition.id);
+  }
+
+  if (Object.keys(errors).length > 0) return errors;
 
   db.insert(userModelPreferences)
     .values({ userId, routing: settings })

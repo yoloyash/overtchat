@@ -1,16 +1,14 @@
 import "server-only";
 import type { UIMessage } from "ai";
-import {
-  readRoutingDecision,
-  readTierHint,
-  type RoutingDecision,
+import type {
+  ChatRequestAction,
+  ImageGenerationOptions,
+  RouterMessageInput,
 } from "@overtchat/shared";
-import type { ChatRequestAction } from "@overtchat/shared";
-import { getChatMessage } from "@/lib/db/chatTurns";
-import { lastAssistantMetadata } from "@/lib/db/chats";
-import { getModelConfig, modelConfigForUser } from "@/lib/db/modelConfigs";
 import { getServerCapability } from "@/lib/db/serverCapabilities";
-import { previousTierOf, routeTurn, type RouteTurnResult } from "./route";
+import { getImageCapability } from "@/lib/images/tools";
+import { routeTurn, type RouteTurnResult } from "./route";
+import type { ConditionScorer } from "./types";
 
 export interface TurnRoutingInput {
   userId: string;
@@ -18,6 +16,16 @@ export interface TurnRoutingInput {
   messages: UIMessage[];
   action: ChatRequestAction;
   signal?: AbortSignal;
+  /** The chat model tools actually offered for this turn. */
+  webSearchEnabled?: boolean;
+  forceSearch?: boolean;
+  imageGeneration?: ImageGenerationOptions;
+  gmailEnabled?: boolean;
+  calendarEnabled?: boolean;
+  forceOpenUI?: boolean;
+  openuiEnabled?: boolean;
+  /** Injected in tests so scoring runs without a provider. */
+  scorer?: ConditionScorer;
 }
 
 function textOf(message: UIMessage | undefined): string {
@@ -44,50 +52,31 @@ function attachmentCounts(message: UIMessage | undefined): {
   return { images, files };
 }
 
-function lastUserAndPrevious(messages: UIMessage[]): {
-  last: UIMessage | undefined;
-  previous: UIMessage | undefined;
-} {
-  const users = messages.filter((message) => message.role === "user");
-  return {
-    last: users[users.length - 1],
-    previous: users[users.length - 2],
-  };
+function branchOf(messages: UIMessage[]): RouterMessageInput[] {
+  const branch: RouterMessageInput[] = [];
+  for (const message of messages) {
+    if (message.role !== "user" && message.role !== "assistant") continue;
+    const content = textOf(message);
+    if (!content) continue;
+    branch.push({ role: message.role, content });
+  }
+  return branch;
 }
 
-/**
- * The decision already made for a reply that is being redone. Regenerating a
- * reply, retrying it, or continuing the chat reuses it; anything else asks the
- * router again. A stored decision whose model no longer exists is dropped, so
- * the turn is routed fresh rather than failing.
- */
-async function storedDecision({
-  chatId,
-  action,
-}: {
-  chatId: string;
-  action: ChatRequestAction;
-}): Promise<RoutingDecision | null> {
-  let metadata: Record<string, unknown> | null = null;
-  if (action.type === "regenerate") {
-    const message = await getChatMessage(chatId, action.targetAssistantMessageId);
-    metadata = (message?.metadata as Record<string, unknown> | undefined) ?? null;
-  } else if (action.type === "retry" || action.type === "continue") {
-    metadata = lastAssistantMetadata(chatId);
-  }
-  const decision = readRoutingDecision(metadata?.routing);
-  if (!decision) return null;
-  const row = await getModelConfig(decision.modelConfigId);
-  if (!row || !row.enabled || row.modelType !== "chat") return null;
-  return decision;
+function userMessages(messages: UIMessage[]): UIMessage[] {
+  return messages.filter((message) => message.role === "user");
 }
 
 /**
  * Resolves this turn's model when the chat is set to Auto.
  *
- * Returns null when routing cannot run — off, unconfigured, or no tier that
- * fits the request — and the caller then runs the turn on the model the
- * request named, exactly as a manual chat would.
+ * Every turn resolves fresh — submitting, editing, regenerating, retrying, and
+ * continuing all ask the resolver again. A previous turn's decision is never
+ * reused, so a follow-up that escalates can switch models.
+ *
+ * Returns null when routing cannot run — off, unconfigured, or no usable
+ * model — and the caller then runs the turn on the model the request named,
+ * exactly as a manual chat would.
  */
 export async function resolveTurnRouting({
   userId,
@@ -95,30 +84,32 @@ export async function resolveTurnRouting({
   messages,
   action,
   signal,
+  webSearchEnabled,
+  forceSearch,
+  imageGeneration,
+  gmailEnabled,
+  calendarEnabled,
+  forceOpenUI,
+  openuiEnabled,
+  scorer,
 }: TurnRoutingInput): Promise<RouteTurnResult | null> {
-  if (action.type !== "submit" && action.type !== "edit") {
-    const reused = await storedDecision({ chatId, action });
-    if (reused) {
-      const row = await getModelConfig(reused.modelConfigId);
-      if (row) {
-        return {
-          decision: reused,
-          modelConfig: modelConfigForUser(row, userId),
-          usage: null,
-        };
-      }
-    }
-    if (action.type !== "regenerate" && action.type !== "retry" && action.type !== "continue") {
-      return null;
-    }
-  }
+  // Compaction is housekeeping, not a routed chat turn.
+  if (action.type === "compact") return null;
 
-  const { last, previous } = lastUserAndPrevious(messages);
+  const users = userMessages(messages);
+  const last = users[users.length - 1];
+  const previous = users[users.length - 2];
   const text = textOf(last);
   if (!text) return null;
+
   const attachments = attachmentCounts(last);
-  const hint = action.type === "submit" || action.type === "edit" ? readTierHint(text) : null;
   const searchAvailable = getServerCapability("search").provider !== "disabled";
+  const imageAvailable = getImageCapability().available;
+  const toolsAvailable =
+    (searchAvailable &&
+      ((webSearchEnabled ?? true) || Boolean(forceSearch))) ||
+    (imageAvailable && Boolean(imageGeneration)) ||
+    Boolean(gmailEnabled || calendarEnabled || forceOpenUI || openuiEnabled);
 
   return routeTurn({
     userId,
@@ -127,11 +118,12 @@ export async function resolveTurnRouting({
     previousText: textOf(previous) || null,
     images: attachments.images,
     files: attachments.files,
-    toolsAvailable: searchAvailable,
+    toolsAvailable,
     historyMessages: messages.length,
     continuation: messages.length > 1,
-    previousTier: previousTierOf(messages),
-    ...(hint ? { hint: hint.tier } : {}),
+    branch: branchOf(messages),
+    latestUserMessage: { role: "user", content: text },
+    ...(scorer ? { scorer } : {}),
     signal,
   });
 }

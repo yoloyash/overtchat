@@ -316,6 +316,13 @@
       "when": 1797304390818,
       "tag": "0044_chat_model_selection_mode",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "6",
+      "when": 1797304400000,
+      "tag": "0045_model_config_router",
+      "breakpoints": true
     }
   ]
 }

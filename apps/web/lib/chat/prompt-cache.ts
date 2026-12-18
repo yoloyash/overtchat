@@ -71,8 +71,18 @@ export function withOpenAIPromptCacheKey(
   };
 }
 
-/** Keep client-supplied chat IDs out of provider routing metadata. */
-export function promptCacheKeyForChat(chatId: string): string {
-  const digest = createHash("sha256").update(chatId).digest("base64url");
+/**
+ * Keep client-supplied chat IDs out of provider routing metadata, and keep
+ * each model's cache stream separate: the same chat routed to two different
+ * models across turns must not share one prompt cache key. The identity is
+ * optional so callers that do not know it keep the old chat-only key.
+ */
+export function promptCacheKeyForChat(
+  chatId: string,
+  modelIdentity?: string | null,
+): string {
+  const identity = modelIdentity?.trim();
+  const input = identity ? `${chatId}\u0000${identity}` : chatId;
+  const digest = createHash("sha256").update(input).digest("base64url");
   return `chat:${digest}`;
 }

@@ -58,7 +58,10 @@ const ACTIVE_CHAT_MODEL = "__active-chat-model__";
 
 export function ModelsPanel() {
   const { t } = useTranslation();
-  const { data: models = [] } = useAdminModelConfigs();
+  const { data: allModels = [] } = useAdminModelConfigs();
+  // The synthetic Auto row lives in the same table, but it is chosen in the
+  // chat picker and configured in Routing; it is not editable or deletable here.
+  const models = allModels.filter((model) => !model.isRouter);
   const deleteMut = useDeleteModelConfig();
   const taskModelMut = useSetTaskModel();
   const updateMut = useUpdateModelConfig();

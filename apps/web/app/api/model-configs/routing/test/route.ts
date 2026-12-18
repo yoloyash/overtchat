@@ -1,20 +1,14 @@
 import { z } from "zod";
 import { auth } from "@/lib/auth/server";
-import { routingConfigured } from "@overtchat/shared";
-import {
-  getModelConfig,
-  listModelConfigs,
-  modelConfigForUser,
-} from "@/lib/db/modelConfigs";
-import { classifyTurn } from "@/lib/chat/routing/classify";
-import { resolveTierModel } from "@/lib/chat/routing/eligibility";
-import { estimateInputTokens } from "@/lib/chat/routing/route";
+import { routingConfigured, routingMissingParts } from "@overtchat/shared";
+import { getServerCapability } from "@/lib/db/serverCapabilities";
+import { routeTurn } from "@/lib/chat/routing/route";
 import { getRoutingSettings } from "@/lib/chat/routing/settings";
 
 /**
- * Runs one message through the decision model exactly as a turn would, so an
- * administrator can see what Auto would pick before turning it on for real.
- * It spends one small model call and records nothing.
+ * Runs one message through the same resolver, prompt, and scoring call the
+ * chat path uses, so an administrator can see what Auto would pick before
+ * turning it on for real. It spends one small model call and records nothing.
  */
 const TestBody = z.object({ text: z.string().trim().min(1).max(4000) });
 
@@ -37,74 +31,74 @@ export async function POST(req: Request) {
   }
 
   const settings = getRoutingSettings(session.user.id);
-  if (!settings.enabled || !routingConfigured(settings) || !settings.decisionModelConfigId) {
+  if (!settings.enabled) {
     return Response.json(
-      { error: "Auto is not configured yet. Pick a decision model and a fast tier." },
+      { error: "Auto is not enabled yet. Configure routing settings first." },
       { status: 400 },
     );
   }
-  const row = await getModelConfig(settings.decisionModelConfigId);
-  if (!row) {
-    return Response.json({ error: "The decision model is missing." }, { status: 400 });
+  if (!routingConfigured(settings)) {
+    return Response.json(
+      {
+        error: `Auto still needs: ${routingMissingParts(settings).join(", ")}.`,
+      },
+      { status: 400 },
+    );
   }
-  const config = modelConfigForUser(row, session.user.id);
-  const result = await classifyTurn({
-    config,
-    facts: {
-      text: parsed.data.text,
-      previousText: null,
-      images: 0,
-      files: 0,
-      toolsAvailable: false,
-      continuation: false,
-      historyMessages: 0,
-      estimatedInputTokens: estimateInputTokens({
-        text: parsed.data.text,
-        previousText: null,
-        images: 0,
-      }),
-    },
-    timeoutMs: settings.decisionTimeoutMs,
+
+  const text = parsed.data.text;
+  const searchAvailable = getServerCapability("search").provider !== "disabled";
+  const result = await routeTurn({
+    userId: session.user.id,
+    chatId: "tester",
+    text,
+    previousText: null,
+    images: 0,
+    files: 0,
+    toolsAvailable: searchAvailable,
+    historyMessages: 1,
+    continuation: false,
+    branch: [{ role: "user", content: text }],
+    latestUserMessage: { role: "user", content: text },
   });
 
-  const classification = result.classification;
-  if (!classification) {
-    return Response.json({
-      error: result.error ?? "The decision model did not answer with a tier.",
-      latencyMs: result.latencyMs,
-    });
+  if (!result) {
+    return Response.json(
+      {
+        error:
+          "Auto could not resolve a usable model: the scoring model or default model is missing, disabled, or not eligible for this message.",
+      },
+      { status: 400 },
+    );
   }
 
-  const needs = {
-    tools: false,
-    vision: false,
-    estimatedInputTokens: estimateInputTokens({
-      text: parsed.data.text,
-      previousText: null,
-      images: 0,
-    }),
-  };
-  const models = new Map(
-    (await listModelConfigs()).map(
-      (row) => [row.id, modelConfigForUser(row, session.user.id)] as const,
-    ),
-  );
-  const chosen = resolveTierModel(
-    settings,
-    classification.tier,
-    models,
-    needs,
-    session.user.id,
-  );
+  const { decision, modelConfig, usage } = result;
   return Response.json({
-    tier: classification.tier,
-    confidence: classification.confidence,
-    reason: classification.reason,
-    latencyMs: result.latencyMs,
-    modelConfigId: chosen?.modelConfigId ?? null,
-    fallbackFrom:
-      chosen && chosen.requestedModelConfigId !== chosen.modelConfigId
-        ? chosen.requestedModelConfigId
-        : null,
+    modelConfigId: decision.modelConfigId,
+    modelLabel: modelConfig.label,
+    ruleFired: decision.ruleFired,
+    score: decision.score,
+    matchedRuleId: decision.matchedRuleId,
+    reason: decision.reason,
+    latencyMs: decision.latencyMs,
+    usage: usage
+      ? {
+          providerId: usage.providerId,
+          model: usage.model,
+          inputTokens: usage.inputTokens,
+          uncachedInputTokens: usage.uncachedInputTokens,
+          outputTokens: usage.outputTokens,
+          cacheReadTokens: usage.cacheReadTokens,
+          cacheWriteTokens: usage.cacheWriteTokens,
+          totalTokens: usage.totalTokens,
+          finishReason: usage.finishReason,
+          inputCostNanoUsd: usage.inputCostNanoUsd,
+          outputCostNanoUsd: usage.outputCostNanoUsd,
+          cacheReadCostNanoUsd: usage.cacheReadCostNanoUsd,
+          cacheWriteCostNanoUsd: usage.cacheWriteCostNanoUsd,
+          totalCostNanoUsd: usage.totalCostNanoUsd,
+          costSource: usage.costSource,
+        }
+      : null,
   });
 }

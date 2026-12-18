@@ -88,6 +88,8 @@ export interface PublicModelConfig {
   capabilities?: ModelCapabilities;
   hasProviderOptions: boolean;
   toolCallingEnabled: boolean;
+  /** True for the synthetic Auto/router entry; never called directly. */
+  isRouter?: boolean;
 }
 
 /** Treat older servers that omit the capability as tool-capable. */

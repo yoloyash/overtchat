@@ -1,84 +1,105 @@
 import { describe, expect, it } from "vitest";
-import { heuristicClassification, stabilizeTier } from "./heuristic";
-import { ROUTING_PROMPTS } from "./prompts.fixture";
-import type { RoutingFacts } from "./types";
+import {
+  defaultRoutingSettings,
+  modelSelectionOf,
+  parseRoutingSettings,
+  readTierHint,
+  routingChipLabel,
+  routingConfigured,
+  routingMissingParts,
+  ROUTER_MODEL_CONFIG_ID,
+  DEFAULT_ROUTING_SETTINGS,
+  DEFAULT_ROUTER_CONDITION_THRESHOLD,
+  DEFAULT_ROUTER_THRESHOLD,
+} from "@overtchat/shared";
 
-function facts(prompt: (typeof ROUTING_PROMPTS)[number]): RoutingFacts {
-  return {
-    text: prompt.text,
-    previousText: prompt.continuation ? "An earlier answer." : null,
-    images: 0,
-    files: prompt.files ?? 0,
-    toolsAvailable: prompt.toolsAvailable ?? false,
-    continuation: prompt.continuation ?? false,
-    historyMessages: 2,
-    estimatedInputTokens: 100,
-  };
-}
-
-describe("routing fixture", () => {
-  it("holds forty prompts across every tier", () => {
-    // The fixture is the yardstick for the classifier: too few prompts per tier
-    // makes a routing change look safe when it only re-reads the same case.
-    expect(ROUTING_PROMPTS).toHaveLength(40);
-    for (const tier of ["easy", "medium", "hard"] as const) {
-      expect(
-        ROUTING_PROMPTS.filter((prompt) => prompt.tier === tier).length,
-      ).toBeGreaterThanOrEqual(10);
-    }
+describe("routing settings", () => {
+  it("ships with one scored condition and off by default", () => {
+    const settings = defaultRoutingSettings();
+    expect(settings.enabled).toBe(false);
+    expect(settings.patterns).toEqual([]);
+    expect(settings.conditions).toHaveLength(1);
+    expect(settings.conditions[0]).toMatchObject({
+      id: "complex-reasoning",
+      threshold: DEFAULT_ROUTER_CONDITION_THRESHOLD,
+      targetModelConfigId: null,
+    });
+    expect(settings.threshold).toBe(DEFAULT_ROUTER_THRESHOLD);
   });
 
-  it("keeps the fallback heuristic on the fixture's own answer", () => {
-    for (const prompt of ROUTING_PROMPTS) {
-      expect(
-        heuristicClassification(facts(prompt)).tier,
-        prompt.text,
-      ).toBe(prompt.heuristicTier);
-    }
-  });
-
-  it("never falls back below medium for a long message", () => {
-    const long = { ...ROUTING_PROMPTS[0], text: "hi ".repeat(300), files: 0 };
-    expect(heuristicClassification(facts(long)).tier).toBe("hard");
-  });
-
-  it("treats a short follow-up as medium rather than easy", () => {
-    // "thanks!" alone is easy, but the same words continuing a conversation
-    // could be answering a hard question, and the router cannot see that.
-    const follow = ROUTING_PROMPTS.find((prompt) => prompt.text === "thanks!")!;
+  it("requires a scoring model and a default model before Auto runs", () => {
+    const settings = defaultRoutingSettings();
+    expect(routingConfigured(settings)).toBe(false);
+    expect(routingMissingParts(settings)).toEqual([
+      "scoring model",
+      "default model",
+    ]);
     expect(
-      heuristicClassification({ ...facts(follow), continuation: true }).tier,
-    ).toBe("medium");
+      routingConfigured({
+        ...settings,
+        decisionModelConfigId: "decision",
+        defaultModelConfigId: "default",
+      }),
+    ).toBe(true);
+    expect(
+      routingMissingParts({
+        decisionModelConfigId: "decision",
+        defaultModelConfigId: "default",
+      }),
+    ).toEqual([]);
+  });
+
+  it("reads older stored settings without losing defaults", () => {
+    const parsed = parseRoutingSettings({
+      enabled: true,
+      decisionModelConfigId: "decision",
+      defaultModelConfigId: "default",
+    });
+    expect(parsed.enabled).toBe(true);
+    expect(parsed.threshold).toBe(DEFAULT_ROUTING_SETTINGS.threshold);
+    expect(parsed.conditions).toHaveLength(1);
+    expect(parsed.scoringSeed).toBe(DEFAULT_ROUTING_SETTINGS.scoringSeed);
+  });
+
+  it("clears conditions with a missing threshold rather than rejecting them", () => {
+    const parsed = parseRoutingSettings({
+      conditions: [{ id: "x", text: "hard?", targetModelConfigId: null }],
+    });
+    expect(parsed.conditions[0].threshold).toBeUndefined();
   });
 });
 
-describe("tier stability", () => {
-  it("moves one step at a time when it is unsure", () => {
-    expect(stabilizeTier("hard", "easy", 0.4)).toEqual({
-      tier: "medium",
-      stepped: true,
+describe("selection and labels", () => {
+  it("treats auto as the selection itself", () => {
+    expect(modelSelectionOf({ modelSelectionMode: "auto", modelConfigId: "x" })).toEqual({
+      mode: "auto",
     });
-    expect(stabilizeTier("easy", "hard", 0.4)).toEqual({
-      tier: "medium",
-      stepped: true,
-    });
-  });
-
-  it("trusts a confident jump", () => {
-    expect(stabilizeTier("hard", "easy", 0.9)).toEqual({
-      tier: "hard",
-      stepped: false,
+    expect(modelSelectionOf({ modelSelectionMode: null, modelConfigId: "x" })).toEqual({
+      mode: "manual",
+      modelConfigId: "x",
     });
   });
 
-  it("leaves a first turn and a same-tier turn alone", () => {
-    expect(stabilizeTier("hard", null, 0.2)).toEqual({
+  it("names the router row and builds a chip from the rule alone", () => {
+    expect(ROUTER_MODEL_CONFIG_ID).toBe("router");
+    expect(
+      routingChipLabel({
+        modelConfigId: "large",
+        ruleFired: "condition",
+        score: 0.8,
+        matchedRuleId: "complex-reasoning",
+        reason: "x",
+        decisionModelConfigId: "decision",
+        latencyMs: 1,
+      }),
+    ).toBe("Auto · Condition");
+  });
+
+  it("still reads a legacy tier hint without using it for routing", () => {
+    expect(readTierHint("/hard design this")).toEqual({
       tier: "hard",
-      stepped: false,
+      text: "design this",
     });
-    expect(stabilizeTier("medium", "medium", 0.2)).toEqual({
-      tier: "medium",
-      stepped: false,
-    });
+    expect(readTierHint("/harder")).toBeNull();
   });
 });

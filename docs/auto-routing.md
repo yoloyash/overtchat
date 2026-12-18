@@ -2,93 +2,120 @@
 
 Auto is a model choice, not a switch. A chat is either **manual** — every turn
 runs on the model the person picked — or **auto**, in which case the server
-picks a model per turn from the tier it assigns to that turn.
+resolves a model for each turn from rules and a default.
 
-There is no second "Auto" toggle and no separate tier picker: Auto appears as a
-row in the model picker beside the models, and the tier picker is gone.
+Auto appears as the synthetic `router` row in the model picker beside real
+models. It has no provider connection of its own and can never be called
+directly. Because it is a first-class model config row, it can also be selected
+as an account or project default, so new chats can start in Auto.
 
 ## What a turn does
 
-1. **Read the request.** If the mode is auto, the turn is routed before the
-   provider is called. Regenerate, retry and continue reuse the decision stored
-   on the reply they redo instead of asking again; a decision whose model no
-   longer exists is dropped and the turn is routed fresh.
-2. **Classify.** The decision model is asked for a tier (`easy`, `medium`,
-   `hard`) with a confidence and a one-sentence reason. It sees the message
-   being answered, the previous user message when the turn continues it,
-   attachment counts, whether tools are available, and history size. It never
-   sees the person's identity, settings or other chats.
-3. **Fall back when it is slow or unsure.** If the decision model misses the
-   timeout (`decisionTimeoutMs`, default 2500 ms), fails, or returns something
-   unreadable, an offline heuristic decides instead: hard on multi-step or
-   code-shaped asks or long messages, easy on short social messages, medium
-   otherwise. Either way the turn is answered — routing never blocks a reply.
-4. **Stabilise.** A conversation never jumps from easy straight to hard on one
-   confident-sounding message: unless the decision is confident (≥ 0.75), a
-   two-tier jump steps through the middle tier.
-5. **Resolve the tier to a model.** Each tier names a model config plus
-   fallbacks. A tier whose model is disabled, per-user, missing, or unable to
-   run the request (images, tools, context window) falls through its fallbacks
-   and then the other configured tiers. If nothing fits, the chat's own model
-   is used. The decision records `fallbackFrom` when it did not get its first
-   choice.
+1. **Reconstruct the branch.** A saved chat reconstructs its persisted messages
+   for submit, edit, regenerate, retry, or continue before routing. The router
+   scores the same message branch the provider will answer. Compaction is
+   housekeeping and never calls the router.
+2. **Resolve fresh every turn.** Auto does not cache decisions. Patterns run
+   first, matching a case-insensitive regular expression against the latest
+   user message or the conversation branch. The last matching pattern wins and
+   no scoring call is made.
+3. **Score conditions once.** If no pattern matched and conditions exist, the
+   configured scoring model receives one prompt containing the truncated branch
+   and every condition. Structured outputs or a single JSON decisions-API
+   completion is used, at temperature 0 with the configured seed. The timeout
+   is `decisionTimeoutMs` (default 2500 ms). A timeout, provider failure, or
+   unusable reply falls back to the default model with a warning; routing never
+   blocks a reply.
+4. **First qualifying condition wins.** Scores are clamped to 0–1. The first
+   condition, in configured order, whose score is at or equal to its effective
+   threshold fires. Later conditions never override it. A condition without its
+   own threshold inherits the settings threshold; inclusive equality fires.
+   When none qualify, the resolver reports the highest score and returns the
+   default.
+5. **Check eligibility.** Every pattern/condition target and the default must
+   be an enabled shared chat model — never the synthetic router row, an image
+   model, or a per-user model. If the turn carries images, tools, or a branch
+   too large for a model's context, an ineligible target is skipped and the
+   resolver falls back to the eligible default. If nothing usable remains,
+   `routeTurn` returns null and the caller runs the turn as a manual chat would.
 6. **Answer and record.** The decision travels to the client as a
-   `data-routing` part before the first token, so the chip appears while the
-   reply streams, and is stored on the assistant message as
-   `metadata.routing`, where it survives reloads and is reused by retries.
+   `data-routing` part before the first token and is stored on the assistant
+   message as `metadata.routing`. The scoring call's spend is recorded as a
+   `generation_usage` row with `context = 'routing'` when an assistant message
+   is persisted. Temporary chats record no usage.
 
-The chip reads `Auto · Hard` (translated in every locale). It names the tier,
-not the model, because the tier is the promise: a bigger tier for a harder
-turn.
-
-## Per-message override
-
-A message may start with `/easy`, `/medium` or `/hard`. The hint wins over the
-classifier for that one message, the prefix is stripped before the model sees
-the text, and the decision records `source: "user_hint"`. The hint is read
-server-side from the message text, so it works from any client.
+The chip reads `Auto · Pattern`, `Auto · Condition`, or `Auto · Default`. It
+names the rule that fired, and can show the score and rule id.
 
 ## Settings
 
-Settings → Models → Routing holds one record per user
+Settings → Models → Routing stores one record per user
 (`user_model_preferences.routing`, JSON):
 
 | Field | Meaning |
 | --- | --- |
-| `enabled` | Whether Auto is offered in the picker at all |
-| `decisionModelConfigId` | The model the router asks for a tier |
-| `decisionTimeoutMs` | How long to wait before the heuristic answers |
-| `tiers.{easy,medium,hard}` | `{ modelConfigId, fallbackModelConfigIds }` |
+| `enabled` | Whether Auto runs |
+| `decisionModelConfigId` | Shared chat model used to score conditions |
+| `decisionTimeoutMs` | Scoring timeout before falling back to the default |
+| `defaultModelConfigId` | Model used when no rule qualifies or scoring fails |
+| `threshold` | Default condition threshold, 0.5 unless set |
+| `patterns` | Regex rules with scope and target model |
+| `conditions` | Plain-language conditions, optional threshold, target model |
+| `promptTemplate` | Scoring instructions with a `{{history}}` placeholder |
+| `truncation` | `{ maxMessages, maxChars }` for the scoring branch |
+| `scoringEngine` | `structured_outputs` or `decisions_api` |
+| `scoringSeed` | Integer seed passed to the scoring call |
 
-Auto can only run once a decision model and at least one tier model are set;
-until then the picker shows Auto as unavailable with the missing parts named
+Older stored `tiers`, `/easy` `/medium` `/hard` hints, classifier/heuristic
+decision shapes, and the `readTierHint` helper remain readable for bundled
+clients, but the rule router does not use them.
+
+Auto can only run once a scoring model and a default model are set; until then
+the picker shows Auto as unavailable with the missing parts named
 (`routingMissingParts`).
 
-## Code map
+## Tester and code map
 
-- `packages/shared/src/routing.ts` — modes, tiers, decision schema, settings
-  schema, hint parsing, chip labels.
-- `apps/web/lib/chat/routing/` — `turn.ts` (entry point), `classify.ts`
-  (decision model call), `heuristic.ts` (offline fallback and stability),
-  `route.ts` (tier → model resolution and eligibility), `settings.ts` (cached
-  settings with a legacy role fallback), `message.ts` (reading a stored
-  decision), `prompts.fixture.ts` (the 40-prompt yardstick).
+The Routing panel's tester calls the same `routeTurn` resolver as a chat turn,
+so its rule/score/reason/latency output has chat parity.
+
+- `packages/shared/src/routing.ts` — selection modes, router row id, rule and
+  settings schemas, defaults, stored-decision schema, legacy helpers, chip
+  labels.
+- `apps/web/lib/chat/routing/turn.ts` — builds turn facts and tool needs from
+  the reconstructed messages and request tool flags.
+- `apps/web/lib/chat/routing/route.ts` — resolves rules for a turn, filters
+  targets by eligibility, captures scoring usage.
+- `apps/web/lib/chat/routing/resolve.ts` — shared pattern → condition →
+  default resolver.
+- `apps/web/lib/chat/routing/classify.ts` — the one scoring model call.
+- `apps/web/lib/chat/routing/prompt.ts` — branch truncation, threshold
+  inheritance, prompt construction, balanced JSON score parsing.
+- `apps/web/lib/chat/routing/eligibility.ts` — target/tool/vision/context
+  checks.
+- `apps/web/lib/chat/routing/settings.ts` — cached settings and target
+  validation.
+- `apps/web/lib/chat/routing/message.ts` — reads a stored decision from reply
+  metadata or the data part.
+- `apps/web/lib/chat/routing/cleanup.ts` — clears references to unusable
+  models.
 - `apps/web/components/chat/RoutingChip.tsx` — the chip beside a reply.
-- `apps/web/components/settings/models/RoutingSection.tsx` — the panel.
+- `apps/web/components/settings/models/RoutingSection.tsx` — the settings
+  panel and tester.
 
 ## Tests
 
-`lib/chat/routing/routing.test.ts` runs all 40 fixture prompts through the
-fallback heuristic and asserts the fallback never drops below medium for a long
-message and never calls a continuation easy. The fixture's `tier` field is the
-ground truth for the decision model: change routing behaviour by arguing
-against those 40 cases, not by rewriting one of them.
+`apps/web/lib/chat/routing/route.test.ts` covers patterns, one-call scoring,
+ordered thresholds (including inclusive equality and tie behavior), defaults,
+eligibility, and fallback. `routing.test.ts` covers settings parsing, legacy
+hints, and chip labels. Parser tests cover balanced JSON extraction, and scoring
+calls pass temperature 0 with the configured seed.
 
 ## Things this does not do
 
-- It does not measure answer quality. Tiers are a promise about effort, not a
-  score; if a hard turn comes out thin on the easy model, the fix is the tier's
-  model, not the router.
 - It does not route on cost or remaining quota.
-- It does not trust stored settings blindly: a missing model is skipped at read
-  time rather than making the settings unreadable.
+- It does not cache or reuse a previous turn's decision for retry, regenerate,
+  or continue.
+- It never uses the synthetic Auto row as a model for title generation, task
+  roles, or background scheduled runs; those require real shared chat models
+  (`isSelectableBackgroundModel`). Compaction is not routed through Auto at all.

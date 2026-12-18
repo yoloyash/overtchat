@@ -72,6 +72,8 @@ export interface AdminModelConfig {
   toolCallingEnabled: boolean;
   enabled: boolean;
   taskModel: boolean;
+  /** True for the synthetic Auto/router entry; never called directly. */
+  isRouter?: boolean;
   /** Absent on servers that predate per-user credentials; treat as `shared`. */
   credentialScope?: ModelCredentialScope;
   sortOrder: number;

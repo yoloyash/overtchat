@@ -19,13 +19,15 @@ export const chat: Translation["chat"] = {
     scheduledLabel: "Tâche planifiée : {{name}}",
   },
   routing: {
-    chip: "Auto · {{tier}}",
-    tier: { easy: "Facile", medium: "Moyen", hard: "Difficile" },
+    chip: "Auto · {{rule}}",
+    rule: { pattern: "Motif", condition: "Condition", default: "Défaut" },
+    score: "score {{score}}",
+    ruleId: "règle {{id}}",
     fallback: "repli",
-    rough: "estimé",
   },
   composer: {
-    autoUnavailable: "Auto demande un modèle de décision et des niveaux dans Réglages → Modèles → Routage.",
+    autoUnavailable: "Auto demande un modèle de notation et un modèle par défaut dans Réglages → Modèles → Routage.",
+    autoMissing: "Auto a encore besoin de {{parts}} dans Réglages → Modèles → Routage.",
     resumeVoicePlaceholder: "Reprenez la voix pour continuer",
     replyPlaceholder: "Répondre…",
     messagePlaceholderWithProject:

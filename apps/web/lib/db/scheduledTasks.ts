@@ -12,7 +12,7 @@ import {
 } from "@overtchat/shared";
 import { db } from "@/lib/db/client";
 import { failChatStream } from "@/lib/db/chatTurns";
-import { isSelectableChatModel } from "@/lib/db/modelPreferences";
+import { isSelectableBackgroundModel } from "@/lib/db/modelPreferences";
 import {
   chats,
   modelConfigs,
@@ -199,7 +199,7 @@ export function createScheduledTask(
   now = new Date(),
 ): ScheduledTask {
   return db.transaction((tx) => {
-    if (!isSelectableChatModel(tx, input.modelConfigId)) {
+    if (!isSelectableBackgroundModel(tx, input.modelConfigId)) {
       throw new ScheduledTaskError(MODEL_MESSAGE);
     }
     if (input.projectId && !ownsProject(tx, userId, input.projectId)) {
@@ -254,7 +254,7 @@ export function updateScheduledTask(
     if (
       patch.modelConfigId !== undefined &&
       patch.modelConfigId !== current.modelConfigId &&
-      !isSelectableChatModel(tx, patch.modelConfigId)
+      !isSelectableBackgroundModel(tx, patch.modelConfigId)
     ) {
       throw new ScheduledTaskError(MODEL_MESSAGE);
     }
@@ -279,7 +279,7 @@ export function updateScheduledTask(
       nextRunAt = null;
     } else if (turningOn || rescheduled) {
       if (turningOn) {
-        if (!modelConfigId || !isSelectableChatModel(tx, modelConfigId)) {
+        if (!modelConfigId || !isSelectableBackgroundModel(tx, modelConfigId)) {
           throw new ScheduledTaskError(MODEL_MESSAGE);
         }
         if (activeCount(tx, userId, id) >= SCHEDULED_TASK_ACTIVE_LIMIT) {
