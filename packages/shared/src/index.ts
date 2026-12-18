@@ -4,6 +4,7 @@ export * from "./model-icons";
 export * from "./model-preferences";
 export * from "./chat";
 export * from "./context-status";
+export * from "./context-checkpoint";
 export * from "./tools";
 export * from "./chat-files";
 export * from "./tool-preferences";

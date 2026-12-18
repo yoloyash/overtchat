@@ -6,6 +6,7 @@ import {
   splitContextText,
 } from "@/lib/chat/context-budget";
 import type { ContextStatus } from "@overtchat/shared";
+import type { ContextCheckpointStats } from "@overtchat/shared";
 
 const SUMMARY_INSTRUCTIONS = `Write a concise checkpoint of the conversation for its continuation.
 Preserve the user's goals, constraints, preferences, important facts and exact identifiers,
@@ -37,7 +38,11 @@ export class ChatContextManager {
       calibration?: number;
       summarize: Summarize;
       signal: AbortSignal;
-      onCheckpoint: (boundaryMessageId: string, summary: string) => void;
+      onCheckpoint: (
+        boundaryMessageId: string,
+        summary: string,
+        stats: ContextCheckpointStats,
+      ) => void;
       onStatus: (status: ContextStatus) => void;
     },
   ) {
@@ -172,6 +177,7 @@ export class ChatContextManager {
         "There are no older turns to compact yet. Continue the conversation first.",
       );
     }
+    const beforeTokens = this.estimate(withSummary());
     this.notify(force ? "manual-compacting" : "compacting");
     let checkpoint: { boundaryId: string; summary: string } | undefined;
     if (
@@ -296,7 +302,11 @@ export class ChatContextManager {
     }
     this.options.signal.throwIfAborted();
     if (checkpoint)
-      this.options.onCheckpoint(checkpoint.boundaryId, checkpoint.summary);
+      this.options.onCheckpoint(checkpoint.boundaryId, checkpoint.summary, {
+        beforeTokens,
+        afterTokens: this.estimate(withSummary()),
+        budgetTokens: this.options.inputTokens,
+      });
     this.notify(force ? "manual-compacted" : "compacted");
     this.lastEstimate = this.estimate(withSummary());
     return withSummary();

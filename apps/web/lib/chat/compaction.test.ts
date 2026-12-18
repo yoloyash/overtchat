@@ -140,6 +140,10 @@ describe("automatic chat compaction", () => {
     expect(options.onCheckpoint).toHaveBeenCalledWith(
       "u2",
       expect.stringContaining("ORCHID-47"),
+      expect.objectContaining({
+        budgetTokens: options.inputTokens,
+        afterTokens: expect.any(Number),
+      }),
     );
     expect(
       vi.mocked(options.onStatus).mock.calls.map(([status]) => status),
@@ -308,6 +312,10 @@ describe("automatic chat compaction", () => {
     expect(options.onCheckpoint).toHaveBeenCalledWith(
       "u2",
       expect.stringContaining("ORCHID-47"),
+      expect.objectContaining({
+        budgetTokens: options.inputTokens,
+        afterTokens: expect.any(Number),
+      }),
     );
     expect(vi.mocked(options.onStatus).mock.calls.map(([status]) => status)).toEqual([
       "manual-compacting",
@@ -352,6 +360,10 @@ describe("automatic chat compaction", () => {
     expect(options.onCheckpoint).toHaveBeenCalledWith(
       "u2",
       expect.stringContaining("ORCHID-47"),
+      expect.objectContaining({
+        budgetTokens: options.inputTokens,
+        afterTokens: expect.any(Number),
+      }),
     );
   });
 
@@ -437,5 +449,20 @@ describe("message metadata checkpoints", () => {
         },
       ]).checkpoint,
     ).toBeUndefined();
+  });
+
+  it("records the token reduction a checkpoint achieved", async () => {
+    const { manager, options } = setup();
+    await manager.prepare([
+      user("Remember ORCHID-47. " + large),
+      assistant("Understood"),
+      user("What is the launch code?"),
+    ]);
+    const call = vi.mocked(options.onCheckpoint).mock.calls.at(-1);
+    const stats = call?.[2];
+    expect(stats).toBeDefined();
+    expect(stats!.beforeTokens).toBeGreaterThan(stats!.afterTokens);
+    expect(stats!.afterTokens).toBeLessThanOrEqual(options.inputTokens);
+    expect(stats!.budgetTokens).toBe(options.inputTokens);
   });
 });
