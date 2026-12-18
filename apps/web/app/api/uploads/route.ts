@@ -11,7 +11,7 @@ import {
 
 function sizeCap(mediaType: string, filename: string): number {
   if (mediaType.startsWith("image/")) return MAX_BYTES_IMAGE;
-  if (/\.(pdf|docx|xlsx|xls)$/i.test(filename)) return MAX_BYTES_DOC;
+  if (/\.(pdf|docx|xlsx|xls|pptx)$/i.test(filename)) return MAX_BYTES_DOC;
   if (mediaType === "application/pdf" || mediaType.includes("officedocument")) return MAX_BYTES_DOC;
   return MAX_BYTES_TEXT;
 }
