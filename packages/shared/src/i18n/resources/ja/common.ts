@@ -62,7 +62,7 @@ export const common: Translation["common"] = {
     imageNotAvailable: "画像を表示できません",
     downloadImage: "画像をダウンロード",
     openExternalLink: "外部リンクを開きますか？",
-    externalLinkWarning: "外部のウェブサイトへ移動しようとしています。",
+    externalLinkWarning: "外部のWebサイトへ移動しようとしています。",
     close: "閉じる",
     copyLink: "リンクをコピー",
     copied: "コピーしました",

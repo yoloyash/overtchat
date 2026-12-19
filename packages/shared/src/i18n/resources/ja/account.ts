@@ -75,7 +75,7 @@ export const account: Translation["account"] = {
     twoFactor: {
       on: "オン",
       manageTitle: "二要素認証を管理",
-      manageDetail: "ブラウザーで認証アプリの設定またはオフを行います。",
+      manageDetail: "ブラウザーで認証アプリの設定や無効化を行います。",
     },
     emailLabel: "メールアドレス",
   },

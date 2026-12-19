@@ -11,8 +11,8 @@ export const activity: Translation["activity"] = {
     chatTokens: "チャットトークン",
     responses: "レスポンス",
     activePeople: "アクティブユーザー",
-    input: "インプット",
-    output: "アウトプット",
+    input: "入力",
+    output: "出力",
   },
   leaderboard: {
     title: "リーダーボード",
@@ -34,7 +34,7 @@ export const activity: Translation["activity"] = {
   profile: {
     loadError: "アクティビティプロフィールを読み込めませんでした。",
     returnToLeaderboard: "リーダーボードへ戻る",
-    memberSince: "{{date}} からメンバーに参加",
+    memberSince: "{{date}} から参加",
     tokenActivity: "トークンアクティビティ",
     trackedSince: "{{date}} から集計中",
     noTrackedResponses: "集計されたレスポンスはありません。",
@@ -42,14 +42,14 @@ export const activity: Translation["activity"] = {
     models: {
       title: "モデル",
       description: "モデル別のレスポンス割合",
-      used_other: "{{count}} 回使用",
+      used_other: "{{count}} モデルを使用",
       empty: "まだモデルアクティビティがありません。",
       responsesLabel: "レスポンス",
     },
   },
   heatmap: {
     gridLabel: "過去一年間の{{name}}のトークンアクティビティ",
-    dayLabel: "{{date}}: {{tokens}} チャットトークン、 {{responses}} レスポンス",
+    dayLabel: "{{date}}: {{tokens}} チャットトークン、{{responses}} レスポンス",
     tooltipTokens: "{{date}}: {{tokens}} トークン",
     tooltipResponses_other: "{{formatted}} 件のレスポンス",
   },

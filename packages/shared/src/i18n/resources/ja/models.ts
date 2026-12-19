@@ -119,7 +119,7 @@ export const models: Translation["models"] = {
     displayNamePlaceholder: "選択欄に表示される名前",
     credentialsTitle: "認証情報",
     credentialsUserDescription:
-      "ユーザーごとに独自のキーとエンドポイントを メンバー で設定できます。未設定のユーザーは上記の接続を使用します。",
+      "ユーザーごとに独自のキーとエンドポイントを「ユーザー」で設定できます。未設定のユーザーは上記の接続を使用します。",
     credentialsSharedDescription: "全員が上記の接続を使用してチャットします。",
     credentialsShared: "共有",
     credentialsUser: "ユーザー個別",
@@ -137,7 +137,7 @@ export const models: Translation["models"] = {
     usageCostDefault:
       "チャットの使用状況で画像コストを推定します。プロバイダーは画像を出力トークンとして課金するため、サイズと画質はすでに各カウントに反映されています。",
     usageCostOpenRouterNotice: "OpenRouterの画像モデルには料金レートの設定は不要です。",
-    perUserSaveFirst: "このモデルを保存してから、メンバー で各ユーザー独自のキーやエンドポイントを設定してください。",
+    perUserSaveFirst: "このモデルを保存してから、「ユーザー」で各ユーザー独自のキーやエンドポイントを設定してください。",
     addModels_other: "{{count}} 件のモデルを追加",
     errors: {
       invalidProviderOptions: "プロバイダーオプションは有効なJSONオブジェクトである必要があります: {{error}}",
@@ -149,7 +149,7 @@ export const models: Translation["models"] = {
       invalidModel: "{{model}}: {{error}}",
       tooManyHeaders: "モデルが送信できるリクエストヘッダーは最大 {{max}} 個までです",
       emptyHeaderName: "リクエストヘッダー名は空にできません",
-      invalidHeaderName: "\"{{name}}\" は有効なリクエストヘッダー名ではありません",
+      invalidHeaderName: "「{{name}}」は有効なリクエストヘッダー名ではありません",
       reservedHeaderName: "{{name}} リクエストヘッダーはアプリによって設定されるため変更できません",
       duplicateHeaderName: "{{name}} リクエストヘッダーが重複して指定されています",
       missingHeaderValue: "{{name}} リクエストヘッダーには値が必要です",
@@ -273,7 +273,7 @@ export const models: Translation["models"] = {
       output: "出力",
       cacheRead: "キャッシュ読み取り",
       cacheWrite: "キャッシュ書き込み",
-      tieredCustomHint: "一律のカスタムレートがカタログのコンテキスト階層に置き換わります。",
+      tieredCustomHint: "カタログのコンテキスト階層の代わりに、一律のカスタムレートが適用されます。",
       tieredCatalogHint: "コンテキスト階層が自動的に適用されます。",
       customHint: "これらのレートは今後の生成に適用されます。",
       noCatalogHint: "このモデルのレートを入力するには、カスタム料金を有効にしてください。",
@@ -285,7 +285,7 @@ export const models: Translation["models"] = {
     title: "思考",
     description: "チャットで提供される思考レベルと、各レベルで送信されるリクエストフィールド。",
     levelsTitle: "レベル",
-    levelsCustomDescription: "カスタムレベルはカタログ値や検出された値に置き換わります。",
+    levelsCustomDescription: "カタログ値や検出された値の代わりに、カスタムレベルが使用されます。",
     levelsKnownDescription: "既知のレベル: {{levels}}（デフォルト: {{defaultLevel}}）。",
     levelsUnknownDescription:
       "このモデルの既知の思考レベルはありません。設定するには「カスタム」を選択してください。",
@@ -302,7 +302,7 @@ export const models: Translation["models"] = {
     },
     requestFieldsTitle: "リクエストフィールド",
     requestFieldsDescription:
-      "レベルごとに1つのエントリー（on、off、minimal、low、medium、high、xhigh、max）。各エントリーはリクエストボディにマージされ、null を指定するとフィールドが削除されます。空のオブジェクトを指定すると思考セレクターが非表示になります。",
+      "レベルごとに1つのエントリ（on、off、minimal、low、medium、high、xhigh、max）。各エントリはリクエストボディにマージされ、null を指定するとフィールドが削除されます。空のオブジェクトを指定すると思考セレクターが非表示になります。",
     requestFieldsAriaLabel: "思考リクエストフィールド JSON",
     requestFieldsMustBeObject: "値がオブジェクトであるJSONオブジェクトである必要があります。",
     defaultLevelTitle: "デフォルトレベル",
@@ -327,15 +327,15 @@ export const models: Translation["models"] = {
       low: "低",
       medium: "中",
       high: "高",
-      xhigh: "最高",
+      xhigh: "超高",
       max: "最大",
     },
-    unknownLevel: "不明な思考レベル \"{{level}}\" です。{{levels}} を使用してください。",
-    missingOnOffOrEffort: "オンとオフの両方、または少なくとも1つの労力レベルを設定してください。",
+    unknownLevel: "不明な思考レベル「{{level}}」です。{{levels}} を使用してください。",
+    missingOnOffOrEffort: "オンとオフの両方、または少なくとも1つの推論強度レベルを設定してください。",
     missingDefaultLevel: "サーバーのデフォルト思考レベルを選択してください。",
     defaultLevelNotConfigured: "デフォルトの思考レベルは、設定済みのレベルのいずれかである必要があります。",
     onOnlyDefaultWithEfforts:
-      "労力レベルが設定されている場合、「オン」はデフォルトレベルとしてのみ提供されます。",
+      "推論強度レベルが設定されている場合、「オン」はデフォルトレベルとしてのみ選択できます。",
     checking: "確認中…",
   },
   userCredentials: {

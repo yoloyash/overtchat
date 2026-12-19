@@ -10,11 +10,11 @@ export const services: Translation["services"] = {
   },
   capabilities: {
     search: {
-      title: "ウェブ検索",
+      title: "Web検索",
       description: "OvertChatが最初に試行するプロバイダーを選択します。",
-      providerLabel: "ウェブ検索プロバイダー",
-      updatedTitle: "ウェブ検索を更新しました",
-      updateErrorTitle: "ウェブ検索を更新できませんでした",
+      providerLabel: "Web検索プロバイダー",
+      updatedTitle: "Web検索を更新しました",
+      updateErrorTitle: "Web検索を更新できませんでした",
       providers: {
         bundled: "内蔵SearXNG",
         brave: "Brave Search API",
@@ -88,7 +88,7 @@ export const services: Translation["services"] = {
     needsSttDescription: "上で音声テキスト変換プロバイダーを選択してください。",
     needsTtsLabel: "テキスト読み上げが必要",
     needsTtsDescription: "上でテキスト読み上げプロバイダーを選択してください。",
-    incompleteSetupLabel: "設定が不完全です",
+    incompleteSetupLabel: "設定未完了",
     incompleteSetupDescription: "overtchat setup を実行してリアルタイム音声の設定を修復してください。",
   },
   mobile: {

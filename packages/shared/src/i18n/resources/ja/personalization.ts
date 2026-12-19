@@ -12,7 +12,7 @@ export const personalization: Translation["personalization"] = {
     enabled: {
       title: "パーソナライズを使用",
       description:
-        "プロフィールと保存済みメモリをチャットに含め、依頼されたときにモデルがメモリを管理できるようにします。一時チャットではパーソナライズは一切使用されません。",
+        "プロフィールと保存済みメモリをチャットに含め、依頼されたときにモデルがメモリを管理できるようにします。一時的なチャットではパーソナライズは一切使用されません。",
     },
     preferredName: {
       title: "呼び名",
@@ -78,11 +78,11 @@ export const personalization: Translation["personalization"] = {
     searchLabel: "メモリを検索",
   },
   mobile: {
-    openOnWeb: "ウェブ版で開く",
+    openOnWeb: "Web版で開く",
     profile: {
       description: "空欄の項目はモデルのコンテキストに追加されません。",
       enabledDescription:
-        "プロフィールとメモリをチャットに含め、依頼されたときにモデルがメモリを管理できるようにします。一時チャットでは使用されません。",
+        "プロフィールとメモリをチャットに含め、依頼されたときにモデルがメモリを管理できるようにします。一時的なチャットでは使用されません。",
       saveError: "パーソナライズを保存できませんでした。",
       saveLabel: "パーソナライズを保存",
     },

@@ -19,7 +19,7 @@ export const auth: Translation["auth"] = {
     subtitle: "続行するにはサインインしてください。",
     submit: "サインイン",
     submitting: "サインイン中…",
-    failed: "ログインに失敗しました",
+    failed: "サインインに失敗しました",
     or: "または",
     ssoContinue: "{{provider}}で続行",
     ssoWaiting: "{{provider}}を待機中…",
@@ -57,7 +57,7 @@ export const auth: Translation["auth"] = {
     },
   },
   signInRequest: {
-    title: "このサインインはあなたですか？",
+    title: "サインインしようとしているのはあなたですか？",
     instruction: "サインイン画面に表示されている番号を選択してください。",
     choicesLabel: "番号の選択肢",
     deny: "いいえ、違います",
@@ -162,13 +162,13 @@ export const auth: Translation["auth"] = {
     },
     requiredTwoFactor: {
       description:
-        "このサーバーでは、管理者はパスワードに加えて認証アプリのコードでサインインする必要があります。ウェブ版で設定してから戻ってください。",
-      setupOnWeb: "ウェブ版で設定",
+        "このサーバーでは、管理者はパスワードに加えて認証アプリのコードでサインインする必要があります。Web版で設定してから戻ってください。",
+      setupOnWeb: "Web版で設定",
       doneSetup: "設定しました",
     },
     signInRequest: {
       screenTitle: "サインインリクエスト",
-      expiredBody: "このサインインリクエストは待機終了しています。回答済みか期限切れです。",
+      expiredBody: "このサインインリクエストはすでに終了しています。応答済みか期限切れです。",
       footnote: "直前にサインインを試みていない場合は、誰かがあなたのパスワードを知っている可能性があります。",
       loadError: "サインインリクエストを読み込めませんでした。",
       answerError: "サインインリクエストに応答できませんでした。もう一度お試しください。",

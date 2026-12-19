@@ -11,7 +11,7 @@ export const scheduled: Translation["scheduled"] = {
   empty: {
     title: "定期タスクはまだありません",
     description:
-      "ここで作成するか、任意のチャットで「毎平日8時にニュースの概要を送って」のように依頼してください。",
+      "ここで作成するか、任意のチャットで「平日は毎日8時にニュースの概要を送って」のように依頼してください。",
   },
   actions: {
     newTask: "新しいタスク",
@@ -44,10 +44,10 @@ export const scheduled: Translation["scheduled"] = {
     },
     statusManual: "{{status}} · 手動実行",
     lastRun: {
-      success: "{{time}} に完了",
-      error: "{{time}} に失敗",
-      skipped: "{{time}} にスキップ",
-      interrupted: "{{time}} に停止",
+      success: "完了（{{time}}）",
+      error: "失敗（{{time}}）",
+      skipped: "スキップ（{{time}}）",
+      interrupted: "停止（{{time}}）",
     },
   },
   deleteDialog: {
@@ -127,8 +127,8 @@ export const scheduled: Translation["scheduled"] = {
     project: "プロジェクト",
     noProject: "なし",
     projectHint: "プロジェクトの指示とファイルを引き継いで実行します。",
-    webSearch: "ウェブ検索",
-    webSearchHint: "実行時にウェブ検索とページの読み込みを許可します。",
+    webSearch: "Web検索",
+    webSearchHint: "実行時にWeb検索とページの読み込みを許可します。",
     schedule: "スケジュール",
   },
   validation: {
@@ -174,7 +174,7 @@ export const scheduled: Translation["scheduled"] = {
   },
   mobile: {
     emptyDescription:
-      "ここで追加するか、任意のチャットで「毎平日8時にニュースの概要を送って」のように依頼してください。",
+      "ここで追加するか、任意のチャットで「平日は毎日8時にニュースの概要を送って」のように依頼してください。",
     runOnScheduleLabel: "{{name}}をスケジュール通りに実行する",
     notFound: "このタスクはもう存在しません。",
     whenSection: "実行日時",

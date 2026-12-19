@@ -10,10 +10,10 @@ export const tools: Translation["tools"] = {
     title: "組み込みツール",
     description: "無効にしたツールはチャットのリクエストから除外されます。",
     webSearch: {
-      title: "ウェブ検索",
+      title: "Web検索",
       description:
-        "対応モデルによるウェブ検索とページの取得を許可します。無効にすると、チャット内の「検索」アクションもオフになります。",
-      toggleLabel: "ウェブ検索を有効にする",
+        "対応モデルによるWeb検索とページの取得を許可します。無効にすると、チャット内の「Web検索」アクションもオフになります。",
+      toggleLabel: "Web検索を有効にする",
     },
   },
   interactiveUi: {
@@ -42,7 +42,7 @@ export const tools: Translation["tools"] = {
     google: {
       unconfiguredAdmin: "ユーザーが接続する前に、このサーバーのGoogleアクセスを設定してください。",
       unconfiguredUser: "このサーバーでは未設定です。管理者にGoogleアクセスの設定を依頼してください。",
-      needsReconnect: "{{email}}へのGoogleアクセスが終了しました。引き続き使用するには再接続してください。",
+      needsReconnect: "Googleにより{{email}}へのアクセスが終了しました。引き続き使用するには再接続してください。",
       signInOnce: "一度サインインするだけで{{services}}を接続できます。",
       disconnecting: "接続解除中…",
       disconnect: "接続解除",
@@ -219,7 +219,7 @@ export const tools: Translation["tools"] = {
     loading: "MCPサーバーを読み込み中…",
   },
   mobile: {
-    webSearchDetail: "対応モデルによるウェブ検索とページの取得を許可します。",
+    webSearchDetail: "対応モデルによるWeb検索とページの取得を許可します。",
     interactiveUiDescription:
       "対応モデルがOpenUIを使って、インタラクティブなグラフ、表、フォーム、カードを描画します。ツールアクセスは「オンデマンド」を推奨します。この設定はこの端末に保存されます。",
     interactiveUiToolAccessDetail:
@@ -229,7 +229,7 @@ export const tools: Translation["tools"] = {
       "チャットで有効にするMCPサーバーを選択します。個別のチャットでは「チャットに追加」から切り替えられます。",
     manageMcpDetail: "ブラウザー上でツールサーバーを追加・設定します。",
     emptyTitle: "接続済みのツールはありません",
-    emptyDetail: "管理者はウェブ版からツールサーバーを追加できます。",
+    emptyDetail: "管理者はWeb版からツールサーバーを追加できます。",
     savedOnDevice: "この端末に保存されます。",
     administrationTitle: "管理",
   },
