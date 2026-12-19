@@ -10,6 +10,7 @@ export * from "./tool-preferences";
 export * from "./citations";
 export * from "./search";
 export * from "./mcp";
+export * from "./mcp-tool-presentation";
 export * from "./voice";
 export * from "./personalization";
 export * from "./memory-tools";

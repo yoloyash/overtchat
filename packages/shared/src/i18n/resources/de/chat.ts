@@ -238,6 +238,7 @@ export const chat = {
     outputTruncated: "Ausgabe (gekürzt)",
     errors: "Fehler",
     errorsTruncated: "Fehler (gekürzt)",
+    showAllCharacters: "Alle anzeigen ({{formattedCount}} Zeichen)",
     results_one: "{{count}} Ergebnis",
     results_other: "{{count}} Ergebnisse",
     answer: "Antwort",
@@ -899,7 +900,6 @@ export const chat = {
       subtitleActiveNoModel: "Sprachunterhaltung",
     },
     activity: {
-      inputHeader: "EINGABE",
       outputHeader: "AUSGABE",
       outputTruncatedHeader: "AUSGABE (GEKÜRZT)",
       errorsHeader: "FEHLER",
