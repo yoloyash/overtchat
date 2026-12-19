@@ -63,6 +63,12 @@ fails if it changes; `npm ci` alone does not detect all dependency-flag drift.
 Run `npm ci`, `npm run deps:check`, and the affected workspace checks after
 regeneration.
 
+`@openuidev/lang-core` reports each install to its vendor from a postinstall
+script: a hash of the Git origin plus OS, Node.js and npm versions. The
+Dockerfile and the CI workflows set `OPENUI_TELEMETRY_DISABLED=1` to stop it.
+Set that variable or `DO_NOT_TRACK=1` in your shell to do the same for local
+installs; a workflow that adds an `npm ci` step needs it too.
+
 Keep Better Auth and its Expo package aligned across web and mobile, including
 the pinned `auth` CLI in the web workspace. Web/mobile Vitest and the web
 `@vitest/ui` package are pinned to the same patch: Better Auth's optional Vitest
