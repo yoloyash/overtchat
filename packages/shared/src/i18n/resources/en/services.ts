@@ -18,6 +18,7 @@ export const services = {
         brave: "Brave Search API",
         keenable: "Keenable Search API",
         searxng: "Existing SearXNG",
+        specstream: "SpecStream Search API",
         disabled: "Disabled",
       },
     },
