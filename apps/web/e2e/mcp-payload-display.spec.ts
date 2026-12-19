@@ -3,7 +3,7 @@ import { openE2eDatabase, resetE2eDatabase, setupUrl } from "./helpers/database"
 
 test.beforeEach(resetE2eDatabase);
 
-test("large MCP results stay compact and expand inline without losing details", async ({ page }) => {
+test("an MCP call is one line that opens to readable input and output", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(await setupUrl());
   await page.locator("#name").fill("MCP Tester");
@@ -21,6 +21,7 @@ test("large MCP results stay compact and expand inline without losing details", 
     const structuredContent = {
       entities: Array.from({ length: 43 }, () => "climate.living_room"),
       history: "x".repeat(20_000),
+      next: "end-of-payload",
     };
     db.prepare(
       "INSERT INTO messages (id, chat_id, role, parts, created_at) VALUES (?, 'mcp-display', ?, ?, ?)",
@@ -34,10 +35,18 @@ test("large MCP results stay compact and expand inline without losing details", 
         output: {
           structuredContent,
           content: [
+            { type: "text", text: "Two rooms have no sensor.\nCheck the hallway." },
             { type: "text", text: JSON.stringify(structuredContent) },
-            { type: "resource_link", uri: "file:///report.json", name: "Report" },
           ],
         },
+      },
+      {
+        type: "dynamic-tool",
+        toolName: "mcp__home_assistant__set_temperature",
+        toolCallId: "set",
+        state: "output-available",
+        input: { entity_id: "climate.attic" },
+        output: { isError: true, content: [{ type: "text", text: "Entity not found" }] },
       },
       { type: "text", text: "Heating history loaded." },
     ]), 1);
@@ -47,16 +56,27 @@ test("large MCP results stay compact and expand inline without losing details", 
 
   await page.goto("/chat/mcp-display");
   await expect(page.getByText("Heating history loaded.")).toBeVisible();
-  await page.getByRole("button", { name: /Home Assistant.*search/i }).click();
-  const output = page.getByRole("button", { name: /^Output/i });
-  await expect(output).toContainText("entities: [43]");
-  await expect(page.getByText("climate.living_room", { exact: false })).toHaveCount(0);
+  await page.getByRole("button", { name: /Home Assistant · set temperature failed/ }).click();
+  const call = page.getByRole("button", { name: "Home Assistant · search Done", exact: true });
+  await expect(call).toHaveAttribute("aria-expanded", "false");
+  await expect(
+    page.getByRole("button", { name: "Home Assistant · set temperature Failed", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("climate", { exact: false })).toHaveCount(0);
 
-  await output.click();
-  const details = page.locator("pre[aria-label='Output']");
-  await expect(details).toContainText("climate.living_room");
-  await expect(details).not.toContainText("file:///report.json");
-  await expect(details).toHaveCSS("overflow-y", "auto");
-  await page.getByRole("button", { name: "Show more", exact: true }).click();
-  await expect(details).toContainText("file:///report.json");
+  await call.click();
+  await expect(page.locator("pre[aria-label='Input']")).toContainText('"domain_filter": "climate"');
+  const output = page.locator("pre[aria-label='Output']");
+  // Text reads as written, and the structured copy is printed once, indented.
+  await expect(output).toContainText("Two rooms have no sensor.\nCheck the hallway.", {
+    useInnerText: true,
+  });
+  await expect(output).toContainText('"entities": [');
+  await expect(output).not.toContainText("structuredContent");
+  await expect(output).toHaveCSS("overflow-y", "auto");
+
+  await expect(output).not.toContainText("end-of-payload");
+  await page.getByRole("button", { name: /^Show all \([\d,]+ characters\)$/ }).click();
+  await expect(output).toContainText("end-of-payload");
+  expect((await output.innerText()).match(/climate\.living_room/g)).toHaveLength(43);
 });

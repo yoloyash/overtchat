@@ -1,6 +1,12 @@
-const PREVIEW_LIMIT = 160;
-const PREVIEW_JSON_LIMIT = 32_000;
-export const MCP_DETAIL_CHUNK_SIZE = 20_000;
+const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
+
+export type McpToolImage = { mimeType: string; data: string };
+
+export type McpToolResultView = {
+  /** Text blocks as written, JSON indented, each part once. */
+  text: string;
+  images: McpToolImage[];
+};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -15,69 +21,93 @@ function parseJson(text: string): unknown {
   }
 }
 
-function compact(value: string, limit: number): string {
-  const sample = value.slice(0, limit + 1).replace(/\s+/gu, " ").trim();
-  return value.length > limit ? `${sample.slice(0, limit).trimEnd()}…` : sample;
+function indent(value: unknown): string {
+  return JSON.stringify(value, null, 2) ?? String(value);
 }
 
-function summarize(value: unknown): string {
-  if (typeof value === "string") return compact(value, PREVIEW_LIMIT);
-  if (Array.isArray(value)) return `[${value.length}]`;
-  if (!isRecord(value)) return String(value);
+/** Whether a text block says what a structured value already says. */
+function repeats(text: string, parsed: unknown, value: unknown): boolean {
+  if (parsed !== undefined) return JSON.stringify(parsed) === JSON.stringify(value);
+  return text === (typeof value === "string" ? value : JSON.stringify(value));
+}
 
-  const fields: string[] = [];
-  for (const key in value) {
-    if (!Object.hasOwn(value, key)) continue;
-    const child = value[key];
-    const preview = Array.isArray(child)
-      ? `[${child.length}]`
-      : isRecord(child)
-        ? "{…}"
-        : typeof child === "string"
-          ? JSON.stringify(compact(child, 48))
-          : String(child);
-    fields.push(`${compact(key, 32)}: ${preview}`);
-    if (fields.length === 4) break;
+/** A block with no readable form: its fields, with encoded bytes cut short. */
+function describeBlock(block: unknown): string {
+  return JSON.stringify(
+    block,
+    (key, value: unknown) =>
+      (key === "data" || key === "blob") && typeof value === "string" && value.length > 64
+        ? `${value.slice(0, 64)}…`
+        : value,
+    2,
+  ) ?? String(block);
+}
+
+/** True when a call failed outright or its server marked the result an error. */
+export function mcpToolFailed(part: { state: string; output?: unknown }): boolean {
+  return (
+    part.state === "output-error" ||
+    (part.state === "output-available" && isRecord(part.output) && part.output.isError === true)
+  );
+}
+
+export function formatMcpToolInput(input: unknown): string {
+  if (input === undefined) return "";
+  return typeof input === "string" ? input : indent(input);
+}
+
+/**
+ * A tool result as a person reads it: text as text, JSON indented, images as
+ * images. Structured content that a text block repeats is printed once.
+ */
+export function readMcpToolResult(output: unknown): McpToolResultView {
+  if (output === undefined) return { text: "", images: [] };
+  if (typeof output === "string") {
+    const parsed = parseJson(output);
+    return { text: parsed === undefined ? output : indent(parsed), images: [] };
   }
-  return compact(fields.join(" · ") || "{}", PREVIEW_LIMIT);
-}
+  if (!isRecord(output) || !Array.isArray(output.content)) {
+    return { text: indent(output), images: [] };
+  }
 
-/** Describe the payload without serializing it. Large legacy text blocks stay text here. */
-export function mcpToolValueSummary(value: unknown, output: boolean): string {
-  if (output && isRecord(value)) {
-    if (value.structuredContent !== undefined) return summarize(value.structuredContent);
-    if (Array.isArray(value.content)) {
-      const first: unknown = value.content[0];
-      if (value.content.length === 1 && isRecord(first) && first.type === "text" && typeof first.text === "string") {
-        const parsed = first.text.length <= PREVIEW_JSON_LIMIT ? parseJson(first.text) : undefined;
-        return summarize(parsed ?? first.text);
+  // Servers send structured content with the same JSON as text for older
+  // clients, and some wrap a plain return value as `{ result }`.
+  let structured = output.structuredContent;
+  const copies = [structured];
+  if (isRecord(structured) && Object.keys(structured).length === 1 && "result" in structured) {
+    copies.push(structured.result);
+  }
+  const parts: string[] = [];
+  const images: McpToolImage[] = [];
+
+  for (const block of output.content as unknown[]) {
+    if (!isRecord(block)) {
+      parts.push(indent(block));
+    } else if (block.type === "text" && typeof block.text === "string") {
+      const text = block.text;
+      const parsed = parseJson(text);
+      if (structured !== undefined && copies.some((copy) => repeats(text, parsed, copy))) {
+        structured = undefined;
       }
-      return `[${value.content.length}]`;
+      parts.push(parsed === undefined ? text : indent(parsed));
+    } else if (
+      block.type === "image" &&
+      typeof block.data === "string" &&
+      typeof block.mimeType === "string" &&
+      IMAGE_TYPES.has(block.mimeType)
+    ) {
+      images.push({ mimeType: block.mimeType, data: block.data });
+    } else if (
+      block.type === "resource" &&
+      isRecord(block.resource) &&
+      typeof block.resource.text === "string"
+    ) {
+      const { uri, text } = block.resource;
+      parts.push(typeof uri === "string" ? `${uri}\n${text}` : text);
+    } else {
+      parts.push(describeBlock(block));
     }
   }
-  return summarize(value);
-}
-
-/** Make legacy JSON readable and omit only text blocks that duplicate structured content. */
-export function formatMcpToolValue(value: unknown, output: boolean): string {
-  if (typeof value === "string") return value;
-  if (!output || !isRecord(value) || !Array.isArray(value.content)) {
-    return JSON.stringify(value, null, 2) ?? String(value);
-  }
-
-  const { content, ...result } = value;
-  const structured = JSON.stringify(result.structuredContent);
-  const blocks = content.flatMap((block: unknown) => {
-    if (!isRecord(block) || block.type !== "text" || typeof block.text !== "string") {
-      return [block];
-    }
-    const parsed = parseJson(block.text);
-    if (parsed === undefined) return [block];
-    if (structured !== undefined && Object.keys(block).length === 2 && JSON.stringify(parsed) === structured) {
-      return [];
-    }
-    return [{ ...block, text: parsed }];
-  });
-  if (blocks.length || content.length === 0) result.content = blocks;
-  return JSON.stringify(result, null, 2);
+  if (structured !== undefined) parts.push(indent(structured));
+  return { text: parts.join("\n\n"), images };
 }

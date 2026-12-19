@@ -47,9 +47,9 @@ import {
   isSearchFilesPart,
   isToolSettled,
   isViewSkillToolPart,
-  formatMcpToolValue,
-  MCP_DETAIL_CHUNK_SIZE,
-  mcpToolValueSummary,
+  formatMcpToolInput,
+  mcpToolFailed,
+  readMcpToolResult,
   readFileRangeLabel,
   type ReadFilePart,
   scheduledTaskActivityLabel,
@@ -123,6 +123,10 @@ function isTool(
     isMcpTool(p)
   );
 }
+/** A tool call that errored, or an MCP result its server marked as an error. */
+function toolFailed(p: Exclude<ActivityPart, ReasoningPart>): boolean {
+  return p.state === "output-error" || (isMcpTool(p) && mcpToolFailed(p));
+}
 
 /**
  * One run of model "work" — interleaved reasoning + web tool calls — rendered
@@ -186,7 +190,7 @@ export function ChainOfThought({
         part.text.trim() !== "" ||
         part.state === "streaming",
     );
-  const lastToolFailed = lastTool?.state === "output-error";
+  const lastToolFailed = lastTool !== undefined && toolFailed(lastTool);
   const last = parts[parts.length - 1];
 
   const StatusIcon: StepIcon = active
@@ -281,7 +285,7 @@ function Step({
   expandByDefault: boolean;
 }) {
   const icon: StepIcon =
-    isTool(part) && part.state === "output-error"
+    isTool(part) && toolFailed(part)
       ? CircleAlert
       : isWebSearch(part)
         ? Search
@@ -328,7 +332,7 @@ function Step({
         ) : isScheduledTaskToolPart(part) ? (
           <ScheduledTaskStep part={part} />
         ) : isMcpTool(part) ? (
-          <McpStep part={part} />
+          <McpStep part={part} expandByDefault={expandByDefault} />
         ) : isReasoning(part) ? (
           collapseThoughts ? (
             <ThoughtStep part={part} expandByDefault={expandByDefault} />
@@ -412,8 +416,17 @@ function SkillStep({ part }: { part: ViewSkillToolPart }) {
   );
 }
 
-function McpStep({ part }: { part: DynamicToolUIPart }) {
+/** An MCP call: one line until opened, then what was sent and what came back. */
+function McpStep({
+  part,
+  expandByDefault,
+}: {
+  part: DynamicToolUIPart;
+  expandByDefault: boolean;
+}) {
   const { t } = useTranslation();
+  const [toggled, setToggled] = useState<boolean | null>(null);
+  const open = toggled ?? expandByDefault;
   const parsed = parseMcpToolName(part.toolName);
   const title = part.title ?? parsed?.toolName ?? part.toolName;
   const server = parsed?.serverName ?? "MCP";
@@ -423,66 +436,96 @@ function McpStep({ part }: { part: DynamicToolUIPart }) {
 
   return (
     <div className="space-y-1.5">
-      <div className="flex items-baseline justify-between gap-3">
-        <span className="min-w-0 truncate font-medium text-foreground">
+      <button
+        type="button"
+        onClick={() => setToggled(!open)}
+        aria-expanded={open}
+        className="flex w-full items-center gap-2 text-left text-muted-foreground motion-colors hover:text-foreground"
+      >
+        <span className="min-w-0 flex-1 truncate font-medium text-foreground">
           {server} · {title}
         </span>
-        <span className="shrink-0 text-muted-foreground">
+        <span className="shrink-0">
           {running
             ? t("chat.activity.running")
-            : part.state === "output-error"
+            : mcpToolFailed(part)
               ? t("chat.activity.failed")
               : t("chat.activity.done")}
         </span>
-      </div>
-      {part.state === "output-error" ? (
+        <ChevronRight
+          className={cn(
+            "size-3 shrink-0 text-muted-foreground/60 motion-transform",
+            open && "rotate-90",
+          )}
+        />
+      </button>
+      {part.state === "output-error" && (
         <p className="text-destructive">{part.errorText}</p>
-      ) : (
-        <ToolValue label={t("chat.activity.input")} value={part.input} />
       )}
-      {part.state === "output-available" && (
-        <ToolValue label={t("chat.activity.output")} value={part.output} output />
-      )}
+      {open && <McpDetails part={part} name={`${server} · ${title}`} />}
     </div>
   );
 }
 
-function ToolValue({ label, value, output = false }: {
-  label: string;
-  value: unknown;
-  output?: boolean;
-}) {
+function McpDetails({ part, name }: { part: DynamicToolUIPart; name: string }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  const [limit, setLimit] = useState(MCP_DETAIL_CHUNK_SIZE);
-  const text = useMemo(() => open ? formatMcpToolValue(value, output) : "", [open, value, output]);
-  if (value === undefined || value === "") return null;
+  const input = useMemo(() => formatMcpToolInput(part.input), [part.input]);
+  const output = part.state === "output-available" ? part.output : undefined;
+  const result = useMemo(() => readMcpToolResult(output), [output]);
   return (
-    <div className="rounded-lg border bg-background/40">
-      <button
-        type="button"
-        aria-expanded={open}
-        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-accent/40"
-        onClick={() => setOpen(!open)}
+    <>
+      {input && <ToolValue label={t("chat.activity.input")} text={input} />}
+      {result.text && <ToolValue label={t("chat.activity.output")} text={result.text} />}
+      {result.images.map((image, index) => (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          key={index}
+          src={`data:${image.mimeType};base64,${image.data}`}
+          alt={name}
+          className="max-h-64 max-w-full rounded-lg border object-contain"
+        />
+      ))}
+    </>
+  );
+}
+
+/** Characters of a payload shown before the reader asks for all of it. */
+const TOOL_VALUE_PREVIEW = 20_000;
+
+/** The start of a long payload, never ending on half a character. */
+function previewOf(text: string): string {
+  const last = text.charCodeAt(TOOL_VALUE_PREVIEW - 1);
+  const end = last >= 0xd800 && last <= 0xdbff ? TOOL_VALUE_PREVIEW - 1 : TOOL_VALUE_PREVIEW;
+  return `${text.slice(0, end)}…`;
+}
+
+function ToolValue({ label, text }: { label: string; text: string }) {
+  const { t } = useTranslation();
+  const locale = useFormatLocale();
+  const [all, setAll] = useState(false);
+  const cut = !all && text.length > TOOL_VALUE_PREVIEW;
+  return (
+    <div className="rounded-lg border bg-background/40 px-2.5 py-2">
+      <p className="mb-1 text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
+        {label}
+      </p>
+      <pre
+        tabIndex={0}
+        aria-label={label}
+        className="max-h-72 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-4 text-foreground"
       >
-        <span className="shrink-0 text-[10px] font-medium tracking-wide text-muted-foreground uppercase">{label}</span>
-        <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground">
-          {!open && mcpToolValueSummary(value, output)}
-        </span>
-        <ChevronDown className={cn("size-3.5 shrink-0 text-muted-foreground", open && "rotate-180")} />
-      </button>
-      {open && (
-        <div className="border-t px-2.5 py-2">
-          <pre tabIndex={0} aria-label={label} className="max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-4 text-foreground">
-            {text.slice(0, limit)}
-          </pre>
-          {text.length > limit && (
-            <button type="button" className="mt-2 text-muted-foreground underline"
-              onClick={() => setLimit(limit + MCP_DETAIL_CHUNK_SIZE)}>
-              {t("common.actions.showMore")}
-            </button>
-          )}
-        </div>
+        {cut ? previewOf(text) : text}
+      </pre>
+      {cut && (
+        <button
+          type="button"
+          onClick={() => setAll(true)}
+          className="mt-1.5 cursor-pointer text-xs font-medium text-muted-foreground motion-colors hover:text-foreground"
+        >
+          {t("chat.activity.showAllCharacters", {
+            formattedCount: text.length.toLocaleString(locale),
+          })}
+        </button>
       )}
     </div>
   );
@@ -931,7 +974,7 @@ function settledLabel(
   if (lastTool && isMcpTool(lastTool)) {
     const parsed = parseMcpToolName(lastTool.toolName);
     const label = parsed ? `${parsed.serverName} · ${parsed.toolName}` : null;
-    if (lastTool.state === "output-error") {
+    if (mcpToolFailed(lastTool)) {
       return label
         ? t("chat.activity.mcpNamedFailed", { label })
         : t("chat.activity.mcpToolFailed");
