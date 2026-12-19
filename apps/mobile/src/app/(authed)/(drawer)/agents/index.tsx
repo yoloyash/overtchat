@@ -42,6 +42,10 @@ import { toastError } from "@/lib/toast";
 import { useTheme } from "@/lib/theme";
 import { useAgentConnections, useAgentCatalog } from "@/lib/queries/agents";
 import { useAgentDraft } from "@/lib/agents/drafts";
+import {
+  readAgentProviderPreferences,
+  rememberAgentProviderPreferences,
+} from "@/lib/agents/createPreferences";
 import { composerColumn } from "@/lib/layout";
 import { agentJson } from "@/lib/agents/api";
 import { getAuthClient } from "@/lib/auth/client";
@@ -205,9 +209,13 @@ function NewAgent({
     };
   }, []);
   const [error, setError] = useState<string>();
+  // The screen is keyed by provider, so the choices last made for it are read
+  // once; picks made here take precedence anyway.
+  const [preferences] = useState(() => readAgentProviderPreferences(provider));
   const selection = resolveAgentSessionDraftSelection({
     provider,
     catalog: catalog.data,
+    preferences,
     modelId: config.model ?? "",
     thinkingOptionId: config.thinkingOptionId ?? "",
     modeId: config.modeId ?? "",
@@ -252,6 +260,13 @@ function NewAgent({
       ...(images.length ? { images } : {}),
       clientMessageId: randomUUID(),
     };
+    rememberAgentProviderPreferences(provider, {
+      model: model.id,
+      ...(selection.modeId ? { mode: selection.modeId } : {}),
+      ...(selection.thinkingOptionId
+        ? { thinkingByModel: { [model.id]: selection.thinkingOptionId } }
+        : {}),
+    });
     try {
       const result = await agentJson<{ session: { id: string } }>(
         `/api/agent-workspaces/${encodeURIComponent(workspace)}/sessions`,
@@ -490,17 +505,26 @@ function NewAgent({
         modeId={selection.modeId}
         thinking={selection.thinkingOptionId}
         disabled={pending}
-        onModel={(model) =>
+        onModel={(next) => {
           setConfig((value) => ({
             ...value,
-            model: model.id,
+            model: next.id,
             thinkingOptionId: undefined,
-          }))
-        }
-        onMode={(mode) => setConfig((value) => ({ ...value, modeId: mode.id }))}
-        onThinking={(option) =>
-          setConfig((value) => ({ ...value, thinkingOptionId: option.id }))
-        }
+          }));
+          rememberAgentProviderPreferences(provider, { model: next.id });
+        }}
+        onMode={(mode) => {
+          setConfig((value) => ({ ...value, modeId: mode.id }));
+          rememberAgentProviderPreferences(provider, { mode: mode.id });
+        }}
+        onThinking={(option) => {
+          setConfig((value) => ({ ...value, thinkingOptionId: option.id }));
+          if (model)
+            rememberAgentProviderPreferences(provider, {
+              model: model.id,
+              thinkingByModel: { [model.id]: option.id },
+            });
+        }}
       />
     </KeyboardAvoidingView>
   );

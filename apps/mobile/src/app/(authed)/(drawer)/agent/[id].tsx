@@ -42,6 +42,7 @@ import { AgentQuestionCard } from "@/components/agents/AgentQuestionCard";
 import { AgentInteraction } from "@/components/agents/AgentInteraction";
 import { AgentTranscript } from "@/components/agents/AgentTranscript";
 import { useAgentDraft } from "@/lib/agents/drafts";
+import { rememberAgentProviderPreferences } from "@/lib/agents/createPreferences";
 import {
   prepareSubmission,
   sessionModel,
@@ -612,11 +613,35 @@ function AgentSession({
         thinking={thinking}
         disabled={!ready || mutation.isPending}
         onModel={(model) =>
-          void execute({ type: "set_model", modelId: model.id })
+          void execute({ type: "set_model", modelId: model.id }).then(
+            (changed) => {
+              if (changed && snapshot)
+                rememberAgentProviderPreferences(snapshot.provider, {
+                  model: model.id,
+                });
+            },
+          )
         }
-        onMode={(mode) => void execute({ type: "set_mode", modeId: mode.id })}
+        onMode={(mode) =>
+          void execute({ type: "set_mode", modeId: mode.id }).then(
+            (changed) => {
+              if (changed && snapshot)
+                rememberAgentProviderPreferences(snapshot.provider, {
+                  mode: mode.id,
+                });
+            },
+          )
+        }
         onThinking={(option) =>
-          void execute({ type: "set_thinking_level", level: option.id })
+          void execute({ type: "set_thinking_level", level: option.id }).then(
+            (changed) => {
+              if (changed && snapshot && modelId)
+                rememberAgentProviderPreferences(snapshot.provider, {
+                  model: modelId,
+                  thinkingByModel: { [modelId]: option.id },
+                });
+            },
+          )
         }
         planMode={snapshot?.state.collaborationMode === "plan"}
         onPlan={
