@@ -21,6 +21,11 @@ concurrency:
   group: mobile-release-${{ inputs.tag || github.ref }}
   cancel-in-progress: false
 
+env:
+  # @openuidev/lang-core reports every install to its vendor from a
+  # postinstall script unless this is set.
+  OPENUI_TELEMETRY_DISABLED: "1"
+
 jobs:
   build-android:
     if: github.event_name == 'push' || (inputs.platform != 'ios' && inputs.platform != 'ios-release')

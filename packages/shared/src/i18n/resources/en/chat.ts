@@ -227,6 +227,7 @@ export const chat = {
     outputTruncated: "Output (truncated)",
     errors: "Errors",
     errorsTruncated: "Errors (truncated)",
+    showAllCharacters: "Show all ({{formattedCount}} characters)",
     results_one: "{{count}} result",
     results_other: "{{count}} results",
     answer: "answer",
@@ -847,7 +848,6 @@ export const chat = {
       subtitleActiveNoModel: "Realtime voice",
     },
     activity: {
-      inputHeader: "INPUT",
       outputHeader: "OUTPUT",
       outputTruncatedHeader: "OUTPUT (TRUNCATED)",
       errorsHeader: "ERRORS",

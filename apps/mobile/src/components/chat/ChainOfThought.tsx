@@ -40,6 +40,7 @@ import {
   isSearchFilesPart,
   isToolSettled,
   isViewSkillToolPart,
+  mcpToolFailed,
   parseMcpToolName,
   readFileRangeLabel,
   readStepName,
@@ -65,6 +66,7 @@ import { useTheme } from "@/lib/theme";
 import { CalendarLogo } from "../CalendarLogo";
 import { GmailLogo } from "../GmailLogo";
 import { CodeBlock } from "./CodeBlock";
+import { McpToolSheet } from "./McpToolSheet";
 import { CodeExecutionFiles } from "./CodeExecutionFiles";
 import { MarkdownBody } from "./MarkdownBody";
 
@@ -111,6 +113,10 @@ function isTool(
     isScheduledTaskToolPart(p) ||
     isMcpTool(p)
   );
+}
+/** A tool call that errored, or an MCP result its server marked as an error. */
+function toolFailed(p: Exclude<ActivityPart, ReasoningPart>): boolean {
+  return p.state === "output-error" || (isMcpTool(p) && mcpToolFailed(p));
 }
 
 /**
@@ -186,7 +192,7 @@ function ChainOfThoughtView({
               ? "scheduled"
               : "web"
     : null;
-  const lastToolFailed = lastTool?.state === "output-error";
+  const lastToolFailed = lastTool !== undefined && toolFailed(lastTool);
   const last = parts[parts.length - 1];
   const label = active ? activeLabel(last, t) : settledLabel(parts, duration, t);
 
@@ -369,7 +375,7 @@ function StepView({
   expandByDefault: boolean;
 }) {
   const icon: RailIcon =
-    isTool(part) && part.state === "output-error"
+    isTool(part) && toolFailed(part)
       ? "failed"
       : isWebSearch(part)
         ? "search"
@@ -493,27 +499,33 @@ function Rail({ icon, isLast }: { icon: RailIcon; isLast: boolean }) {
   );
 }
 
+/** An MCP call: one line; a tap opens what was sent and what came back. */
 function McpStep({ part }: { part: DynamicToolUIPart }) {
   const { colors, fonts } = useTheme();
   const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
   const parsed = parseMcpToolName(part.toolName);
-  const title = part.title ?? parsed?.toolName ?? part.toolName;
-  const server = parsed?.serverName ?? "MCP";
+  const name = `${parsed?.serverName ?? "MCP"} · ${part.title ?? parsed?.toolName ?? part.toolName}`;
   const running = !["output-available", "output-error", "output-denied"].includes(
     part.state,
   );
 
   return (
     <View style={styles.searchStep}>
-      <View style={styles.searchHeader}>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => setOpen(true)}
+        hitSlop={6}
+        style={({ pressed }) => [styles.thoughtHeader, { opacity: pressed ? 0.7 : 1 }]}
+      >
         <Text
           numberOfLines={1}
           style={[
-            styles.stepTitle,
+            styles.mcpTitle,
             { color: colors.foreground, fontFamily: fonts.sansMedium },
           ]}
         >
-          {server} · {title}
+          {name}
         </Text>
         <Text
           style={[
@@ -521,9 +533,14 @@ function McpStep({ part }: { part: DynamicToolUIPart }) {
             { color: colors.mutedForeground, fontFamily: fonts.sansRegular },
           ]}
         >
-          {running ? t("chat.activity.running") : part.state === "output-error" ? t("chat.activity.failed") : t("chat.activity.done")}
+          {running
+            ? t("chat.activity.running")
+            : mcpToolFailed(part)
+              ? t("chat.activity.failed")
+              : t("chat.activity.done")}
         </Text>
-      </View>
+        <Feather name="chevron-right" size={13} color={colors.mutedForeground} />
+      </Pressable>
       {part.state === "output-error" ? (
         <Text
           style={[
@@ -533,12 +550,8 @@ function McpStep({ part }: { part: DynamicToolUIPart }) {
         >
           {part.errorText}
         </Text>
-      ) : (
-        <ToolValue label={t("chat.mobile.activity.inputHeader")} value={part.input} />
-      )}
-      {part.state === "output-available" ? (
-        <ToolValue label={t("chat.mobile.activity.outputHeader")} value={part.output} />
       ) : null}
+      <McpToolSheet part={part} title={name} visible={open} onClose={() => setOpen(false)} />
     </View>
   );
 }
@@ -1600,7 +1613,7 @@ function settledLabel(
   if (lastTool && isMcpTool(lastTool)) {
     const parsed = parseMcpToolName(lastTool.toolName);
     const label = parsed ? `${parsed.serverName} · ${parsed.toolName}` : null;
-    if (lastTool.state === "output-error") {
+    if (mcpToolFailed(lastTool)) {
       return label
         ? t("chat.activity.mcpNamedFailed", { label })
         : t("chat.activity.mcpToolFailed");
@@ -1670,6 +1683,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   stepTitle: { flexShrink: 1, fontSize: 13 },
+  mcpTitle: { flex: 1, minWidth: 0, fontSize: 13 },
   metaText: { fontSize: 12 },
   errorText: { fontSize: 12 },
   gmailSender: { width: "32%", flexShrink: 0, fontSize: 13 },

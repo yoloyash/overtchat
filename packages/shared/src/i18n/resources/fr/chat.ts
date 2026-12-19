@@ -244,6 +244,7 @@ export const chat: Translation["chat"] = {
     outputTruncated: "Sortie (tronquée)",
     errors: "Erreurs",
     errorsTruncated: "Erreurs (tronquées)",
+    showAllCharacters: "Tout afficher ({{formattedCount}} caractères)",
     results_one: "{{count}} résultat",
     results_many: "{{count}} résultats",
     results_other: "{{count}} résultats",
@@ -922,7 +923,6 @@ export const chat: Translation["chat"] = {
       subtitleActiveNoModel: "Voix en temps réel",
     },
     activity: {
-      inputHeader: "ENTRÉE",
       outputHeader: "SORTIE",
       outputTruncatedHeader: "SORTIE (TRONQUÉE)",
       errorsHeader: "ERREURS",

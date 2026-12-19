@@ -227,6 +227,7 @@ export const chat: Translation["chat"] = {
     outputTruncated: "输出（已截断）",
     errors: "错误",
     errorsTruncated: "错误（已截断）",
+    showAllCharacters: "显示全部（{{formattedCount}} 个字符）",
     results_other: "{{count}} 条结果",
     answer: "摘要回答",
     noResults: "无结果",
@@ -821,7 +822,6 @@ export const chat: Translation["chat"] = {
       subtitleActiveNoModel: "实时语音",
     },
     activity: {
-      inputHeader: "输入",
       outputHeader: "输出",
       outputTruncatedHeader: "输出（已截断）",
       errorsHeader: "错误",

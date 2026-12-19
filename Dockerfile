@@ -15,7 +15,9 @@ COPY apps/web/package.json ./apps/web/package.json
 COPY packages/agent-bridge/package.json ./packages/agent-bridge/package.json
 COPY packages/shared/package.json ./packages/shared/package.json
 COPY packages/voice-client/package.json ./packages/voice-client/package.json
-RUN npm ci --include=dev
+# @openuidev/lang-core reports every install to its vendor from a postinstall
+# script unless this is set.
+RUN OPENUI_TELEMETRY_DISABLED=1 npm ci --include=dev
 
 FROM deps AS builder
 COPY . .

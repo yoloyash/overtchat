@@ -54,7 +54,7 @@
       "description": "Column definition — holds label + data array"
     },
     "BarChart": {
-      "signature": "BarChart(labels: string[], series: Series[], variant?: \"grouped\" | \"stacked\", xLabel?: string, yLabel?: string, height?: number)",
+      "signature": "BarChart(labels: string[], series: Series[], variant?: \"grouped\" | \"stacked\", xLabel?: string, yLabel?: string, height?: number, stackGroups?: Record<string, string>)",
       "description": "Vertical bars; use for comparing values across categories with one or more series"
     },
     "LineChart": {
@@ -75,7 +75,7 @@
     },
     "Series": {
       "signature": "Series(category: string, values: number[])",
-      "description": "One data series"
+      "description": "One data series; use null for a missing value"
     },
     "PieChart": {
       "signature": "PieChart(labels: string[], values: number[], variant?: \"pie\" | \"donut\", appearance?: \"circular\" | \"semiCircular\")",
@@ -1286,7 +1286,10 @@
           "values": {
             "type": "array",
             "items": {
-              "type": "number"
+              "type": [
+                "number",
+                "null"
+              ]
             }
           }
         },
@@ -1295,7 +1298,7 @@
           "values"
         ],
         "additionalProperties": false,
-        "description": "One data series"
+        "description": "One data series; use null for a missing value"
       },
       "RadarChart": {
         "type": "object",
@@ -1535,6 +1538,15 @@
           },
           "height": {
             "type": "number"
+          },
+          "stackGroups": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            }
           }
         },
         "required": [
