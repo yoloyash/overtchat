@@ -11,7 +11,7 @@ export const auth: Translation["auth"] = {
     signingOut: "サインアウト中…",
   },
   desktopServer: {
-    connectedTo: "<host>{{host}}</host> に接続中",
+    connectedTo: "<host>{{host}}</host> に接続済み",
     changeServer: "サーバーを変更",
   },
   login: {

@@ -466,7 +466,7 @@ export const agents: Translation["agents"] = {
   messages: {
     loadOlder: "古いメッセージを読み込む",
     scrollToBottom: "一番下へスクロール",
-    workedFor: "{{duration}} 実行しました",
+    workedFor: "{{duration}} 作業しました",
     worked: "実行完了",
     plan: "プラン",
     implementPlan: "プランを実装",
@@ -653,7 +653,7 @@ export const agents: Translation["agents"] = {
     },
     status: {
       readOnly: "読み取り専用",
-      waitingForYou: "応答待ち",
+      waitingForYou: "あなたの応答待ち",
       stopped: "停止",
       ready: "準備完了",
     },
@@ -840,7 +840,7 @@ export const agents: Translation["agents"] = {
       noMatchesTitle: "一致するセッションがありません",
       noSessionsTitle: "セッションはまだありません",
       noMatchesDescription: "別のキーワードで検索するか、フィルターを緩めてください。",
-      noSessionsDescription: "エージェントと開始したセッションがここに表示されます。",
+      noSessionsDescription: "エージェントで開始したセッションがここに表示されます。",
       folder: "フォルダー",
       searchFolder: "フォルダーを検索",
       searchSortBy: "並び替え方法を検索",

@@ -24,7 +24,7 @@ export const data: Translation["data"] = {
     title: "エクスポート",
     description: "すべてのチャットを1つのOvertChat JSONファイルとしてダウンロードします。",
     fileTitle: "エクスポートファイル",
-    fileDescription: "バックアップや劣化のない再インポートに使用できます。",
+    fileDescription: "バックアップや、データを損なわない再インポートに使用できます。",
     download: "エクスポートをダウンロード",
   },
   sharedChats: {

@@ -4,7 +4,7 @@ export const models: Translation["models"] = {
   page: {
     title: "モデル",
     description:
-      "チャット、画像、バックグラウンドタスク用のモデルを設定します。画像モデルは一つだけ有効にできます。",
+      "チャット、画像、バックグラウンドタスク用のモデルを設定します。画像モデルは一度に1つだけ有効にできます。",
     addModel: "モデルを追加",
     searchPlaceholder: "モデルを検索",
     configuredCount: "{{count}} 件設定済み",

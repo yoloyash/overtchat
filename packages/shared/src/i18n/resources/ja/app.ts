@@ -36,7 +36,7 @@ export const app: Translation["app"] = {
     loadingSettings: "設定を読み込み中…",
     activityMetrics: {
       chatTokens: "チャットトークン",
-      responses: "レスポンス",
+      responses: "応答",
       activePeople: "アクティブユーザー",
     },
   },
@@ -142,7 +142,7 @@ export const app: Translation["app"] = {
       connectAction: "接続",
       addressLabel: "サーバーアドレス",
       continue: "続ける",
-      noServerYet: "サーバーがありませんか？ <setup>セットアップ</setup> してください。",
+      noServerYet: "サーバーがまだありませんか？ <setup>セットアップ</setup>してください。",
       errors: {
         connectFailed: "サーバーに接続できませんでした。もう一度お試しください。",
         addressRequired: "サーバーのアドレスを入力してください。",
