@@ -149,8 +149,8 @@ services:
 
   # Code execution sandbox. Off by default; opt in by setting
   # OVERTCHAT_SANDBOX_URL=http://sandbox:8080 in .env, then:
-  #   docker compose --profile sandbox up -d        (Python data, chart and document libraries)
-  #   docker compose --profile sandbox-full up -d   (adds pandoc, LibreOffice, OCR and ffmpeg)
+  #   docker compose --profile sandbox up -d        (Python data, charts, documents and OCR)
+  #   docker compose --profile sandbox-full up -d   (adds pandoc, LibreOffice and ffmpeg)
   # Runs are stateless and isolated per user; the container needs the
   # capabilities below to switch each run to a fresh unprivileged user. It has
   # no volumes, secrets or internet access, and is reachable as

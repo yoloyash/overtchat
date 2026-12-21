@@ -8,6 +8,7 @@ import {
   MAX_BYTES_IMAGE,
   MAX_BYTES_TEXT,
 } from "@/lib/extract";
+import { recognizeScannedPdf } from "@/lib/sandbox/pdf-ocr";
 
 function sizeCap(mediaType: string, filename: string): number {
   if (mediaType.startsWith("image/")) return MAX_BYTES_IMAGE;
@@ -38,7 +39,12 @@ export async function POST(req: Request) {
 
   let result;
   try {
-    result = await extractFile({ buffer: bytes, filename, mediaType });
+    result = await extractFile({
+      buffer: bytes,
+      filename,
+      mediaType,
+      ocrScannedPdf: recognizeScannedPdf,
+    });
   } catch (err) {
     if (err instanceof ExtractionError) {
       return Response.json({ error: err.message }, { status: err.status });
