@@ -334,7 +334,7 @@ export function NewAgentSessionView({
 
       {/* The title and setup sit on the composer, centred; on phones they drop to the thumb. */}
       <main className="flex min-h-0 flex-1 flex-col justify-end overflow-y-auto px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] md:justify-center md:pb-[12vh]">
-        <div className="mx-auto w-full max-w-3xl">
+        <div className="mx-auto w-full max-w-(--chat-max-width)">
           <h1 className="mb-8 pl-3.5 text-2xl tracking-tight max-md:sr-only">
             {t("agents.newSession.heading", {
               provider: providerMetadata.label,

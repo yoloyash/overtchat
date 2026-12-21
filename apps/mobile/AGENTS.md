@@ -129,7 +129,11 @@ and wider as the activity starts. Judge a tablet by the screen's shortest
 side, never by the app's window: a window loses the taskbar's height in
 landscape. From 840 points of width the drawer is a sidebar beside the content
 that `SidebarButton` hides and brings back, and conversations keep to the
-reading column in `src/lib/layout.ts`.
+reading column in `src/lib/layout.ts`. Chats and agent sessions take it from
+`useReadingColumn` and `useComposerColumn`, which give the full width when the
+device chose it in Appearance (`src/lib/chatWidthPref.ts`). A list's rows get
+it through `renderItem`, so a change draws them again. The setting shows only
+where it changes something: a screen 600dp or wider on its shortest side.
 
 On iPadOS 26 and later an app in a resizable window has the system's window
 controls over its top-left corner, and the safe area does not include them. A

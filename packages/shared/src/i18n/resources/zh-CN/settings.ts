@@ -51,6 +51,12 @@ export const settings: Translation["settings"] = {
       description: "选择整个应用使用的字体。",
       system: "系统字体",
     },
+    chatWidth: {
+      title: "对话宽度",
+      description: "在此设备上，将对话和智能体会话显示在居中的列中，或铺满整个宽度。",
+      default: "标准",
+      full: "全宽",
+    },
     language: {
       title: "语言",
       description: "选择此设备上的界面语言。",

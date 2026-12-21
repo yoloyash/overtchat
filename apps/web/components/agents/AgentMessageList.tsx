@@ -317,7 +317,7 @@ export function AgentMessageList({
         <AgentDisclosureContext.Provider value={holdDisclosure}>
         <div
           ref={contentRef}
-          className="mx-auto flex min-h-full w-full max-w-3xl flex-col px-4 pt-8 pb-8"
+          className="mx-auto flex min-h-full w-full max-w-(--chat-max-width) flex-col px-4 pt-8 pb-8"
         >
           {history?.hasOlder && (
             <div className="mb-6 text-center">

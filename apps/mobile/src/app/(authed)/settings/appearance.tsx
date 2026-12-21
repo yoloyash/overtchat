@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { View } from "react-native";
+import { Dimensions, View } from "react-native";
 import {
   LOCALE_NATIVE_NAMES,
   SUPPORTED_LOCALES,
@@ -11,9 +11,15 @@ import {
   Choice,
 } from "@/components/settings/SettingsUI";
 import { useThemePref, setThemePref } from "@/lib/appearance";
+import {
+  CHAT_WIDTHS,
+  setChatWidthPref,
+  useChatWidthPref,
+} from "@/lib/chatWidthPref";
 import { useFontPref, setFontPref } from "@/lib/fontPref";
 import { FONT_OPTIONS } from "@/lib/fonts";
 import { setLanguagePref, useLanguagePref } from "@/lib/languagePref";
+import { canWidenReadingColumn } from "@/lib/layout";
 import { AccentPicker } from "@/components/ui/AccentPicker";
 
 const LANGUAGES: AppLanguage[] = ["system", ...SUPPORTED_LOCALES];
@@ -22,7 +28,11 @@ export default function Appearance() {
   const { t } = useTranslation();
   const theme = useThemePref();
   const font = useFontPref();
+  const chatWidth = useChatWidthPref();
   const language = useLanguagePref();
+  // On a phone the conversation is narrower than the column, so the width
+  // would change nothing.
+  const widthMatters = canWidenReadingColumn(Dimensions.get("screen"));
   return (
     <SettingsPage title={t("settings.appearance.title")}>
       <Section
@@ -46,6 +56,17 @@ export default function Appearance() {
           onChange={setFontPref}
           options={FONT_OPTIONS.map((o) => ({ value: o.id, label: o.label }))}
         />
+        {widthMatters && (
+          <Choice
+            title={t("settings.appearance.chatWidth.title")}
+            value={chatWidth}
+            onChange={setChatWidthPref}
+            options={CHAT_WIDTHS.map((value) => ({
+              value,
+              label: t(`settings.appearance.chatWidth.${value}`),
+            }))}
+          />
+        )}
         <Choice
           title={t("settings.appearance.language.title")}
           searchLabel={t("settings.mobile.appearance.searchLanguage")}

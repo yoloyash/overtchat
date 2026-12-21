@@ -231,7 +231,7 @@ export function MessageList({
         className="h-full overflow-y-auto overscroll-contain"
       >
         <div
-          className="relative mx-auto w-full max-w-3xl"
+          className="relative mx-auto w-full max-w-(--chat-max-width)"
           style={{ height: virtualizer.getTotalSize() }}
         >
           {virtualizer.getVirtualItems().map((item) => {

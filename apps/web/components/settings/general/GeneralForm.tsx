@@ -36,6 +36,14 @@ import {
   type FontId,
 } from "@/lib/fonts";
 import {
+  CHAT_WIDTHS,
+  CHAT_WIDTH_STORAGE_KEY,
+  DEFAULT_CHAT_WIDTH,
+  applyChatWidth,
+  resolveChatWidth,
+  type ChatWidth,
+} from "@/lib/chat-width";
+import {
   CONTEXT_METER_STORAGE_KEY,
   DEFAULT_CONTEXT_METER_ENABLED,
 } from "@/lib/chat/context-meter";
@@ -94,6 +102,11 @@ export function GeneralForm() {
     DEFAULT_FONT_ID,
   );
   const currentFont = mounted ? fontId : DEFAULT_FONT_ID;
+  const [chatWidth, setChatWidth] = useLocalStorage<ChatWidth>(
+    CHAT_WIDTH_STORAGE_KEY,
+    DEFAULT_CHAT_WIDTH,
+  );
+  const currentChatWidth = mounted ? resolveChatWidth(chatWidth) : DEFAULT_CHAT_WIDTH;
   const [language, setLanguage] = useLanguagePreference();
   // Font and language names stay in their own words; only "System" is translated.
   const fontLabel = (id: FontId, label: string) =>
@@ -111,6 +124,12 @@ export function GeneralForm() {
     if (!opt || opt.cssValue === null)
       root.style.removeProperty("--app-font-sans");
     else root.style.setProperty("--app-font-sans", opt.cssValue);
+  }
+
+  function selectChatWidth(next: string) {
+    const width = resolveChatWidth(next);
+    setChatWidth(width);
+    applyChatWidth(width);
   }
 
   return (
@@ -187,6 +206,23 @@ export function GeneralForm() {
               ))}
             </SelectContent>
           </Select>
+        </SettingsRow>
+
+        <SettingsRow
+          title={t("settings.appearance.chatWidth.title")}
+          description={t("settings.appearance.chatWidth.description")}
+          align="center"
+          controlAlign="end"
+        >
+          <SettingsChoiceGroup
+            label={t("settings.appearance.chatWidth.title")}
+            value={currentChatWidth}
+            onValueChange={selectChatWidth}
+            options={CHAT_WIDTHS.map((value) => ({
+              value,
+              label: t(`settings.appearance.chatWidth.${value}`),
+            }))}
+          />
         </SettingsRow>
 
         <SettingsRow

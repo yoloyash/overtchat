@@ -55,6 +55,13 @@ export const settings: Translation["settings"] = {
       description: "Choisissez la police utilisée dans toute l’application.",
       system: "Système",
     },
+    chatWidth: {
+      title: "Largeur des chats",
+      description:
+        "Affichez les chats et les sessions d’agent dans une colonne centrée ou sur toute la largeur, sur cet appareil.",
+      default: "Standard",
+      full: "Pleine largeur",
+    },
     language: {
       title: "Langue",
       description: "Choisissez la langue de l’interface sur cet appareil.",

@@ -50,6 +50,13 @@ export const settings = {
       description: "Wähle die Schriftart, die in der gesamten App verwendet wird.",
       system: "System",
     },
+    chatWidth: {
+      title: "Chat-Breite",
+      description:
+        "Zeige Chats und Agentensitzungen auf diesem Gerät in einer zentrierten Spalte oder über die volle Breite.",
+      default: "Standard",
+      full: "Volle Breite",
+    },
     language: {
       title: "Sprache",
       description: "Wähle die Sprache der Oberfläche auf diesem Gerät.",

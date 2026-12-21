@@ -51,6 +51,13 @@ export const settings: Translation["settings"] = {
       description: "アプリ全体で使用するフォントを選択します。",
       system: "システム",
     },
+    chatWidth: {
+      title: "チャットの幅",
+      description:
+        "この端末で、チャットとエージェントセッションを中央の列に表示するか、全幅で表示するかを選択します。",
+      default: "標準",
+      full: "全幅",
+    },
     language: {
       title: "言語",
       description: "この端末でのインターフェース言語を選択します。",

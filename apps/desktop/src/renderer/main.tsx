@@ -10,6 +10,7 @@ import { I18nProvider } from "@/components/I18nProvider";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { ACCENT_STORAGE_KEY, applyAccent } from "@/lib/accent";
 import { setApiOrigin } from "@/lib/api-url";
+import { CHAT_WIDTH_STORAGE_KEY, applyChatWidth } from "@/lib/chat-width";
 import { FONT_STORAGE_KEY, fontCssValueById } from "@/lib/fonts";
 import { SIDEBAR_COLLAPSED_ATTRIBUTE, SIDEBAR_COLLAPSED_STORAGE_KEY } from "@/lib/sidebar";
 import { ConnectScreen } from "./ConnectScreen";
@@ -43,6 +44,7 @@ function applyStoredPreferences(): void {
   if (stored(SIDEBAR_COLLAPSED_STORAGE_KEY) === true) {
     root.setAttribute(SIDEBAR_COLLAPSED_ATTRIBUTE, "");
   }
+  applyChatWidth(stored(CHAT_WIDTH_STORAGE_KEY));
 }
 
 function Connecting() {

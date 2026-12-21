@@ -11,6 +11,7 @@ import {
 import "./globals.css";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { accentScript } from "@/lib/accent";
+import { CHAT_WIDTH_ATTRIBUTE, CHAT_WIDTH_STORAGE_KEY } from "@/lib/chat-width";
 import { FONT_STORAGE_KEY, fontCssValueById } from "@/lib/fonts";
 import {
   SIDEBAR_COLLAPSED_ATTRIBUTE,
@@ -69,6 +70,13 @@ const sidebarScript = `(function(){try{
   }
 }catch(e){}})();`;
 
+const chatWidthScript = `(function(){try{
+  var raw=localStorage.getItem(${JSON.stringify(CHAT_WIDTH_STORAGE_KEY)});
+  if(raw&&JSON.parse(raw)==="full"){
+    document.documentElement.setAttribute(${JSON.stringify(CHAT_WIDTH_ATTRIBUTE)},"full");
+  }
+}catch(e){}})();`;
+
 export const metadata: Metadata = {
   title: "OvertChat",
   description: "Simple self-hosted chat UI for OpenAI-compatible endpoints",
@@ -97,7 +105,11 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <body className="h-full">
-        <script dangerouslySetInnerHTML={{ __html: accentScript + fontScript + sidebarScript }} />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: accentScript + fontScript + sidebarScript + chatWidthScript,
+          }}
+        />
         {/* Server-rendered so the theme is applied before the UI bundle loads. */}
         <ThemeProvider>{children}</ThemeProvider>
       </body>

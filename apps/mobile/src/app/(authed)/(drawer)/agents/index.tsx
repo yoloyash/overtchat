@@ -42,7 +42,7 @@ import { toastError } from "@/lib/toast";
 import { useTheme } from "@/lib/theme";
 import { useAgentConnections, useAgentCatalog } from "@/lib/queries/agents";
 import { useAgentDraft } from "@/lib/agents/drafts";
-import { composerColumn } from "@/lib/layout";
+import { useComposerColumn } from "@/lib/layout";
 import { agentJson } from "@/lib/agents/api";
 import { getAuthClient } from "@/lib/auth/client";
 
@@ -180,6 +180,7 @@ function NewAgent({
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
   const keyboard = useKeyboardState((state) => state.isVisible);
+  const composerColumn = useComposerColumn();
   const name = folder.workspaceName;
   const [picker, setPicker] = useState<AgentSetupPickerPanel | null>(
     chooseWorkspace ? "workspace" : null,

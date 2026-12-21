@@ -712,7 +712,7 @@ export function AgentSessionView({
               })}
               className="border-b bg-muted/30 px-4 py-3"
             >
-              <div className="mx-auto flex max-w-3xl items-start gap-3">
+              <div className="mx-auto flex max-w-(--chat-max-width) items-start gap-3">
                 <LockKeyhole className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                 <p className="min-w-0 flex-1 text-sm text-muted-foreground">
                   {readOnly.reason}
@@ -789,7 +789,7 @@ export function AgentSessionView({
 
           <MiniSpeechPlayer speech={speech} isAdmin={isAdmin} />
           <div className="px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-            <div className="mx-auto max-w-3xl">
+            <div className="mx-auto max-w-(--chat-max-width)">
               {!readOnly && <AlertsIntro agents />}
               <AgentSessionContext
                 goal={goal}
@@ -1116,7 +1116,7 @@ function AgentSessionLoading({ providerLabel }: { providerLabel: string }) {
         />
       </div>
       <div className="px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-        <div className="mx-auto h-24 max-w-3xl rounded-3xl motion-skeleton" />
+        <div className="mx-auto h-24 max-w-(--chat-max-width) rounded-3xl motion-skeleton" />
       </div>
     </div>
   );

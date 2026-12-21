@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { resetE2eDatabase, setupUrl } from "./helpers/database";
+import { openE2eDatabase, resetE2eDatabase, setupUrl } from "./helpers/database";
 import { accentBackgrounds } from "@overtchat/shared/theme-backgrounds";
 import {
   expectRandomUuidFallback,
@@ -79,6 +79,85 @@ test("appearance controls align, support the keyboard, and persist", async ({
   await expect(
     page.getByRole("heading", { name: "Profile", exact: true }),
   ).toBeVisible();
+});
+
+/** A chat with one exchange and a model, so the transcript and composer show. */
+function seedWidthChat() {
+  const db = openE2eDatabase();
+  const now = Date.now();
+  try {
+    const user = db.prepare("SELECT id FROM user LIMIT 1").get() as { id: string };
+    db.prepare(
+      `INSERT INTO model_configs (
+        id, label, provider_id, api_format, base_url, api_key, model,
+        tool_calling_enabled, enabled, sort_order, created_at, updated_at
+      ) VALUES (
+        'width-model', 'Width Model', 'custom', 'openai-chat',
+        'http://127.0.0.1:9/v1', 'test-key', 'width-test-model', 1, 1, 0, ?, ?
+      )`,
+    ).run(now, now);
+    db.prepare(
+      `INSERT INTO chats (id, user_id, title, created_at, updated_at)
+       VALUES ('width-chat', ?, 'Width chat', 1, 1)`,
+    ).run(user.id);
+    const insert = db.prepare(
+      `INSERT INTO messages (id, chat_id, role, parts, created_at)
+       VALUES (?, 'width-chat', ?, ?, ?)`,
+    );
+    insert.run("width-1", "user", JSON.stringify([{ type: "text", text: "How wide?" }]), 1);
+    insert.run(
+      "width-2",
+      "assistant",
+      JSON.stringify([{ type: "text", text: "As wide as the column. ".repeat(40) }]),
+      2,
+    );
+  } finally {
+    db.close();
+  }
+}
+
+test("chat width is a device setting applied before the UI loads", async ({ page }) => {
+  seedWidthChat();
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  const column = page.locator("[data-chat-transcript-scroll] > div").first();
+  const composer = page.getByPlaceholder(/^Message…/);
+  const widths = async () => ({
+    column: (await column.boundingBox())!.width,
+    composer: (await composer.boundingBox())!.width,
+  });
+
+  await page.goto("/chat/width-chat");
+  await expect(page.getByText("How wide?", { exact: true })).toBeVisible();
+  const standard = await widths();
+  expect(standard.column).toBe(768);
+  expect(standard.composer).toBeLessThanOrEqual(768);
+
+  await page.goto("/settings/general");
+  const choice = page.getByRole("radiogroup", { name: "Chat width" });
+  await expect(choice.getByRole("radio", { name: "Standard", exact: true })).toBeChecked();
+  await choice.getByRole("radio", { name: "Full width", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-chat-width", "full");
+
+  await page.goto("/chat/width-chat");
+  await expect(page.getByText("How wide?", { exact: true })).toBeVisible();
+  const full = await widths();
+  expect(full.column).toBeGreaterThan(1000);
+  expect(full.composer).toBeGreaterThan(1000);
+
+  // The layout script marks the page before the UI bundle runs.
+  await page.goto("/chat/width-chat", { waitUntil: "commit" });
+  await page.waitForLoadState("domcontentloaded");
+  expect(
+    await page.evaluate(() => document.documentElement.getAttribute("data-chat-width")),
+  ).toBe("full");
+
+  await page.goto("/settings/general");
+  await expect(choice.getByRole("radio", { name: "Full width", exact: true })).toBeChecked();
+  await choice.getByRole("radio", { name: "Standard", exact: true }).click();
+  await expect(page.locator("html")).not.toHaveAttribute("data-chat-width");
+  await page.goto("/chat/width-chat");
+  await expect(page.getByText("How wide?", { exact: true })).toBeVisible();
+  expect((await widths()).column).toBe(768);
 });
 
 test("all settings pages fit narrow screens and MCP transport preserves draft fields", async ({
