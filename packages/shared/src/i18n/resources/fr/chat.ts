@@ -866,6 +866,15 @@ export const chat: Translation["chat"] = {
       preview: "Aperçu de {{name}}",
       closePreview: "Fermer l’aperçu",
     },
+    incomingShare: {
+      nothingToAdd: "Rien de ce qui a été partagé ne peut être ajouté à un chat",
+      refused_one: "{{count}} fichier partagé ne peut pas être ajouté à un chat",
+      refused_many:
+        "{{count}} fichiers partagés ne peuvent pas être ajoutés à un chat",
+      refused_other:
+        "{{count}} fichiers partagés ne peuvent pas être ajoutés à un chat",
+      readFailed: "Impossible de lire le contenu partagé",
+    },
     composer: {
       messagePlaceholder: "Message…",
       addToChatNoSearch:

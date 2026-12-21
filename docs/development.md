@@ -973,6 +973,24 @@ mobile, approvals and questions, and that a streaming transcript follows new
 output at the bottom, holds still once scrolled up, and loads older history at
 the top.
 
+### Sharing into the mobile app
+
+Android offers OvertChat in the share sheet through `expo-sharing`; a change
+to its MIME types in `apps/mobile/app.json` needs a new native build.
+
+```sh
+npm run test -w apps/mobile -- src/lib/chat/sharedContent.test.ts src/lib/chat/useSharedContent.test.tsx
+adb shell am start -a android.intent.action.SEND -t text/plain \
+  --es android.intent.extra.TEXT "https://example.com" -p com.overtchat.mobile
+```
+
+On Android, share one photo and several photos from the gallery, a PDF from
+the files app, a link from the browser and text from a notes app. Each opens a
+new chat with the files uploading and the text in the message box, and sends
+nothing. Repeat with the app closed, open on a chat, open on a settings
+screen, and signed out, where the chat opens after sign-in. A video or a HEIC
+photo is left out with a toast.
+
 ### Mobile realtime voice
 
 `packages/voice-client` owns the shared realtime protocol; each app supplies

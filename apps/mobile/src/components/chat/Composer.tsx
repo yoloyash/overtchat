@@ -94,6 +94,7 @@ async function whileBusy<T>(setBusy: (busy: boolean) => void, task: () => Promis
 
 function ComposerView({
   chatQueue,
+  initialText,
   voiceInstalled = false,
   voiceEligible = false,
   voiceAvailable = false,
@@ -131,6 +132,8 @@ function ComposerView({
   onStop,
 }: {
   chatQueue: MessageQueueProps;
+  /** Text the box starts with, such as text shared from another app. */
+  initialText?: string;
   voiceInstalled?: boolean;
   voiceEligible?: boolean;
   voiceAvailable?: boolean;
@@ -175,7 +178,7 @@ function ComposerView({
   const { t } = useTranslation();
   const resolvedVoiceUnavailableReason =
     voiceUnavailableReason ?? t("chat.composer.unavailable.voiceUnavailable");
-  const [input, setInput] = useState("");
+  const [input, setInput] = useState(initialText ?? "");
 
   const dictation = useDictation((text) => {
     setInput((prev) => {

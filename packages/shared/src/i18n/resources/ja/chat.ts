@@ -791,6 +791,11 @@ export const chat: Translation["chat"] = {
       preview: "{{name}} をプレビュー",
       closePreview: "プレビューを閉じる",
     },
+    incomingShare: {
+      nothingToAdd: "共有された内容はチャットに追加できません",
+      refused_other: "共有された {{count}} 件のファイルはチャットに追加できません",
+      readFailed: "共有された内容を読み込めませんでした",
+    },
     composer: {
       messagePlaceholder: "メッセージ…",
       addToChatNoSearch: "チャットに追加（このモデルではWeb検索は利用できません）",

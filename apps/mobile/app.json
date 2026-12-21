@@ -86,6 +86,30 @@
         }
       ],
       "expo-notifications",
+      [
+        "expo-sharing",
+        {
+          "android": {
+            "enabled": true,
+            "singleShareMimeTypes": [
+              "image/*",
+              "application/pdf",
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+              "application/vnd.ms-excel",
+              "text/*"
+            ],
+            "multipleShareMimeTypes": [
+              "image/*",
+              "application/pdf",
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+              "application/vnd.ms-excel",
+              "text/*"
+            ]
+          }
+        }
+      ],
       "./plugins/withAndroidGradleHeap",
       "./plugins/withAndroidTabletRotation"
     ],

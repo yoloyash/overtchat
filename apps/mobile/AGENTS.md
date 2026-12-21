@@ -21,6 +21,14 @@ Advanced MCP and agent workspace setup can open the matching web settings page.
 - `src/app/(authed)/_layout.tsx` owns the active chat session and authenticated
   navigation stack. The drawer selects chats and projects through
   `src/lib/chat/session.ts`.
+- Android's share sheet offers OvertChat for images, documents, text and links
+  (`expo-sharing`, whose MIME types are set in `app.json`). A share opens the
+  app with `overtchat://expo-sharing`, which `src/app/+native-intent.ts` keeps
+  from routing and announces; `src/lib/chat/useSharedContent.ts`, run by the
+  authenticated layout, opens it in a new chat. Files upload as picked ones
+  do, text waits in the message box, and nothing is sent. Only shared files
+  are resolved: resolving a shared link would fetch it. A share made while
+  signed out waits until sign-in. iOS has no share extension.
 - `src/app/(authed)/settings` owns the settings stack. Admin destinations use
   `AdminGate`; server APIs independently enforce authorization. Keep credentials
   out of persisted caches and preserve settings scope (device, account, server).

@@ -846,6 +846,14 @@ export const chat = {
       preview: "{{name}} in der Vorschau anzeigen",
       closePreview: "Vorschau schließen",
     },
+    incomingShare: {
+      nothingToAdd: "Das Geteilte kann nicht zu einem Chat hinzugefügt werden",
+      refused_one:
+        "{{count}} geteilte Datei kann nicht zu einem Chat hinzugefügt werden",
+      refused_other:
+        "{{count}} geteilte Dateien können nicht zu einem Chat hinzugefügt werden",
+      readFailed: "Das Geteilte konnte nicht gelesen werden",
+    },
     composer: {
       messagePlaceholder: "Nachricht…",
       addToChatNoSearch:

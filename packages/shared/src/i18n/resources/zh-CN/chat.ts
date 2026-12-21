@@ -782,6 +782,11 @@ export const chat: Translation["chat"] = {
       preview: "预览 {{name}}",
       closePreview: "关闭预览",
     },
+    incomingShare: {
+      nothingToAdd: "分享的内容无法添加到对话",
+      refused_other: "{{count}} 个分享的文件无法添加到对话",
+      readFailed: "无法读取分享的内容",
+    },
     composer: {
       messagePlaceholder: "发送消息…",
       addToChatNoSearch: "添加到对话；此模型不支持联网搜索",
