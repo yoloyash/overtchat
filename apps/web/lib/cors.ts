@@ -5,15 +5,18 @@ const extraOrigins = new Set(
     .filter(Boolean),
 );
 
+/** Where the desktop app serves its bundled UI (`APP_ORIGIN` in `apps/desktop`). */
+const DESKTOP_ORIGIN = "overtchat://app";
+
 /**
  * Returns the request origin when it belongs to an OvertChat client served
- * from elsewhere: the desktop app (`overtchat://app`), the Expo client, or an
- * operator-configured origin. Same-origin browser requests need no CORS.
+ * from elsewhere: the desktop app or an operator-configured origin. Each is
+ * matched whole. Same-origin browser requests need no CORS, and neither does
+ * the mobile app: it is not a browser and sends no `Origin`.
  */
 export function allowedCorsOrigin(origin: string | null): string | null {
   if (!origin) return null;
-  if (extraOrigins.has(origin)) return origin;
-  if (origin.startsWith("exp://") || origin.startsWith("overtchat://")) return origin;
+  if (origin === DESKTOP_ORIGIN || extraOrigins.has(origin)) return origin;
   return null;
 }
 
