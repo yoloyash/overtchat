@@ -22,8 +22,8 @@ as an account or project default, so new chats can start in Auto.
 3. **Score conditions once.** If no pattern matched and conditions exist, the
    configured scoring model receives one prompt containing the truncated branch
    and every condition. Structured outputs or a single JSON decisions-API
-   completion is used, at temperature 0 with the configured seed. The timeout
-   is `decisionTimeoutMs` (default 2500 ms). A timeout, provider failure, or
+   completion is used, at the configured scoring temperature (default 0) with
+   the configured seed. The timeout is `decisionTimeoutMs` (default 60000 ms). A timeout, provider failure, or
    unusable reply falls back to the default model with a warning; routing never
    blocks a reply.
 4. **First qualifying condition wins.** Scores are clamped to 0–1. The first
@@ -49,14 +49,22 @@ names the rule that fired, and can show the score and rule id.
 
 ## Settings
 
-Settings → Models → Routing stores one record per user
-(`user_model_preferences.routing`, JSON):
+Settings → Models → Routing exposes only the simple controls: Auto on/off,
+scoring model, default model, an advanced-model switch with its target model,
+and the scoring temperature. Threshold, scoring engine, timeout, truncation,
+prompt template, pattern rules, and condition rules stay frozen at their
+defaults. Saving normalizes them to defaults; the advanced switch installs the
+one fixed complex-reasoning condition targeting the chosen advanced model, or
+no condition when off.
+
+The stored record per user (`user_model_preferences.routing`, JSON) keeps the
+full route shape:
 
 | Field | Meaning |
 | --- | --- |
 | `enabled` | Whether Auto runs |
 | `decisionModelConfigId` | Shared chat model used to score conditions |
-| `decisionTimeoutMs` | Scoring timeout before falling back to the default |
+| `decisionTimeoutMs` | Scoring timeout before falling back to the default (default 60000) |
 | `defaultModelConfigId` | Model used when no rule qualifies or scoring fails |
 | `threshold` | Default condition threshold, 0.5 unless set |
 | `patterns` | Regex rules with scope and target model |
@@ -65,6 +73,9 @@ Settings → Models → Routing stores one record per user
 | `truncation` | `{ maxMessages, maxChars }` for the scoring branch |
 | `scoringEngine` | `structured_outputs` or `decisions_api` |
 | `scoringSeed` | Integer seed passed to the scoring call |
+| `scoringTemperature` | Scoring sampling temperature, 0–2 (default 0) |
+| `advancedModelEnabled` | Whether complex-query scoring routes to the advanced model |
+| `advancedModelConfigId` | Model selected for advanced queries; kept while off |
 
 Older stored `tiers`, `/easy` `/medium` `/hard` hints, classifier/heuristic
 decision shapes, and the `readTierHint` helper remain readable for bundled

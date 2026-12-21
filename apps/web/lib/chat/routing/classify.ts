@@ -3,11 +3,13 @@ import { generateObject, generateText, type LanguageModelUsage } from "ai";
 import { z } from "zod";
 import {
   DEFAULT_DECISION_TIMEOUT_MS,
+  DEFAULT_ROUTER_SCORING_TEMPERATURE,
   type RouterConditionRule,
   type RouterConfigRow,
   type RouterMessageInput,
 } from "@overtchat/shared";
 import { estimateGenerationCost } from "@/lib/providers/server/model-cost";
+import { resolveModelCapabilities } from "@/lib/providers/server/model-catalog";
 import { createConfiguredLanguageModel } from "@/lib/providers/server/registry";
 import type { ModelConfigRow } from "@/lib/db/modelConfigs";
 import type { CompletedGenerationUsage } from "@/lib/db/chatTurns";
@@ -32,8 +34,8 @@ const DECISIONS_API_INSTRUCTION =
   "Answer with JSON only, shaped as {\"scores\":[{\"conditionId\":\"<id>\",\"score\":0..1,\"reason\":\"short\"}]}.";
 
 /**
- * Scores every condition once. One model call, temperature 0, bounded by the
- * configured timeout. The structured-outputs engine asks for a JSON schema;
+ * Scores every condition once. One model call, using the configured scoring
+ * temperature (0 by default), bounded by the configured timeout. The structured-outputs engine asks for a JSON schema;
  * the decisions-api engine asks for JSON in one text completion. Any failure
  * returns `scores: null` so the resolver can fall back to the default model.
  */
@@ -64,6 +66,13 @@ export async function scoreConditions({
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
+    const capabilities = resolveModelCapabilities(
+      config.discoveredCapabilities,
+      config.providerId,
+      config.model,
+      config.reasoningOverride,
+    );
+    const supportsStructuredOutput = capabilities?.structuredOutput === true;
     const { model, providerOptions } = createConfiguredLanguageModel({
       providerId: config.providerId,
       apiFormat: config.apiFormat,
@@ -74,6 +83,7 @@ export async function scoreConditions({
       providerOptions: config.providerOptions,
       toolCallingEnabled: false,
       supportsImageInput: false,
+      supportsStructuredOutput,
       reasoningLevel: "default",
     });
 
@@ -85,7 +95,7 @@ export async function scoreConditions({
     });
     const engine = routerConfig.scoringEngine ?? "structured_outputs";
 
-    if (engine === "structured_outputs") {
+    if (engine === "structured_outputs" && supportsStructuredOutput) {
       const result = await generateObject({
         model,
         ...(providerOptions ? { providerOptions } : {}),
@@ -95,7 +105,8 @@ export async function scoreConditions({
           "One probability from 0 to 1 for each condition, with a short reason.",
         prompt,
         maxOutputTokens: 900,
-        temperature: 0,
+        temperature:
+          routerConfig.scoringTemperature ?? DEFAULT_ROUTER_SCORING_TEMPERATURE,
         seed: routerConfig.scoringSeed ?? 0,
         maxRetries: 0,
         abortSignal: controller.signal,
@@ -117,7 +128,8 @@ export async function scoreConditions({
       ...(providerOptions ? { providerOptions } : {}),
       prompt: `${prompt}\n\n${DECISIONS_API_INSTRUCTION}`,
       maxOutputTokens: 900,
-      temperature: 0,
+      temperature:
+        routerConfig.scoringTemperature ?? DEFAULT_ROUTER_SCORING_TEMPERATURE,
       seed: routerConfig.scoringSeed ?? 0,
       maxRetries: 0,
       abortSignal: controller.signal,

@@ -25,10 +25,10 @@ export const models = {
   routing: {
     title: "Auto routing",
     description:
-      "A chat set to Auto runs each message on the model chosen by its pattern rules, conditions, and default. Manual chats keep the model picked in the composer.",
+      "A chat set to Auto runs each message on the default model, or on the advanced model when the message asks for complex reasoning. Manual chats keep the model picked in the composer.",
     enableTitle: "Route each message",
     enableDescription:
-      "The router resolves every message from its rules and picks a target model. Off, chats run on the model picked in the composer.",
+      "The router picks the default or advanced model for each message. Off, chats run on the model picked in the composer.",
     notReady: "Choose {{parts}} before Auto can run.",
     notSet: "Not set",
     decisionTitle: "Scoring model",
@@ -37,6 +37,14 @@ export const models = {
     defaultTitle: "Default model",
     defaultDescription:
       "Used whenever no rule matches, or a rule's target cannot take this message.",
+    advancedModelTitle: "Advanced model",
+    advancedModelDescription:
+      "Route messages that need complex reasoning to a stronger model. Off, every message uses the default model.",
+    advancedModelTarget: "Advanced model",
+    advancedModelToggleLabel: "Route advanced queries to an advanced model",
+    temperatureTitle: "Temperature",
+    temperatureDescription:
+      "Sampling temperature for scoring advanced queries. 0 keeps scores repeatable.",
     thresholdTitle: "Default threshold",
     thresholdDescription:
       "Fallback probability threshold when a condition does not set its own (0–1).",

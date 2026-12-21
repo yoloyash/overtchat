@@ -57,7 +57,10 @@ export interface RoutingTierModels {
   fallbackModelConfigIds: string[];
 }
 
-export const DEFAULT_DECISION_TIMEOUT_MS = 2500;
+export const DEFAULT_DECISION_TIMEOUT_MS = 60_000;
+/** Upper bound for a configured scoring timeout, in milliseconds. */
+export const MAX_DECISION_TIMEOUT_MS = 60_000;
+export const DEFAULT_ROUTER_SCORING_TEMPERATURE = 0;
 
 // --- Router rules and contract --------------------------------------------
 
@@ -154,6 +157,11 @@ export interface RouterConfigRow {
   truncation?: Partial<RouterTruncation>;
   scoringEngine?: RouterScoringEngine;
   scoringSeed?: number;
+  scoringTemperature?: number;
+  /** UI-facing switch for routing complex queries to a chosen advanced model. */
+  advancedModelEnabled?: boolean;
+  /** The model selected for advanced queries; kept while the switch is off. */
+  advancedModelConfigId?: string | null;
 }
 
 export interface RouterResolutionResult {
@@ -212,6 +220,9 @@ export interface RoutingSettings extends RouterConfigRow {
   truncation: RouterTruncation;
   scoringEngine: RouterScoringEngine;
   scoringSeed: number;
+  scoringTemperature: number;
+  advancedModelEnabled: boolean;
+  advancedModelConfigId: string | null;
 }
 
 export const DEFAULT_ROUTING_SETTINGS: RoutingSettings = {
@@ -227,6 +238,9 @@ export const DEFAULT_ROUTING_SETTINGS: RoutingSettings = {
   truncation: DEFAULT_ROUTER_TRUNCATION,
   scoringEngine: "structured_outputs",
   scoringSeed: 0,
+  scoringTemperature: DEFAULT_ROUTER_SCORING_TEMPERATURE,
+  advancedModelEnabled: false,
+  advancedModelConfigId: null,
 };
 
 const TierModelsSchema = z.object({
@@ -276,7 +290,7 @@ export const RoutingSettingsSchema = z.object({
     .number()
     .int()
     .min(500)
-    .max(15_000)
+    .max(MAX_DECISION_TIMEOUT_MS)
     .default(DEFAULT_DECISION_TIMEOUT_MS),
   tiers: z
     .object({
@@ -303,6 +317,13 @@ export const RoutingSettingsSchema = z.object({
     .min(0)
     .max(2_147_483_647)
     .default(0),
+  scoringTemperature: z
+    .number()
+    .min(0)
+    .max(2)
+    .default(DEFAULT_ROUTER_SCORING_TEMPERATURE),
+  advancedModelEnabled: z.boolean().default(false),
+  advancedModelConfigId: z.string().min(1).nullable().default(null),
 });
 
 /** A fresh copy, so a caller can never mutate the shared default. */

@@ -30,10 +30,10 @@ export const models: Translation["models"] = {
   routing: {
     title: "Routage automatique",
     description:
-      "Un chat en Auto utilise pour chaque message le modèle choisi par ses règles de motif, ses conditions et son modèle par défaut. En manuel, il garde le modèle choisi dans la barre de saisie.",
+      "Un chat en Auto utilise pour chaque message le modèle par défaut, ou le modèle avancé quand le message demande un raisonnement complexe. En manuel, il garde le modèle choisi dans la barre de saisie.",
     enableTitle: "Router chaque message",
     enableDescription:
-      "Le routeur résout chaque message selon ses règles et choisit un modèle cible. Désactivé, le chat garde le modèle choisi dans la barre de saisie.",
+      "Le routeur choisit le modèle par défaut ou avancé pour chaque message. Désactivé, le chat garde le modèle choisi dans la barre de saisie.",
     notReady: "Choisissez {{parts}} avant d'activer Auto.",
     notSet: "Non défini",
     decisionTitle: "Modèle de notation",
@@ -42,6 +42,14 @@ export const models: Translation["models"] = {
     defaultTitle: "Modèle par défaut",
     defaultDescription:
       "Utilisé quand aucune règle ne correspond, ou quand la cible d'une règle ne peut pas prendre ce message.",
+    advancedModelTitle: "Modèle avancé",
+    advancedModelDescription:
+      "Router les messages qui demandent un raisonnement complexe vers un modèle plus fort. Désactivé, chaque message utilise le modèle par défaut.",
+    advancedModelTarget: "Modèle avancé",
+    advancedModelToggleLabel: "Router les requêtes avancées vers un modèle avancé",
+    temperatureTitle: "Température",
+    temperatureDescription:
+      "Température d'échantillonnage pour noter les requêtes avancées. 0 garde des scores reproductibles.",
     thresholdTitle: "Seuil par défaut",
     thresholdDescription:
       "Seuil de probabilité de secours quand une condition n'a pas le sien (0–1).",

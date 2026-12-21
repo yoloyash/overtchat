@@ -469,6 +469,7 @@ export async function runChat(
     toolCallingEnabled: modelConfig.toolCallingEnabled,
     supportsImageInput,
     maxOutputTokens: modelCapabilities?.maxOutputTokens,
+    supportsStructuredOutput: modelCapabilities?.structuredOutput === true,
     reasoningLevel,
     reasoningRequest,
   });

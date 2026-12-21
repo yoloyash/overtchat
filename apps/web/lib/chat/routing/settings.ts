@@ -111,6 +111,12 @@ export function setRoutingSettings(
   for (const condition of settings.conditions) {
     if (condition.targetModelConfigId) targets.add(condition.targetModelConfigId);
   }
+  if (
+    settings.advancedModelEnabled &&
+    settings.advancedModelConfigId
+  ) {
+    targets.add(settings.advancedModelConfigId);
+  }
   for (const tier of ROUTING_TIERS) {
     const entry = settings.tiers[tier];
     if (!entry) continue;

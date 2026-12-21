@@ -25,10 +25,10 @@ export const models = {
   routing: {
     title: "Auto-Routing",
     description:
-      "Ein Chat auf Auto nutzt für jede Nachricht das Modell, das Musterregeln, Bedingungen und Standard wählen. Manuelle Chats behalten das im Composer gewählte Modell.",
+      "Ein Chat auf Auto nutzt für jede Nachricht das Standardmodell oder, bei komplexeren Anfragen, das erweiterte Modell. Manuelle Chats behalten das im Composer gewählte Modell.",
     enableTitle: "Jede Nachricht routen",
     enableDescription:
-      "Der Router löst jede Nachricht über Regeln auf und wählt ein Zielmodell. Aus bleibt der Chat beim Modell aus dem Composer.",
+      "Der Router wählt für jede Nachricht das Standard- oder erweiterte Modell. Aus bleibt der Chat beim Modell aus dem Composer.",
     notReady: "Wähle {{parts}}, bevor Auto läuft.",
     notSet: "Nicht gesetzt",
     decisionTitle: "Bewertungsmodell",
@@ -37,6 +37,14 @@ export const models = {
     defaultTitle: "Standardmodell",
     defaultDescription:
       "Wird genutzt, wenn keine Regel passt oder das Ziel einer Regel diese Nachricht nicht annehmen kann.",
+    advancedModelTitle: "Erweitertes Modell",
+    advancedModelDescription:
+      "Nachrichten, die komplexes Denken brauchen, an ein stärkeres Modell routen. Aus nutzt jede Nachricht das Standardmodell.",
+    advancedModelTarget: "Erweitertes Modell",
+    advancedModelToggleLabel: "Erweiterte Anfragen an ein erweitertes Modell routen",
+    temperatureTitle: "Temperatur",
+    temperatureDescription:
+      "Sampling-Temperatur für die Bewertung erweiterter Anfragen. 0 hält die Werte wiederholbar.",
     thresholdTitle: "Standard-Schwelle",
     thresholdDescription:
       "Wahrscheinlichkeitsschwelle, wenn eine Bedingung keine eigene setzt (0–1).",

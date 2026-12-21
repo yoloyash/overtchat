@@ -10,6 +10,7 @@ import {
   ROUTER_MODEL_CONFIG_ID,
   DEFAULT_ROUTING_SETTINGS,
   DEFAULT_ROUTER_CONDITION_THRESHOLD,
+  DEFAULT_ROUTER_SCORING_TEMPERATURE,
   DEFAULT_ROUTER_THRESHOLD,
 } from "@overtchat/shared";
 
@@ -25,6 +26,9 @@ describe("routing settings", () => {
       targetModelConfigId: null,
     });
     expect(settings.threshold).toBe(DEFAULT_ROUTER_THRESHOLD);
+    expect(settings.scoringTemperature).toBe(DEFAULT_ROUTER_SCORING_TEMPERATURE);
+    expect(settings.advancedModelEnabled).toBe(false);
+    expect(settings.advancedModelConfigId).toBeNull();
   });
 
   it("requires a scoring model and a default model before Auto runs", () => {
@@ -59,6 +63,11 @@ describe("routing settings", () => {
     expect(parsed.threshold).toBe(DEFAULT_ROUTING_SETTINGS.threshold);
     expect(parsed.conditions).toHaveLength(1);
     expect(parsed.scoringSeed).toBe(DEFAULT_ROUTING_SETTINGS.scoringSeed);
+    expect(parsed.scoringTemperature).toBe(
+      DEFAULT_ROUTING_SETTINGS.scoringTemperature,
+    );
+    expect(parsed.advancedModelEnabled).toBe(false);
+    expect(parsed.advancedModelConfigId).toBeNull();
   });
 
   it("clears conditions with a missing threshold rather than rejecting them", () => {

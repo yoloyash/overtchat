@@ -38,6 +38,11 @@ export function clearRoutingReferencesForModel(modelId: string): boolean {
       settings.defaultModelConfigId = null;
       dirty = true;
     }
+    if (settings.advancedModelConfigId === modelId) {
+      settings.advancedModelConfigId = null;
+      settings.advancedModelEnabled = false;
+      dirty = true;
+    }
 
     const patterns = settings.patterns.filter(
       (rule) => rule.targetModelConfigId !== modelId,

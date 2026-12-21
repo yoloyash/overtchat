@@ -25,10 +25,10 @@ export const models: Translation["models"] = {
   routing: {
     title: "自动路由",
     description:
-      "设为自动的会话会按每条消息由模式规则、条件和默认模型选出模型。手动会话仍使用输入框中选定的模型。",
+      "设为自动的会话会在每条消息上使用默认模型，或在消息需要复杂推理时使用高级模型。手动会话仍使用输入框中选定的模型。",
     enableTitle: "为每条消息路由",
     enableDescription:
-      "路由器根据规则解析每条消息并选出目标模型。关闭后，会话仍使用输入框中选定的模型。",
+      "路由器为每条消息选择默认模型或高级模型。关闭后，会话仍使用输入框中选定的模型。",
     notReady: "启用自动前，请选择 {{parts}}。",
     notSet: "未设置",
     decisionTitle: "评分模型",
@@ -37,6 +37,14 @@ export const models: Translation["models"] = {
     defaultTitle: "默认模型",
     defaultDescription:
       "没有规则匹配，或规则目标无法处理这条消息时使用。",
+    advancedModelTitle: "高级模型",
+    advancedModelDescription:
+      "将需要复杂推理的消息路由到更强的模型。关闭时，每条消息都使用默认模型。",
+    advancedModelTarget: "高级模型",
+    advancedModelToggleLabel: "将高级查询路由到高级模型",
+    temperatureTitle: "温度",
+    temperatureDescription:
+      "对高级查询评分的采样温度。0 使评分结果可复现。",
     thresholdTitle: "默认阈值",
     thresholdDescription: "条件未单独设置阈值时使用的概率阈值（0–1）。",
     engineTitle: "评分引擎",

@@ -53,6 +53,9 @@ const state = vi.hoisted(() => {
     truncation: { maxMessages: 6, maxChars: 2000 },
     scoringEngine: "structured_outputs",
     scoringSeed: 0,
+    scoringTemperature: 0,
+    advancedModelEnabled: false,
+    advancedModelConfigId: null,
     patterns: [],
     conditions: [
       {
