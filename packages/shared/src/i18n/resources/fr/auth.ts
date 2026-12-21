@@ -41,7 +41,7 @@ export const auth: Translation["auth"] = {
       "Utilisez le code fourni par l’installateur, exécutez overtchat status sur le serveur ou consultez les journaux du conteneur de l’application.",
     passwordHint: "Au moins 8 caractères.",
     submit: "Créer le compte",
-    failed: "Échec de l’inscription",
+    failedWithStatus: "Échec de l’inscription ({{status}})",
   },
   sso: {
     errors: {

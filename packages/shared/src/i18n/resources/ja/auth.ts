@@ -40,7 +40,7 @@ export const auth: Translation["auth"] = {
       "インストーラーに表示されたコードを使用するか、サーバーで overtchat status を実行、またはアプリコンテナーのログを確認してください。",
     passwordHint: "8文字以上。",
     submit: "アカウントを作成",
-    failed: "登録に失敗しました",
+    failedWithStatus: "登録に失敗しました（{{status}}）",
   },
   sso: {
     errors: {

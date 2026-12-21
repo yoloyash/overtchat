@@ -37,7 +37,7 @@ export const auth: Translation["auth"] = {
     setupCodeHint: "使用安装程序提供的安装码，在服务器上运行 overtchat status，或查看应用容器日志。",
     passwordHint: "至少 8 个字符。",
     submit: "创建账号",
-    failed: "注册失败",
+    failedWithStatus: "注册失败（{{status}}）",
   },
   sso: {
     errors: {
