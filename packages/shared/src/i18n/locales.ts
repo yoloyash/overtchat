@@ -1,4 +1,4 @@
-export const SUPPORTED_LOCALES = ["en", "de", "fr", "zh-CN"] as const;
+export const SUPPORTED_LOCALES = ["en", "de", "fr", "ja", "zh-CN"] as const;
 export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number];
 
 /** The saved choice: follow the device, or one fixed language. */
@@ -12,6 +12,7 @@ export const LOCALE_NATIVE_NAMES: Record<SupportedLocale, string> = {
   en: "English",
   de: "Deutsch",
   fr: "Français",
+  ja: "日本語",
   "zh-CN": "简体中文",
 };
 
@@ -28,6 +29,7 @@ function matchSystemLocale(tag: string): SupportedLocale | null {
   if (base === "en") return "en";
   if (base === "de") return "de";
   if (base === "fr") return "fr";
+  if (base === "ja") return "ja";
   if (base === "zh") {
     // Traditional Chinese readers get English until a Traditional catalog exists.
     const traditional =
