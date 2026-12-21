@@ -4,6 +4,9 @@ import { useChatWidthPref } from "./chatWidthPref";
 /** Width from which the sidebar can stay beside the content. */
 export const WIDE_LAYOUT_BREAKPOINT = 840;
 
+/** Width of the drawer, and of the sidebar it becomes on a wide screen. */
+export const SIDEBAR_WIDTH = 300;
+
 /** Widest a conversation's reading column gets, as on the web. */
 export const READING_COLUMN_MAX_WIDTH = 768;
 
@@ -72,6 +75,19 @@ export function canWidenReadingColumn(screen: { width: number; height: number })
   return (
     Math.min(screen.width, screen.height) >= TABLET_SHORTEST_SIDE &&
     Math.max(screen.width, screen.height) > READING_COLUMN_MAX_WIDTH + 32
+  );
+}
+
+/**
+ * Whether the wide column can be narrower than the conversation beside the
+ * sidebar, so "Wide" differs from "Full width". On today's tablets the
+ * conversation is narrower than it in every rotation, and the two would look
+ * the same.
+ */
+export function canNarrowWideColumn(screen: { width: number; height: number }): boolean {
+  return (
+    Math.max(screen.width, screen.height) - SIDEBAR_WIDTH >
+    WIDE_COLUMN_MAX_WIDTH + 32
   );
 }
 

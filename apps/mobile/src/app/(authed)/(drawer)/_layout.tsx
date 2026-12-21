@@ -3,14 +3,13 @@ import { useTranslation } from "react-i18next";
 import { getFocusedRouteNameFromRoute } from "expo-router/react-navigation";
 import { AppDrawer } from "@/components/drawer/AppDrawer";
 import { SidebarButton } from "@/components/drawer/SidebarButton";
-import { useWideLayout } from "@/lib/layout";
+import { SIDEBAR_WIDTH, useWideLayout } from "@/lib/layout";
 import { useTabletSidebarPinned } from "@/lib/sidebarPref";
 import { useTheme } from "@/lib/theme";
 import { useWindowControlsInset } from "@/lib/windowControls";
 
 export { RouteErrorBoundary as ErrorBoundary } from "@/components/RouteErrorBoundary";
 
-const SIDEBAR_WIDTH = 300;
 
 export default function DrawerLayout() {
   const { t } = useTranslation();

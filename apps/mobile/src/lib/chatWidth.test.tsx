@@ -104,6 +104,14 @@ describe("whether the chat width is worth a setting", () => {
     expect(canWidenReadingColumn({ width: 480, height: 1040 })).toBe(false);
   });
 
+  it("offers Wide only where the conversation beside the sidebar is wider than it", async () => {
+    const { canNarrowWideColumn } = await import("./layout");
+    expect(canNarrowWideColumn({ width: 800, height: 1280 })).toBe(false);
+    expect(canNarrowWideColumn({ width: 924, height: 1480 })).toBe(false);
+    expect(canNarrowWideColumn({ width: 1024, height: 1366 })).toBe(false);
+    expect(canNarrowWideColumn({ width: 1000, height: 1600 })).toBe(true);
+  });
+
   it("is on tablets, which turn wider than the column", async () => {
     const { canWidenReadingColumn } = await import("./layout");
     expect(canWidenReadingColumn({ width: 600, height: 960 })).toBe(true);
@@ -165,10 +173,27 @@ describe("the Appearance setting", () => {
     ]);
   });
 
-  it("offers Standard, Wide and Full width on a tablet", async () => {
+  // A tablet of 1280 points is narrower than the wide column beside the
+  // sidebar, so Wide and Full width would look the same.
+  it("offers Standard and Full width on a tablet narrower than the wide column", async () => {
     mocks.screen = { width: 800, height: 1280 };
     const choice = await renderAppearance();
     expect(choice?.value).toBe("default");
+    expect(choice?.options).toEqual([
+      { value: "default", label: "Standard" },
+      { value: "full", label: "Full width" },
+    ]);
+  });
+
+  it("shows a saved Wide as the full width it gives there", async () => {
+    mocks.screen = { width: 800, height: 1280 };
+    mocks.storage.set("overtchat.chatWidthPref", "wide");
+    expect((await renderAppearance())?.value).toBe("full");
+  });
+
+  it("offers Wide as well where the conversation beside the sidebar is wider than it", async () => {
+    mocks.screen = { width: 1000, height: 1600 };
+    const choice = await renderAppearance();
     expect(choice?.options).toEqual([
       { value: "default", label: "Standard" },
       { value: "wide", label: "Wide" },

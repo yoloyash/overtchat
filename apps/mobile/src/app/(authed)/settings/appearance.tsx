@@ -19,7 +19,7 @@ import {
 import { useFontPref, setFontPref } from "@/lib/fontPref";
 import { FONT_OPTIONS } from "@/lib/fonts";
 import { setLanguagePref, useLanguagePref } from "@/lib/languagePref";
-import { canWidenReadingColumn } from "@/lib/layout";
+import { canNarrowWideColumn, canWidenReadingColumn } from "@/lib/layout";
 import { AccentPicker } from "@/components/ui/AccentPicker";
 
 const LANGUAGES: AppLanguage[] = ["system", ...SUPPORTED_LOCALES];
@@ -32,7 +32,12 @@ export default function Appearance() {
   const language = useLanguagePref();
   // On a phone the conversation is narrower than the column, so the width
   // would change nothing.
-  const widthMatters = canWidenReadingColumn(Dimensions.get("screen"));
+  const screen = Dimensions.get("screen");
+  const widthMatters = canWidenReadingColumn(screen);
+  // "Wide" only where it is narrower than the full width; a device that
+  // saved it elsewhere sees what it gets, the full width.
+  const wideMatters = canNarrowWideColumn(screen);
+  const shownChatWidth = chatWidth === "wide" && !wideMatters ? "full" : chatWidth;
   return (
     <SettingsPage title={t("settings.appearance.title")}>
       <Section
@@ -59,9 +64,11 @@ export default function Appearance() {
         {widthMatters && (
           <Choice
             title={t("settings.appearance.chatWidth.title")}
-            value={chatWidth}
+            value={shownChatWidth}
             onChange={setChatWidthPref}
-            options={CHAT_WIDTHS.map((value) => ({
+            options={CHAT_WIDTHS.filter(
+              (value) => value !== "wide" || wideMatters,
+            ).map((value) => ({
               value,
               label: t(`settings.appearance.chatWidth.${value}`),
             }))}

@@ -133,7 +133,9 @@ reading column in `src/lib/layout.ts`. Chats and agent sessions take it from
 `useReadingColumn` and `useComposerColumn`, which give a wider column or the
 full width when the device chose it in Appearance (`src/lib/chatWidthPref.ts`). A list's rows get
 it through `renderItem`, so a change draws them again. The setting shows only
-where it changes something: a screen 600dp or wider on its shortest side.
+where it changes something: a screen 600dp or wider on its shortest side,
+and "Wide" only where the conversation beside the sidebar can be wider than
+that column (`canNarrowWideColumn`).
 
 On iPadOS 26 and later an app in a resizable window has the system's window
 controls over its top-left corner, and the safe area does not include them. A
