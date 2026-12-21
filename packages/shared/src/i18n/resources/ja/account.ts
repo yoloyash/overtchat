@@ -6,9 +6,9 @@ export const account: Translation["account"] = {
   sso: {
     title: "サインイン",
     descriptionWithProvider:
-      "{{provider}}でサインインしています。パスワードとサインイン保護はサーバーで管理されます。",
+      "{{provider}}でサインインしています。パスワードとサインイン保護はプロバイダー側で管理されます。",
     descriptionDefault:
-      "IDプロバイダーでサインインしています。パスワードとサインイン保護はサーバーで管理されます。",
+      "IDプロバイダーでサインインしています。パスワードとサインイン保護はプロバイダー側で管理されます。",
   },
   password: {
     title: "パスワード",
@@ -59,7 +59,7 @@ export const account: Translation["account"] = {
   mobile: {
     sso: {
       defaultProvider: "ご利用のIDプロバイダー",
-      description: "パスワードとサインイン保護はサーバーで管理されます。",
+      description: "パスワードとサインイン保護はプロバイダー側で管理されます。",
       signedInWith: "サインイン方法:",
     },
     password: {
