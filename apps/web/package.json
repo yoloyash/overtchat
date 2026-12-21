@@ -76,7 +76,7 @@
     "katex": "0.18.2",
     "linkedom": "^0.18.12",
     "lucide-react": "^1.14.0",
-    "mammoth": "^1.12.0",
+    "mammoth": "^1.12.3",
     "media-chrome": "^4.19.0",
     "micromark-util-character": "^2.1.1",
     "micromark-util-symbol": "^2.0.1",
