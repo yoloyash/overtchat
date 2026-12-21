@@ -19,11 +19,18 @@ describe("API proxy CORS", () => {
     expect(response.headers.get("Access-Control-Expose-Headers")).toContain("set-auth-token");
   });
 
-  it("adds CORS headers to requests from OvertChat clients", () => {
-    const response = proxy(request("GET", "exp://192.168.1.2:8081"));
+  it("adds CORS headers to requests from the desktop app", () => {
+    const response = proxy(request("GET", "overtchat://app"));
 
-    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("exp://192.168.1.2:8081");
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("overtchat://app");
     expect(response.headers.get("Access-Control-Allow-Credentials")).toBe("true");
+  });
+
+  it("matches the desktop origin whole, not by its scheme", () => {
+    for (const origin of ["overtchat://evil", "overtchat://app.evil.test", "exp://192.168.1.2:8081"]) {
+      expect(proxy(request("GET", origin)).headers.get("Access-Control-Allow-Origin")).toBeNull();
+      expect(proxy(request("POST", origin, { "Sec-Fetch-Site": "cross-site" })).status).toBe(403);
+    }
   });
 
   it("does not grant CORS to other origins", () => {
