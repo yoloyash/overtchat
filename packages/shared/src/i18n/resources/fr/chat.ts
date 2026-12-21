@@ -67,6 +67,7 @@ export const chat: Translation["chat"] = {
     dropFilesDescription:
       "Images, PDF, documents, feuilles de calcul et fichiers texte",
     unavailable: {
+      finishEditFirst: "Envoyez ou annulez d’abord la modification",
       searchDisabled:
         "La recherche web est désactivée dans Paramètres → Outils",
       searchModel: "La recherche web n’est pas disponible pour ce modèle",

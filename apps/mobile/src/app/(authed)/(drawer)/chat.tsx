@@ -806,7 +806,12 @@ function ChatSurface({
   }
 
   function handleSubmit(text: string, files: FileUIPart[], openuiAction?: OpenUIAction) {
-    if (editing && !openuiAction) return handleSaveEdit(editing.messageId, text, files);
+    if (editing && !openuiAction) {
+      // The composer runs a typed /compact as a command; an edit is not
+      // turned into one.
+      if (text.trim().toLowerCase() === "/compact" && files.length === 0) return false;
+      return handleSaveEdit(editing.messageId, text, files);
+    }
     if (voice.busy) return files.length ? false : voice.sendMessage(text);
     Keyboard.dismiss();
     if (!openuiAction && text.trim().toLowerCase() === "/compact" && files.length === 0) {
@@ -1288,7 +1293,9 @@ function ChatSurface({
                       },
                     }
                   : undefined,
-              compactUnavailableReason: streaming
+              compactUnavailableReason: editing
+                ? t("chat.composer.unavailable.finishEditFirst")
+                : streaming
                 ? t("chat.composer.unavailable.waitForResponse")
                 : messages.length === 0
                   ? t("chat.composer.unavailable.startConversationFirst")

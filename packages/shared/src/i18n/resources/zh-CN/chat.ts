@@ -63,6 +63,7 @@ export const chat: Translation["chat"] = {
     dropFilesTitle: "拖放文件以添加附件",
     dropFilesDescription: "支持图片、PDF、文档、电子表格和文本文件",
     unavailable: {
+      finishEditFirst: "请先发送或取消编辑",
       searchDisabled: "联网搜索已在“设置 → 工具”中关闭",
       searchModel: "此模型不支持联网搜索",
       searchVoice: "请先结束语音以强制联网搜索。语音期间仍可自动搜索。",

@@ -63,6 +63,7 @@ export const chat: Translation["chat"] = {
     dropFilesTitle: "ファイルをドロップして添付",
     dropFilesDescription: "画像、PDF、ドキュメント、スプレッドシート、テキストファイル",
     unavailable: {
+      finishEditFirst: "先に編集を送信するかキャンセルしてください",
       searchDisabled: "Web検索は「設定 → ツール」で無効になっています",
       searchModel: "このモデルではWeb検索を利用できません",
       searchVoice: "Web検索を必須にするには音声会話を終了してください。自動検索は引き続き利用できます。",

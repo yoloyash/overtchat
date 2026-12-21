@@ -119,6 +119,21 @@ test("editing a message loads it into the composer and gives the draft back", as
   await expect(composer).toHaveValue("Unsent draft");
   await expect(page.locator("[data-editing]")).toHaveCount(0);
 
+  // Compacting waits for the edit, and a typed command does not turn the
+  // message into it.
+  await startEditing(page, "First question");
+  await composer.fill("/compact");
+  await expect(page.getByText("Send or cancel the edit first")).toBeVisible();
+  await composer.press("Enter");
+  await expect(page.getByText("Editing message", { exact: true })).toBeVisible();
+  await composer.press("Escape");
+  await composer.press("Enter");
+  await expect(page.getByText("Editing message", { exact: true })).toBeVisible();
+  await composer.press("Escape");
+  await expect(page.getByText("Second answer", { exact: true })).toBeVisible();
+  await expect(page.getByText("First question", { exact: true })).toBeVisible();
+  await expect(composer).toHaveValue("Unsent draft");
+
   // Sending replaces the message and everything after it.
   await startEditing(page, "First question");
   await expect(composer).toHaveValue("First question");

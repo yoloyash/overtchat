@@ -966,6 +966,11 @@ export function ChatArea({
   function handleComposerSubmit(text: string, attachments: FileUIPart[]) {
     if (!editing) return handleSubmit(text, attachments);
     if (streaming || !configured || voiceActive) return false;
+    // The composer hands a typed /compact over as a command; an edit is not
+    // turned into one.
+    if (text.trim().toLowerCase() === "/compact" && attachments.length === 0) {
+      return false;
+    }
     handleEdit(editing.messageId, text, attachments);
     setEditing(null);
   }
@@ -1133,7 +1138,9 @@ export function ChatArea({
           !voiceActive
             ? {
                 onCompact: handleCompact,
-                unavailableReason: streaming || awaitingAdmission
+                unavailableReason: editing
+                  ? t("chat.composer.unavailable.finishEditFirst")
+                  : streaming || awaitingAdmission
                   ? t("chat.composer.unavailable.waitForResponse")
                   : !configured
                     ? modelLoading
