@@ -41,7 +41,10 @@ export function proxy(request: NextRequest) {
     });
   }
   if (crossSiteWrite(request, origin)) {
-    return NextResponse.json({ error: "Cross-site requests are not allowed." }, { status: 403 });
+    // This answers for every API route. OvertChat's own routes report a
+    // failure in `error`; Better Auth's client reads `message`.
+    const message = "Cross-site requests are not allowed.";
+    return NextResponse.json({ error: message, message }, { status: 403 });
   }
   const response = NextResponse.next();
   if (origin) {

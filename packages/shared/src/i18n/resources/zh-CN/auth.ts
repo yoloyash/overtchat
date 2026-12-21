@@ -20,6 +20,7 @@ export const auth: Translation["auth"] = {
     submit: "登录",
     submitting: "正在登录…",
     failed: "登录失败",
+    failedWithStatus: "登录失败（{{status}}）",
     or: "或",
     ssoContinue: "使用 {{provider}} 继续",
     ssoWaiting: "正在等待 {{provider}}…",

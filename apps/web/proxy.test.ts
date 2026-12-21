@@ -80,6 +80,15 @@ describe("API proxy cross-site writes", () => {
     expect(proxy(request("POST", "http://chat.example.com", forwarded)).status).toBe(200);
   });
 
+  it("says why in the field each client reads", async () => {
+    const response = proxy(request("POST", sibling, { "Sec-Fetch-Site": "cross-site" }));
+
+    expect(await response.json()).toEqual({
+      error: "Cross-site requests are not allowed.",
+      message: "Cross-site requests are not allowed.",
+    });
+  });
+
   it("leaves reads alone", () => {
     expect(proxy(request("GET", sibling, { "Sec-Fetch-Site": "same-site" })).status).toBe(200);
   });
