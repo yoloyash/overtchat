@@ -38,7 +38,7 @@ export const auth = {
       "Use the code from your installer, run overtchat status on the server, or check the app container's logs.",
     passwordHint: "At least 8 characters.",
     submit: "Create account",
-    failed: "Signup failed",
+    failedWithStatus: "Signup failed ({{status}})",
   },
   sso: {
     errors: {
