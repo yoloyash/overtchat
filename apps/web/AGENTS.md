@@ -242,8 +242,8 @@ Shared theme values come from `@overtchat/shared/theme.css`; web-specific tokens
 remain in `app/globals.css`.
 
 Chats and agent sessions keep to `max-w-(--chat-max-width)`, the reading
-column, which the device's chat width in General settings opens to the full
-width (`lib/chat-width.ts`). Use it for anything that lines up with a
+column, which the device's chat width in General settings widens to 72rem
+("Wide") or opens to the full width (`lib/chat-width.ts`). Use it for anything that lines up with a
 conversation; panels and pages of their own keep their own width. Like the
 font and the collapsed sidebar, the choice is applied before the first paint:
 by a script in `app/layout.tsx` and by `applyStoredPreferences` in the desktop

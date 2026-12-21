@@ -52,8 +52,9 @@ export const settings = {
     chatWidth: {
       title: "Chat width",
       description:
-        "Read chats and agent sessions in a centered column, or across the full width, on this device.",
+        "Read chats and agent sessions in a centered column, a wider one, or across the full width, on this device.",
       default: "Standard",
+      wide: "Wide",
       full: "Full width",
     },
     language: {

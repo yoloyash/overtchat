@@ -58,8 +58,9 @@ export const settings: Translation["settings"] = {
     chatWidth: {
       title: "Largeur des chats",
       description:
-        "Affichez les chats et les sessions d’agent dans une colonne centrée ou sur toute la largeur, sur cet appareil.",
+        "Affichez les chats et les sessions d’agent dans une colonne centrée, une colonne plus large ou sur toute la largeur, sur cet appareil.",
       default: "Standard",
+      wide: "Large",
       full: "Pleine largeur",
     },
     language: {

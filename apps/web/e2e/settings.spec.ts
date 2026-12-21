@@ -135,14 +135,25 @@ test("chat width is a device setting applied before the UI loads", async ({ page
   await page.goto("/settings/general");
   const choice = page.getByRole("radiogroup", { name: "Chat width" });
   await expect(choice.getByRole("radio", { name: "Standard", exact: true })).toBeChecked();
+  await choice.getByRole("radio", { name: "Wide", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-chat-width", "wide");
+
+  await page.goto("/chat/width-chat");
+  await expect(page.getByText("How wide?", { exact: true })).toBeVisible();
+  const wide = await widths();
+  expect(wide.column).toBe(1152);
+  expect(wide.composer).toBeLessThanOrEqual(1152);
+  expect(wide.composer).toBeGreaterThan(1000);
+
+  await page.goto("/settings/general");
   await choice.getByRole("radio", { name: "Full width", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-chat-width", "full");
 
   await page.goto("/chat/width-chat");
   await expect(page.getByText("How wide?", { exact: true })).toBeVisible();
   const full = await widths();
-  expect(full.column).toBeGreaterThan(1000);
-  expect(full.composer).toBeGreaterThan(1000);
+  expect(full.column).toBeGreaterThan(1152);
+  expect(full.composer).toBeGreaterThan(1152);
 
   // The layout script marks the page before the UI bundle runs.
   await page.goto("/chat/width-chat", { waitUntil: "commit" });

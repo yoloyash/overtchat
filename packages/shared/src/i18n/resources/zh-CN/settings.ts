@@ -53,8 +53,10 @@ export const settings: Translation["settings"] = {
     },
     chatWidth: {
       title: "对话宽度",
-      description: "在此设备上，将对话和智能体会话显示在居中的列中，或铺满整个宽度。",
+      description:
+        "在此设备上，将对话和智能体会话显示在居中的列中、更宽的列中，或铺满整个宽度。",
       default: "标准",
+      wide: "较宽",
       full: "全宽",
     },
     language: {

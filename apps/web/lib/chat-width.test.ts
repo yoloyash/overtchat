@@ -8,10 +8,11 @@ import {
 } from "./chat-width";
 
 describe("the chat width preference", () => {
-  it("is full only when full was chosen", () => {
+  it("is one of the three widths, or the default", () => {
     expect(resolveChatWidth("full")).toBe("full");
+    expect(resolveChatWidth("wide")).toBe("wide");
     expect(resolveChatWidth("default")).toBe("default");
-    for (const stored of [null, undefined, "", "wide", true, 1, { width: "full" }]) {
+    for (const stored of [null, undefined, "", "Wide", "huge", true, 1, { width: "full" }]) {
       expect(resolveChatWidth(stored)).toBe(DEFAULT_CHAT_WIDTH);
     }
   });
@@ -30,7 +31,9 @@ describe("applying the chat width", () => {
     vi.unstubAllGlobals();
   });
 
-  it("marks the document for the full width", () => {
+  it("marks the document for the wide and the full width", () => {
+    applyChatWidth("wide");
+    expect(root.getAttribute(CHAT_WIDTH_ATTRIBUTE)).toBe("wide");
     applyChatWidth("full");
     expect(root.getAttribute(CHAT_WIDTH_ATTRIBUTE)).toBe("full");
   });
@@ -40,7 +43,7 @@ describe("applying the chat width", () => {
     applyChatWidth("default");
     expect(root.hasAttribute(CHAT_WIDTH_ATTRIBUTE)).toBe(false);
     applyChatWidth("full");
-    applyChatWidth("wide");
+    applyChatWidth("huge");
     expect(root.hasAttribute(CHAT_WIDTH_ATTRIBUTE)).toBe(false);
   });
 });

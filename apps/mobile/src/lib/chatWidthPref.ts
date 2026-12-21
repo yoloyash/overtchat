@@ -3,16 +3,17 @@ import * as SecureStore from "expo-secure-store";
 
 /**
  * How wide chats and agent sessions read on a wide screen: the reading
- * column, or the full width. A device preference, like the font.
+ * column, a wider one, or the full width. A device preference, like the font.
  */
-export type ChatWidth = "default" | "full";
-export const CHAT_WIDTHS: readonly ChatWidth[] = ["default", "full"];
+export type ChatWidth = "default" | "wide" | "full";
+export const CHAT_WIDTHS: readonly ChatWidth[] = ["default", "wide", "full"];
 export const DEFAULT_CHAT_WIDTH: ChatWidth = "default";
 
 const KEY = "overtchat.chatWidthPref";
 
 function read(): ChatWidth {
-  return SecureStore.getItem(KEY) === "full" ? "full" : DEFAULT_CHAT_WIDTH;
+  const stored = SecureStore.getItem(KEY);
+  return CHAT_WIDTHS.find((width) => width === stored) ?? DEFAULT_CHAT_WIDTH;
 }
 
 const listeners = new Set<() => void>();

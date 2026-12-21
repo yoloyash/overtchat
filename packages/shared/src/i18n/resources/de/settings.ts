@@ -53,8 +53,9 @@ export const settings = {
     chatWidth: {
       title: "Chat-Breite",
       description:
-        "Zeige Chats und Agentensitzungen auf diesem Gerät in einer zentrierten Spalte oder über die volle Breite.",
+        "Zeige Chats und Agentensitzungen auf diesem Gerät in einer zentrierten Spalte, einer breiteren Spalte oder über die volle Breite.",
       default: "Standard",
+      wide: "Breit",
       full: "Volle Breite",
     },
     language: {

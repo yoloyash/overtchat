@@ -86,6 +86,11 @@
     --chat-max-width: var(--container-3xl);
   }
 
+  /* 72rem, Tailwind's max-w-6xl: wider, but still lines that read well. */
+  :root[data-chat-width="wide"] {
+    --chat-max-width: 72rem;
+  }
+
   :root[data-chat-width="full"] {
     --chat-max-width: none;
   }

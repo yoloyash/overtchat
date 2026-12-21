@@ -119,6 +119,15 @@ describe("the reading and composer columns", () => {
     expect(composer).toBe(layout.composerColumn);
   });
 
+  it("take the wide column once chosen", async () => {
+    await renderColumns();
+    const { setChatWidthPref } = await import("./chatWidthPref");
+    await act(async () => setChatWidthPref("wide"));
+    expect(column).toMatchObject({ width: "100%", maxWidth: 1152 });
+    expect(composer).toMatchObject({ width: "100%", maxWidth: 1184 });
+    expect(mocks.storage.get("overtchat.chatWidthPref")).toBe("wide");
+  });
+
   it("take the full width once chosen, and remember it on the device", async () => {
     await renderColumns();
     const { setChatWidthPref } = await import("./chatWidthPref");
@@ -140,7 +149,7 @@ describe("the reading and composer columns", () => {
   });
 
   it("ignore a stored value they do not know", async () => {
-    mocks.storage.set("overtchat.chatWidthPref", "wide");
+    mocks.storage.set("overtchat.chatWidthPref", "huge");
     const layout = await renderColumns();
     expect(column).toBe(layout.readingColumn);
   });
@@ -156,12 +165,13 @@ describe("the Appearance setting", () => {
     ]);
   });
 
-  it("offers Standard and Full width on a tablet", async () => {
+  it("offers Standard, Wide and Full width on a tablet", async () => {
     mocks.screen = { width: 800, height: 1280 };
     const choice = await renderAppearance();
     expect(choice?.value).toBe("default");
     expect(choice?.options).toEqual([
       { value: "default", label: "Standard" },
+      { value: "wide", label: "Wide" },
       { value: "full", label: "Full width" },
     ]);
     await act(async () => choice!.onChange("full"));

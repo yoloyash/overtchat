@@ -7,6 +7,9 @@ export const WIDE_LAYOUT_BREAKPOINT = 840;
 /** Widest a conversation's reading column gets, as on the web. */
 export const READING_COLUMN_MAX_WIDTH = 768;
 
+/** The "Wide" chat width, as on the web (72rem). */
+export const WIDE_COLUMN_MAX_WIDTH = 1152;
+
 /**
  * Keeps a row inside the reading column and centres it once the screen is
  * wider. A phone is narrower than the column, so nothing changes there.
@@ -27,20 +30,34 @@ export const composerColumn = {
   alignSelf: "center",
 } as const;
 
+const wideColumn = {
+  width: "100%",
+  maxWidth: WIDE_COLUMN_MAX_WIDTH,
+  alignSelf: "center",
+} as const;
+
+const wideComposerColumn = {
+  width: "100%",
+  maxWidth: WIDE_COLUMN_MAX_WIDTH + 32,
+  alignSelf: "center",
+} as const;
+
 const fullWidth = { width: "100%", alignSelf: "stretch" } as const;
 
 /**
- * The reading column, or the whole width when this device chose "Full width"
+ * The reading column, a wider one or the whole width, as this device chose
  * in Appearance. Rows drawn by a list take it from the list's `renderItem`,
  * which then changes and draws them again.
  */
 export function useReadingColumn() {
-  return useChatWidthPref() === "full" ? fullWidth : readingColumn;
+  const width = useChatWidthPref();
+  return width === "full" ? fullWidth : width === "wide" ? wideColumn : readingColumn;
 }
 
 /** The composer's column, following the same preference. */
 export function useComposerColumn() {
-  return useChatWidthPref() === "full" ? fullWidth : composerColumn;
+  const width = useChatWidthPref();
+  return width === "full" ? fullWidth : width === "wide" ? wideComposerColumn : composerColumn;
 }
 
 /** Shortest screen side of a tablet, as `plugins/withAndroidTabletRotation.js` judges it. */

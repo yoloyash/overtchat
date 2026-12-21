@@ -72,8 +72,9 @@ const sidebarScript = `(function(){try{
 
 const chatWidthScript = `(function(){try{
   var raw=localStorage.getItem(${JSON.stringify(CHAT_WIDTH_STORAGE_KEY)});
-  if(raw&&JSON.parse(raw)==="full"){
-    document.documentElement.setAttribute(${JSON.stringify(CHAT_WIDTH_ATTRIBUTE)},"full");
+  var width=raw?JSON.parse(raw):null;
+  if(width==="wide"||width==="full"){
+    document.documentElement.setAttribute(${JSON.stringify(CHAT_WIDTH_ATTRIBUTE)},width);
   }
 }catch(e){}})();`;
 
