@@ -639,8 +639,8 @@ Gradle falls back to downloading a JDK during the build.
    reports such a held release as completed, so a green job does not mean
    users have the build yet.
 
-The same workflow owns iOS production builds on GitHub-hosted `macos-15`
-with Xcode 26.3. EAS CLI 24.4.2 runs `build --local`, so compilation uses the
+The same workflow owns iOS production builds on the GitHub-hosted `xcode-27`
+runner with Xcode 27.3. EAS CLI 24.4.2 runs `build --local`, so compilation uses the
 GitHub runner rather than the EAS hosted-build quota. iOS production signing
 uses the existing EAS-managed distribution certificate and provisioning
 profile. The GitHub `EXPO_TOKEN` secret authenticates the build and signing
