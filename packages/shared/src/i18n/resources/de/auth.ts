@@ -18,6 +18,7 @@ export const auth = {
     submit: "Anmelden",
     submitting: "Wird angemeldet…",
     failed: "Anmeldung fehlgeschlagen",
+    failedWithStatus: "Anmeldung fehlgeschlagen ({{status}})",
     or: "oder",
     ssoContinue: "Weiter mit {{provider}}",
     ssoWaiting: "Warten auf {{provider}}…",

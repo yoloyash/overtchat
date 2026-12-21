@@ -20,6 +20,7 @@ export const auth: Translation["auth"] = {
     submit: "Se connecter",
     submitting: "Connexion…",
     failed: "Échec de la connexion",
+    failedWithStatus: "Échec de la connexion ({{status}})",
     or: "ou",
     ssoContinue: "Continuer avec {{provider}}",
     ssoWaiting: "En attente de {{provider}}…",

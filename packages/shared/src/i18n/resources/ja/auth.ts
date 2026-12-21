@@ -20,6 +20,7 @@ export const auth: Translation["auth"] = {
     submit: "サインイン",
     submitting: "サインイン中…",
     failed: "サインインに失敗しました",
+    failedWithStatus: "サインインに失敗しました（{{status}}）",
     or: "または",
     ssoContinue: "{{provider}}で続行",
     ssoWaiting: "{{provider}}を待機中…",
