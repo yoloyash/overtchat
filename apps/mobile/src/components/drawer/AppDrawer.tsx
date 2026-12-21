@@ -8,7 +8,7 @@ import { router, usePathname } from "expo-router";
 import {
   useDrawerStatus,
   type DrawerContentComponentProps,
-} from "expo-router/build/react-navigation/drawer";
+} from "expo-router/drawer";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {

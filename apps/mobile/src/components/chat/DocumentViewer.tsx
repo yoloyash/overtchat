@@ -16,7 +16,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { WebView } from "react-native-webview";
+import { WebView } from "./WebView";
 import type { UIMessage } from "ai";
 import {
   canExportToWord,
@@ -106,11 +106,11 @@ export function DocumentViewer({
       }
       const directory = await Directory.pickDirectoryAsync();
       if (bytes) {
-        directory.createFile(documentFilename(shown, "docx"), WORD_MEDIA_TYPE).write(bytes);
+        directory.createFile(documentFilename(shown, "docx"), WORD_MEDIA_TYPE).writeSync(bytes);
       } else {
         directory
           .createFile(documentFilename(shown), documentMediaType(shown))
-          .write(shown.content);
+          .writeSync(shown.content);
       }
       toastSuccess(t("chat.mobile.documents.saved"));
     } catch (error) {

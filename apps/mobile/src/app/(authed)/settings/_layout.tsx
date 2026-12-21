@@ -1,12 +1,12 @@
 import { useTranslation } from "react-i18next";
 import { Stack, router } from "expo-router";
-import { HeaderBackButton } from "expo-router/build/react-navigation/elements";
+import { HeaderBackButton } from "expo-router/react-navigation";
 import { useTheme } from "@/lib/theme";
 
 export { RouteErrorBoundary as ErrorBoundary } from "@/components/RouteErrorBoundary";
 
 // Deep links into a settings page still return to the settings list.
-export const unstable_settings = { initialRouteName: "index" };
+export const unstable_settings = { anchor: "index" };
 
 export default function SettingsLayout() {
   const { t } = useTranslation();

@@ -86,13 +86,15 @@ export function resetSidebarModeMemory() {
  */
 export function screenHref(
   segments: readonly string[],
-  params: Record<string, string | string[]>,
+  params: Record<string, string | string[] | undefined>,
 ): SidebarModeHref {
   // The segments spell a route the router matched, which typed routes cannot see.
   return {
     pathname: `/${segments.join("/")}`,
     params: Object.fromEntries(
-      Object.entries(params).filter(([key]) => !ONE_SHOT_PARAMS.includes(key)),
+      Object.entries(params).filter(
+        ([key, value]) => value !== undefined && !ONE_SHOT_PARAMS.includes(key),
+      ),
     ),
   } as Href;
 }

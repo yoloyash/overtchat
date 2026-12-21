@@ -398,8 +398,6 @@ vi.mock("expo-router/drawer", () => ({
       </header>
     ),
   },
-}));
-vi.mock("expo-router/build/react-navigation/drawer", () => ({
   useDrawerStatus: () => "open",
   DrawerToggleButton: () => <button aria-label="Show navigation menu" onClick={mocks.toggleDrawer} />,
 }));

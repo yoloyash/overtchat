@@ -1,6 +1,6 @@
 import { Feather } from "@expo/vector-icons";
-import { DrawerToggleButton } from "expo-router/build/react-navigation/drawer";
-import { HeaderButton } from "expo-router/build/react-navigation/elements";
+import { DrawerToggleButton } from "expo-router/drawer";
+import { HeaderButton } from "expo-router/react-navigation";
 import type { ColorValue } from "react-native";
 import { StyleSheet } from "react-native";
 import { useTranslation } from "react-i18next";
@@ -24,6 +24,8 @@ export function SidebarButton({ tintColor }: { tintColor?: ColorValue }) {
       />
     );
   }
+  // An icon takes a color string or a platform color, not a processed number.
+  const iconColor = typeof tintColor === "number" ? undefined : (tintColor ?? undefined);
   return (
     <HeaderButton
       accessibilityLabel={
@@ -31,7 +33,7 @@ export function SidebarButton({ tintColor }: { tintColor?: ColorValue }) {
       }
       onPress={() => setTabletSidebarPinned(!pinned)}
     >
-      <Feather name="sidebar" size={22} color={tintColor} style={styles.icon} />
+      <Feather name="sidebar" size={22} color={iconColor} style={styles.icon} />
     </HeaderButton>
   );
 }
