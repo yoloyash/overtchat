@@ -15,6 +15,10 @@ export const chat = {
     scheduledLabel: "Scheduled task: {{name}}",
   },
   composer: {
+    editing: {
+      title: "Editing message",
+      cancel: "Cancel editing",
+    },
     resumeVoicePlaceholder: "Resume voice to continue",
     replyPlaceholder: "Reply…",
     messagePlaceholderWithProject: "Message… / for commands, # for project files",

@@ -75,8 +75,6 @@ export function MessageList({
   onRefresh,
   onReconnect,
   onStartEdit,
-  onCancelEdit,
-  onSaveEdit,
   onRegenerate,
   onContinue,
   onFork,
@@ -100,8 +98,6 @@ export function MessageList({
   onRefresh?: () => void;
   onReconnect?: () => void;
   onStartEdit: (id: string) => void;
-  onCancelEdit: () => void;
-  onSaveEdit: (id: string, text: string, files: FileUIPart[]) => void;
   onRegenerate: (id: string) => void;
   onContinue?: (id: string) => void;
   /** Starts a chat from the conversation up to a reply. */
@@ -307,8 +303,6 @@ export function MessageList({
                   editing={editingId === message.id}
                   speech={speech}
                   onStartEdit={onStartEdit}
-                  onCancelEdit={onCancelEdit}
-                  onSaveEdit={onSaveEdit}
                   onRegenerate={onRegenerate}
                   onContinue={
                     message.id === latestMessageId && !streaming && canContinueMessage(message)

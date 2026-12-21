@@ -11,8 +11,16 @@ import {
 } from "@/lib/chat/attachments";
 import { apiUrl } from "@/lib/api-url";
 
+/**
+ * The composer keeps its draft's attachments apart from those of a message
+ * being edited, so an edit can put them aside and give them back, uploads
+ * still running included.
+ */
+export type AttachmentSlot = "draft" | "edit";
+
 export interface ChatAttachment {
   id: number;
+  slot: AttachmentSlot;
   status: "uploading" | "ready" | "error";
   filename: string;
   mediaType: string;
@@ -24,13 +32,14 @@ export interface ChatAttachment {
 
 export function useChatAttachments() {
   const { t } = useTranslation();
-  const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
-  const attachmentsRef = useRef(attachments);
+  const [allAttachments, setAttachments] = useState<ChatAttachment[]>([]);
+  const [slot, setSlot] = useState<AttachmentSlot>("draft");
+  const attachmentsRef = useRef(allAttachments);
   const nextIdRef = useRef(0);
 
   useEffect(() => {
-    attachmentsRef.current = attachments;
-  }, [attachments]);
+    attachmentsRef.current = allAttachments;
+  }, [allAttachments]);
 
   useEffect(
     () => () => {
@@ -41,6 +50,10 @@ export function useChatAttachments() {
     [],
   );
 
+  const attachments = useMemo(
+    () => allAttachments.filter((a) => a.slot === slot),
+    [allAttachments, slot],
+  );
   const uploading = attachments.some((a) => a.status === "uploading");
   const readyParts = useMemo(
     () =>
@@ -69,18 +82,39 @@ export function useChatAttachments() {
   }
 
   function clearAttachments(): void {
+    clearSlot(slot);
+  }
+
+  function clearSlot(cleared: AttachmentSlot): void {
     setAttachments((prev) => {
-      for (const attachment of prev) revokePreview(attachment);
-      return [];
+      for (const attachment of prev) {
+        if (attachment.slot === cleared) revokePreview(attachment);
+      }
+      return prev.filter((a) => a.slot !== cleared);
     });
+  }
+
+  /** Puts the draft's attachments aside and shows `parts` instead. */
+  function beginEdit(parts: readonly FileUIPart[]): void {
+    clearSlot("edit");
+    setSlot("edit");
+    addReadyParts(parts, undefined, "edit");
+  }
+
+  /** Drops the edit's attachments and gives the draft its own back. */
+  function endEdit(): void {
+    clearSlot("edit");
+    setSlot("draft");
   }
 
   function addReadyParts(
     parts: readonly FileUIPart[],
     metadata?: ReadonlyMap<string, AttachmentMeta>,
+    into: AttachmentSlot = slot,
   ): void {
     const next = parts.map((part) => ({
       id: nextIdRef.current++,
+      slot: into,
       status: "ready" as const,
       filename: part.filename || t("chat.composer.fallbackImage"),
       mediaType: part.mediaType,
@@ -101,6 +135,7 @@ export function useChatAttachments() {
       ...prev,
       {
         id,
+        slot,
         status: "error",
         filename: file.name || t("chat.composer.fallbackFile"),
         mediaType: file.type || "application/octet-stream",
@@ -117,6 +152,7 @@ export function useChatAttachments() {
       ...prev,
       {
         id,
+        slot,
         status: "uploading",
         previewUrl,
         filename: file.name || t("chat.composer.fallbackFile"),
@@ -179,6 +215,8 @@ export function useChatAttachments() {
     removeAttachment,
     clearAttachments,
     addReadyParts,
+    beginEdit,
+    endEdit,
   };
 }
 

@@ -28,7 +28,6 @@ import type { useSpeech } from "@/lib/useSpeech";
 import { AttachmentChip } from "./AttachmentChip";
 import { type ActivityPart, ChainOfThought } from "./ChainOfThought";
 import { DocumentCard } from "./DocumentCard";
-import { EditBubble } from "./EditBubble";
 import { MarkdownBody } from "./MarkdownBody";
 import { GeneratedImageCard } from "./GeneratedImageCard";
 import { GmailEmailCard } from "./GmailEmailCard";
@@ -49,8 +48,6 @@ function MessageBubbleView({
   editing,
   speech,
   onStartEdit,
-  onCancelEdit,
-  onSaveEdit,
   onRegenerate,
   onContinue,
   onFork,
@@ -67,11 +64,11 @@ function MessageBubbleView({
   /** When the message was saved, in epoch ms; null until the server reports it. */
   sentAt?: number | null;
   streaming: boolean;
+  /** The composer is editing this message. */
   editing: boolean;
   speech: MessageSpeech;
+  /** Loads this message into the composer to edit it. */
   onStartEdit: (id: string) => void;
-  onCancelEdit: () => void;
-  onSaveEdit: (id: string, text: string, files: FileUIPart[]) => void;
   onRegenerate: (id: string) => void;
   onContinue?: (id: string) => void;
   /** Starts a chat from the conversation up to this reply. */
@@ -133,7 +130,7 @@ function MessageBubbleView({
     const fileParts = message.parts.filter(
       (p): p is FileUIPart => p.type === "file",
     );
-    if (!text && fileParts.length === 0 && !editing) return null;
+    if (!text && fileParts.length === 0) return null;
     const { quotes, body } = splitQuotedMessage(text);
 
     const actions: MessageAction[] = streaming
@@ -159,7 +156,7 @@ function MessageBubbleView({
 
     return (
       <View ref={anchorRef} collapsable={false} style={styles.userRow}>
-        {fileParts.length > 0 && !editing ? (
+        {fileParts.length > 0 ? (
           <View style={styles.attachmentsRow}>
             {fileParts.map((part, i) => (
               <AttachmentChip
@@ -171,14 +168,7 @@ function MessageBubbleView({
           </View>
         ) : null}
         <View>
-          {editing ? (
-            <EditBubble
-              initialText={text}
-              initialFiles={fileParts}
-              onCancel={onCancelEdit}
-              onSave={(next, files) => onSaveEdit(message.id, next, files)}
-            />
-          ) : text ? (
+          {text ? (
             <Pressable
               onLongPress={openUserMenu}
               delayLongPress={300}
@@ -189,6 +179,7 @@ function MessageBubbleView({
                   borderRadius: radii.xxl,
                   opacity: pressed ? 0.9 : 1,
                 },
+                editing && { borderWidth: 2, borderColor: colors.primary },
               ]}
             >
               {quotes.map((quote, i) => (

@@ -153,8 +153,6 @@ function ShareChatContent({
               readOnly
               speech={speech}
               onStartEdit={noop}
-              onCancelEdit={noop}
-              onSaveEdit={noop}
               onRegenerate={noop}
               openuiStates={states}
             />

@@ -17,6 +17,10 @@ export const chat: Translation["chat"] = {
     scheduledLabel: "定时任务：{{name}}",
   },
   composer: {
+    editing: {
+      title: "正在编辑消息",
+      cancel: "取消编辑",
+    },
     resumeVoicePlaceholder: "恢复语音以继续",
     replyPlaceholder: "回复…",
     messagePlaceholderWithProject: "输入消息… 输入 / 查看命令，输入 # 选择项目文件",

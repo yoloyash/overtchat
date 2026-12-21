@@ -17,6 +17,10 @@ export const chat: Translation["chat"] = {
     scheduledLabel: "定期タスク: {{name}}",
   },
   composer: {
+    editing: {
+      title: "メッセージを編集中",
+      cancel: "編集をキャンセル",
+    },
     resumeVoicePlaceholder: "音声会話を再開して続ける",
     replyPlaceholder: "返信…",
     messagePlaceholderWithProject: "メッセージ… / でコマンド、# でプロジェクトファイル",
