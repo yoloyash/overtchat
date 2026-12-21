@@ -64,7 +64,12 @@ import { ChatHeaderMenu } from "@/components/chat/ChatHeaderMenu";
 import { ShareChatModal } from "@/components/chat/ShareChatModal";
 import { useChatActions } from "@/components/chat/useChatActions";
 import type { ChatRowAction } from "@/components/drawer/ChatRowMenu";
-import { useChats, useForkChat, useReadChatReplies } from "@/lib/queries/chats";
+import {
+  setActiveChatInCache,
+  useChats,
+  useForkChat,
+  useReadChatReplies,
+} from "@/lib/queries/chats";
 import { MessageList } from "@/components/chat/MessageList";
 import { DocumentViewer } from "@/components/chat/DocumentViewer";
 import { DocumentViewerProvider } from "@/components/chat/DocumentViewerContext";
@@ -395,6 +400,10 @@ function ChatSurface({
       if (hasSuccessfulMemoryMutation(message)) {
         void qc.invalidateQueries({ queryKey: queryKeys.personalization() });
       }
+      // The drawer stops marking the chat; the server says whether a reply
+      // this screen lost track of is still being written.
+      setActiveChatInCache(qc, chatId, false);
+      void qc.invalidateQueries({ queryKey: queryKeys.activeChats() });
       if (isAbort) return;
       if (!isError && !isDisconnect) {
         setHasSavedHistory(true);
@@ -407,9 +416,18 @@ function ChatSurface({
     },
   });
 
+  // The drawer marks the chat as writing from the moment it sends, before
+  // the server is next asked, as the web's chat does.
+  const sending = status === "submitted" || status === "streaming";
+  useEffect(() => {
+    if (sending) setActiveChatInCache(qc, chatId, true);
+  }, [sending, chatId, qc]);
+
   const handleGenerationSettled = useCallback(() => {
     setHasSavedHistory(true);
     setChatPersisted(true);
+    setActiveChatInCache(qc, chatId, false);
+    void qc.invalidateQueries({ queryKey: queryKeys.activeChats() });
     void qc.invalidateQueries({ queryKey: queryKeys.chats() });
     void qc.invalidateQueries({ queryKey: queryKeys.chatMessages(chatId) });
     void qc.invalidateQueries({ queryKey: queryKeys.chatUsage(chatId) });
