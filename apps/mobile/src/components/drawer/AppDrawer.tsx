@@ -59,6 +59,7 @@ import { ChatRowMenu } from "./ChatRowMenu";
 import { CreateProjectSheet } from "./CreateProjectSheet";
 import { agentSessionStateColor } from "@/components/agents/AgentSessionStatus";
 import { DrawerModeToggle } from "./DrawerModeToggle";
+import { DrawerStartBar } from "./DrawerStartBar";
 
 /** How old the chat list may be when the drawer opens before it is asked for again. */
 const DRAWER_OPEN_REFRESH_MS = 5_000;
@@ -345,53 +346,6 @@ export function AppDrawer({
         />
       ) : (
         <>
-          <View style={styles.header}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t("sidebar.nav.newChat")}
-              onPress={startNewChatHere}
-              style={({ pressed }) => [
-                styles.newChat,
-                {
-                  backgroundColor: pressed ? colors.accent : "transparent",
-                  borderRadius: radii.md,
-                },
-              ]}
-            >
-              <Ionicons name="create-outline" size={20} color={colors.foreground} />
-              <Text
-                style={[
-                  styles.newChatText,
-                  { color: colors.foreground, fontFamily: fonts.sansSemiBold },
-                ]}
-              >
-                {t("sidebar.nav.newChat")}
-              </Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t("sidebar.nav.searchChats")}
-              onPress={() => {
-                props.navigation.closeDrawer();
-                router.push("/search");
-              }}
-              hitSlop={8}
-              style={({ pressed }) => [
-                styles.searchBtn,
-                {
-                  backgroundColor: pressed ? colors.accent : "transparent",
-                  borderRadius: radii.pill,
-                },
-              ]}
-            >
-              <Ionicons
-                name="search-outline"
-                size={20}
-                color={colors.foreground}
-              />
-            </Pressable>
-          </View>
-
           {scheduledTasksSupported && (
             <Pressable
               accessibilityRole="button"
@@ -427,7 +381,9 @@ export function AppDrawer({
             </Pressable>
           )}
 
-          <View style={[styles.divider, { backgroundColor: colors.border }]} />
+          {scheduledTasksSupported && (
+            <View style={[styles.divider, { backgroundColor: colors.border }]} />
+          )}
 
           <View style={styles.list}>
             <FlashList<ListEntry>
@@ -559,6 +515,15 @@ export function AppDrawer({
               }}
             />
           </View>
+          <DrawerStartBar
+            label={t("sidebar.nav.newChat")}
+            onStart={startNewChatHere}
+            searchLabel={t("sidebar.nav.searchChats")}
+            onSearch={() => {
+              props.navigation.closeDrawer();
+              router.push("/search");
+            }}
+          />
         </>
       )}
 
@@ -863,28 +828,7 @@ function ChatRow({
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    gap: 4,
-  },
-  newChat: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 8,
-    paddingVertical: 10,
-  },
   newChatText: { fontSize: 15 },
-  searchBtn: {
-    width: 36,
-    height: 36,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   divider: { height: StyleSheet.hairlineWidth, marginHorizontal: 12 },
   list: { flex: 1 },
   listContent: { paddingHorizontal: 8, paddingBottom: 16 },
@@ -960,6 +904,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
     marginHorizontal: 8,
+    marginTop: 6,
     marginBottom: 6,
     paddingHorizontal: 8,
     paddingVertical: 10,

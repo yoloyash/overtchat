@@ -1999,6 +1999,11 @@ describe("agents drawer and navigation", () => {
       pathname: "/agent/[id]",
       params: { id: "claude-chat", workspace: "claude-workspace", name: "Project" },
     });
+    // Starting and searching sit below the sessions, within the thumb's reach.
+    const buttons = [...container.querySelectorAll("button")].map((button) =>
+      button.getAttribute("aria-label"),
+    );
+    expect(buttons.slice(-2)).toEqual(["New agent", "Search agent sessions"]);
     await click("New agent");
     expect(mocks.navigate).toHaveBeenLastCalledWith("/agents");
     await click("Search agent sessions");

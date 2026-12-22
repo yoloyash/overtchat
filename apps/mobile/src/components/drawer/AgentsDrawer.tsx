@@ -49,6 +49,7 @@ import {
 import { useTheme } from "@/lib/theme";
 import { toastError, toastSuccess } from "@/lib/toast";
 import { useNow } from "@/lib/useNow";
+import { DrawerStartBar } from "./DrawerStartBar";
 
 // Kept per device, like the web sidebar's grouping and folded groups.
 const GROUPING_KEY = "overtchat.drawer.agentGrouping";
@@ -235,49 +236,6 @@ export function AgentsDrawer({
 
   return (
     <>
-      <View style={styles.header}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t("sidebar.nav.newAgent")}
-          onPress={() => startSession()}
-          style={({ pressed }) => [
-            styles.newAgent,
-            {
-              backgroundColor: pressed ? colors.accent : "transparent",
-              borderRadius: radii.md,
-            },
-          ]}
-        >
-          <Ionicons name="create-outline" size={20} color={colors.foreground} />
-          <Text
-            style={[
-              styles.newAgentText,
-              { color: colors.foreground, fontFamily: fonts.sansSemiBold },
-            ]}
-          >
-            {t("sidebar.nav.newAgent")}
-          </Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t("sidebar.mobile.agents.searchSessionsLabel")}
-          onPress={() => {
-            onNavigate();
-            router.push({ pathname: "/agents/history", params: { focus: "1" } });
-          }}
-          hitSlop={8}
-          style={({ pressed }) => [
-            styles.iconButton,
-            {
-              backgroundColor: pressed ? colors.accent : "transparent",
-              borderRadius: radii.pill,
-            },
-          ]}
-        >
-          <Ionicons name="search-outline" size={20} color={colors.foreground} />
-        </Pressable>
-      </View>
-      <View style={[styles.divider, { backgroundColor: colors.border }]} />
       <View style={styles.list}>
         <FlashList<AgentDrawerEntry>
           // A refresh that fails keeps the sessions already listed; the next
@@ -428,6 +386,15 @@ export function AgentsDrawer({
           }}
         />
       </View>
+      <DrawerStartBar
+        label={t("sidebar.nav.newAgent")}
+        onStart={() => startSession()}
+        searchLabel={t("sidebar.mobile.agents.searchSessionsLabel")}
+        onSearch={() => {
+          onNavigate();
+          router.push({ pathname: "/agents/history", params: { focus: "1" } });
+        }}
+      />
     </>
   );
 }
@@ -721,29 +688,6 @@ function SessionRow({
 }
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    gap: 4,
-  },
-  newAgent: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 8,
-    paddingVertical: 10,
-  },
-  newAgentText: { fontSize: 15 },
-  iconButton: {
-    width: 36,
-    height: 36,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  divider: { height: StyleSheet.hairlineWidth, marginHorizontal: 12 },
   list: { flex: 1 },
   listContent: { paddingHorizontal: 8, paddingBottom: 16 },
   listLabel: {
