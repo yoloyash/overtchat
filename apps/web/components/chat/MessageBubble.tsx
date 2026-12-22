@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { writeText as clipboardWriteText } from "clipboard-polyfill";
 import type { FileUIPart, UIMessage } from "ai";
@@ -56,7 +56,8 @@ import {
 } from "./Citation";
 import { Sources } from "./Sources";
 import { MediaIcon } from "./attachment-icons";
-import { ChainOfThought } from "./ChainOfThought";
+import { ChainOfThought, ResponsePending } from "./ChainOfThought";
+import { ResponseStatusContext } from "./ResponseTimer";
 import { CodeFileLink, CodeFilesProvider } from "./CodeExecutionFiles";
 import { DocumentCard } from "./DocumentCard";
 import { GeneratedImageCard } from "./GeneratedImageCard";
@@ -327,12 +328,20 @@ function AssistantBubble({
     [lookup],
   );
 
+  const responseStatus = useContext(ResponseStatusContext);
+  const showResponseStatus = streaming && responseStatus?.visible !== false;
+  const segments = groupMessageParts(message.parts);
+
   return (
     <CodeFilesProvider value={codeFiles ?? ownFiles!}>
     <div className="group flex flex-col items-start gap-2">
       <div className="w-full max-w-full space-y-3 text-sm leading-relaxed">
+        {showResponseStatus &&
+          !text.trim() &&
+          segments.every((seg) => seg.kind === "text") && (
+            <ResponsePending />
+          )}
         {(() => {
-          const segments = groupMessageParts(message.parts);
           return segments.map((seg, i) => {
             const isLast = i === segments.length - 1;
             if (seg.kind === "text") {
@@ -407,7 +416,7 @@ function AssistantBubble({
                 : isToolSettled(
                     trailing as Parameters<typeof isToolSettled>[0],
                   );
-            const active = streaming && isLast && !trailingDone;
+            const active = showResponseStatus && isLast && !trailingDone;
             return (
               <ChainOfThought
                 key={seg.startIndex}
