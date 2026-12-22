@@ -82,6 +82,17 @@
     --motion-ease-exit: cubic-bezier(0.4, 0, 1, 1);
     --motion-ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
     --context-warning: oklch(0.56 0.14 75);
+    /* Reading column of chats and agent sessions; see lib/chat-width.ts. */
+    --chat-max-width: var(--container-3xl);
+  }
+
+  /* 72rem, Tailwind's max-w-6xl: wider, but still lines that read well. */
+  :root[data-chat-width="wide"] {
+    --chat-max-width: 72rem;
+  }
+
+  :root[data-chat-width="full"] {
+    --chat-max-width: none;
   }
 
   .dark {

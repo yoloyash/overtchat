@@ -49,6 +49,14 @@ export const settings = {
       description: "Choose the font used throughout the app.",
       system: "System",
     },
+    chatWidth: {
+      title: "Chat width",
+      description:
+        "Read chats and agent sessions in a centered column, a wider one, or across the full width, on this device.",
+      default: "Standard",
+      wide: "Wide",
+      full: "Full width",
+    },
     language: {
       title: "Language",
       description: "Choose the language of the interface on this device.",

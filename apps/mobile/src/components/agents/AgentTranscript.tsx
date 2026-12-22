@@ -44,7 +44,7 @@ import { useFormatLocale } from "@/components/I18nProvider";
 import { MarkdownBody } from "@/components/chat/MarkdownBody";
 import { record, text } from "@/lib/agents/model";
 import { createTranscriptStabilizer } from "@/lib/agents/transcript";
-import { readingColumn } from "@/lib/layout";
+import { useReadingColumn } from "@/lib/layout";
 import { useTheme } from "@/lib/theme";
 import type { useSpeech } from "@/lib/useSpeech";
 import { AgentForkMenu } from "./AgentForkMenu";
@@ -160,6 +160,7 @@ export function AgentTranscript({
   const { t } = useTranslation();
   const locale = useFormatLocale();
   const { colors, fonts } = useTheme();
+  const column = useReadingColumn();
   const [expandedTurns, setExpandedTurns] = useState<ReadonlySet<string>>(
     new Set(),
   );
@@ -370,7 +371,7 @@ export function AgentTranscript({
       ? t("agents.activity.thinking")
       : null;
   const header = (
-    <View style={styles.tail}>
+    <View style={[column, styles.tail]}>
       {runHeaderVisible && activeTurnStart >= items.length && (
         <AgentRunHeader startedAt={turnStartedAt} />
       )}
@@ -386,7 +387,7 @@ export function AgentTranscript({
   );
   const footer =
     history && (history.loading || history.error) ? (
-      <View style={styles.history}>
+      <View style={[column, styles.history]}>
         {history.loading ? (
           <ActivityIndicator
             accessibilityLabel={t("agents.mobile.transcript.loadingOlder")}
@@ -413,7 +414,7 @@ export function AgentTranscript({
         <Animated.View
           entering={disclosing && item.type === "activity" ? revealWork : undefined}
           style={[
-            readingColumn,
+            column,
             { paddingTop: rowSpacing(item, items[position - 1]) },
           ]}
         >
@@ -441,6 +442,7 @@ export function AgentTranscript({
       );
     },
     [
+      column,
       items,
       responseActions,
       disclosing,
@@ -798,8 +800,8 @@ function ImplementPlanButton({
 
 const styles = StyleSheet.create({
   content: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 20 },
-  tail: { ...readingColumn, gap: 12, paddingTop: 12 },
-  history: { ...readingColumn, alignItems: "center", gap: 6, paddingBottom: 16 },
+  tail: { gap: 12, paddingTop: 12 },
+  history: { alignItems: "center", gap: 6, paddingBottom: 16 },
   actions: {
     flexDirection: "row",
     alignItems: "center",

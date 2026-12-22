@@ -16,6 +16,12 @@ import { sidebarModeAt } from "@/components/SidebarModeToggle";
 import { SearchAgentsPalette } from "@/components/agents/SearchAgentsPalette";
 import { useLocalStorage } from "@/lib/useLocalStorage";
 import {
+  CHAT_WIDTH_STORAGE_KEY,
+  DEFAULT_CHAT_WIDTH,
+  applyChatWidth,
+  type ChatWidth,
+} from "@/lib/chat-width";
+import {
   SIDEBAR_COLLAPSED_ATTRIBUTE,
   SIDEBAR_COLLAPSED_STORAGE_KEY,
 } from "@/lib/sidebar";
@@ -39,6 +45,10 @@ export function AppShell({
   const [collapsed, setStoredCollapsed] = useLocalStorage<boolean>(
     SIDEBAR_COLLAPSED_STORAGE_KEY,
     false,
+  );
+  const [chatWidth] = useLocalStorage<ChatWidth>(
+    CHAT_WIDTH_STORAGE_KEY,
+    DEFAULT_CHAT_WIDTH,
   );
   const drawerRef = useRef<HTMLElement | null>(null);
   const pinFocusRef = useRef<ChatPinFocusRequest | null>(null);
@@ -83,6 +93,9 @@ export function AppShell({
       collapsed,
     );
   }, [collapsed]);
+
+  // The chat width set in this or another tab of the same browser.
+  useLayoutEffect(() => applyChatWidth(chatWidth), [chatWidth]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {

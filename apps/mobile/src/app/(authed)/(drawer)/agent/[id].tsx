@@ -59,7 +59,7 @@ import {
   useSetAgentSessionPin,
 } from "@/lib/queries/agents";
 import { ErrorNotice } from "@/components/ErrorNotice";
-import { composerColumn } from "@/lib/layout";
+import { useComposerColumn } from "@/lib/layout";
 import { useTheme } from "@/lib/theme";
 import { toastError, toastSuccess } from "@/lib/toast";
 import { useSpeech } from "@/lib/useSpeech";
@@ -95,6 +95,7 @@ function AgentSession({
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
   const keyboard = useKeyboardState((state) => state.isVisible);
+  const composerColumn = useComposerColumn();
   const session = useAgentSession(id);
   const speech = useSpeech();
   const stopSpeech = speech.stop;

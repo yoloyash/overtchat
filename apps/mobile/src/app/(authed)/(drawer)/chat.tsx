@@ -91,7 +91,7 @@ import { useChatMessages } from "@/lib/queries/chatMessages";
 import { fetchAgentConnections } from "@/lib/queries/agents";
 import { hasSeveralAgentFolders, recentAgentSetups } from "@/lib/agents/setups";
 import { writeAgentDraft } from "@/lib/agents/drafts";
-import { composerColumn } from "@/lib/layout";
+import { useComposerColumn } from "@/lib/layout";
 import { useModelConfigs } from "@/lib/queries/modelConfigs";
 import { useOptionalProject } from "@/lib/queries/projects";
 import type { ChatListItem } from "@/lib/queries/chats";
@@ -236,6 +236,7 @@ function ChatSurface({
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
   const keyboardVisible = useKeyboardState((state) => state.isVisible);
+  const composerColumn = useComposerColumn();
   const { startNewChat, openChat } = useChatSession();
   const forkChat = useForkChat();
   const handingOff = useRef(false);
@@ -1186,6 +1187,7 @@ function ChatSurface({
 
       <View
         style={[
+          composerColumn,
           styles.composerWrap,
           { paddingBottom: keyboardVisible ? 8 : 12 + insets.bottom },
         ]}
@@ -1418,7 +1420,6 @@ const styles = StyleSheet.create({
   emptyTitle: { fontSize: 24, textAlign: "center" },
   emptySub: { fontSize: 14, textAlign: "center" },
   composerWrap: {
-    ...composerColumn,
     paddingHorizontal: 12,
     paddingTop: 8,
     gap: 8,
