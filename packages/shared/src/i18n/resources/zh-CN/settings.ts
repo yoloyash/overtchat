@@ -7,9 +7,14 @@ export const settings: Translation["settings"] = {
     messages: {
       title: "消息",
       description: "选择对话中显示哪些信息。",
-      expandActivity: {
-        title: "展开思考和工具",
-        description: "自动展开每条回复的思考过程和工具步骤，无需点击。",
+      activityPanel: {
+        title: "思考和工具",
+        description: "仅点击时：思考和工具步骤保持折叠，直到你展开。回复期间：回复进行时保持展开，结束后折叠。始终展开：始终保持展开。",
+        options: {
+          never: "仅点击时",
+          live: "回复期间",
+          always: "始终展开",
+        },
       },
       messageStats: {
         title: "消息统计",
@@ -146,7 +151,6 @@ export const settings: Translation["settings"] = {
     },
     chat: {
       messagesDescription: "此设备的显示偏好设置。",
-      expandActivityDetail: "自动展开每条回复的思考过程和工具步骤，无需轻点。",
       messageStatsDetail: "在回复下方显示日期和时间、token 数量和生成速度。",
       contextMeterDetail: "在对话顶栏显示上下文窗口环形指示器。",
       sessionCostDetail: "在有定价信息时，在用量详情中显示已记录费用。",

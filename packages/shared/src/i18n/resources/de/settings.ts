@@ -5,9 +5,14 @@ export const settings = {
     messages: {
       title: "Nachrichten",
       description: "Wähle, welche Details in deinen Unterhaltungen erscheinen.",
-      expandActivity: {
-        title: "Reasoning und Werkzeugaufrufe ausklappen",
-        description: "Zeige bei jeder Antwort automatisch das Reasoning und die Werkzeugaufrufe an.",
+      activityPanel: {
+        title: "Reasoning und Werkzeuge",
+        description: "Nur auf Klick: Reasoning und Werkzeugschritte bleiben zugeklappt, bis du sie öffnest. Während der Antwort: Sie sind offen, solange die Antwort läuft, und klappen danach zu. Immer offen: Sie bleiben offen.",
+        options: {
+          never: "Nur auf Klick",
+          live: "Während der Antwort",
+          always: "Immer offen",
+        },
       },
       messageStats: {
         title: "Nachrichtenstatistik",
@@ -154,8 +159,6 @@ export const settings = {
     },
     chat: {
       messagesDescription: "Anzeigeeinstellungen für dieses Gerät.",
-      expandActivityDetail:
-        "Zeige bei jeder Antwort automatisch das Reasoning und die Werkzeugaufrufe an.",
       messageStatsDetail:
         "Datum und Uhrzeit, Token-Zahlen und Generierungsgeschwindigkeit unter Antworten.",
       contextMeterDetail: "Ring für das Kontextfenster in der Chat-Kopfzeile.",
