@@ -63,6 +63,20 @@ fails if it changes; `npm ci` alone does not detect all dependency-flag drift.
 Run `npm ci`, `npm run deps:check`, and the affected workspace checks after
 regeneration.
 
+When a workspace raises a version range, npm can keep the old copy at the root
+and nest the new one under that workspace, so both versions end up installed.
+Try `npm update <package>` first; `npm dedupe` fails with `ERESOLVE` in this
+repository. If the update fails or still leaves two copies, start again from the
+lockfile on `main`. Delete the root `node_modules/<package>` entry, and the
+entries nested under it, for each package you are updating. Then rerun the
+install command: `npm install <package>@<version> -w <workspace>`, or
+`npx expo install` from `apps/mobile`. npm resolves those packages again and
+writes every entry itself. Delete only entries the install resolves again: the
+packages it installs and their dependencies. `npm run deps:lockfile` does not
+add a deleted entry back, so any other package you delete disappears from the
+lockfile. Confirm a single version with `npm ls <package>`, and check that a
+second `npm run deps:lockfile` changes nothing.
+
 `@openuidev/lang-core` reports each install to its vendor from a postinstall
 script: a hash of the Git origin plus OS, Node.js and npm versions. The
 Dockerfile and the CI workflows set `OPENUI_TELEMETRY_DISABLED=1` to stop it.
