@@ -19,6 +19,11 @@ import {
   type ProjectOption,
 } from "@/components/SidebarChatList";
 import { useSidebar } from "@/components/sidebar-context";
+import { ProjectIcon } from "@/components/projects/ProjectIcon";
+import {
+  ProjectAppearancePicker,
+  useProjectAppearanceDraft,
+} from "@/components/projects/ProjectAppearancePicker";
 
 interface ProjectWithChats extends ProjectOption {
   chats: {
@@ -44,6 +49,8 @@ export function SidebarProjects({
   const projectOptions: ProjectOption[] = projects.map((p) => ({
     id: p.id,
     name: p.name,
+    icon: p.icon,
+    color: p.color,
   }));
 
   if (projects.length === 0) return null;
@@ -115,6 +122,7 @@ function ProjectNode({
             active && "bg-sidebar-accent",
           )}
         >
+          <ProjectIcon project={project} />
           <span className="truncate">{project.name}</span>
           {unread > 0 && (
             <span
@@ -174,10 +182,12 @@ export function CreateProjectDialog({
   const createMut = useCreateProject();
   const [name, setName] = useState("");
   const [error, setError] = useState("");
+  const appearance = useProjectAppearanceDraft(name);
 
   function reset() {
     setName("");
     setError("");
+    appearance.reset();
   }
 
   function submit(e: React.FormEvent) {
@@ -188,7 +198,11 @@ export function CreateProjectDialog({
       return;
     }
     createMut.mutate(
-      { name: trimmed },
+      {
+        name: trimmed,
+        icon: appearance.value.icon,
+        color: appearance.value.color,
+      },
       {
         onSuccess: ({ id }) => {
           reset();
@@ -224,7 +238,7 @@ export function CreateProjectDialog({
         />
         <Dialog.Popup
           className={cn(
-            "fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xl border bg-card p-6 shadow-lg outline-none",
+            "fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border bg-card p-6 shadow-lg outline-none",
             motionClasses.dialog,
           )}
         >
@@ -237,14 +251,23 @@ export function CreateProjectDialog({
           <form onSubmit={submit} className="mt-5 space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="project-name">{t("sidebar.projects.createDialog.nameLabel")}</Label>
-              <Input
-                id="project-name"
-                autoFocus
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={t("sidebar.projects.createDialog.namePlaceholder")}
-              />
+              <div className="flex items-center gap-3">
+                <ProjectIcon project={{ id: "", ...appearance.value }} size="lg" />
+                <Input
+                  id="project-name"
+                  autoFocus
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder={t("sidebar.projects.createDialog.namePlaceholder")}
+                />
+              </div>
             </div>
+            <ProjectAppearancePicker
+              name={name}
+              value={appearance.value}
+              onChange={appearance.pick}
+              onAutomatic={appearance.custom ? appearance.reset : undefined}
+            />
             {error && <p className="text-sm text-destructive">{error}</p>}
             <div className="flex items-center justify-end gap-2 border-t pt-4">
               <Button

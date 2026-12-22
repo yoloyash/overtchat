@@ -1,32 +1,62 @@
 import { useTranslation } from "react-i18next";
 import {
-  BottomSheetBackdrop,
   type BottomSheetBackdropProps,
   BottomSheetModal,
+  BottomSheetScrollView,
   BottomSheetTextInput,
-  BottomSheetView,
 } from "@gorhom/bottom-sheet";
+import {
+  type ProjectColorId,
+  type ProjectIconId,
+  resolveProjectAppearance,
+} from "@overtchat/shared";
 import { SheetBackdrop, SheetHandle } from "@/components/ui/SheetChrome";
 import { forwardRef, useCallback, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { useKeyboardState } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  ProjectAppearancePicker,
+  useProjectAppearanceDraft,
+} from "@/components/projects/ProjectAppearancePicker";
+import { ProjectIconTile } from "@/components/projects/ProjectIcon";
+import type { ProjectListItem } from "@/lib/queries/projects";
 import { useTheme } from "@/lib/theme";
 
 export type CreateProjectSheetRef = BottomSheetModal;
 
+export type ProjectDetails = {
+  name: string;
+  icon: ProjectIconId;
+  color: ProjectColorId;
+};
+
+/**
+ * Names a new project and picks its icon and color. Given a project, it edits
+ * that project's name, icon and color instead.
+ */
 export const CreateProjectSheet = forwardRef<
   CreateProjectSheetRef,
   {
+    project?: ProjectListItem;
     submitting: boolean;
-    onSubmit: (name: string) => void;
+    onSubmit: (details: ProjectDetails) => void;
   }
->(function CreateProjectSheet({ submitting, onSubmit }, ref) {
+>(function CreateProjectSheet({ project, submitting, onSubmit }, ref) {
   const { colors, radii, fonts } = useTheme();
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   const keyboardHeight = useKeyboardState((s) => (s.isVisible ? s.height : 0));
   const [name, setName] = useState("");
+  const draft = useProjectAppearanceDraft(name);
 
   const renderBackdrop = useCallback(
     (props: BottomSheetBackdropProps) => (
@@ -42,14 +72,11 @@ export const CreateProjectSheet = forwardRef<
 
   const trimmed = name.trim();
   const canSubmit = trimmed.length > 0 && !submitting;
-
-  function dismiss() {
-    (ref as React.RefObject<BottomSheetModal>)?.current?.dismiss();
-  }
+  const submitLabel = project ? t("common.actions.save") : t("common.actions.create");
 
   function submit() {
     if (!canSubmit) return;
-    onSubmit(trimmed);
+    onSubmit({ name: trimmed, icon: draft.icon, color: draft.color });
   }
 
   const bottomPadding =
@@ -60,8 +87,21 @@ export const CreateProjectSheet = forwardRef<
       handleComponent={SheetHandle}
       ref={ref}
       enableDynamicSizing
+      maxDynamicContentSize={Math.round(height * 0.9)}
       backdropComponent={renderBackdrop}
-      onDismiss={() => setName("")}
+      onAnimate={(from, to) => {
+        // Opening starts from the project as saved, or from a blank name.
+        if (from !== -1 || to < 0) return;
+        if (project) {
+          const saved = resolveProjectAppearance(project);
+          setName(project.name);
+          draft.reset(saved.icon, saved.color);
+        }
+      }}
+      onDismiss={() => {
+        setName("");
+        draft.reset();
+      }}
       backgroundStyle={{
         backgroundColor: colors.popover,
         borderTopLeftRadius: radii.xl,
@@ -69,80 +109,33 @@ export const CreateProjectSheet = forwardRef<
       }}
       handleIndicatorStyle={{ backgroundColor: colors.mutedForeground }}
     >
-      <BottomSheetView style={[styles.body, { paddingBottom: bottomPadding }]}>
-        <Text
-          style={[
-            styles.title,
-            { color: colors.popoverForeground, fontFamily: fonts.serifSemiBold },
-          ]}
-        >
-          {t("sidebar.sections.newProject")}
-        </Text>
-        <Text
-          style={[
-            styles.subtitle,
-            { color: colors.mutedForeground, fontFamily: fonts.sansRegular },
-          ]}
-        >
-          {t("sidebar.projects.createDialog.description")}
-        </Text>
-
-        <BottomSheetTextInput
-          value={name}
-          onChangeText={setName}
-          placeholder={t("sidebar.projects.createDialog.namePlaceholder")}
-          placeholderTextColor={colors.mutedForeground}
-          maxLength={120}
-          autoFocus
-          returnKeyType="done"
-          onSubmitEditing={submit}
-          style={[
-            styles.input,
-            {
-              color: colors.foreground,
-              backgroundColor: colors.muted,
-              borderRadius: radii.md,
-              fontFamily: fonts.sansRegular,
-            },
-          ]}
-        />
-
-        <View style={styles.actions}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t("common.actions.cancel")}
-            onPress={dismiss}
-            style={({ pressed }) => [
-              styles.button,
-              {
-                backgroundColor: "transparent",
-                borderColor: colors.border,
-                borderRadius: radii.md,
-                opacity: pressed ? 0.7 : 1,
-              },
+      <BottomSheetScrollView
+        contentContainerStyle={[styles.body, { paddingBottom: bottomPadding }]}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={styles.header}>
+          <Text
+            accessibilityRole="header"
+            style={[
+              styles.title,
+              { color: colors.popoverForeground, fontFamily: fonts.serifSemiBold },
             ]}
           >
-            <Text
-              style={[
-                styles.buttonText,
-                { color: colors.foreground, fontFamily: fonts.sansSemiBold },
-              ]}
-            >
-              {t("common.actions.cancel")}
-            </Text>
-          </Pressable>
+            {project ? t("projects.appearance.editTitle") : t("sidebar.sections.newProject")}
+          </Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={t("common.actions.create")}
+            accessibilityLabel={submitLabel}
+            accessibilityState={{ disabled: !canSubmit }}
             disabled={!canSubmit}
             onPress={submit}
             style={({ pressed }) => [
               styles.button,
               {
                 backgroundColor: colors.primary,
-                borderColor: "transparent",
                 borderRadius: radii.md,
                 opacity: !canSubmit ? 0.4 : pressed ? 0.85 : 1,
+                transform: [{ scale: pressed ? 0.96 : 1 }],
               },
             ]}
           >
@@ -152,41 +145,86 @@ export const CreateProjectSheet = forwardRef<
               <Text
                 style={[
                   styles.buttonText,
-                  {
-                    color: colors.primaryForeground,
-                    fontFamily: fonts.sansSemiBold,
-                  },
+                  { color: colors.primaryForeground, fontFamily: fonts.sansSemiBold },
                 ]}
               >
-                {t("common.actions.create")}
+                {submitLabel}
               </Text>
             )}
           </Pressable>
         </View>
-      </BottomSheetView>
+        {project ? null : (
+          <Text
+            style={[
+              styles.subtitle,
+              { color: colors.mutedForeground, fontFamily: fonts.sansRegular },
+            ]}
+          >
+            {t("sidebar.projects.createDialog.description")}
+          </Text>
+        )}
+
+        <View style={[styles.preview, { backgroundColor: colors.muted }]}>
+          <ProjectIconTile icon={draft.icon} color={draft.color} size="lg" />
+          <BottomSheetTextInput
+            value={name}
+            onChangeText={setName}
+            placeholder={t("sidebar.projects.createDialog.namePlaceholder")}
+            accessibilityLabel={t("sidebar.projects.createDialog.nameLabel")}
+            placeholderTextColor={colors.mutedForeground}
+            maxLength={120}
+            autoFocus={!project}
+            returnKeyType="done"
+            onSubmitEditing={submit}
+            style={[
+              styles.input,
+              {
+                color: colors.foreground,
+                backgroundColor: colors.popover,
+                borderRadius: radii.md,
+                fontFamily: fonts.sansRegular,
+              },
+            ]}
+          />
+        </View>
+
+        <ProjectAppearancePicker name={name} draft={draft} />
+      </BottomSheetScrollView>
     </BottomSheetModal>
   );
 });
 
 const styles = StyleSheet.create({
-  body: { paddingHorizontal: 16, paddingTop: 4, gap: 10 },
-  title: { fontSize: 18, paddingHorizontal: 4 },
-  subtitle: { fontSize: 13, paddingHorizontal: 4 },
+  body: { paddingHorizontal: 12, paddingTop: 4, gap: 8 },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 4,
+    minHeight: 48,
+  },
+  title: { flex: 1, fontSize: 20 },
+  subtitle: { fontSize: 13, paddingHorizontal: 4, marginTop: -4 },
+  preview: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    borderRadius: 16,
+    padding: 12,
+  },
   input: {
+    flex: 1,
+    minWidth: 0,
     fontSize: 16,
     paddingHorizontal: 12,
     paddingVertical: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "transparent",
-    marginTop: 6,
   },
-  actions: { flexDirection: "row", gap: 8, justifyContent: "flex-end", marginTop: 4 },
   button: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderWidth: StyleSheet.hairlineWidth,
+    minHeight: 40,
     minWidth: 88,
+    paddingHorizontal: 16,
     alignItems: "center",
+    justifyContent: "center",
   },
   buttonText: { fontSize: 14 },
 });

@@ -120,3 +120,46 @@ test("project chats link back to their project", async ({ page }) => {
   await page.waitForURL("**/projects/home-project");
   await expect(page.getByRole("heading", { name: "Launch plan" })).toBeVisible();
 });
+
+test("a project wears the icon and color it was given", async ({ page }) => {
+  await createAccountAndProject(page);
+  const sidebarIcon = (name: string) =>
+    page
+      .getByRole("link", { name, exact: true })
+      .locator("[data-project-icon]");
+
+  // A new project takes the icon that fits its name.
+  await page.getByRole("button", { name: "New project" }).click();
+  const create = page.getByRole("dialog", { name: "New project" });
+  await create.locator("#project-name").fill("Summer trip");
+  await expect(create.getByRole("radio", { name: "Travel" })).toBeChecked();
+  await create.getByRole("button", { name: "Create", exact: true }).click();
+  await page.waitForURL("**/projects/**");
+  await expect(sidebarIcon("Summer trip")).toHaveAttribute(
+    "data-project-icon",
+    "travel",
+  );
+
+  await page.goto("/projects/home-project");
+  await expect(sidebarIcon("Launch plan")).toHaveAttribute(
+    "data-project-icon",
+    "folder",
+  );
+  await page.getByRole("button", { name: "Change icon and color" }).click();
+  const edit = page.getByRole("dialog", { name: "Edit project" });
+  await edit.getByRole("radio", { name: "Blue" }).click();
+  await edit.getByPlaceholder("Search icons").fill("startup");
+  await edit.getByRole("radio", { name: "Launch" }).click();
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(edit).toBeHidden();
+
+  await page.reload();
+  await expect(sidebarIcon("Launch plan")).toHaveAttribute(
+    "data-project-icon",
+    "rocket",
+  );
+  const project = await page.request
+    .get("/api/projects/home-project")
+    .then((response) => response.json());
+  expect(project.project).toMatchObject({ icon: "rocket", color: "blue" });
+});

@@ -5,7 +5,7 @@ import { type ReactNode, useState } from "react";
 import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { Menu } from "@base-ui/react/menu";
 import { Trans, useTranslation } from "react-i18next";
-import { FolderOpen, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { MoreHorizontal, Palette, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { getErrorMessage } from "@/lib/errors";
@@ -17,8 +17,10 @@ import {
   useProject,
   useUpdateProject,
 } from "@/lib/queries/projects";
+import { ProjectAppearanceDialog } from "./ProjectAppearanceDialog";
 import { ProjectChatList } from "./ProjectChatList";
 import { ProjectFilesCard } from "./ProjectFiles";
+import { ProjectIcon } from "./ProjectIcon";
 import { ProjectInstructionsCard, ProjectModelCard } from "./ProjectSettings";
 
 /**
@@ -88,6 +90,7 @@ function ProjectTitle({ project }: { project: ProjectListItem }) {
   const [name, setName] = useState(project.name);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteError, setDeleteError] = useState("");
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
 
   function startRename() {
     setName(project.name);
@@ -128,9 +131,15 @@ function ProjectTitle({ project }: { project: ProjectListItem }) {
 
   return (
     <div className="flex items-center gap-3">
-      <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border bg-muted/50 text-muted-foreground">
-        <FolderOpen className="size-5" />
-      </div>
+      <button
+        type="button"
+        onClick={() => setAppearanceOpen(true)}
+        aria-label={t("projects.appearance.editAppearance")}
+        title={t("projects.appearance.editAppearance")}
+        className="shrink-0 rounded-xl outline-none motion-colors hover:opacity-85 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+      >
+        <ProjectIcon project={project} size="lg" />
+      </button>
       <div className="min-w-0 flex-1">
         {renaming ? (
           <input
@@ -177,7 +186,7 @@ function ProjectTitle({ project }: { project: ProjectListItem }) {
           <Menu.Positioner side="bottom" align="end" sideOffset={6}>
             <Menu.Popup
               className={cn(
-                "z-50 w-44 rounded-lg border bg-popover p-1 text-sm text-popover-foreground shadow-md outline-none",
+                "z-50 w-56 rounded-lg border bg-popover p-1 text-sm text-popover-foreground shadow-md outline-none",
                 motionClasses.popup,
               )}
             >
@@ -187,6 +196,13 @@ function ProjectTitle({ project }: { project: ProjectListItem }) {
               >
                 <Pencil className="size-3.5 shrink-0 text-muted-foreground" />
                 <span>{t("common.actions.rename")}</span>
+              </Menu.Item>
+              <Menu.Item
+                onClick={() => setAppearanceOpen(true)}
+                className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none motion-colors data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground"
+              >
+                <Palette className="size-3.5 shrink-0 text-muted-foreground" />
+                <span>{t("projects.appearance.editAppearance")}</span>
               </Menu.Item>
               <Menu.Item
                 onClick={() => {
@@ -202,6 +218,12 @@ function ProjectTitle({ project }: { project: ProjectListItem }) {
           </Menu.Positioner>
         </Menu.Portal>
       </Menu.Root>
+
+      <ProjectAppearanceDialog
+        project={project}
+        open={appearanceOpen}
+        onOpenChange={setAppearanceOpen}
+      />
 
       <AlertDialog.Root
         open={deleteOpen}

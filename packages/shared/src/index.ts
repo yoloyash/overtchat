@@ -17,6 +17,7 @@ export * from "./memory-tools";
 export * from "./message-parts";
 export * from "./message-quotes";
 export * from "./theme/tokens";
+export * from "./project-appearance";
 export * from "./images";
 export * from "./documents";
 export * from "./html-preview";
