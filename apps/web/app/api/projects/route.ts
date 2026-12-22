@@ -1,4 +1,4 @@
-import type { ProjectColorId, ProjectIconId } from "@overtchat/shared";
+import type { ProjectColorId } from "@overtchat/shared";
 import { auth } from "@/lib/auth/server";
 import {
   createProject,
@@ -35,7 +35,7 @@ export async function POST(req: Request) {
   const row = await createProject(session.user.id, {
     name: body.name,
     instructions: body.instructions ?? null,
-    icon: body.icon as ProjectIconId | null | undefined,
+    icon: body.icon as string | null | undefined,
     color: body.color as ProjectColorId | null | undefined,
   });
   return Response.json({ project: toProjectListItem(row) }, { status: 201 });

@@ -1,4 +1,4 @@
-import type { ProjectColorId, ProjectIconId } from "@overtchat/shared";
+import type { ProjectColorId } from "@overtchat/shared";
 import { i18n } from "@overtchat/shared/i18n";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { authFetch, getApiBase } from "@/lib/api";
@@ -8,10 +8,10 @@ export type ProjectListItem = {
   id: string;
   name: string;
   /**
-   * Null draws the default folder; see `resolveProjectAppearance`. Missing
-   * from servers older than project icons.
+   * A symbol's id or one emoji; null draws the default folder. Missing from
+   * servers older than project icons.
    */
-  icon?: ProjectIconId | null;
+  icon?: string | null;
   /** Null draws a color derived from the project's id. */
   color?: ProjectColorId | null;
   instructions: string | null;
@@ -64,7 +64,7 @@ export function useCreateProject() {
     mutationFn: async (input: {
       name: string;
       instructions?: string | null;
-      icon?: ProjectIconId | null;
+      icon?: string | null;
       color?: ProjectColorId | null;
     }): Promise<ProjectListItem> => {
       const res = await authFetch(`${getApiBase()}/api/projects`, {
@@ -90,7 +90,7 @@ export function useUpdateProject(id: string) {
       name?: string;
       instructions?: string | null;
       defaultModelId?: string | null;
-      icon?: ProjectIconId | null;
+      icon?: string | null;
       color?: ProjectColorId | null;
     }): Promise<ProjectListItem> => {
       const res = await authFetch(`${getApiBase()}/api/projects/${id}`, {

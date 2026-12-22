@@ -1,70 +1,17 @@
+import { PROJECT_ICON_PATHS } from "./project-icons";
 import { foldText, textHasWord, textMatchWords } from "./text-match";
 import { ACCENT_OPTIONS, type AccentId } from "./theme/tokens";
 
-/**
- * The symbols a project can wear. Each client maps an id to its own icon set
- * (Ionicons on mobile, Lucide on the web), so the ids name the meaning, not a
- * glyph. Saved projects keep their id, so an id is never renamed or removed.
- */
-export const PROJECT_ICON_IDS = [
-  "folder",
-  "briefcase",
-  "home",
-  "code",
-  "terminal",
-  "server",
-  "chip",
-  "book",
-  "school",
-  "library",
-  "flask",
-  "idea",
-  "rocket",
-  "sparkles",
-  "chat",
-  "mail",
-  "calendar",
-  "cart",
-  "money",
-  "wallet",
-  "heart",
-  "health",
-  "fitness",
-  "food",
-  "coffee",
-  "travel",
-  "car",
-  "bike",
-  "map",
-  "nature",
-  "pet",
-  "music",
-  "camera",
-  "film",
-  "game",
-  "palette",
-  "brush",
-  "tools",
-  "build",
-  "globe",
-  "team",
-  "person",
-  "document",
-  "news",
-  "analytics",
-  "chart",
-  "trophy",
-  "gift",
-  "security",
-  "key",
-  "cloud",
-  "energy",
-  "space",
-  "medical",
-  "climate",
-] as const;
+export { PROJECT_ICON_PATHS };
 
-export type ProjectIconId = (typeof PROJECT_ICON_IDS)[number];
+/**
+ * A symbol a project can wear. Both clients draw it from the same path in
+ * `PROJECT_ICON_PATHS`. Saved projects keep their id, so an id is never
+ * renamed or removed.
+ */
+export type ProjectIconId = keyof typeof PROJECT_ICON_PATHS;
+
+export const PROJECT_ICON_IDS = Object.keys(PROJECT_ICON_PATHS) as ProjectIconId[];
 
 /** A project's color is one of the accent colors, which suit light and dark. */
 export type ProjectColorId = AccentId;
@@ -76,11 +23,48 @@ export const PROJECT_COLOR_IDS: readonly ProjectColorId[] = ACCENT_OPTIONS.map(
 /** The symbol of a project that has none of its own. */
 export const DEFAULT_PROJECT_ICON: ProjectIconId = "folder";
 
+/** Emoji offered before the person types their own. */
+export const PROJECT_EMOJI_CHOICES = [
+  "👨‍👩‍👧", "👶", "🧒", "❤️", "🏠", "🐷", "💰", "🎂",
+  "🎁", "🎄", "🐶", "🐱", "🌱", "🌻", "✈️", "🏖️",
+  "🚗", "🚲", "⛰️", "🏕️", "🍳", "☕", "🛒", "🍷",
+  "💼", "🎓", "📚", "✏️", "💡", "🚀", "🎯", "🏆",
+  "🏋️", "⚽", "🧘", "💊", "🎵", "📷", "🎮", "🎨",
+  "🔧", "🖥️", "🤖", "🔒", "☁️", "⚡", "🌍", "📅",
+] as const;
+
+/**
+ * One emoji as a person sees it: a pictograph with its presentation and skin
+ * tone, joined ones such as a family, a flag, or a keycap.
+ */
+const EMOJI_SOURCE =
+  "\\p{Regional_Indicator}{2}" +
+  "|[#*0-9]\\uFE0F?\\u20E3" +
+  "|\\p{Extended_Pictographic}(?:\\uFE0F|\\p{Emoji_Modifier})?" +
+  "(?:\\u200D\\p{Extended_Pictographic}(?:\\uFE0F|\\p{Emoji_Modifier})?)*";
+const ONE_EMOJI = new RegExp(`^(?:${EMOJI_SOURCE})$`, "u");
+const ANY_EMOJI = new RegExp(EMOJI_SOURCE, "gu");
+
+export function isProjectEmoji(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 32 && ONE_EMOJI.test(value);
+}
+
+/** The last emoji in what was typed or pasted, or null when there is none. */
+export function lastProjectEmoji(text: string): string | null {
+  const found = text.match(ANY_EMOJI);
+  return found ? found[found.length - 1]! : null;
+}
+
 export function isProjectIconId(value: unknown): value is ProjectIconId {
   return (
     typeof value === "string" &&
-    (PROJECT_ICON_IDS as readonly string[]).includes(value)
+    Object.prototype.hasOwnProperty.call(PROJECT_ICON_PATHS, value)
   );
+}
+
+/** What a project's `icon` may hold: a symbol's id or one emoji. */
+export function isProjectIcon(value: unknown): value is string {
+  return isProjectIconId(value) || isProjectEmoji(value);
 }
 
 export function isProjectColorId(value: unknown): value is ProjectColorId {
@@ -104,14 +88,26 @@ export function autoProjectColor(seed: string): ProjectColorId {
   return AUTO_COLORS[hash % AUTO_COLORS.length]!;
 }
 
+/** What a project's tile shows: one of the symbols, or an emoji. */
+export type ProjectGlyph =
+  | { kind: "symbol"; id: ProjectIconId }
+  | { kind: "emoji"; emoji: string };
+
+/** The glyph a saved `icon` stands for; anything unknown draws the folder. */
+export function projectGlyph(icon: string | null | undefined): ProjectGlyph {
+  if (isProjectIconId(icon)) return { kind: "symbol", id: icon };
+  if (isProjectEmoji(icon)) return { kind: "emoji", emoji: icon };
+  return { kind: "symbol", id: DEFAULT_PROJECT_ICON };
+}
+
 /** What a project is drawn with: its own choices, or the defaults for it. */
 export function resolveProjectAppearance(project: {
   id: string;
   icon?: string | null;
   color?: string | null;
-}): { icon: ProjectIconId; color: ProjectColorId } {
+}): { icon: string; color: ProjectColorId } {
   return {
-    icon: isProjectIconId(project.icon) ? project.icon : DEFAULT_PROJECT_ICON,
+    icon: isProjectIcon(project.icon) ? project.icon : DEFAULT_PROJECT_ICON,
     color: isProjectColorId(project.color)
       ? project.color
       : autoProjectColor(project.id),
@@ -119,7 +115,7 @@ export function resolveProjectAppearance(project: {
 }
 
 /**
- * The words an icon is found by, in the reader's language: its name and the
+ * The words a symbol is found by, in the reader's language: its name and the
  * comma-separated terms the catalog gives it.
  */
 export type ProjectIconTerms = (id: ProjectIconId) => {
@@ -135,8 +131,8 @@ function termsOf(id: ProjectIconId, terms: ProjectIconTerms): string[] {
 }
 
 /**
- * The icons a search box finds: every word of the query must match one. The
- * English id counts as a term too, so "rocket" finds the launch icon.
+ * The symbols a search box finds: every word of the query must match one. The
+ * English id counts as a term too, so "piggy" finds the piggy bank.
  */
 export function searchProjectIcons(
   query: string,
@@ -153,7 +149,7 @@ export function searchProjectIcons(
 const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
 
 /**
- * Icons that fit a project's name, best first. A term fits when the name
+ * Symbols that fit a project's name, best first. A term fits when the name
  * contains it ("Homeserver" holds "server"), or when a word of the name
  * begins it ("Reis" for "Reise").
  */

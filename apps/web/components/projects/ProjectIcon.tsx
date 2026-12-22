@@ -1,148 +1,60 @@
 "use client";
 
-import {
-  Banknote,
-  Bike,
-  BookOpen,
-  Briefcase,
-  BriefcaseMedical,
-  Brush,
-  Calendar,
-  Camera,
-  Car,
-  ChartColumn,
-  ChartLine,
-  Cloud,
-  CodeXml,
-  Coffee,
-  Cpu,
-  Dumbbell,
-  FileText,
-  Film,
-  FlaskConical,
-  Folder,
-  Gamepad2,
-  Gift,
-  Globe,
-  GraduationCap,
-  Hammer,
-  Heart,
-  HeartPulse,
-  House,
-  KeyRound,
-  Leaf,
-  Library,
-  Lightbulb,
-  type LucideIcon,
-  Mail,
-  // Not to shadow the global Map.
-  Map as MapGlyph,
-  MessagesSquare,
-  Music,
-  Newspaper,
-  Orbit,
-  Palette,
-  PawPrint,
-  Plane,
-  Rocket,
-  Server,
-  ShieldCheck,
-  ShoppingCart,
-  Sparkles,
-  SquareTerminal,
-  Thermometer,
-  Trophy,
-  User,
-  Users,
-  Utensils,
-  Wallet,
-  Wrench,
-  Zap,
-} from "lucide-react";
+import type { CSSProperties } from "react";
 import {
   ACCENT_OPTIONS,
+  PROJECT_ICON_PATHS,
   type ProjectColorId,
   type ProjectIconId,
+  projectGlyph,
   resolveProjectAppearance,
 } from "@overtchat/shared";
 import { cn } from "@/lib/utils";
 
-/** The Lucide glyph for each project icon id. */
-export const PROJECT_ICONS: Record<ProjectIconId, LucideIcon> = {
-  folder: Folder,
-  briefcase: Briefcase,
-  home: House,
-  code: CodeXml,
-  terminal: SquareTerminal,
-  server: Server,
-  chip: Cpu,
-  book: BookOpen,
-  school: GraduationCap,
-  library: Library,
-  flask: FlaskConical,
-  idea: Lightbulb,
-  rocket: Rocket,
-  sparkles: Sparkles,
-  chat: MessagesSquare,
-  mail: Mail,
-  calendar: Calendar,
-  cart: ShoppingCart,
-  money: Banknote,
-  wallet: Wallet,
-  heart: Heart,
-  health: HeartPulse,
-  fitness: Dumbbell,
-  food: Utensils,
-  coffee: Coffee,
-  travel: Plane,
-  car: Car,
-  bike: Bike,
-  map: MapGlyph,
-  nature: Leaf,
-  pet: PawPrint,
-  music: Music,
-  camera: Camera,
-  film: Film,
-  game: Gamepad2,
-  palette: Palette,
-  brush: Brush,
-  tools: Wrench,
-  build: Hammer,
-  globe: Globe,
-  team: Users,
-  person: User,
-  document: FileText,
-  news: Newspaper,
-  analytics: ChartLine,
-  chart: ChartColumn,
-  trophy: Trophy,
-  gift: Gift,
-  security: ShieldCheck,
-  key: KeyRound,
-  cloud: Cloud,
-  energy: Zap,
-  space: Orbit,
-  medical: BriefcaseMedical,
-  climate: Thermometer,
-};
-
-/** The CSS color a project's tile is filled with. */
+/** The CSS color a project is drawn in. */
 export function projectSwatch(color: ProjectColorId): string {
   return ACCENT_OPTIONS.find((option) => option.id === color)!.swatch;
 }
 
+/** Sets the color that `projectTint` draws with, for an element and its children. */
+export function projectColorStyle(color: ProjectColorId): CSSProperties {
+  return { "--project-color": projectSwatch(color) } as CSSProperties;
+}
+
+/**
+ * The soft look of a project: its color faintly behind, and in full on the
+ * symbol, lightened in the dark theme so it stands out.
+ */
+export const projectTint =
+  "bg-[color-mix(in_oklab,var(--project-color)_18%,transparent)] text-[color:var(--project-color)] dark:bg-[color-mix(in_oklab,var(--project-color)_28%,transparent)] dark:text-[color-mix(in_oklab,var(--project-color)_65%,white)]";
+
+/** One of the filled project symbols, in the current text color. */
+export function ProjectSymbol({
+  id,
+  className,
+}: {
+  id: ProjectIconId;
+  className?: string;
+}) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className={className}>
+      <path d={PROJECT_ICON_PATHS[id]} fill="currentColor" />
+    </svg>
+  );
+}
+
 const SIZES = {
   // A sidebar row or menu item.
-  sm: { tile: "size-5 rounded-md", glyph: "size-3" },
+  sm: { tile: "size-5 rounded-md", symbol: "size-3.5", emoji: "text-[0.8rem]" },
   // A list row.
-  md: { tile: "size-7 rounded-lg", glyph: "size-4" },
+  md: { tile: "size-7 rounded-lg", symbol: "size-[18px]", emoji: "text-[1.1rem]" },
   // A page header or a preview.
-  lg: { tile: "size-10 rounded-xl", glyph: "size-5" },
+  lg: { tile: "size-10 rounded-xl", symbol: "size-6", emoji: "text-2xl" },
 } as const;
 
 /**
- * A project's symbol on its color. Decorative: the project's name always
- * stands beside it.
+ * A project's symbol or emoji on its color. Decorative: the project's name
+ * always stands beside it.
  */
 export function ProjectIcon({
   project,
@@ -154,19 +66,24 @@ export function ProjectIcon({
   className?: string;
 }) {
   const { icon, color } = resolveProjectAppearance(project);
-  const Glyph = PROJECT_ICONS[icon];
+  const glyph = projectGlyph(icon);
   return (
     <span
       aria-hidden="true"
       data-project-icon={icon}
       className={cn(
-        "flex shrink-0 items-center justify-center text-white",
+        "flex shrink-0 items-center justify-center overflow-hidden",
+        projectTint,
         SIZES[size].tile,
         className,
       )}
-      style={{ backgroundColor: projectSwatch(color) }}
+      style={projectColorStyle(color)}
     >
-      <Glyph className={SIZES[size].glyph} strokeWidth={2} />
+      {glyph.kind === "symbol" ? (
+        <ProjectSymbol id={glyph.id} className={SIZES[size].symbol} />
+      ) : (
+        <span className={cn("leading-none", SIZES[size].emoji)}>{glyph.emoji}</span>
+      )}
     </span>
   );
 }

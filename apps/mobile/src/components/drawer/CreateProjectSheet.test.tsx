@@ -12,6 +12,10 @@ vi.mock("@expo/vector-icons", () => ({
   Ionicons: ({ name }: { name: string }) => <i data-icon={name} />,
 }));
 vi.mock("expo-haptics", () => ({ selectionAsync: async () => {} }));
+vi.mock("react-native-svg", () => ({
+  default: ({ children }: { children?: ReactNode }) => <svg>{children}</svg>,
+  Path: ({ d }: { d: string }) => <path d={d} />,
+}));
 vi.mock("expo-localization", () => ({
   getLocales: () => [{ languageTag: "en-US" }],
   useLocales: () => [{ languageTag: "en-US" }],
@@ -49,6 +53,7 @@ vi.mock("@/lib/theme", () => ({
       primaryForeground: "#000",
     },
     radii: { md: 10, lg: 12, xl: 16 },
+    scheme: "dark",
     fonts: {
       sansRegular: "System",
       sansMedium: "System",
@@ -285,4 +290,35 @@ it("draws a project saved before icons with the folder and its own color", async
   expect(checked("icon")).toEqual(["Folder"]);
   const auto = autoProjectColor("old");
   expect(checked("color")).toEqual([COLORS[["olive", "green", "teal", "blue", "violet", "rose", "amber", "neutral"].indexOf(auto)]]);
+});
+
+it("takes an emoji from the grid or from what is typed", async () => {
+  await open();
+  await type("Name", "Urlaub");
+  await click(buttonWithText("Emoji"));
+  await click(button("🐷"));
+  expect(checked("icon")).toEqual(["🐷"]);
+  // The keyboard's emoji, even after other text, becomes the icon.
+  await type("Your own emoji", "ok 🦄");
+  expect(checked("icon")).toEqual([]);
+  await type("Your own emoji", "no emoji here");
+  await click(button("Create"));
+  expect(submitted).toEqual([
+    { name: "Urlaub", icon: "🦄", color: autoProjectColor("Urlaub") },
+  ]);
+});
+
+it("opens a project with an emoji on the emoji choices", async () => {
+  await open({
+    id: "p2",
+    name: "Beach",
+    icon: "🏖️",
+    color: "teal",
+    instructions: null,
+    defaultModelId: null,
+    updatedAt: 0,
+  });
+  expect(checked("icon")).toEqual(["🏖️"]);
+  await click(buttonWithText("Automatic"));
+  expect(checked("icon")).toEqual(["Beach"]);
 });

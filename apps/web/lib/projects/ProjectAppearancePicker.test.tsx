@@ -5,6 +5,7 @@ import { I18nextProvider } from "react-i18next";
 import { i18n } from "@overtchat/shared/i18n";
 import { autoProjectColor } from "@overtchat/shared";
 import {
+  type ProjectAppearance,
   ProjectAppearancePicker,
   useProjectAppearanceDraft,
 } from "@/components/projects/ProjectAppearancePicker";
@@ -35,29 +36,57 @@ const { window } = await vi.hoisted(async () => {
 });
 
 // The create dialog's wiring: the look follows the name until picked by hand.
-function Harness({ name }: { name: string }) {
-  const draft = useProjectAppearanceDraft(name);
+function Harness({
+  name,
+  initial,
+}: {
+  name: string;
+  initial?: ProjectAppearance;
+}) {
+  const draft = useProjectAppearanceDraft(name, initial);
   return (
-    <ProjectAppearancePicker
-      name={name}
-      value={draft.value}
-      onChange={draft.pick}
-      onAutomatic={draft.custom ? draft.reset : undefined}
-    />
+    <>
+      <output data-icon={draft.value.icon} />
+      <ProjectAppearancePicker
+        name={name}
+        value={draft.value}
+        onChange={draft.pick}
+        onAutomatic={draft.custom ? draft.reset : undefined}
+      />
+    </>
   );
 }
 
 let root: Root;
 let container: HTMLElement;
 
-async function render(name: string) {
+async function render(name: string, initial?: ProjectAppearance) {
   await act(async () =>
     root.render(
       <I18nextProvider i18n={i18n}>
-        <Harness name={name} />
+        <Harness name={name} initial={initial} />
       </I18nextProvider>,
     ),
   );
+}
+
+/** The icon the draft holds, whichever tab is showing. */
+function icon() {
+  return container.querySelector("output")!.getAttribute("data-icon");
+}
+
+function activeTab() {
+  return container
+    .querySelector('[role="tab"][aria-selected="true"]')
+    ?.textContent;
+}
+
+function tab(name: string) {
+  const found = [...container.querySelectorAll('[role="tab"]')].find(
+    (element) => element.textContent === name,
+  );
+  if (!found) throw new Error(`No tab ${name}`);
+  return found as HTMLElement;
 }
 
 function groups() {
@@ -90,16 +119,18 @@ async function click(element: HTMLElement) {
 }
 
 async function search(query: string) {
-  const input = container.querySelector(
-    'input[type="search"]',
-  ) as HTMLInputElement;
+  await type('input[type="search"]', query);
+}
+
+async function type(selector: string, text: string) {
+  const input = container.querySelector(selector) as HTMLInputElement;
   // React tracks the value it set, so the change goes through the prototype.
   const setter = Object.getOwnPropertyDescriptor(
     Object.getPrototypeOf(input),
     "value",
   )!.set!;
   await act(async () => {
-    setter.call(input, query);
+    setter.call(input, text);
     input.dispatchEvent(new window.Event("input", { bubbles: true }));
   });
 }
@@ -121,9 +152,9 @@ it("follows the name until an icon or color is picked by hand", async () => {
   expect(checked(groups().icons)).toBe("Folder");
   expect(automaticButton()).toBeUndefined();
 
-  await render("Summer trip");
-  expect(checked(groups().icons)).toBe("Travel");
-  const tripColor = autoProjectColor("Summer trip");
+  await render("Dog walks");
+  expect(checked(groups().icons)).toBe("Dog");
+  const tripColor = autoProjectColor("Dog walks");
   expect(checked(groups().colors)).toBe(i18n.t(`accent.${tripColor}`));
   expect(automaticButton()).toBeUndefined();
 
@@ -182,4 +213,40 @@ it("searches icons by their terms and says when none is found", async () => {
   await search("zzzz");
   expect(groups().icons).toBeUndefined();
   expect(container.textContent).toContain("No icon found");
+});
+
+it("takes an emoji from the grid or from what is typed", async () => {
+  await render("Dog walks");
+  expect(activeTab()).toBe("Symbols");
+  await click(tab("Emoji"));
+  expect(activeTab()).toBe("Emoji");
+
+  await click(byLabel("🐶", groups().icons));
+  expect(icon()).toBe("🐶");
+  expect(checked(groups().icons)).toBe("🐶");
+  expect(automaticButton()).toBeDefined();
+
+  // The last emoji of pasted text is the one taken.
+  const field = 'input[aria-label="Your own emoji"]';
+  await type(field, "beach 🏖️ party 🎉");
+  expect(icon()).toBe("🎉");
+  expect((container.querySelector(field) as HTMLInputElement).value).toBe("🎉");
+  expect(checked(groups().icons)).toBeUndefined();
+
+  // Text without an emoji changes nothing.
+  await type(field, "abc");
+  expect(icon()).toBe("🎉");
+
+  // Automatic goes back to the symbol that fits the name.
+  await click(automaticButton()!);
+  expect(icon()).toBe("dog");
+  expect(activeTab()).toBe("Symbols");
+  expect(checked(groups().icons)).toBe("Dog");
+});
+
+it("opens on the emoji tab for a project that wears one", async () => {
+  await render("Holidays", { icon: "🏖️", color: "amber" });
+  expect(activeTab()).toBe("Emoji");
+  expect(checked(groups().icons)).toBe("🏖️");
+  expect(checked(groups().colors)).toBe("Amber");
 });

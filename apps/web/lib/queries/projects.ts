@@ -8,14 +8,14 @@ import {
 } from "@tanstack/react-query";
 import { chatKeys, projectKeys, scheduledTaskKeys } from "@/lib/queries/keys";
 import { apiUrl } from "@/lib/api-url";
-import type { ProjectColorId, ProjectIconId } from "@overtchat/shared";
+import type { ProjectColorId } from "@overtchat/shared";
 
 
 export type ProjectListItem = {
   id: string;
   name: string;
-  /** Null draws the default folder; see `resolveProjectAppearance`. */
-  icon: ProjectIconId | null;
+  /** A symbol's id or one emoji; null draws the default folder. */
+  icon: string | null;
   /** Null draws a color derived from the project's id. */
   color: ProjectColorId | null;
   instructions: string | null;
@@ -75,7 +75,7 @@ export function useCreateProject() {
     mutationFn: async (input: {
       name: string;
       instructions?: string | null;
-      icon?: ProjectIconId | null;
+      icon?: string | null;
       color?: ProjectColorId | null;
     }): Promise<ProjectListItem> => {
       const r = await fetch(apiUrl("/api/projects"), {
@@ -101,7 +101,7 @@ export function useUpdateProject(id: string) {
       name?: string;
       instructions?: string | null;
       defaultModelId?: string | null;
-      icon?: ProjectIconId | null;
+      icon?: string | null;
       color?: ProjectColorId | null;
     }): Promise<ProjectListItem> => {
       const r = await fetch(apiUrl(`/api/projects/${id}`), {

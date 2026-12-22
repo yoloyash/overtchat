@@ -7,7 +7,6 @@ import {
 } from "@gorhom/bottom-sheet";
 import {
   type ProjectColorId,
-  type ProjectIconId,
   resolveProjectAppearance,
 } from "@overtchat/shared";
 import { SheetBackdrop, SheetHandle } from "@/components/ui/SheetChrome";
@@ -34,7 +33,8 @@ export type CreateProjectSheetRef = BottomSheetModal;
 
 export type ProjectDetails = {
   name: string;
-  icon: ProjectIconId;
+  /** A symbol's id or one emoji. */
+  icon: string;
   color: ProjectColorId;
 };
 
@@ -56,6 +56,8 @@ export const CreateProjectSheet = forwardRef<
   const { height } = useWindowDimensions();
   const keyboardHeight = useKeyboardState((s) => (s.isVisible ? s.height : 0));
   const [name, setName] = useState("");
+  // Each opening draws the picker afresh, on the tab that fits the icon.
+  const [opening, setOpening] = useState(0);
   const draft = useProjectAppearanceDraft(name);
 
   const renderBackdrop = useCallback(
@@ -92,6 +94,7 @@ export const CreateProjectSheet = forwardRef<
       onAnimate={(from, to) => {
         // Opening starts from the project as saved, or from a blank name.
         if (from !== -1 || to < 0) return;
+        setOpening((count) => count + 1);
         if (project) {
           const saved = resolveProjectAppearance(project);
           setName(project.name);
@@ -188,7 +191,7 @@ export const CreateProjectSheet = forwardRef<
           />
         </View>
 
-        <ProjectAppearancePicker name={name} draft={draft} />
+        <ProjectAppearancePicker key={opening} name={name} draft={draft} />
       </BottomSheetScrollView>
     </BottomSheetModal>
   );

@@ -1,4 +1,4 @@
-import type { ProjectColorId, ProjectIconId } from "@overtchat/shared";
+import type { ProjectColorId } from "@overtchat/shared";
 import { auth } from "@/lib/auth/server";
 import {
   deleteProject,
@@ -49,7 +49,7 @@ export async function PATCH(
   if (appearance) return Response.json({ error: appearance }, { status: 400 });
   const row = await updateProject(id, session.user.id, {
     ...body,
-    icon: body.icon as ProjectIconId | null | undefined,
+    icon: body.icon as string | null | undefined,
     color: body.color as ProjectColorId | null | undefined,
   });
   if (row === "model-unavailable") {

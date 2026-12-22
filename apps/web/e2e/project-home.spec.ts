@@ -131,13 +131,13 @@ test("a project wears the icon and color it was given", async ({ page }) => {
   // A new project takes the icon that fits its name.
   await page.getByRole("button", { name: "New project" }).click();
   const create = page.getByRole("dialog", { name: "New project" });
-  await create.locator("#project-name").fill("Summer trip");
-  await expect(create.getByRole("radio", { name: "Travel" })).toBeChecked();
+  await create.locator("#project-name").fill("Dog walks");
+  await expect(create.getByRole("radio", { name: "Dog" })).toBeChecked();
   await create.getByRole("button", { name: "Create", exact: true }).click();
   await page.waitForURL("**/projects/**");
-  await expect(sidebarIcon("Summer trip")).toHaveAttribute(
+  await expect(sidebarIcon("Dog walks")).toHaveAttribute(
     "data-project-icon",
-    "travel",
+    "dog",
   );
 
   await page.goto("/projects/home-project");
@@ -162,4 +162,31 @@ test("a project wears the icon and color it was given", async ({ page }) => {
     .get("/api/projects/home-project")
     .then((response) => response.json());
   expect(project.project).toMatchObject({ icon: "rocket", color: "blue" });
+
+  // An emoji of one's own takes the place of the symbol.
+  await page.getByRole("button", { name: "Change icon and color" }).click();
+  await expect(edit.getByRole("tab", { name: "Symbols" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await edit.getByRole("tab", { name: "Emoji" }).click();
+  await edit.getByRole("textbox", { name: "Your own emoji" }).fill("🏖️");
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(edit).toBeHidden();
+
+  await page.reload();
+  await expect(sidebarIcon("Launch plan")).toHaveAttribute(
+    "data-project-icon",
+    "🏖️",
+  );
+  await page.getByRole("button", { name: "Change icon and color" }).click();
+  await expect(edit.getByRole("tab", { name: "Emoji" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(edit.getByRole("radio", { name: "🏖️" })).toBeChecked();
+  const withEmoji = await page.request
+    .get("/api/projects/home-project")
+    .then((response) => response.json());
+  expect(withEmoji.project).toMatchObject({ icon: "🏖️", color: "blue" });
 });

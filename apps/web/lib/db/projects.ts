@@ -2,9 +2,8 @@ import "server-only";
 import { and, desc, eq } from "drizzle-orm";
 import {
   isProjectColorId,
-  isProjectIconId,
+  isProjectIcon,
   type ProjectColorId,
-  type ProjectIconId,
 } from "@overtchat/shared";
 import { db } from "@/lib/db/client";
 import { isSelectableChatModel } from "@/lib/db/modelPreferences";
@@ -17,7 +16,7 @@ export function toProjectListItem(row: ProjectRow): ProjectListItem {
   return {
     id: row.id,
     name: row.name,
-    icon: isProjectIconId(row.icon) ? row.icon : null,
+    icon: isProjectIcon(row.icon) ? row.icon : null,
     color: isProjectColorId(row.color) ? row.color : null,
     instructions: row.instructions,
     defaultModelId: row.defaultModelConfigId,
@@ -47,13 +46,14 @@ export async function getProject(
 
 /**
  * Why a request's icon or color cannot be saved, or null when it can. Each may
- * be left out, set to null for the default, or set to a known id.
+ * be left out or set to null for the default; an icon is a symbol's id or one
+ * emoji, a color an accent id.
  */
 export function invalidProjectAppearance(body: {
   icon?: unknown;
   color?: unknown;
 }): string | null {
-  if (body.icon != null && !isProjectIconId(body.icon)) return "Invalid icon";
+  if (body.icon != null && !isProjectIcon(body.icon)) return "Invalid icon";
   if (body.color != null && !isProjectColorId(body.color)) return "Invalid color";
   return null;
 }
@@ -69,7 +69,7 @@ export async function createProject(
   input: {
     name: string;
     instructions?: string | null;
-    icon?: ProjectIconId | null;
+    icon?: string | null;
     color?: ProjectColorId | null;
   },
 ): Promise<ProjectRow> {
@@ -100,7 +100,7 @@ export async function updateProject(
     name?: string;
     instructions?: string | null;
     defaultModelId?: string | null;
-    icon?: ProjectIconId | null;
+    icon?: string | null;
     color?: ProjectColorId | null;
   },
 ): Promise<ProjectRow | null | "model-unavailable"> {

@@ -109,7 +109,13 @@ it("saves, reports, and clears a project's icon and color", async () => {
   await updateProject(created.id, "a", { name: "Renamed" });
   expect(await getProject(created.id, "a")).toMatchObject({ icon: "server", color: "blue" });
 
-  await updateProject(created.id, "a", { icon: null, color: "rose" });
+  await updateProject(created.id, "a", { icon: "👨‍👩‍👧", color: "rose" });
+  expect(toProjectListItem((await getProject(created.id, "a"))!)).toMatchObject({
+    icon: "👨‍👩‍👧",
+    color: "rose",
+  });
+
+  await updateProject(created.id, "a", { icon: null });
   expect(await getProject(created.id, "a")).toMatchObject({ icon: null, color: "rose" });
 });
 
@@ -123,6 +129,8 @@ it("accepts only known icons and colors", () => {
   expect(invalidProjectAppearance({})).toBeNull();
   expect(invalidProjectAppearance({ icon: null, color: null })).toBeNull();
   expect(invalidProjectAppearance({ icon: "travel", color: "amber" })).toBeNull();
+  expect(invalidProjectAppearance({ icon: "🐷" })).toBeNull();
+  expect(invalidProjectAppearance({ icon: "🐷🐶" })).toBe("Invalid icon");
   expect(invalidProjectAppearance({ icon: "airplane-outline" })).toBe("Invalid icon");
   expect(invalidProjectAppearance({ icon: 3 })).toBe("Invalid icon");
   expect(invalidProjectAppearance({ color: "#4081d2" })).toBe("Invalid color");
