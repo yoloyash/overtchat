@@ -124,13 +124,30 @@ export function resolveContextBudget(
     contextWindow - reservedOutputTokens - safetyMargin,
     capabilities?.maxInputTokens ?? Infinity,
   );
+  // Reasoning models spend output tokens on thoughts before writing the
+  // summary. Reserve enough for both; a cap only has to keep the request inside
+  // the window, not match the summary's target length.
   const summaryOutputTokens = Math.max(
     1,
     Math.min(
-      4096,
+      32768,
       Math.floor(contextWindow / 4),
       capabilities?.maxOutputTokens ?? Infinity,
     ),
   );
-  return { reservedOutputTokens, summaryOutputTokens, inputTokens, safetyMargin };
+  const summaryInputTokens = Math.max(
+    0,
+    Math.min(
+      Math.floor(contextWindow * 0.8),
+      contextWindow - summaryOutputTokens - safetyMargin,
+      capabilities?.maxInputTokens ?? Infinity,
+    ),
+  );
+  return {
+    reservedOutputTokens,
+    summaryOutputTokens,
+    summaryInputTokens,
+    inputTokens,
+    safetyMargin,
+  };
 }

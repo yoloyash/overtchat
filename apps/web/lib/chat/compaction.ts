@@ -31,6 +31,8 @@ export class ChatContextManager {
     private readonly options: {
       inputTokens: number;
       summaryOutputTokens: number;
+      /** Input budget of the model that writes summaries, when it differs. */
+      summaryInputTokens?: number;
       instructionTokens: number;
       userMessageIds: string[];
       summary?: string;
@@ -82,15 +84,17 @@ export class ChatContextManager {
     previous = "",
     limit = 2048,
   ): Promise<string> {
-    const maxOutputTokens = Math.min(4096, this.options.summaryOutputTokens);
+    const maxOutputTokens = Math.max(1, this.options.summaryOutputTokens);
+    const summaryInputTokens =
+      this.options.summaryInputTokens ?? this.options.inputTokens;
     const summaryLimit = Math.max(
       64,
-      Math.min(limit, 2048, Math.floor(this.options.inputTokens / 8)),
+      Math.min(limit, 2048, Math.floor(summaryInputTokens / 8)),
     );
     // Summarization has its own bounded prompt. Chunk already-overflowing history
     // instead of submitting the same oversized prompt to the summarizer.
     const chunkTokens =
-      Math.floor(this.options.inputTokens / this.calibration) -
+      Math.floor(summaryInputTokens / this.calibration) -
       countTextTokens(SUMMARY_INSTRUCTIONS) -
       summaryLimit -
       256;

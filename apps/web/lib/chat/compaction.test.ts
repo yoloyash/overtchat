@@ -57,11 +57,13 @@ describe("automatic chat compaction", () => {
   it("reserves actual output and headroom for 131072, small windows, and provider input/output limits", () => {
     expect(resolveContextBudget(131072)).toEqual({
       reservedOutputTokens: 13107,
-      summaryOutputTokens: 4096,
+      summaryOutputTokens: 32768,
+      summaryInputTokens: 85196,
       safetyMargin: 13108,
       inputTokens: 104857,
     });
     expect(resolveContextBudget(4096).summaryOutputTokens).toBe(1024);
+    expect(resolveContextBudget(4096).summaryInputTokens).toBe(2662);
     expect(
       resolveContextBudget(131072, {
         maxOutputTokens: 2048,
@@ -150,6 +152,22 @@ describe("automatic chat compaction", () => {
         options.instructionTokens,
       ),
     ).toBeLessThan(options.inputTokens);
+  });
+
+  it("chunks summaries to the summary model's smaller input budget", async () => {
+    const { manager, options } = setup({
+      inputTokens: 6000,
+      summaryInputTokens: 1800,
+    });
+    const result = await manager.prepare([
+      user("Remember ORCHID-47. " + large),
+      assistant("Understood"),
+      user("What is the launch code?"),
+    ]);
+    expect(result.at(-1)).toEqual(user("What is the launch code?"));
+    expect(vi.mocked(options.summarize).mock.calls.length).toBeGreaterThan(1);
+    for (const [call] of vi.mocked(options.summarize).mock.calls)
+      expect(countTextTokens(call.prompt)).toBeLessThanOrEqual(1800);
   });
 
   it("reuses a checkpoint and compacts it again when subsequent turns grow", async () => {
