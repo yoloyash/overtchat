@@ -861,6 +861,9 @@ export const chat: Translation["chat"] = {
       searchThisMessage: "Rechercher pour ce message",
       renderInteractiveUI: "Afficher une interface interactive pour ce message",
       files: "Fichiers",
+      forThisMessage: "Pour ce message",
+      mcpAllOff: "Tout désactiver",
+      mcpAllOn: "Tout activer",
     },
     attachment: {
       preview: "Aperçu de {{name}}",

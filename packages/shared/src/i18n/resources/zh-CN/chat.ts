@@ -777,6 +777,9 @@ export const chat: Translation["chat"] = {
       searchThisMessage: "为此消息联网搜索",
       renderInteractiveUI: "为此消息渲染交互式界面",
       files: "文件",
+      forThisMessage: "仅本条消息",
+      mcpAllOff: "全部关闭",
+      mcpAllOn: "全部开启",
     },
     attachment: {
       preview: "预览 {{name}}",

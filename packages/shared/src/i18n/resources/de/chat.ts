@@ -841,6 +841,9 @@ export const chat = {
       renderInteractiveUI:
         "Interaktive Oberfläche für diese Nachricht darstellen",
       files: "Dateien",
+      forThisMessage: "Für diese Nachricht",
+      mcpAllOff: "Alle aus",
+      mcpAllOn: "Alle an",
     },
     attachment: {
       preview: "{{name}} in der Vorschau anzeigen",

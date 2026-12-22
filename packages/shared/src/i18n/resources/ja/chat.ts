@@ -786,6 +786,9 @@ export const chat: Translation["chat"] = {
       searchThisMessage: "このメッセージでWeb検索",
       renderInteractiveUI: "このメッセージでインタラクティブUIを描画",
       files: "ファイル",
+      forThisMessage: "このメッセージ",
+      mcpAllOff: "すべてオフ",
+      mcpAllOn: "すべてオン",
     },
     attachment: {
       preview: "{{name}} をプレビュー",
