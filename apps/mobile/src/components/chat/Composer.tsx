@@ -92,8 +92,16 @@ async function whileBusy<T>(setBusy: (busy: boolean) => void, task: () => Promis
   }
 }
 
+/** A sent message loaded into the composer to be edited and sent again. */
+export interface ComposerEdit {
+  messageId: string;
+  text: string;
+}
+
 function ComposerView({
   chatQueue,
+  editing = null,
+  onCancelEdit,
   voiceInstalled = false,
   voiceEligible = false,
   voiceAvailable = false,
@@ -131,6 +139,12 @@ function ComposerView({
   onStop,
 }: {
   chatQueue: MessageQueueProps;
+  /**
+   * The message being edited. The draft is put aside meanwhile and comes back
+   * once the edit is sent or cancelled.
+   */
+  editing?: ComposerEdit | null;
+  onCancelEdit?: () => void;
   voiceInstalled?: boolean;
   voiceEligible?: boolean;
   voiceAvailable?: boolean;
@@ -176,6 +190,22 @@ function ComposerView({
   const resolvedVoiceUnavailableReason =
     voiceUnavailableReason ?? t("chat.composer.unavailable.voiceUnavailable");
   const [input, setInput] = useState("");
+
+  // Starting an edit puts the draft aside and loads the message; ending it
+  // gives the draft back. Only a different message starts a new edit.
+  const editingId = editing?.messageId ?? null;
+  const [loadedEditId, setLoadedEditId] = useState<string | null>(null);
+  const [draftAside, setDraftAside] = useState<string | null>(null);
+  if (editingId !== loadedEditId) {
+    setLoadedEditId(editingId);
+    if (editing) {
+      if (draftAside === null) setDraftAside(input);
+      setInput(editing.text);
+    } else if (draftAside !== null) {
+      setInput(draftAside);
+      setDraftAside(null);
+    }
+  }
 
   const dictation = useDictation((text) => {
     setInput((prev) => {
@@ -281,7 +311,8 @@ function ComposerView({
     if (!text && attachments.length === 0) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
     const sent = await whileBusy(setSubmitting, async () => onSubmit(text, attachments));
-    if (sent !== false) setInput(current => current.trim() === text ? "" : current);
+    // A sent edit gives the draft back, which the end of the edit restores.
+    if (sent !== false && !editing) setInput(current => current.trim() === text ? "" : current);
   }
 
   const canSend =
@@ -331,6 +362,31 @@ function ComposerView({
           },
         ]}
       >
+        {editing && (
+          <View style={styles.editingRow}>
+            <Ionicons name="pencil" size={14} color={colors.mutedForeground} />
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.editingText,
+                { color: colors.mutedForeground, fontFamily: fonts.sansMedium },
+              ]}
+            >
+              {t("chat.composer.editing.title")}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("chat.composer.editing.cancel")}
+              hitSlop={8}
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                onCancelEdit?.();
+              }}
+            >
+              <Ionicons name="close" size={18} color={colors.mutedForeground} />
+            </Pressable>
+          </View>
+        )}
         {showAttachmentsRow && (
           <View style={styles.attachRow}>
             {attachments.map((att, i) => (
@@ -798,6 +854,14 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     gap: 4,
   },
+  editingRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 8,
+    paddingTop: 4,
+  },
+  editingText: { flex: 1, fontSize: 13 },
   attachRow: {
     flexDirection: "row",
     flexWrap: "wrap",

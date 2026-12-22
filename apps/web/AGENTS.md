@@ -87,6 +87,14 @@ voice; API routes authenticate and adapt transport. Validate and
 authorize the complete request, resolve the provider and project, inline
 uploads, and convert messages before mutating persistent state.
 
+Editing a sent message happens in the composer, not in its bubble:
+`ChatArea` hands the message to `Composer` as `editing`, which puts the draft's
+attachments and quotes aside (`useChatAttachments` keeps a draft and an edit
+slot, so a running upload lands where it started) and binds the box to its own
+text, so the saved draft is never overwritten. Sending it is an `edit` request
+with the composer's current model and options; sending or cancelling gives the
+draft back.
+
 Saved turns use `commitChatTurn()` and `completeChatStream()` from
 `lib/db/chatTurns.ts`. Preserve their transaction boundaries, stream-ID
 ownership, edit/regenerate truncation, message and FTS consistency, usage

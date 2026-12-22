@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { useFormatLocale } from "@/components/I18nProvider";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { ChatStatus, FileUIPart, UIMessage } from "ai";
+import type { ComposerEdit } from "./Composer";
 import {
   codeExecutionFileIndex,
   collectOpenUIStates,
@@ -73,6 +74,7 @@ export function MessageList({
   onOpenUIAction,
   onQuote,
   onEdit,
+  editingMessageId = null,
   onReconnect,
 }: {
   messages: UIMessage[];
@@ -103,7 +105,10 @@ export function MessageList({
   onOpenUIAction?: (action: OpenUIAction) => void;
   /** Stages selected transcript text as a quote for the next message. */
   onQuote?: (text: string) => void;
-  onEdit: (id: string, text: string, files: FileUIPart[]) => void;
+  /** Loads a sent message into the composer to edit it. */
+  onEdit: (edit: ComposerEdit) => void;
+  /** The message the composer is editing, marked in the transcript. */
+  editingMessageId?: string | null;
   onReconnect: () => void;
 }) {
   const { t } = useTranslation();
@@ -282,6 +287,7 @@ export function MessageList({
                       codeFiles={codeFiles}
                       replacedEmails={replacedEmails}
                       onEdit={onEdit}
+                      editing={message.id === editingMessageId}
                       speech={speech}
                       showStats={showStats}
                       stats={

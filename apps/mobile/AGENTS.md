@@ -41,6 +41,9 @@ Advanced MCP and agent workspace setup can open the matching web settings page.
   only in `src/lib/queries/keys.ts`.
 - Chat rendering and input behavior live under `src/components/chat`; the
   drawer and its project/chat mutations live under `src/components/drawer`.
+  Editing a sent message loads it into the composer (`editing`), as on the
+  web: the draft's text and attachments are put aside (`useAttachments` keeps
+  a draft and an edit slot) and come back once the edit is sent or cancelled.
 - `MarkdownBody` draws replies, reasoning, documents and agent messages with
   `react-native-enriched-markdown`, which lays Markdown out in native text
   views and highlights fenced code natively. `CodeBlock` fences code that comes

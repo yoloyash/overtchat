@@ -4,6 +4,7 @@ import {
   forwardRef,
   useCallback,
   useEffect,
+  useEffectEvent,
   useId,
   useImperativeHandle,
   useMemo,
@@ -18,7 +19,7 @@ import type {
   ChatReasoningLevel,
   ModelReasoningControls,
 } from "@overtchat/shared";
-import { formatQuotedMessage } from "@overtchat/shared";
+import { formatQuotedMessage, splitQuotedMessage } from "@overtchat/shared";
 import {
   AlertCircle,
   AudioLines,
@@ -89,6 +90,13 @@ import {
 } from "./useChatAttachments";
 import { MessageQueue, type MessageQueueProps } from "./MessageQueue";
 import { serverUrl } from "@/lib/api-url";
+
+/** A sent message loaded into the composer to be edited and sent again. */
+export interface ComposerEdit {
+  messageId: string;
+  text: string;
+  files: readonly FileUIPart[];
+}
 
 export interface ComposerHandle {
   addFiles: (files: readonly File[]) => void;
@@ -169,6 +177,12 @@ interface ComposerProps {
   draftUserId?: string;
   draftScope: string | null;
   draftEnabled: boolean;
+  /**
+   * The message being edited. The draft, its attachments and quotes are put
+   * aside meanwhile and come back once the edit is sent or cancelled.
+   */
+  editing?: ComposerEdit | null;
+  onCancelEdit?: () => void;
 }
 
 export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer({
@@ -213,6 +227,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   draftUserId,
   draftScope,
   draftEnabled,
+  editing = null,
+  onCancelEdit,
 }, ref) {
   const { t } = useTranslation();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -225,8 +241,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     });
   }, []);
   const {
-    value: input,
-    setValue: setInput,
+    value: draftInput,
+    setValue: setDraftInput,
     clear: clearDraft,
   } = useComposerDraft({
     userId: draftUserId,
@@ -242,9 +258,16 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     removeAttachment,
     clearAttachments,
     addReadyParts,
+    beginEdit,
+    endEdit,
   } = useChatAttachments();
   const [quotes, setQuotes] = useState<{ id: number; text: string }[]>([]);
   const nextQuoteIdRef = useRef(0);
+
+  // An edit has its own text, so the saved draft stays as it is underneath.
+  const [editInput, setEditInput] = useState("");
+  const input = editing ? editInput : draftInput;
+  const setInput = editing ? setEditInput : setDraftInput;
 
   useImperativeHandle(
     ref,
@@ -297,6 +320,35 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
 
   const [dismissedQuery, setDismissedQuery] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
+
+  // Starting an edit puts the draft's quotes and attachments aside and loads
+  // the message's; ending it gives them back. Only a different message starts
+  // a new edit.
+  const editingId = editing?.messageId ?? null;
+  const draftQuotesRef = useRef<{ id: number; text: string }[] | null>(null);
+  const applyEdit = useEffectEvent(() => {
+    if (!editing) {
+      if (draftQuotesRef.current === null) return;
+      setQuotes(draftQuotesRef.current);
+      draftQuotesRef.current = null;
+      endEdit();
+      return;
+    }
+    const split = splitQuotedMessage(editing.text);
+    draftQuotesRef.current ??= quotes;
+    setQuotes(split.quotes.map((text) => ({ id: nextQuoteIdRef.current++, text })));
+    setEditInput(split.body);
+    beginEdit(editing.files);
+    setDismissedQuery(null);
+    setActiveIndex(0);
+    requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (!el) return;
+      el.focus({ preventScroll: true });
+      el.setSelectionRange(el.value.length, el.value.length);
+    });
+  });
+  useEffect(() => applyEdit(), [editingId]);
   // The inline command form reads the word ending at the caret, so the caret
   // is mirrored into state from every change and selection move.
   const [caret, setCaret] = useState(0);
@@ -709,7 +761,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
         );
     if (onSubmit(message, readyParts) === false) return;
     if (!command) setQuotes([]);
-    clearDraft();
+    // A sent edit gives the draft back untouched.
+    if (!editing) clearDraft();
     setDismissedQuery(null);
     setActiveIndex(0);
     clearAttachments();
@@ -725,6 +778,11 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     if (e.nativeEvent.isComposing) return;
     if (handleMentionKeyDown(e)) return;
     if (handleMenuKeyDown(e)) return;
+    if (e.key === "Escape" && editing) {
+      e.preventDefault();
+      onCancelEdit?.();
+      return;
+    }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       submit();
@@ -782,6 +840,26 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
             dropActive && "border-ring bg-accent/20 ring-2 ring-ring/30",
           )}
         >
+          {editing && (
+            <div className="flex items-center gap-2 pl-1 text-sm text-muted-foreground">
+              <Pencil aria-hidden="true" className="size-3.5 shrink-0" />
+              <span className="min-w-0 flex-1 truncate">
+                {t("chat.composer.editing.title")}
+              </span>
+              <button
+                type="button"
+                aria-label={t("chat.composer.editing.cancel")}
+                title={t("chat.composer.editing.cancel")}
+                className="shrink-0 rounded-md p-1 motion-colors hover:bg-accent hover:text-foreground"
+                onClick={() => {
+                  onCancelEdit?.();
+                  textareaRef.current?.focus({ preventScroll: true });
+                }}
+              >
+                <X className="size-3.5" />
+              </button>
+            </div>
+          )}
           {imageOptions && onImageOptions && <ImageOptions value={imageOptions} model={imageModel} supportsQuality={imageSupportsQuality} configuredSize={imageConfiguredSize} onChange={onImageOptions} onClose={() => onImageOptions(undefined)} />}
           {quotes.length > 0 && (
             <ul

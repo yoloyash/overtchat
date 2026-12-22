@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { writeText as clipboardWriteText } from "clipboard-polyfill";
 import type { FileUIPart, UIMessage } from "ai";
@@ -24,15 +24,12 @@ import {
   Play,
   Square,
   Volume2,
-  X,
 } from "lucide-react";
 import {
   groupMessageParts,
   isToolSettled,
   splitQuotedMessage,
 } from "@overtchat/shared";
-import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 import { humanMediaLabel } from "@/lib/chat/attachments";
 import {
@@ -70,6 +67,7 @@ import {
   MessageTime,
 } from "./MessageActions";
 import { serverUrl } from "@/lib/api-url";
+import type { ComposerEdit } from "./Composer";
 
 const REPLY_REMARK_PLUGINS = [
   ...MODEL_TEXT_REMARK_PLUGINS,
@@ -111,6 +109,7 @@ export function MessageBubble({
   codeFiles,
   replacedEmails,
   onEdit,
+  editing = false,
   speech,
   showStats,
   stats,
@@ -136,13 +135,15 @@ export function MessageBubble({
   codeFiles?: ReadonlyMap<string, CodeExecutionFile>;
   /** Emails a model wrote that a later version in the conversation replaced. */
   replacedEmails?: ReadonlySet<string>;
-  onEdit?: (id: string, text: string, files: FileUIPart[]) => void;
+  /** Loads this message into the composer to edit it. */
+  onEdit?: (edit: ComposerEdit) => void;
+  /** The composer is editing this message. */
+  editing?: boolean;
   speech?: ReturnType<typeof useSpeech>;
   showStats: boolean;
   stats: MessageStats | null;
 }) {
   const { t } = useTranslation();
-  const [editing, setEditing] = useState(false);
 
   if (message.role === "user") {
     const text = textOf(message);
@@ -150,25 +151,11 @@ export function MessageBubble({
     const files = message.parts.filter(
       (p): p is Extract<typeof p, { type: "file" }> => p.type === "file",
     );
-    if (editing) {
-      return (
-        <EditBubble
-          initial={text}
-          initialFiles={files}
-          onCancel={() => setEditing(false)}
-          onSave={(next, keptFiles) => {
-            setEditing(false);
-            const changed =
-              next !== text || keptFiles.length !== files.length;
-            if (changed && (next.trim() || keptFiles.length > 0)) {
-              onEdit?.(message.id, next, keptFiles);
-            }
-          }}
-        />
-      );
-    }
     return (
-      <div className="group flex flex-col items-end gap-1">
+      <div
+        className="group flex flex-col items-end gap-1"
+        data-editing={editing ? "" : undefined}
+      >
         {files.length > 0 && (
           <div className="flex max-w-[80%] flex-wrap justify-end gap-2">
             {files.map((part, i) => (
@@ -179,7 +166,10 @@ export function MessageBubble({
         {text && (
           <div
             data-chat-find-text=""
-            className="min-w-0 max-w-[80%] rounded-2xl bg-secondary px-4 py-2.5 text-sm whitespace-pre-wrap wrap-anywhere text-secondary-foreground"
+            className={cn(
+              "min-w-0 max-w-[80%] rounded-2xl bg-secondary px-4 py-2.5 text-sm whitespace-pre-wrap wrap-anywhere text-secondary-foreground",
+              editing && "ring-2 ring-ring",
+            )}
           >
             {quotes.length > 0 && (
               <div className={cn("flex flex-col gap-1.5", body && "mb-2")}>
@@ -194,9 +184,9 @@ export function MessageBubble({
         <MessageActions show={canAct || readOnly}>
           {sentAt !== null && <MessageTime at={sentAt} />}
           <CopyButton text={text} />
-          {!readOnly && <ActionButton
+          {!readOnly && onEdit && <ActionButton
             label={t("common.actions.edit")}
-            onClick={() => setEditing(true)}
+            onClick={() => onEdit({ messageId: message.id, text, files })}
             icon={<Pencil className="size-3.5" />}
           />}
         </MessageActions>
@@ -500,123 +490,6 @@ function MessageAttachment({ part }: { part: FileUIPart }) {
         </div>
       </div>
     </a>
-  );
-}
-
-function EditBubble({
-  initial,
-  initialFiles,
-  onCancel,
-  onSave,
-}: {
-  initial: string;
-  initialFiles: FileUIPart[];
-  onCancel: () => void;
-  onSave: (text: string, files: FileUIPart[]) => void;
-}) {
-  const { t } = useTranslation();
-  const [draft, setDraft] = useState(initial);
-  const [files, setFiles] = useState(initialFiles);
-  const ref = useRef<HTMLTextAreaElement>(null);
-  const nextText = draft.trim();
-  const initialText = initial.trim();
-  const dirty = nextText !== initialText || files.length !== initialFiles.length;
-  const canSave = dirty && (nextText.length > 0 || files.length > 0);
-
-  function save() {
-    if (!canSave) return;
-    onSave(nextText, files);
-  }
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
-    el.focus();
-    el.setSelectionRange(el.value.length, el.value.length);
-  }, []);
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
-  }, [draft]);
-
-  return (
-    <div className="flex w-full justify-end">
-      <form
-        className="flex w-full max-w-[min(42rem,100%)] flex-col gap-3 rounded-3xl border bg-card px-4 pt-4 pb-3 shadow-sm dark:bg-muted/70"
-        onSubmit={(e) => {
-          e.preventDefault();
-          save();
-        }}
-      >
-        {files.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            {files.map((part, i) => (
-              <div key={i} className="relative">
-                <MessageAttachment part={part} />
-                <button
-                  type="button"
-                  onClick={() =>
-                    setFiles((prev) => prev.filter((_, j) => j !== i))
-                  }
-                  aria-label={
-                    part.filename
-                      ? t("chat.messages.removeNamedAttachment", {
-                          filename: part.filename,
-                        })
-                      : t("chat.messages.removeAttachment")
-                  }
-                  className="absolute top-1 right-1 rounded-full bg-foreground/70 p-0.5 text-background shadow-sm hover:bg-foreground max-md:p-1"
-                >
-                  <X className="size-3" />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-        <Textarea
-          ref={ref}
-          rows={1}
-          value={draft}
-          aria-label={t("chat.messages.editMessage")}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              save();
-            }
-            if (e.key === "Escape") {
-              e.preventDefault();
-              onCancel();
-            }
-          }}
-          className="max-h-72 min-h-20 resize-none border-0 bg-transparent px-1 py-0 text-[15px] leading-6 shadow-none focus-visible:ring-0 md:text-[15px] dark:bg-transparent"
-        />
-        <div className="flex justify-end gap-2">
-          <Button
-            type="button"
-            variant="secondary"
-            size="lg"
-            className="h-9 rounded-full px-4"
-            onClick={onCancel}
-          >
-            {t("common.actions.cancel")}
-          </Button>
-          <Button
-            type="submit"
-            size="lg"
-            className="h-9 rounded-full px-5"
-            disabled={!canSave}
-          >
-            {t("common.actions.send")}
-          </Button>
-        </div>
-      </form>
-    </div>
   );
 }
 

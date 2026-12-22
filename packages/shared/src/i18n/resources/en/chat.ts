@@ -15,6 +15,10 @@ export const chat = {
     scheduledLabel: "Scheduled task: {{name}}",
   },
   composer: {
+    editing: {
+      title: "Editing message",
+      cancel: "Cancel editing",
+    },
     resumeVoicePlaceholder: "Resume voice to continue",
     replyPlaceholder: "Reply…",
     messagePlaceholderWithProject: "Message… / for commands, # for project files",
@@ -57,6 +61,7 @@ export const chat = {
     dropFilesTitle: "Drop files to attach",
     dropFilesDescription: "Images, PDFs, docs, spreadsheets, and text files",
     unavailable: {
+      finishEditFirst: "Send or cancel the edit first",
       searchDisabled: "Web search is disabled in Settings → Tools",
       searchModel: "Web search is unavailable for this model",
       searchVoice: "End voice to require a web search. Voice can still search automatically.",

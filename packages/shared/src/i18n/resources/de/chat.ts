@@ -16,6 +16,10 @@ export const chat = {
     scheduledLabel: "Geplante Aufgabe: {{name}}",
   },
   composer: {
+    editing: {
+      title: "Nachricht bearbeiten",
+      cancel: "Bearbeitung abbrechen",
+    },
     resumeVoicePlaceholder: "Sprachunterhaltung fortsetzen",
     replyPlaceholder: "Antworten…",
     messagePlaceholderWithProject:
@@ -60,6 +64,7 @@ export const chat = {
     dropFilesTitle: "Dateien zum Anhängen ablegen",
     dropFilesDescription: "Bilder, PDFs, Dokumente, Tabellen und Textdateien",
     unavailable: {
+      finishEditFirst: "Sende zuerst die Bearbeitung oder brich sie ab",
       searchDisabled: "Die Websuche ist unter Einstellungen → Werkzeuge deaktiviert",
       searchModel: "Die Websuche ist für dieses Modell nicht verfügbar",
       searchVoice:

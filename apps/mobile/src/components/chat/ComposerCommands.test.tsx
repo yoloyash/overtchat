@@ -1,7 +1,7 @@
 import React, { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { parseHTML } from "linkedom";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nextProvider } from "react-i18next";
 import { i18n } from "@overtchat/shared/i18n";
 import { ChatMessageQueue } from "@overtchat/shared";
@@ -348,4 +348,65 @@ it("has no commands during a voice conversation", async () => {
   await send();
   expect(actions.onNewChat).not.toHaveBeenCalled();
   expect(props.onSubmit).toHaveBeenCalledExactlyOnceWith("/new", []);
+});
+
+describe("editing a sent message", () => {
+  const edit = { messageId: "sent-1", text: "Old question" };
+  const banner = () => container.textContent?.includes("Editing message");
+
+  it("puts the draft aside while a message is edited and gives it back", async () => {
+    const props = composerProps();
+    await act(async () => root.render(<Composer {...props} />));
+    await type("Unsent draft");
+
+    await act(async () => root.render(<Composer {...props} editing={edit} />));
+    expect(draft()).toBe("Old question");
+    expect(banner()).toBe(true);
+
+    await act(async () => root.render(<Composer {...props} editing={null} />));
+    expect(draft()).toBe("Unsent draft");
+    expect(banner()).toBe(false);
+  });
+
+  it("sends the edited text and then gives the draft back", async () => {
+    const props = composerProps();
+    await act(async () => root.render(<Composer {...props} />));
+    await type("Unsent draft");
+    await act(async () => root.render(<Composer {...props} editing={edit} />));
+    await type("New question");
+    await send();
+    expect(props.onSubmit).toHaveBeenCalledExactlyOnceWith("New question", []);
+
+    // The screen ends the edit once it has sent it.
+    await act(async () => root.render(<Composer {...props} editing={null} />));
+    expect(draft()).toBe("Unsent draft");
+  });
+
+  it("loads another message without losing the draft underneath", async () => {
+    const props = composerProps();
+    await act(async () => root.render(<Composer {...props} />));
+    await type("Unsent draft");
+    await act(async () => root.render(<Composer {...props} editing={edit} />));
+    await act(async () =>
+      root.render(
+        <Composer {...props} editing={{ messageId: "sent-2", text: "Other question" }} />,
+      ),
+    );
+    expect(draft()).toBe("Other question");
+    await act(async () => root.render(<Composer {...props} editing={null} />));
+    expect(draft()).toBe("Unsent draft");
+  });
+
+  it("cancels from the bar above the message box", async () => {
+    const onCancelEdit = vi.fn();
+    await act(async () =>
+      root.render(<Composer {...composerProps()} editing={edit} onCancelEdit={onCancelEdit} />),
+    );
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>('button[aria-label="Cancel editing"]')!
+        .click(),
+    );
+    expect(onCancelEdit).toHaveBeenCalledOnce();
+  });
 });

@@ -17,6 +17,10 @@ export const chat: Translation["chat"] = {
     scheduledLabel: "定时任务：{{name}}",
   },
   composer: {
+    editing: {
+      title: "正在编辑消息",
+      cancel: "取消编辑",
+    },
     resumeVoicePlaceholder: "恢复语音以继续",
     replyPlaceholder: "回复…",
     messagePlaceholderWithProject: "输入消息… 输入 / 查看命令，输入 # 选择项目文件",
@@ -59,6 +63,7 @@ export const chat: Translation["chat"] = {
     dropFilesTitle: "拖放文件以添加附件",
     dropFilesDescription: "支持图片、PDF、文档、电子表格和文本文件",
     unavailable: {
+      finishEditFirst: "请先发送或取消编辑",
       searchDisabled: "联网搜索已在“设置 → 工具”中关闭",
       searchModel: "此模型不支持联网搜索",
       searchVoice: "请先结束语音以强制联网搜索。语音期间仍可自动搜索。",
