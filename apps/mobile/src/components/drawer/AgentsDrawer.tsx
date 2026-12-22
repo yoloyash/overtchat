@@ -1,10 +1,11 @@
+import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { useTranslation } from "react-i18next";
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import * as SecureStore from "expo-secure-store";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -12,12 +13,10 @@ import {
   Text,
   View,
 } from "react-native";
+import { agentProviderMetadata } from "@overtchat/agent-bridge";
 import {
   agentAttentionSections,
-  agentSessionCanPin,
-  agentSessionCanToggleRead,
-  agentSessionHasUnseenTurn,
-  agentSessionIsPinned,
+  agentSessionDisplayTitle,
   type AgentSessionState,
 } from "@overtchat/shared/agent-attention";
 import {
@@ -27,6 +26,7 @@ import {
 } from "@/components/agents/AgentMenu";
 import { AgentSessionRow } from "@/components/agents/AgentNavigation";
 import { AgentSessionStatusIcon } from "@/components/agents/AgentSessionStatus";
+import { RenameSheet } from "@/components/ui/RenameSheet";
 import { useMeasuredPopoverAnchor } from "@/components/ui/useMeasuredPopoverAnchor";
 import {
   agentDrawerEntries,
@@ -41,6 +41,7 @@ import {
   type WorkspaceGroup,
 } from "@/lib/agents/workspaces";
 import {
+  useAgentCommand,
   useAgentConnections,
   useSetAgentSessionPin,
   useSetAgentSessionRead,
@@ -49,6 +50,7 @@ import {
 import { useTheme } from "@/lib/theme";
 import { toastError, toastSuccess } from "@/lib/toast";
 import { useNow } from "@/lib/useNow";
+import { agentSessionRowMenuItems } from "./agentSessionRowMenu";
 
 // Kept per device, like the web sidebar's grouping and folded groups.
 const GROUPING_KEY = "overtchat.drawer.agentGrouping";
@@ -125,6 +127,12 @@ export function AgentsDrawer({
   const setRead = useSetAgentSessionRead();
   const setPin = useSetAgentSessionPin();
   const sync = useSyncAgentWorkspaces();
+  const renameRef = useRef<BottomSheetModal>(null);
+  const [renameTarget, setRenameTarget] = useState<{
+    sessionId: string;
+    provider: AgentAttentionItem["item"]["provider"];
+    title: string | null;
+  } | null>(null);
 
   function setGrouping(next: AgentDrawerGrouping) {
     SecureStore.setItem(GROUPING_KEY, next);
@@ -154,6 +162,14 @@ export function AgentsDrawer({
       pathname: "/agents/workspace",
       params: { workspace: group.targets[0]!.workspace.id, name: group.name },
     });
+  }
+  function openRename(entry: AgentAttentionItem) {
+    setRenameTarget({
+      sessionId: entry.item.session.id,
+      provider: entry.item.provider,
+      title: agentSessionDisplayTitle(entry.item.session),
+    });
+    renameRef.current?.present();
   }
   function startSession(group?: WorkspaceGroup) {
     onNavigate();
@@ -358,6 +374,7 @@ export function AgentsDrawer({
                     now={now}
                     selected={entry.entry.item.session.id === activeSessionId}
                     onOpen={() => openSession(entry.entry)}
+                    onRename={() => openRename(entry.entry)}
                     onOpenWorkspace={() => openWorkspace(entry.entry.group)}
                     onSetRead={(read) =>
                       setRead.mutate({ sessionId: entry.entry.item.session.id, read })
@@ -428,6 +445,7 @@ export function AgentsDrawer({
           }}
         />
       </View>
+      <AgentSessionRenameSheet sheetRef={renameRef} target={renameTarget} />
     </>
   );
 }
@@ -647,6 +665,7 @@ function SessionRow({
   now,
   selected,
   onOpen,
+  onRename,
   onOpenWorkspace,
   onSetRead,
   onSetPinned,
@@ -656,42 +675,30 @@ function SessionRow({
   now: number;
   selected: boolean;
   onOpen: () => void;
+  onRename: () => void;
   onOpenWorkspace: () => void;
   onSetRead: (read: boolean) => void;
   onSetPinned: (pinned: boolean) => void;
 }) {
   const menu = useMeasuredPopoverAnchor();
   const { t } = useTranslation();
-  const { session } = entry.item;
-  const unseen = agentSessionHasUnseenTurn(session);
-  const items: AgentMenuItem[] = [];
-  if (agentSessionCanToggleRead(session, entry.state)) {
-    items.push({
-      key: "read",
-      label: unseen
-        ? t("agents.sessionState.markRead")
-        : t("agents.sessionState.markUnread"),
-      icon: unseen ? "checkmark-outline" : "ellipse-outline",
-      onSelect: () => onSetRead(unseen),
-    });
-  }
-  // A server that predates pinning has nothing to pin with.
-  if (agentSessionCanPin(session)) {
-    const pinned = agentSessionIsPinned(session);
-    items.push({
-      key: "pin",
-      label: pinned ? t("agents.session.unpin") : t("agents.session.pin"),
-      icon: "pin-outline",
-      onSelect: () => onSetPinned(!pinned),
-    });
-  }
-  items.push({
-    key: "workspace",
-    label: t("sidebar.mobile.agents.openWorkspace"),
-    icon: "folder-open-outline",
-    onSelect: onOpenWorkspace,
-  });
-  const sections: AgentMenuSection[] = [{ items }];
+  const sections: AgentMenuSection[] = [
+    {
+      items: agentSessionRowMenuItems(
+        {
+          entry,
+          renameSupported:
+            agentProviderMetadata(entry.item.provider).capabilities
+              .renameSession !== false,
+          onSetRead,
+          onSetPinned,
+          onRename,
+          onOpenWorkspace,
+        },
+        t,
+      ),
+    },
+  ];
   return (
     <View ref={menu.anchorRef} collapsable={false}>
       <AgentSessionRow
@@ -717,6 +724,51 @@ function SessionRow({
         onClose={menu.close}
       />
     </View>
+  );
+}
+
+/**
+ * Rename for a drawer row. The name lives in the agent's own session, so this
+ * goes through the connector, which starts the session if it is idle; the row
+ * cannot own the sheet because a renamed session changes group.
+ */
+function AgentSessionRenameSheet({
+  sheetRef,
+  target,
+}: {
+  sheetRef: React.RefObject<BottomSheetModal | null>;
+  target: {
+    sessionId: string;
+    provider: AgentAttentionItem["item"]["provider"];
+    title: string | null;
+  } | null;
+}) {
+  const { t } = useTranslation();
+  const command = useAgentCommand(target?.sessionId ?? "");
+  const provider = target ? agentProviderMetadata(target.provider) : null;
+
+  async function submit(_id: string, name: string) {
+    try {
+      await command.mutateAsync({ type: "set_session_name", name });
+      toastSuccess(t("agents.mobile.session.renamedToast"));
+    } catch (error) {
+      toastError(
+        t("agents.session.commandFailed", { provider: provider?.label ?? "" }),
+        error,
+      );
+    }
+  }
+
+  return (
+    <RenameSheet
+      ref={sheetRef}
+      targetId={target?.sessionId ?? null}
+      initialTitle={target?.title ?? null}
+      heading={t("agents.session.rename")}
+      placeholder={t("agents.mobile.session.namePlaceholder")}
+      maxLength={120}
+      onSubmit={submit}
+    />
   );
 }
 
