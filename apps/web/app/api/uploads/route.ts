@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import { CLIENT_HEADER } from "@overtchat/shared";
 import { auth } from "@/lib/auth/server";
 import { createUpload, uploadPath } from "@/lib/db/uploads";
 import {
@@ -16,6 +17,20 @@ function sizeCap(mediaType: string, filename: string): number {
   return MAX_BYTES_TEXT;
 }
 
+/**
+ * React Native percent-encodes the filename of a form upload, so the mobile
+ * app's `Annual Report.pdf` arrives as `Annual%20Report.pdf`. Browsers send
+ * the name as it is, and theirs is left alone.
+ */
+function uploadName(file: File, req: Request): string {
+  if (!req.headers.get(CLIENT_HEADER)?.startsWith("mobile/")) return file.name;
+  try {
+    return decodeURIComponent(file.name);
+  } catch {
+    return file.name;
+  }
+}
+
 export async function POST(req: Request) {
   const session = await auth.api.getSession({ headers: req.headers });
   if (!session) return new Response("Unauthorized", { status: 401 });
@@ -24,7 +39,7 @@ export async function POST(req: Request) {
   const file = form.get("file");
   if (!(file instanceof File)) return new Response("Missing file", { status: 400 });
 
-  const filename = file.name || "upload";
+  const filename = uploadName(file, req) || "upload";
   const mediaType = file.type || "application/octet-stream";
   const cap = sizeCap(mediaType, filename);
   if (file.size > cap) {
