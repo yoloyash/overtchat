@@ -26,6 +26,7 @@
     "./provider-catalog": "./src/provider-catalog.ts",
     "./admin-settings": "./src/admin-settings.ts",
     "./message-stats": "./src/message-stats.ts",
+    "./thinking-style": "./src/thinking-style.ts",
     "./usage": "./src/usage.ts",
     "./i18n": "./src/i18n/index.ts"
   },

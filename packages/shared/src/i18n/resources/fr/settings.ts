@@ -29,6 +29,16 @@ export const settings: Translation["settings"] = {
         description: "Affiche le coût de la session dans l’en-tête du chat.",
         toggle: "Afficher le coût de la session",
       },
+      thinkingStyle: {
+        title: "Style de réflexion",
+        description: "Choisissez comment la ligne d’état s’anime pendant qu’une réponse réfléchit ou utilise des outils.",
+        options: {
+          plain: "Sobre",
+          words: "Jeu de mots",
+          blob: "Goutte",
+          decode: "Décodage",
+        },
+      },
     },
   },
   appearance: {
@@ -168,6 +178,7 @@ export const settings: Translation["settings"] = {
         "Anneau de la fenêtre de contexte dans l’en-tête du chat.",
       sessionCostDetail:
         "Coût enregistré dans les détails d’utilisation, lorsque les tarifs sont disponibles.",
+      thinkingStyleDetail: "Comment la ligne d’état s’anime pendant qu’une réponse réfléchit ou utilise des outils.",
     },
     notifications: {
       responsesTitle: "Réponses",

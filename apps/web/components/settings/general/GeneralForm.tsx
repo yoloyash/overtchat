@@ -47,6 +47,12 @@ import {
   DEFAULT_EXPAND_ACTIVITY,
   EXPAND_ACTIVITY_STORAGE_KEY,
 } from "@/lib/chat/activity-expansion";
+import { THINKING_STYLE_STORAGE_KEY } from "@/lib/chat/thinking-style";
+import {
+  DEFAULT_THINKING_STYLE,
+  THINKING_STYLES,
+  parseThinkingStyle,
+} from "@overtchat/shared/thinking-style";
 
 type ThemeValue = "light" | "dark" | "system";
 
@@ -89,6 +95,13 @@ export function GeneralForm() {
     EXPAND_ACTIVITY_STORAGE_KEY,
     DEFAULT_EXPAND_ACTIVITY,
   );
+  const [storedThinkingStyle, setThinkingStyle] = useLocalStorage<string>(
+    THINKING_STYLE_STORAGE_KEY,
+    DEFAULT_THINKING_STYLE,
+  );
+  const thinkingStyle = mounted
+    ? parseThinkingStyle(storedThinkingStyle)
+    : DEFAULT_THINKING_STYLE;
   const [fontId, setFontId] = useLocalStorage<FontId>(
     FONT_STORAGE_KEY,
     DEFAULT_FONT_ID,
@@ -236,6 +249,32 @@ export function GeneralForm() {
             onCheckedChange={(next) => setExpandActivity(next)}
             aria-label={t("settings.general.messages.expandActivity.title")}
           />
+        </SettingsRow>
+
+        <SettingsRow
+          title={t("settings.general.messages.thinkingStyle.title")}
+          description={t("settings.general.messages.thinkingStyle.description")}
+          htmlFor="thinking-style"
+          align="center"
+          controlAlign="end"
+        >
+          <Select
+            value={thinkingStyle}
+            onValueChange={(next) => setThinkingStyle(parseThinkingStyle(next))}
+          >
+            <SelectTrigger id="thinking-style" className="w-full">
+              <SelectValue>
+                {t(`settings.general.messages.thinkingStyle.options.${thinkingStyle}`)}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {THINKING_STYLES.map((value) => (
+                <SelectItem key={value} value={value}>
+                  {t(`settings.general.messages.thinkingStyle.options.${value}`)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </SettingsRow>
 
         <SettingsRow

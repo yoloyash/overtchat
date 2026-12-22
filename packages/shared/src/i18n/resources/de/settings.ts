@@ -25,6 +25,16 @@ export const settings = {
         description: "Zeige die Sitzungskosten in der Chat-Kopfzeile an.",
         toggle: "Sitzungskosten anzeigen",
       },
+      thinkingStyle: {
+        title: "Denk-Stil",
+        description: "Wähle, wie sich die Statuszeile bewegt, während eine Antwort nachdenkt oder Werkzeuge nutzt.",
+        options: {
+          plain: "Schlicht",
+          words: "Wortspiel",
+          blob: "Blob",
+          decode: "Entschlüsseln",
+        },
+      },
     },
   },
   appearance: {
@@ -161,6 +171,7 @@ export const settings = {
       contextMeterDetail: "Ring für das Kontextfenster in der Chat-Kopfzeile.",
       sessionCostDetail:
         "Erfasste Kosten in den Nutzungsdetails, sofern Preise verfügbar sind.",
+      thinkingStyleDetail: "Wie sich die Statuszeile bewegt, während eine Antwort nachdenkt oder Werkzeuge nutzt.",
     },
     notifications: {
       responsesTitle: "Antworten",

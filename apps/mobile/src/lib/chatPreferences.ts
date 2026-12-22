@@ -1,11 +1,18 @@
 import { useSyncExternalStore } from "react";
 import * as SecureStore from "expo-secure-store";
+import {
+  DEFAULT_THINKING_STYLE,
+  parseThinkingStyle,
+  type ThinkingStyle,
+} from "@overtchat/shared/thinking-style";
 export type ChatPreferences = {
   messageStats: boolean;
   contextMeter: boolean;
   sessionCost: boolean;
   /** Open each reply's thinking and tool steps without a tap. */
   expandActivity: boolean;
+  /** How the live status line moves while a reply thinks or uses tools. */
+  thinkingStyle: ThinkingStyle;
 };
 const KEY = "overtchat.chatDisplay";
 const defaults: ChatPreferences = {
@@ -13,6 +20,7 @@ const defaults: ChatPreferences = {
   contextMeter: true,
   sessionCost: true,
   expandActivity: false,
+  thinkingStyle: DEFAULT_THINKING_STYLE,
 };
 function read(): ChatPreferences {
   try {
@@ -34,6 +42,7 @@ function read(): ChatPreferences {
         typeof saved.expandActivity === "boolean"
           ? saved.expandActivity
           : defaults.expandActivity,
+      thinkingStyle: parseThinkingStyle(saved.thinkingStyle),
     };
   } catch {
     return defaults;

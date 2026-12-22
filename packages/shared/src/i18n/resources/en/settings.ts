@@ -24,6 +24,16 @@ export const settings = {
         description: "Show session cost in the chat header.",
         toggle: "Show session cost",
       },
+      thinkingStyle: {
+        title: "Thinking style",
+        description: "How the status line moves while a reply thinks or uses tools.",
+        options: {
+          plain: "Plain",
+          words: "Wordplay",
+          blob: "Blob",
+          decode: "Decode",
+        },
+      },
     },
   },
   appearance: {
@@ -153,6 +163,7 @@ export const settings = {
       messageStatsDetail: "Date and time, token counts and generation speed below responses.",
       contextMeterDetail: "Context-window ring in the chat header.",
       sessionCostDetail: "Recorded cost in the usage details, when pricing is available.",
+      thinkingStyleDetail: "How the status line moves while a reply thinks or uses tools.",
     },
     notifications: {
       responsesTitle: "Responses",

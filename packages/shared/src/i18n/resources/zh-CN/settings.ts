@@ -26,6 +26,16 @@ export const settings: Translation["settings"] = {
         description: "在对话顶栏显示本次会话的费用。",
         toggle: "显示会话费用",
       },
+      thinkingStyle: {
+        title: "思考样式",
+        description: "选择回复在思考或使用工具时状态行的动画方式。",
+        options: {
+          plain: "简洁",
+          words: "文字游戏",
+          blob: "流体",
+          decode: "解码",
+        },
+      },
     },
   },
   appearance: {
@@ -150,6 +160,7 @@ export const settings: Translation["settings"] = {
       messageStatsDetail: "在回复下方显示日期和时间、token 数量和生成速度。",
       contextMeterDetail: "在对话顶栏显示上下文窗口环形指示器。",
       sessionCostDetail: "在有定价信息时，在用量详情中显示已记录费用。",
+      thinkingStyleDetail: "回复在思考或使用工具时状态行的动画方式。",
     },
     notifications: {
       responsesTitle: "回复",
