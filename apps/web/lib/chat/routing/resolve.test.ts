@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+
 import type { ModelRouterConfig } from "@overtchat/shared/admin-settings";
-import { resolveRoute, type RouterMessage } from "./resolve";
+import {
+  ROUTER_PATTERNS_TIMEOUT_MS,
+  resolveRoute,
+  type RouterMessage,
+} from "./resolve";
 
 const router: ModelRouterConfig = {
   patterns: [
@@ -77,6 +84,37 @@ describe("patterns", () => {
       modelConfigId: "default",
       rule: "default",
     });
+  });
+
+  it("gives up on patterns that would hold the server, and routes without them", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const started = performance.now();
+    const { choice, score } = resolve([user(`${"a".repeat(64)}!`)], {
+      router: {
+        ...router,
+        patterns: [
+          { pattern: "(a+)+$", modelConfigId: "coder" },
+          { pattern: "a", modelConfigId: "translator" },
+        ],
+      },
+      scores: [0.9, 0.1],
+    });
+
+    await expect(choice).resolves.toEqual({
+      modelConfigId: "thinker",
+      rule: "condition",
+    });
+    expect(score).toHaveBeenCalledTimes(1);
+    expect(performance.now() - started).toBeLessThan(
+      ROUTER_PATTERNS_TIMEOUT_MS * 8,
+    );
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+
+    // The next turn's patterns match as before.
+    await expect(
+      resolve([user("/code a parser")]).choice,
+    ).resolves.toMatchObject({ modelConfigId: "coder" });
   });
 });
 

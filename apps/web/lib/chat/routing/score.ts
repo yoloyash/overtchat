@@ -1,5 +1,10 @@
 import "server-only";
-import { generateObject, generateText, type LanguageModelUsage } from "ai";
+import {
+  generateObject,
+  generateText,
+  NoObjectGeneratedError,
+  type LanguageModelUsage,
+} from "ai";
 import { z } from "zod";
 import type { ModelConfigRow } from "@/lib/db/modelConfigs";
 import type { NewGenerationUsageRow } from "@/lib/db/schema";
@@ -169,6 +174,17 @@ export async function scoreConditions({
     };
   } catch (error) {
     console.warn("[model-router] scoring failed:", error);
+    // A reply that did not fit the schema was still paid for.
+    if (NoObjectGeneratedError.isInstance(error) && error.usage) {
+      return {
+        scores: null,
+        usage: scoringUsage(
+          modelConfig,
+          error.usage,
+          error.finishReason ?? "error",
+        ),
+      };
+    }
     return { scores: null, usage: null };
   }
 }

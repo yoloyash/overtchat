@@ -51,8 +51,8 @@ function takesImages(row: ModelConfigRow): boolean {
  * reply is routed on the branch the model will see.
  *
  * `needsTools` is set when the turn asks for something only a model with tool
- * calling can do. `keep` is an earlier choice to stay on when its model is
- * still there, as when a reply is continued. `defaultOnly` skips the routes,
+ * calling can do. `keep` is an earlier choice to stay on when this router
+ * still answers with its model, as when a reply is continued. `defaultOnly` skips the routes,
  * for work that is not a question to route, such as compaction.
  *
  * Null when the router has no model left to send the turn to.
@@ -97,7 +97,17 @@ export async function routeTurn({
     usage,
   });
 
-  const kept = keep ? target(keep.modelConfigId) : null;
+  // What a reply says about itself comes from the client in a chat that is
+  // not kept, so it is only believed about a model this router answers with.
+  const answers = new Set([
+    config.defaultModelConfigId,
+    ...config.patterns.map((route) => route.modelConfigId),
+    ...config.conditions.map((route) => route.modelConfigId),
+  ]);
+  const kept =
+    keep && answers.has(keep.modelConfigId)
+      ? target(keep.modelConfigId)
+      : null;
   if (keep && kept) return routed(kept, keep.rule);
 
   const needsImages = messages

@@ -49,7 +49,7 @@ export const models: Translation["models"] = {
     descriptionTaskModel:
       "<name>{{name}}</name> sera retiré des chats. Les chats existants conservent leurs messages. Les tâches en arrière-plan réutiliseront le modèle de chat actif.",
     usedByRouters:
-      "Les routeurs ne lui envoient plus de messages. Un routeur dont c’est le modèle par défaut est désactivé.",
+      "Les routeurs ne lui envoient plus de messages. Un routeur qui évalue ses conditions avec ce modèle ne les évalue plus, et un routeur dont c’est le modèle par défaut est désactivé.",
   },
   toast: {
     reorderFailed: "Impossible d’enregistrer l’ordre des modèles",

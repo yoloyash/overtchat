@@ -90,7 +90,9 @@ export function updateModelRouter(
       .where(eq(modelConfigs.id, id))
       .get();
     if (!existing?.router) return { status: "not_found" };
-    const error = invalidRouterModel(tx, input.router);
+    // A router that is switched off sends nothing anywhere, so it can be
+    // saved, and switched off, while a model it names is gone.
+    const error = input.enabled ? invalidRouterModel(tx, input.router) : null;
     if (error) return { status: "invalid", error };
     const modelConfig = tx
       .update(modelConfigs)
@@ -110,9 +112,11 @@ export function updateModelRouter(
 }
 
 /**
- * Takes a model that is being deleted out of every router. Routes to it go,
- * and conditions go with the model that scored them. A router that loses its
- * default has nowhere left to send a turn, so it is switched off until an
+ * Takes a model that is going away out of every router. The routes to it go.
+ * A router keeps naming it as its default or its scoring model, so the editor
+ * can say what is missing: without a scoring model the conditions are not
+ * scored and their turns go to the default, and without a default the router
+ * has nowhere left to send a turn, so it is switched off until an
  * administrator gives it one.
  */
 export function removeModelFromRouters(tx: Tx, modelConfigId: string): void {
@@ -123,20 +127,16 @@ export function removeModelFromRouters(tx: Tx, modelConfigId: string): void {
     .all();
   for (const { id, router } of routers) {
     if (!router || !routerModelIds(router).includes(modelConfigId)) continue;
-    const scoring =
-      router.scoring?.modelConfigId === modelConfigId ? null : router.scoring;
     const next: ModelRouterConfig = {
       ...router,
       patterns: router.patterns.filter(
         (route) => route.modelConfigId !== modelConfigId,
       ),
-      conditions: scoring
-        ? router.conditions.filter(
-            (route) => route.modelConfigId !== modelConfigId,
-          )
-        : [],
-      scoring,
+      conditions: router.conditions.filter(
+        (route) => route.modelConfigId !== modelConfigId,
+      ),
     };
+    // Nothing to score without conditions, so nothing to keep either.
     if (next.conditions.length === 0) next.scoring = null;
     tx.update(modelConfigs)
       .set({

@@ -10,7 +10,9 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("server-only", () => ({}));
-vi.mock("ai", () => ({
+vi.mock("ai", async (importOriginal) => ({
+  NoObjectGeneratedError: (await importOriginal<typeof import("ai")>())
+    .NoObjectGeneratedError,
   generateObject: mocks.generateObject,
   generateText: mocks.generateText,
 }));
@@ -24,6 +26,7 @@ vi.mock("@/lib/providers/server/model-cost", () => ({
   estimateGenerationCost: mocks.estimateGenerationCost,
 }));
 
+import { NoObjectGeneratedError } from "ai";
 import {
   ROUTER_SCORING_TIMEOUT_MS,
   middleTruncate,
@@ -234,6 +237,30 @@ describe("scoring call", () => {
 
     expect(result.scores).toBeNull();
     expect(result.usage).toMatchObject({ totalTokens: 132 });
+  });
+
+  it("keeps the spend of a structured reply that did not fit the schema", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    mocks.resolveModelCapabilities.mockReturnValue({ structuredOutput: true });
+    mocks.generateObject.mockRejectedValue(
+      new NoObjectGeneratedError({
+        message: "No object generated: could not parse the response.",
+        text: "not json",
+        response: { id: "r", timestamp: new Date(0), modelId: "small-model" },
+        usage: usage as never,
+        finishReason: "stop",
+      }),
+    );
+
+    const result = await score();
+
+    expect(result.scores).toBeNull();
+    expect(result.usage).toMatchObject({
+      model: "small-model",
+      totalTokens: 132,
+      finishReason: "stop",
+    });
+    warn.mockRestore();
   });
 
   it("scores nothing when the call fails, without throwing", async () => {

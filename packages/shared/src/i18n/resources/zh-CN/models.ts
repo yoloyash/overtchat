@@ -41,7 +41,7 @@ export const models: Translation["models"] = {
     title: "删除模型？",
     description: "<name>{{name}}</name> 将从对话中移除。现有对话中的消息会被保留。",
     descriptionTaskModel: "<name>{{name}}</name> 将从对话中移除。现有对话中的消息会被保留。后台任务将改回使用当前对话模型。",
-    usedByRouters: "路由将不再向它发送消息。以它为默认模型的路由会被关闭。",
+    usedByRouters: "路由将不再向它发送消息。用它为条件评分的路由将不再评分，以它为默认模型的路由会被关闭。",
   },
   toast: {
     reorderFailed: "无法保存模型顺序",

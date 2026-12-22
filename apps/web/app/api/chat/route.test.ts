@@ -1213,6 +1213,31 @@ describe("chat route setup boundary", () => {
       );
     });
 
+    it("stops naming a routed model on a reply another model continues", async () => {
+      const answer = {
+        id: "answer",
+        role: "assistant",
+        parts: [{ type: "text", text: "partial" }],
+        metadata: { routing },
+      };
+      mocks.parseChatRequest.mockResolvedValue({
+        ...parsedRequest,
+        messages: [answer],
+        action: { type: "continue", targetAssistantMessageId: answer.id },
+      });
+      mocks.getModelConfig.mockResolvedValue({ ...modelConfig });
+      mocks.getChat.mockResolvedValue(existingChat());
+      mocks.getMessages.mockResolvedValue([...messages, answer]);
+
+      expect((await POST(request())).status).toBe(200);
+      const messageMetadata = mocks.uiStreamOptions?.messageMetadata as Metadata;
+
+      expect(mocks.routeTurn).not.toHaveBeenCalled();
+      expect(messageMetadata({ part: { type: "start" } })).toEqual({
+        routing: null,
+      });
+    });
+
     it("compacts on the default model without routing the conversation", async () => {
       mocks.parseChatRequest.mockResolvedValue({
         ...parsedRequest,

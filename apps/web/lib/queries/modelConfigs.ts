@@ -16,7 +16,7 @@ import type {
   PublicModelConfig,
 } from "@/lib/model-config/schema";
 import type { ModelRouterInput } from "@/lib/model-config/router";
-import { CLIENT_HEADER } from "@overtchat/shared";
+import { CLIENT_HEADER, apiError } from "@overtchat/shared";
 import { apiUrl, getApiOrigin } from "@/lib/api-url";
 
 /**
@@ -154,9 +154,13 @@ async function saveModelRouter(
     headers: { "Content-Type": "application/json", ...adminHeaders() },
     body: JSON.stringify(input),
   });
+  // The server names the model a router cannot use; that is worth showing.
   if (!r.ok) {
-    const j = (await r.json().catch(() => ({}))) as { error?: string };
-    throw new Error(j.error ?? `HTTP ${r.status}`);
+    throw apiError(
+      r.status,
+      await r.json().catch(() => null),
+      i18n.t("models.router.saveFailed"),
+    );
   }
 }
 

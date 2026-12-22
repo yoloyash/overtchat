@@ -1108,8 +1108,13 @@ export async function runChat(
       messageMetadata: ({ part }) => {
         if (part.type === "start" && manualCompaction)
           return { contextStatus: "manual-compacting" };
-        // A routed reply names its model from its first event on.
-        const routing = routed ? { routing: routed.routing } : undefined;
+        // A routed reply names its model from its first event on. A reply a
+        // router began and another model continues no longer names one.
+        const routing = routed
+          ? { routing: routed.routing }
+          : continueMessage && readMessageRouting(continueMessage)
+            ? { routing: null }
+            : undefined;
         if (part.type === "start" && imageGeneration)
           return { imageGeneration, ...routing };
         if (part.type === "start") return routing;

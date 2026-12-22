@@ -335,7 +335,7 @@ test("an administrator adds a router and chats are answered by the model it pick
   await page.getByLabel("Delete Fast").click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toContainText(
-    "A router that has it as its default model is switched off.",
+    "one that has it as its default model is switched off.",
   );
   await dialog.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(page.getByRole("switch", { name: "Enable Auto" })).toBeVisible();
@@ -344,13 +344,24 @@ test("an administrator adds a router and chats are answered by the model it pick
     afterDelete.modelConfigs.map((model: { label: string }) => model.label),
   ).toEqual(["Smart"]);
 
-  // The editor shows what is gone and saves once it is replaced.
+  // The editor shows what is gone and saves once it is replaced. The
+  // condition outlived the model that scored it.
   await page.getByLabel("Edit Auto").click();
-  await expect(
-    page.getByRole("combobox", { name: "Default model", exact: true }),
-  ).toContainText("Deleted model");
+  for (const select of ["Default model", "Scoring model"]) {
+    await expect(
+      page.getByRole("combobox", { name: select, exact: true }),
+    ).toContainText("Deleted model");
+  }
+  await expect(page.getByLabel("Condition 1", { exact: true })).toHaveValue(
+    "the request needs careful, multi-step reasoning",
+  );
   await chooseModel(page, "Default model", /Smart/);
   await page.getByRole("switch", { name: "Available in chat" }).click();
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(
+    page.getByText("A model this router uses no longer exists"),
+  ).toBeVisible();
+  await chooseModel(page, "Scoring model", /Smart/);
   await page.getByRole("button", { name: "Save changes" }).click();
   await page.waitForURL("**/settings/models");
   await expect(page.getByRole("switch", { name: "Disable Auto" })).toBeVisible();
@@ -363,8 +374,13 @@ test("an administrator adds a router and chats are answered by the model it pick
     ),
   ).toEqual({
     patterns: [{ pattern: "^/code\\b", modelConfigId: "coder" }],
-    conditions: [],
+    conditions: [
+      {
+        condition: "the request needs careful, multi-step reasoning",
+        modelConfigId: "smart",
+      },
+    ],
     defaultModelConfigId: "smart",
-    scoring: null,
+    scoring: { modelConfigId: "smart", threshold: 0.5 },
   });
 });

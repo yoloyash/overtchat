@@ -202,6 +202,24 @@ describe("routing a turn", () => {
     });
     expect(routed).toMatchObject({ routing: { modelConfigId: "coder" } });
   });
+
+  it("does not stay on a model this router does not answer with", async () => {
+    // A chat that is not kept sends its own messages, so a reply can claim
+    // any model: one of another router, or the one that only scores.
+    mocks.listModelConfigs.mockResolvedValue([
+      router,
+      row("coder"),
+      row("default"),
+      row("scorer"),
+      row("elsewhere", { enabled: false }),
+    ]);
+    for (const modelConfigId of ["elsewhere", "scorer", "router"]) {
+      const routed = await route([message("user", "/code a parser")], {
+        keep: { modelConfigId, modelLabel: "Claimed", rule: "pattern" },
+      });
+      expect(routed).toMatchObject({ routing: { modelConfigId: "coder" } });
+    }
+  });
 });
 
 describe("models that cannot take the turn", () => {

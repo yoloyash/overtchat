@@ -1,3 +1,5 @@
+import "server-only";
+import vm from "node:vm";
 import type { RoutingRule } from "@overtchat/shared";
 import type { ModelRouterConfig } from "@overtchat/shared/admin-settings";
 
@@ -12,17 +14,47 @@ export interface RouteChoice {
   rule: RoutingRule;
 }
 
-function patternMatches(
-  pattern: string,
+/**
+ * How long one turn's patterns may take to match. An expression that
+ * backtracks without end on some message would otherwise hold the whole
+ * server, and every reply in progress with it.
+ */
+export const ROUTER_PATTERNS_TIMEOUT_MS = 250;
+
+const patternContext = vm.createContext(Object.create(null));
+const patternScript = new vm.Script(
+  "patterns.findIndex((pattern) => pattern !== null && texts.some((text) => pattern.test(text)))",
+);
+
+/**
+ * The first pattern that matches any message, or -1. Matching runs under a
+ * time limit, which a plain `RegExp.test` cannot be given; a turn whose
+ * patterns run out of time matches none of them.
+ */
+function firstMatchingPattern(
+  patterns: readonly string[],
   conversation: readonly RouterMessage[],
-): boolean {
-  let expression: RegExp;
+): number {
+  if (patterns.length === 0 || conversation.length === 0) return -1;
+  patternContext.patterns = patterns.map((pattern) => {
+    try {
+      return new RegExp(pattern, "i");
+    } catch {
+      return null;
+    }
+  });
+  patternContext.texts = conversation.map((message) => message.text);
   try {
-    expression = new RegExp(pattern, "i");
-  } catch {
-    return false;
+    return patternScript.runInContext(patternContext, {
+      timeout: ROUTER_PATTERNS_TIMEOUT_MS,
+    }) as number;
+  } catch (error) {
+    console.warn("[model-router] patterns did not finish matching:", error);
+    return -1;
+  } finally {
+    patternContext.patterns = undefined;
+    patternContext.texts = undefined;
   }
-  return conversation.some((message) => expression.test(message.text));
 }
 
 /**
@@ -31,7 +63,7 @@ function patternMatches(
  * Patterns come first, in order, against every message of the conversation:
  * the first that matches wins and nothing is scored. Otherwise the conditions
  * are scored in one call and the likeliest wins if it reaches the threshold,
- * the one listed higher on a tie. Anything else goes to the default model,
+ * the one listed higher on a tie. Patterns that take too long match nothing. Anything else goes to the default model,
  * including a turn whose scoring failed.
  *
  * `fits` says whether a model can take this turn as asked, with its images or
@@ -59,9 +91,13 @@ export async function resolveRoute({
   };
   let choice = fallback;
 
-  const pattern = router.patterns.find((route) =>
-    patternMatches(route.pattern, conversation),
-  );
+  const pattern =
+    router.patterns[
+      firstMatchingPattern(
+        router.patterns.map((route) => route.pattern),
+        conversation,
+      )
+    ];
   if (pattern) {
     choice = { modelConfigId: pattern.modelConfigId, rule: "pattern" };
   } else if (router.scoring && router.conditions.length > 0) {

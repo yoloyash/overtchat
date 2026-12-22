@@ -690,19 +690,75 @@ describe("routers", () => {
     ]);
   });
 
-  it("drops a deleted model's routes, and the conditions its scoring model scored", async () => {
+  it("drops a deleted model's routes and still names it as the scoring model", async () => {
     const router = createRouter();
 
     await modelConfigDb.deleteModelConfig("hidden-model");
 
-    expect(await modelConfigDb.getModelConfig(router.id)).toMatchObject({
-      enabled: true,
-      router: {
-        patterns: [],
-        conditions: [],
-        defaultModelConfigId: "chat-model",
-        scoring: null,
-      },
+    // The other conditions stay for when a scoring model is chosen again.
+    const saved = await modelConfigDb.getModelConfig(router.id);
+    expect(saved?.enabled).toBe(true);
+    expect(saved?.router).toEqual({
+      patterns: [],
+      conditions: [{ condition: "needs care", modelConfigId: "chat-model" }],
+      defaultModelConfigId: "chat-model",
+      scoring: { modelConfigId: "hidden-model", threshold: 0.6 },
+    });
+  });
+
+  it("can be switched off, but not on, while a model it names is gone", async () => {
+    const router = createRouter();
+    await modelConfigDb.deleteModelConfig("hidden-model");
+    const saved = (await modelConfigDb.getModelConfig(router.id))!;
+    const input = { label: saved.label, router: saved.router! };
+
+    expect(
+      modelRouterDb.updateModelRouter(router.id, { ...input, enabled: false }),
+    ).toMatchObject({ status: "saved", modelConfig: { enabled: false } });
+    expect(
+      modelRouterDb.updateModelRouter(router.id, { ...input, enabled: true }),
+    ).toEqual({
+      status: "invalid",
+      error: expect.stringContaining("no longer exists"),
+    });
+  });
+
+  it("keeps no scoring model for a router left without conditions", async () => {
+    const router = createRouter({
+      conditions: [{ condition: "is small talk", modelConfigId: "hidden-model" }],
+      scoring: { modelConfigId: "chat-model", threshold: 0.6 },
+    });
+
+    await modelConfigDb.deleteModelConfig("hidden-model");
+
+    expect((await modelConfigDb.getModelConfig(router.id))?.router).toEqual({
+      patterns: [],
+      conditions: [],
+      defaultModelConfigId: "chat-model",
+      scoring: null,
+    });
+  });
+
+  it("takes a model that becomes an image model out of its routers", async () => {
+    const router = createRouter();
+
+    await modelConfigDb.updateModelConfig(
+      "hidden-model",
+      ModelConfigSchema.parse({
+        label: "Now an image model",
+        modelType: "image",
+        providerId: "openai",
+        apiFormat: "auto",
+        baseUrl: "https://example.test/v1",
+        apiKey: "key",
+        model: "image",
+        enabled: false,
+      }),
+    );
+
+    expect((await modelConfigDb.getModelConfig(router.id))?.router).toMatchObject({
+      patterns: [],
+      conditions: [{ condition: "needs care", modelConfigId: "chat-model" }],
     });
   });
 

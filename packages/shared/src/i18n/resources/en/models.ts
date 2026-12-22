@@ -44,7 +44,7 @@ export const models = {
     descriptionTaskModel:
       "<name>{{name}}</name> will be removed from chat. Existing chats keep their messages. Background tasks will return to using the active chat model.",
     usedByRouters:
-      "Routers stop sending messages to it. A router that has it as its default model is switched off.",
+      "Routers stop sending messages to it. A router that scores its conditions with it stops scoring them, and one that has it as its default model is switched off.",
   },
   toast: {
     reorderFailed: "Couldn't save model order",

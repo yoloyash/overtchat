@@ -44,7 +44,7 @@ export const models = {
     descriptionTaskModel:
       "<name>{{name}}</name> wird aus dem Chat entfernt. Bestehende Chats behalten ihre Nachrichten. Hintergrundaufgaben verwenden dann wieder das aktive Chat-Modell.",
     usedByRouters:
-      "Router senden keine Nachrichten mehr an dieses Modell. Ein Router, der es als Standardmodell verwendet, wird deaktiviert.",
+      "Router senden keine Nachrichten mehr an dieses Modell. Ein Router, der seine Bedingungen damit bewertet, bewertet sie nicht mehr, und ein Router, der es als Standardmodell verwendet, wird deaktiviert.",
   },
   toast: {
     reorderFailed: "Modellreihenfolge konnte nicht gespeichert werden",

@@ -238,6 +238,9 @@ export async function updateModelConfig(
       .get();
     // A router is saved through `updateModelRouter`, never as a model.
     if (!existing || existing.router) return null;
+    // A router sends turns to chat models, so one that becomes an image model
+    // leaves its routers as a deleted model would.
+    if (input.modelType === "image") removeModelFromRouters(tx, id);
     if (input.modelType === "image" && input.enabled) {
       tx.update(modelConfigs)
         .set({ enabled: false, updatedAt: new Date() })
