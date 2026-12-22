@@ -37,7 +37,7 @@ function connections(workspaces: string[]): AgentConnectionListItem[] {
 }
 
 async function stubAgents(page: Page, workspaces: string[]) {
-  await page.context().route("**/api/agent-connections", (route) =>
+  await page.context().route((url) => url.pathname === "/api/agent-connections", (route) =>
     route.fulfill({ json: { connections: connections(workspaces) } }),
   );
   await page.context().route("**/api/agent-connections/events*", (route) =>

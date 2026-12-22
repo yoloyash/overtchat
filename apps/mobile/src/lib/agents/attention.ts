@@ -5,6 +5,7 @@ import {
 } from "@overtchat/agent-bridge";
 import {
   AGENT_ATTENTION_SECTIONS,
+  archivedAgentSessions,
   agentAttentionSectionLabel,
   agentAttentionSections,
   formatAgentSessionAge,
@@ -68,13 +69,16 @@ export function agentSessionRowTime(
 }
 
 export function agentSessionRowTitle(entry: AgentAttentionItem, t: TFunction): string {
-  return sessionTitle(entry.item.session, t);
+  const { session } = entry.item;
+  const title = sessionTitle(session, t);
+  return session.archivedAt == null ? title : `${title} · ${t("agents.session.archived")}`;
 }
 
 /** The key the Pinned group folds under, beside the status and folder keys. */
 export const AGENT_PINNED_GROUP_KEY = "pinned";
 
 export type AgentDrawerEntry =
+  | { kind: "archive"; key: string; label: string; collapsed: boolean }
   | { kind: "pinned"; key: string; label: string; collapsed: boolean }
   | {
       kind: "group";
@@ -102,6 +106,7 @@ export type AgentDrawerEntry =
 
 export type AgentDrawerOptions = {
   grouping: AgentDrawerGrouping;
+  archiveOpen?: boolean;
   /** Keys of folded status groups or workspaces. */
   collapsed: readonly string[];
   /** Whether Done lists every session. */
@@ -125,6 +130,14 @@ export function agentDrawerEntries(
       ? workspaceEntries(groups, options, t)
       : statusEntries(groups, options, t)),
   ];
+  const archived = archivedAgentSessions(groups);
+  if (archived.length) {
+    const collapsed = !options.archiveOpen;
+    entries.push({ kind: "archive", key: "archive", label: t("agents.session.archiveCount", { count: archived.length }), collapsed });
+    if (!collapsed) {
+      for (const entry of archived) entries.push({ kind: "session", key: entry.item.session.id, entry, context: "all" });
+    }
+  }
   if (entries.length) return entries;
   return [
     {
@@ -239,8 +252,12 @@ function workspaceEntries(
       collapsed,
     });
     if (collapsed) continue;
-    // A folder whose sessions are all pinned has nothing left to list.
-    if (group.sessions.length === 0) {
+    // A folder whose only sessions are pinned lists none; one whose sessions
+    // are all archived has nothing left to list.
+    const hasSessions = group.sessions.some(
+      ({ session }) => session.archivedAt == null,
+    );
+    if (!hasSessions) {
       entries.push({
         kind: "empty",
         key: `${group.key}:empty`,

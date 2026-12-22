@@ -27,6 +27,9 @@ export type AgentSessionMenuInput = {
   workspacePath: string | null;
   /** Whether the session is pinned; undefined when it cannot be. */
   pinned?: boolean;
+  archivedAt?: number | null;
+  onArchive?: () => void;
+  awaitingInput?: boolean;
   onSetPinned: (pinned: boolean) => void;
   onRename: () => void;
   onCompact: () => void;
@@ -50,6 +53,11 @@ export function agentSessionMenuSections(
       icon: "pin-outline",
       onSelect: () => input.onSetPinned(!pinned),
     });
+  if (input.archivedAt !== undefined && input.onArchive) session.items.push({
+    key: "archive", label: t(input.archivedAt === null ? "agents.session.archive" : "agents.session.restore"),
+    icon: "archive-outline", disabled: input.archivedAt === null && (input.busy || input.awaitingInput || input.commandPending),
+    onSelect: input.onArchive,
+  });
   if (input.renameSupported)
     session.items.push({
       key: "rename",

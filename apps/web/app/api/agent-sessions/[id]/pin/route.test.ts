@@ -61,6 +61,12 @@ describe("agent session pin", () => {
     });
   });
 
+  it("requires an archived session to be restored before it can be pinned", async () => {
+    mocks.getOwnedAgentSession.mockResolvedValue({ agentSession: { archivedAt: new Date() } });
+    expect((await put({ pinned: true })).status).toBe(409);
+    expect(mocks.setAgentSessionPin).not.toHaveBeenCalled();
+  });
+
   it("rejects invalid bodies, other users' sessions and non-admins", async () => {
     expect((await put({ pinned: "yes" })).status).toBe(400);
     expect((await put({ pinned: false, before: "other" })).status).toBe(400);
