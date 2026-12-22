@@ -3,6 +3,7 @@ import {
   type BottomSheetBackdropProps,
   BottomSheetModal,
   BottomSheetScrollView,
+  type BottomSheetScrollViewMethods,
   BottomSheetTextInput,
 } from "@gorhom/bottom-sheet";
 import { SheetBackdrop, SheetHandle } from "@/components/ui/SheetChrome";
@@ -81,6 +82,7 @@ export const ModelPickerSheet = forwardRef<
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const modalRef = useRef<BottomSheetModal>(null);
+  const scrollRef = useRef<BottomSheetScrollViewMethods>(null);
   const [search, setSearch] = useState("");
   const [searchExpanded, setSearchExpanded] = useState(false);
   const preferences = useModelPreferences();
@@ -146,12 +148,17 @@ export const ModelPickerSheet = forwardRef<
     [],
   );
 
-  const pick = (id: string) => {
+  const pick = (model: PublicModelConfig) => {
     Haptics.selectionAsync().catch(() => {});
-    rememberRecentModel(id);
-    onSelect(id);
+    rememberRecentModel(model.id);
+    onSelect(model.id);
     setSearch("");
-    modalRef.current?.dismiss();
+    Keyboard.dismiss();
+    // A model with thinking levels is usually chosen together with one, so
+    // the sheet stays up and shows them; otherwise the choice is complete.
+    const levels = reasoningOptionsForControls(model.capabilities?.reasoningControls);
+    if (levels.length > 1) scrollRef.current?.scrollTo({ y: 0, animated: true });
+    else modalRef.current?.dismiss();
   };
 
   const renderRows = (list: PublicModelConfig[]) => (
@@ -162,7 +169,7 @@ export const ModelPickerSheet = forwardRef<
           model={model}
           selected={model.id === selectedId}
           isDefault={defaultModelId === model.id}
-          onPress={() => pick(model.id)}
+          onPress={() => pick(model)}
         />
       ))}
     </View>
@@ -188,6 +195,7 @@ export const ModelPickerSheet = forwardRef<
       handleIndicatorStyle={{ backgroundColor: colors.mutedForeground }}
     >
       <BottomSheetScrollView
+        ref={scrollRef}
         contentContainerStyle={[
           styles.body,
           { paddingBottom: 20 + insets.bottom },
