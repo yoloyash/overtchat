@@ -11,6 +11,6 @@ pydantic==2.13.5
 rich==15.0.0
 requests==2.33.0
 scipy==1.18.1
-transformers==5.15.1
+transformers==5.25.0
 uvicorn==0.52.4
 websockets==17.1
