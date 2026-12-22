@@ -33,7 +33,6 @@ raw.exec(`
   CREATE TABLE voice_sessions (chat_id TEXT PRIMARY KEY, id TEXT NOT NULL, user_id TEXT NOT NULL, auth_session_id TEXT NOT NULL, expires_at INTEGER NOT NULL);
   CREATE TABLE chats (
     model_config_id TEXT,
-    model_selection_mode TEXT NOT NULL DEFAULT 'manual',
     id TEXT PRIMARY KEY NOT NULL,
     user_id TEXT NOT NULL,
     project_id TEXT,

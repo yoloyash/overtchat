@@ -18,16 +18,7 @@ export const chat: Translation["chat"] = {
     scheduledTitle: "Lancée par la tâche planifiée « {{name}} »",
     scheduledLabel: "Tâche planifiée : {{name}}",
   },
-  routing: {
-    chip: "Auto · {{rule}}",
-    rule: { pattern: "Motif", condition: "Condition", default: "Défaut" },
-    score: "score {{score}}",
-    ruleId: "règle {{id}}",
-    fallback: "repli",
-  },
   composer: {
-    autoUnavailable: "Auto demande un modèle de notation et un modèle par défaut dans Réglages → Modèles → Routage.",
-    autoMissing: "Auto a encore besoin de {{parts}} dans Réglages → Modèles → Routage.",
     resumeVoicePlaceholder: "Reprenez la voix pour continuer",
     replyPlaceholder: "Répondre…",
     messagePlaceholderWithProject:
@@ -210,6 +201,7 @@ export const chat: Translation["chat"] = {
     forkFromResponse: "Dupliquer à partir de cette réponse",
     forkFailed: "Impossible de dupliquer le chat",
     handOffToAgent: "Transférer à un agent",
+    routedTo: "Réponse de {{model}}",
     handOffFailed: "Impossible de transférer à un agent",
     handOffMessageMissing: "Cette réponse n’est plus disponible. Réessayez.",
     handOffNoAgents: "Aucun espace de travail d’agent disponible",

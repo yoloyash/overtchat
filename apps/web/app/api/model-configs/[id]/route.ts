@@ -35,9 +35,9 @@ export async function PATCH(
   const { id } = await params;
   const existing = await getModelConfig(id);
   if (!existing) return new Response("Not found", { status: 404 });
-  if (existing.isRouter) {
+  if (existing.router) {
     return Response.json(
-      { error: "The Auto router entry is managed by routing settings and cannot be edited." },
+      { error: "A router is edited as a router, not as a model" },
       { status: 400 },
     );
   }
@@ -91,13 +91,6 @@ export async function DELETE(
   if (guard.error) return guard.error;
 
   const { id } = await params;
-  const existing = await getModelConfig(id);
-  if (existing?.isRouter) {
-    return Response.json(
-      { error: "The Auto router entry is managed by routing settings and cannot be deleted." },
-      { status: 400 },
-    );
-  }
   await deleteModelConfig(id);
   return new Response(null, { status: 204 });
 }

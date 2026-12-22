@@ -13,6 +13,7 @@ import {
 } from "vitest";
 
 import { ModelConfigSchema } from "@/lib/model-config/schema";
+import { ModelRouterInputSchema } from "@/lib/model-config/router";
 
 vi.mock("server-only", () => ({}));
 
@@ -45,28 +46,16 @@ raw.exec(`
     enabled INTEGER DEFAULT true NOT NULL,
     task_model INTEGER DEFAULT false NOT NULL,
     credential_scope TEXT DEFAULT 'shared' NOT NULL,
-    is_router INTEGER DEFAULT 0 NOT NULL,
+    router TEXT,
     sort_order INTEGER DEFAULT 0 NOT NULL,
     created_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)),
     updated_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer))
   );
   CREATE UNIQUE INDEX model_configs_activeImage_idx ON model_configs (enabled) WHERE model_type = 'image' AND enabled = true;
-  CREATE UNIQUE INDEX model_configs_router_idx ON model_configs (is_router) WHERE is_router = 1;
   CREATE UNIQUE INDEX model_configs_taskModel_idx
     ON model_configs (task_model)
     WHERE task_model = true;
-  CREATE TABLE model_role_assignments (
-    role TEXT PRIMARY KEY NOT NULL,
-    model_config_id TEXT NOT NULL REFERENCES model_configs(id) ON DELETE CASCADE,
-    updated_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer))
-  );
-  CREATE INDEX model_role_assignments_modelConfigId_idx ON model_role_assignments (model_config_id);
   CREATE TABLE user (id TEXT PRIMARY KEY NOT NULL);
-  CREATE TABLE user_model_preferences (
-    user_id TEXT PRIMARY KEY NOT NULL REFERENCES user(id) ON DELETE CASCADE,
-    default_model_id TEXT REFERENCES model_configs(id) ON DELETE SET NULL,
-    routing TEXT
-  );
   CREATE TABLE model_config_user_credentials (
     model_config_id TEXT NOT NULL REFERENCES model_configs(id) ON DELETE CASCADE,
     user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
@@ -79,16 +68,15 @@ raw.exec(`
 `);
 
 let modelConfigDb: typeof import("./modelConfigs");
-let roleDb: typeof import("./modelRoleAssignments");
+let modelRouterDb: typeof import("./modelRouters");
 
 beforeAll(async () => {
   modelConfigDb = await import("./modelConfigs");
-  roleDb = await import("./modelRoleAssignments");
+  modelRouterDb = await import("./modelRouters");
 });
 
 beforeEach(() => {
   raw.exec(`
-    DELETE FROM model_role_assignments;
     DELETE FROM model_configs;
     INSERT INTO model_configs (id, label, base_url, model, enabled)
     VALUES
@@ -222,14 +210,14 @@ describe("task model assignment", () => {
         taskModel: true,
       },
     });
-    expect(roleDb.getRoleModelConfig("title")?.id).toBe("hidden-model");
+    expect(modelConfigDb.getTaskModelConfig()?.id).toBe("hidden-model");
   });
 
   it("atomically replaces the previous assignment", () => {
     modelConfigDb.setTaskModelConfig("chat-model");
     modelConfigDb.setTaskModelConfig("hidden-model");
 
-    expect(roleDb.getRoleModelConfig("title")?.id).toBe("hidden-model");
+    expect(modelConfigDb.getTaskModelConfig()?.id).toBe("hidden-model");
     expect(
       raw
         .prepare(
@@ -245,7 +233,7 @@ describe("task model assignment", () => {
     expect(modelConfigDb.setTaskModelConfig("missing")).toEqual({
       status: "not_found",
     });
-    expect(roleDb.getRoleModelConfig("title")?.id).toBe("chat-model");
+    expect(modelConfigDb.getTaskModelConfig()?.id).toBe("chat-model");
   });
 
   it("clears back to the active chat model fallback", () => {
@@ -255,7 +243,7 @@ describe("task model assignment", () => {
       status: "updated",
       modelConfig: null,
     });
-    expect(roleDb.getRoleModelConfig("title")).toBeNull();
+    expect(modelConfigDb.getTaskModelConfig()).toBeNull();
   });
 
   it("returns to fallback when the assigned model is deleted", async () => {
@@ -263,33 +251,7 @@ describe("task model assignment", () => {
 
     await modelConfigDb.deleteModelConfig("hidden-model");
 
-    expect(roleDb.getRoleModelConfig("title")).toBeNull();
-  });
-});
-
-describe("task role assignment rules", () => {
-  beforeEach(() => {
-    raw.exec(
-      "INSERT INTO model_configs (id, label, base_url, model, enabled) VALUES ('second-model', 'Second', 'https://example.test/v1', 'second', true)",
-    );
-  });
-
-  it("refuses a per-user model and leaves the role as it was", () => {
-    roleDb.setRoleModelConfig("title", "chat-model");
-    raw.exec(
-      "UPDATE model_configs SET credential_scope = 'user' WHERE id = 'second-model'",
-    );
-    expect(roleDb.setRoleModelConfig("title", "second-model")).toEqual({
-      status: "per_user",
-    });
-    expect(roleDb.getRoleModelConfig("title")?.id).toBe("chat-model");
-  });
-
-  it("skips a role this build no longer knows", () => {
-    expect(roleDb.setRoleModelConfig("tier_deep", "second-model")).toEqual({
-      status: "unknown_role",
-    });
-    expect(roleDb.getRoleModelConfig("tier_deep")).toBeNull();
+    expect(modelConfigDb.getTaskModelConfig()).toBeNull();
   });
 });
 
@@ -316,7 +278,7 @@ describe("image model selection", () => {
     expect((await modelConfigDb.getModelConfig("chat-model"))?.enabled).toBe(
       true,
     );
-    expect(roleDb.getRoleModelConfig("title")?.id).toBe("chat-model");
+    expect(modelConfigDb.getTaskModelConfig()?.id).toBe("chat-model");
     await modelConfigDb.updateModelConfig(first.id, input);
     expect((await modelConfigDb.getModelConfig(second.id))?.enabled).toBe(
       false,
@@ -359,7 +321,7 @@ describe("image model selection", () => {
   it("clears a task assignment when a chat model becomes an image model", async () => {
     modelConfigDb.setTaskModelConfig("chat-model");
     await modelConfigDb.updateModelConfig("chat-model", input);
-    expect(roleDb.getRoleModelConfig("title")).toBeNull();
+    expect(modelConfigDb.getTaskModelConfig()).toBeNull();
     expect(modelConfigDb.getImageModelConfig()?.id).toBe("chat-model");
   });
 });
@@ -455,7 +417,7 @@ describe("per-user credentials", () => {
 
   it("never makes a per-user model the task model", async () => {
     expect(modelConfigDb.setTaskModelConfig("chat-model")).toEqual({ status: "per_user" });
-    expect(roleDb.getRoleModelConfig("title")).toBeNull();
+    expect(modelConfigDb.getTaskModelConfig()).toBeNull();
 
     raw.exec("UPDATE model_configs SET credential_scope = 'shared' WHERE id = 'chat-model'");
     expect(modelConfigDb.setTaskModelConfig("chat-model").status).toBe("updated");
@@ -468,7 +430,7 @@ describe("per-user credentials", () => {
       credentialScope: "user",
     });
     expect((await modelConfigDb.updateModelConfig("chat-model", input))?.taskModel).toBe(false);
-    expect(roleDb.getRoleModelConfig("title")).toBeNull();
+    expect(modelConfigDb.getTaskModelConfig()).toBeNull();
   });
 });
 
@@ -555,4 +517,247 @@ it("persists custom thinking separately from refreshed detection and resets to a
     modelConfigDb.toAdminModelConfig(hidden!).resolvedCapabilities
       ?.reasoningControls,
   ).toBeUndefined();
+});
+
+describe("routers", () => {
+  const routerInput = (router: Record<string, unknown> = {}) =>
+    ModelRouterInputSchema.parse({
+      label: "Auto",
+      router: {
+        patterns: [{ pattern: "^/hidden", modelConfigId: "hidden-model" }],
+        conditions: [
+          { condition: "is small talk", modelConfigId: "hidden-model" },
+          { condition: "needs care", modelConfigId: "chat-model" },
+        ],
+        defaultModelConfigId: "chat-model",
+        scoring: { modelConfigId: "hidden-model", threshold: 0.6 },
+        ...router,
+      },
+    });
+
+  function createRouter(router: Record<string, unknown> = {}) {
+    const result = modelRouterDb.createModelRouter(routerInput(router));
+    if (result.status !== "saved") throw new Error(result.status);
+    return result.modelConfig;
+  }
+
+  const order = async () =>
+    (await modelConfigDb.listModelConfigs()).map((model) => model.id);
+
+  it("saves a router as a chat model row after the existing models", async () => {
+    const router = createRouter();
+
+    expect(router).toMatchObject({
+      label: "Auto",
+      modelType: "chat",
+      enabled: true,
+      taskModel: false,
+      credentialScope: "shared",
+      apiKey: null,
+      router: {
+        defaultModelConfigId: "chat-model",
+        scoring: { modelConfigId: "hidden-model", threshold: 0.6 },
+      },
+    });
+    expect(await order()).toEqual(["chat-model", "hidden-model", router.id]);
+    expect(modelConfigDb.toAdminModelConfig(router).router).toEqual(
+      router.router,
+    );
+    expect(
+      modelConfigDb.toAdminModelConfig(
+        (await modelConfigDb.getModelConfig("chat-model"))!,
+      ),
+    ).not.toHaveProperty("router");
+  });
+
+  it("updates a router and nothing that is not one", () => {
+    const router = createRouter();
+
+    expect(
+      modelRouterDb.updateModelRouter(router.id, {
+        ...routerInput({ patterns: [], conditions: [], scoring: null }),
+        label: "Renamed",
+        enabled: false,
+      }),
+    ).toMatchObject({
+      status: "saved",
+      modelConfig: {
+        label: "Renamed",
+        enabled: false,
+        router: { patterns: [], conditions: [], scoring: null },
+      },
+    });
+    expect(
+      modelRouterDb.updateModelRouter("chat-model", routerInput()),
+    ).toEqual({ status: "not_found" });
+    expect(modelRouterDb.updateModelRouter("missing", routerInput())).toEqual({
+      status: "not_found",
+    });
+  });
+
+  it("only routes to chat models that exist and are not routers", () => {
+    const router = createRouter();
+    raw.exec(`
+      INSERT INTO model_configs (id, label, model_type, base_url, model, enabled)
+      VALUES ('image-model', 'Image', 'image', 'https://example.test/v1', 'image', false);
+    `);
+
+    for (const [router_, error] of [
+      [{ defaultModelConfigId: "missing" }, "no longer exists"],
+      [{ defaultModelConfigId: "image-model" }, "only use chat models"],
+      [{ defaultModelConfigId: router.id }, "cannot use another router"],
+      [
+        { scoring: { modelConfigId: router.id, threshold: 0.5 } },
+        "cannot use another router",
+      ],
+    ] as const) {
+      expect(modelRouterDb.createModelRouter(routerInput(router_))).toEqual({
+        status: "invalid",
+        error: expect.stringContaining(error),
+      });
+      expect(
+        modelRouterDb.updateModelRouter(router.id, routerInput(router_)),
+      ).toEqual({ status: "invalid", error: expect.stringContaining(error) });
+    }
+    expect(
+      raw.prepare("SELECT count(*) AS count FROM model_configs").get(),
+    ).toEqual({ count: 4 });
+  });
+
+  it("is never saved as a model or made the task model", async () => {
+    const router = createRouter();
+    const input = ModelConfigSchema.parse({
+      label: "Overwritten",
+      providerId: "custom",
+      apiFormat: "openai-chat",
+      baseUrl: "https://example.test/v1",
+      model: "anything",
+    });
+
+    expect(await modelConfigDb.updateModelConfig(router.id, input)).toBeNull();
+    expect((await modelConfigDb.getModelConfig(router.id))?.label).toBe("Auto");
+    expect(modelConfigDb.setTaskModelConfig(router.id)).toEqual({
+      status: "not_found",
+    });
+  });
+
+  it("keeps its place when a client that is not shown routers orders the models", async () => {
+    const router = createRouter();
+    expect(
+      modelConfigDb.reorderModelConfigs([
+        router.id,
+        "chat-model",
+        "hidden-model",
+      ]),
+    ).toBe(true);
+
+    // An older settings screen lists and orders the models alone.
+    expect(
+      modelConfigDb.reorderModelConfigs(["hidden-model", "chat-model"]),
+    ).toBe(true);
+    expect(await order()).toEqual([router.id, "hidden-model", "chat-model"]);
+
+    const second = createRouter();
+    modelConfigDb.reorderModelConfigs([
+      router.id,
+      "hidden-model",
+      second.id,
+      "chat-model",
+    ]);
+    expect(
+      modelConfigDb.reorderModelConfigs(["chat-model", "hidden-model"]),
+    ).toBe(true);
+    expect(await order()).toEqual([
+      router.id,
+      "chat-model",
+      second.id,
+      "hidden-model",
+    ]);
+
+    for (const ids of [
+      ["chat-model"],
+      [router.id, "chat-model", "hidden-model"],
+      [router.id, router.id, "chat-model", "hidden-model"],
+      [router.id, second.id, "chat-model", "missing"],
+    ]) {
+      expect(modelConfigDb.reorderModelConfigs(ids)).toBe(false);
+    }
+    expect(await order()).toEqual([
+      router.id,
+      "chat-model",
+      second.id,
+      "hidden-model",
+    ]);
+  });
+
+  it("drops a deleted model's routes, and the conditions its scoring model scored", async () => {
+    const router = createRouter();
+
+    await modelConfigDb.deleteModelConfig("hidden-model");
+
+    expect(await modelConfigDb.getModelConfig(router.id)).toMatchObject({
+      enabled: true,
+      router: {
+        patterns: [],
+        conditions: [],
+        defaultModelConfigId: "chat-model",
+        scoring: null,
+      },
+    });
+  });
+
+  it("keeps the routes that still have a model and a scoring model", async () => {
+    const router = createRouter({
+      patterns: [{ pattern: "^/chat", modelConfigId: "chat-model" }],
+      scoring: { modelConfigId: "chat-model", threshold: 0.6 },
+      defaultModelConfigId: "chat-model",
+    });
+    raw.exec(`
+      INSERT INTO model_configs (id, label, base_url, model)
+      VALUES ('other-model', 'Other', 'https://example.test/v1', 'other');
+    `);
+    const untouched = createRouter({
+      patterns: [],
+      conditions: [],
+      scoring: null,
+      defaultModelConfigId: "other-model",
+    });
+
+    await modelConfigDb.deleteModelConfig("hidden-model");
+
+    expect((await modelConfigDb.getModelConfig(router.id))?.router).toEqual({
+      patterns: [{ pattern: "^/chat", modelConfigId: "chat-model" }],
+      conditions: [{ condition: "needs care", modelConfigId: "chat-model" }],
+      defaultModelConfigId: "chat-model",
+      scoring: { modelConfigId: "chat-model", threshold: 0.6 },
+    });
+    expect(await modelConfigDb.getModelConfig(untouched.id)).toMatchObject({
+      enabled: true,
+      updatedAt: untouched.updatedAt,
+    });
+  });
+
+  it("switches off a router whose default model is deleted", async () => {
+    const router = createRouter();
+
+    await modelConfigDb.deleteModelConfig("chat-model");
+
+    expect(await modelConfigDb.getModelConfig(router.id)).toMatchObject({
+      enabled: false,
+      router: {
+        patterns: [{ pattern: "^/hidden", modelConfigId: "hidden-model" }],
+        conditions: [
+          { condition: "is small talk", modelConfigId: "hidden-model" },
+        ],
+        defaultModelConfigId: "chat-model",
+        scoring: { modelConfigId: "hidden-model", threshold: 0.6 },
+      },
+    });
+  });
+
+  it("deletes like any model", async () => {
+    const router = createRouter();
+    await modelConfigDb.deleteModelConfig(router.id);
+    expect(await order()).toEqual(["chat-model", "hidden-model"]);
+  });
 });

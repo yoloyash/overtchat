@@ -1,0 +1,1 @@
+ALTER TABLE `model_configs` ADD `router` text;

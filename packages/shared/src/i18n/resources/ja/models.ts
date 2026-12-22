@@ -45,6 +45,8 @@ export const models: Translation["models"] = {
       "<name>{{name}}</name> がチャットから削除されます。既存のチャットのメッセージは保持されます。",
     descriptionTaskModel:
       "<name>{{name}}</name> がチャットから削除されます。既存のチャットのメッセージは保持されます。バックグラウンドタスクはアクティブなチャットモデルの使用に戻ります。",
+    usedByRouters:
+      "ルーターはこのモデルにメッセージを送らなくなります。このモデルをデフォルトモデルにしているルーターはオフになります。",
   },
   toast: {
     reorderFailed: "モデルの並び順を保存できませんでした",
@@ -60,6 +62,53 @@ export const models: Translation["models"] = {
     createdSeveral_other: "{{count}} 件のモデルを追加しました",
     severalNeedServerUpdate: "複数のモデルを一度に追加するにはサーバーをアップデートしてください。",
     saveFailed: "モデルの保存に失敗しました",
+  },
+  router: {
+    badge: "ルーター",
+    addRouter: "ルーターを追加",
+    editTitle: "ルーターを編集",
+    description:
+      "ルーターはモデルと同じようにチャットのモデル選択欄に表示され、各メッセージをここで選んだモデルのいずれかに送ります。",
+    namePlaceholder: "Auto",
+    availableInChatDescription:
+      "オフにすると、チャットに表示せずにこのルーターを保存したまま保持できます。",
+    patternsTitle: "パターン",
+    patternsDescription:
+      "正規表現です。最初に会話全体に対してチェックされます。最初に一致したものが選ばれ、スコアリングは行われません。",
+    patternPlaceholder: "正規表現",
+    patternLabel: "パターン {{number}}",
+    addPattern: "パターンを追加",
+    conditionsTitle: "条件",
+    conditionsDescription:
+      "自然な文章で書いた条件です。1 回の呼び出しですべてスコアリングされ、最も可能性の高い条件がしきい値に達すると選ばれます。",
+    conditionPlaceholder: "例: 慎重で複数ステップの推論が必要な依頼",
+    conditionLabel: "条件 {{number}}",
+    addCondition: "条件を追加",
+    defaultTitle: "デフォルトモデル",
+    defaultDescription:
+      "どのパターンにも条件にも一致しない場合、またはスコアリングに失敗した場合に回答します。",
+    scoringTitle: "条件のスコアリング",
+    scoringModelTitle: "スコアリングモデル",
+    scoringModelDescription:
+      "条件をスコアリングします。メッセージごとに最大 1 回で、パターンが一致した場合は行われません。高速で低コストなモデルが適しています。",
+    thresholdTitle: "しきい値",
+    thresholdDescription: "条件が選ばれるために必要な可能性の高さ（0〜1）。",
+    selectModel: "モデルを選択",
+    modelLabel: "{{rule}}のモデル",
+    removeLabel: "{{rule}}を削除",
+    deletedModel: "削除されたモデル",
+    errors: {
+      incompleteRule: "すべてのパターンと条件に、内容とモデルを設定してください。",
+      invalidPattern: "{{pattern}} は有効な正規表現ではありません。",
+      defaultModel: "デフォルトモデルを選択してください。",
+      scoringModel: "条件のスコアリングモデルを選択してください。",
+      threshold: "0 から 1 の範囲でしきい値を入力してください。",
+    },
+    saved: "ルーターを保存しました",
+    created: "ルーターを作成しました",
+    saveFailed: "ルーターの保存に失敗しました",
+    deleted: "ルーターを削除しました",
+    deleteTitle: "ルーターを削除しますか？",
   },
   health: {
     check: "確認",

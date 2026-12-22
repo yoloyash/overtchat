@@ -1,183 +1,137 @@
 import "server-only";
+import type { UIMessage } from "ai";
+import type { MessageRouting } from "@overtchat/shared";
 import {
-  routingConfigured,
-  type RouterConfigRow,
-  type RouterMessageInput,
-  type RoutingDecision,
-} from "@overtchat/shared";
-import {
-  getModelConfig,
   listModelConfigs,
   modelConfigForUser,
   type ModelConfigRow,
 } from "@/lib/db/modelConfigs";
-import type { CompletedGenerationUsage } from "@/lib/db/chatTurns";
-import {
-  defaultConditionScorer,
-  resolveRouterModel,
-} from "./resolve";
-import { eligibility, type RoutingNeeds } from "./eligibility";
-import { clearRoutingSettingsCache, getRoutingSettings } from "./settings";
-import type { ConditionScorer, ConditionScoringOutcome, RoutingFacts } from "./types";
+import { resolveModelCapabilities } from "@/lib/providers/server/model-catalog";
+import { resolveRoute, type RouterMessage } from "./resolve";
+import { scoreConditions, type RouterScoringUsage } from "./score";
 
-export interface RouteTurnInput {
-  userId: string;
-  chatId: string | null;
-  text: string;
-  previousText: string | null;
-  images: number;
-  files: number;
-  toolsAvailable: boolean;
-  historyMessages: number;
-  continuation: boolean;
-  /** The conversation branch as the router sees it. */
-  branch?: readonly RouterMessageInput[];
-  /** The latest user message; defaults to `text`. */
-  latestUserMessage?: RouterMessageInput | null;
-  signal?: AbortSignal;
-  /** Injected in tests so scoring runs without a provider. */
-  scorer?: ConditionScorer;
-}
-
-export interface RouteTurnResult {
-  decision: RoutingDecision;
-  /** The resolved target model, already carrying this user's credential. */
+export interface RoutedTurn {
+  /** The model that answers, on the connection this user chats with. */
   modelConfig: ModelConfigRow;
-  usage: CompletedGenerationUsage | null;
+  routing: MessageRouting;
+  /** What scoring the conditions spent, when they were scored. */
+  usage: RouterScoringUsage | null;
 }
 
-/** A rough estimate; it only has to rule out contexts that plainly cannot fit. */
-export function estimateInputTokens(facts: {
-  text: string;
-  previousText: string | null;
-  images: number;
-}): number {
-  const characters = facts.text.length + (facts.previousText?.length ?? 0);
-  return Math.ceil(characters / 4) + facts.images * 1500 + 2000;
+function messageText(message: UIMessage): string {
+  return message.parts
+    .flatMap((part) => (part.type === "text" ? [part.text] : []))
+    .join("\n")
+    .trim();
 }
 
-function factsOf(input: RouteTurnInput): RoutingFacts {
-  return {
-    text: input.text,
-    previousText: input.previousText,
-    images: input.images,
-    files: input.files,
-    toolsAvailable: input.toolsAvailable,
-    continuation: input.continuation,
-    historyMessages: input.historyMessages,
-    estimatedInputTokens: estimateInputTokens(input),
-  };
+function routerConversation(messages: readonly UIMessage[]): RouterMessage[] {
+  return messages.flatMap((message): RouterMessage[] => {
+    if (message.role !== "user" && message.role !== "assistant") return [];
+    const text = messageText(message);
+    return text ? [{ role: message.role, text }] : [];
+  });
 }
 
-function needsOf(facts: RoutingFacts, toolsAvailable: boolean): RoutingNeeds {
-  return {
-    tools: toolsAvailable,
-    vision: facts.images > 0,
-    estimatedInputTokens: facts.estimatedInputTokens,
-  };
-}
-
-/** Branch used when the caller only passed text and the previous message. */
-function branchFromInput(input: RouteTurnInput): RouterMessageInput[] {
-  if (input.branch) return [...input.branch];
-  const branch: RouterMessageInput[] = [];
-  if (input.previousText) {
-    branch.push({ role: "user", content: input.previousText });
-  }
-  if (input.text) branch.push({ role: "user", content: input.text });
-  return branch;
+function takesImages(row: ModelConfigRow): boolean {
+  const capabilities = resolveModelCapabilities(
+    row.discoveredCapabilities,
+    row.providerId,
+    row.model,
+    row.reasoningOverride,
+  );
+  return capabilities?.inputModalities
+    ? capabilities.inputModalities.includes("image")
+    : capabilities?.attachment !== false;
 }
 
 /**
- * Resolves one turn's model. Every turn resolves fresh: there is no decision
- * cache. Pattern rules, then one condition-scoring call, then the default.
+ * Resolves the model a router sends this turn to. `messages` is the
+ * conversation up to the message being answered, so an edit or a regenerated
+ * reply is routed on the branch the model will see.
  *
- * Returns null — meaning "run the turn exactly as a manual chat would" — when
- * routing is off, unconfigured, the scoring model is unusable, or the resolved
- * model cannot answer this request. A null is never an error; it is the old
- * behavior for a manual chat.
+ * `needsTools` is set when the turn asks for something only a model with tool
+ * calling can do. `keep` is an earlier choice to stay on when its model is
+ * still there, as when a reply is continued. `defaultOnly` skips the routes,
+ * for work that is not a question to route, such as compaction.
+ *
+ * Null when the router has no model left to send the turn to.
  */
-export async function routeTurn(
-  input: RouteTurnInput,
-): Promise<RouteTurnResult | null> {
-  const settings = getRoutingSettings(input.userId);
-  if (
-    !settings.enabled ||
-    !routingConfigured(settings) ||
-    !settings.decisionModelConfigId
-  ) {
-    return null;
-  }
+export async function routeTurn({
+  router,
+  userId,
+  chatId,
+  messages,
+  needsTools,
+  keep,
+  defaultOnly = false,
+  signal,
+}: {
+  router: ModelConfigRow;
+  userId: string;
+  chatId: string;
+  messages: readonly UIMessage[];
+  needsTools: boolean;
+  keep?: MessageRouting | null;
+  defaultOnly?: boolean;
+  signal?: AbortSignal;
+}): Promise<RoutedTurn | null> {
+  const config = router.router;
+  if (!config) return null;
 
-  const facts = factsOf(input);
-  const needs = needsOf(facts, input.toolsAvailable);
-  const rows = await listModelConfigs();
-  const rowsById = new Map<string, ModelConfigRow>();
-  const availableModelIds = new Set<string>();
-  for (const row of rows) {
-    rowsById.set(row.id, row);
-    if (eligibility(row, input.userId, needs).eligible) {
-      availableModelIds.add(row.id);
-    }
-  }
-
-  const routerConfig: RouterConfigRow = {
-    ...settings,
-    userId: input.userId,
-  };
-
-  const scoringCapture: { outcome: ConditionScoringOutcome | null } = {
-    outcome: null,
-  };
-  const captureScorer: ConditionScorer = async (request) => {
-    const outcome = input.scorer
-      ? await input.scorer(request)
-      : await defaultConditionScorer(request);
-    scoringCapture.outcome = outcome;
-    return outcome;
-  };
-
-  const resolved = await resolveRouterModel(
-    {
-      routerConfig,
-      branch: branchFromInput(input),
-      latestUserMessage: input.latestUserMessage ?? input.text,
-      availableModelIds,
-      signal: input.signal,
-    },
-    captureScorer,
+  const rows = new Map(
+    (await listModelConfigs()).map((row) => [row.id, row] as const),
   );
-
-  if (!resolved.modelConfigId) return null;
-  const targetRow = rowsById.get(resolved.modelConfigId);
-  if (!targetRow) return null;
-
-  const decision: RoutingDecision = {
-    modelConfigId: resolved.modelConfigId,
-    ruleFired: resolved.ruleFired,
-    score: resolved.score,
-    matchedRuleId: resolved.matchedRuleId,
-    reason: resolved.reason,
-    decisionModelConfigId: settings.decisionModelConfigId,
-    latencyMs: scoringCapture.outcome?.latencyMs ?? 0,
+  // A router's own models are not routers: one would route the turn again.
+  const target = (id: string) => {
+    const row = rows.get(id);
+    return row && row.modelType === "chat" && !row.router ? row : null;
   };
-  return {
-    decision,
-    modelConfig: modelConfigForUser(targetRow, input.userId),
-    usage: scoringCapture.outcome?.usage ?? null,
-  };
-}
+  const routed = (
+    row: ModelConfigRow,
+    rule: MessageRouting["rule"],
+    usage: RouterScoringUsage | null = null,
+  ): RoutedTurn => ({
+    modelConfig: modelConfigForUser(row, userId),
+    routing: { modelConfigId: row.id, modelLabel: row.label, rule },
+    usage,
+  });
 
-/** Kept for callers/tests that reset the settings cache after a change. */
-export function resetRoutingCaches(): void {
-  clearRoutingSettingsCache();
-}
+  const kept = keep ? target(keep.modelConfigId) : null;
+  if (keep && kept) return routed(kept, keep.rule);
 
-/** Reads the last reply's stored decision, for display/debugging. */
-export async function resolvedModelForDecision(
-  decision: RoutingDecision,
-): Promise<ModelConfigRow | null> {
-  const row = await getModelConfig(decision.modelConfigId);
-  if (!row || !row.enabled || row.modelType !== "chat" || row.isRouter) return null;
-  return row;
+  const needsImages = messages
+    .findLast((message) => message.role === "user")
+    ?.parts.some(
+      (part) => part.type === "file" && part.mediaType.startsWith("image/"),
+    );
+  let usage: RouterScoringUsage | null = null;
+  const choice = await resolveRoute({
+    router: defaultOnly ? { ...config, patterns: [], conditions: [] } : config,
+    conversation: routerConversation(messages),
+    exists: (id) => target(id) !== null,
+    fits: (id) => {
+      const row = target(id);
+      return Boolean(
+        row &&
+          (!needsTools || row.toolCallingEnabled !== false) &&
+          (!needsImages || takesImages(row)),
+      );
+    },
+    score: async (conditions) => {
+      const scorer = config.scoring && target(config.scoring.modelConfigId);
+      if (!scorer) return null;
+      const result = await scoreConditions({
+        modelConfig: modelConfigForUser(scorer, userId),
+        conversation: routerConversation(messages),
+        conditions,
+        chatId,
+        signal,
+      });
+      usage = result.usage;
+      return result.scores;
+    },
+  });
+  const row = choice && target(choice.modelConfigId);
+  return row ? routed(row, choice.rule, usage) : null;
 }

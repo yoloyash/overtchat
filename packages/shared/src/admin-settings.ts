@@ -33,6 +33,48 @@ export interface CatalogModelPricing extends ModelPricing {
 export const MODEL_CREDENTIAL_SCOPES = ["shared", "user"] as const;
 export type ModelCredentialScope = (typeof MODEL_CREDENTIAL_SCOPES)[number];
 
+/** Sends a turn to `modelConfigId` when `pattern` matches the conversation. */
+export interface ModelRouterPattern {
+  /** A regular expression, matched without regard to case. */
+  pattern: string;
+  modelConfigId: string;
+}
+
+/** Sends a turn to `modelConfigId` when the scoring model finds `condition` likely. */
+export interface ModelRouterCondition {
+  /** The condition in plain language. */
+  condition: string;
+  modelConfigId: string;
+}
+
+export interface ModelRouterScoring {
+  /** The chat model that scores the conditions. */
+  modelConfigId: string;
+  /** How likely a condition must be to win, from 0 to 1. */
+  threshold: number;
+}
+
+/**
+ * How a router picks a model for a turn: the first pattern that matches, then
+ * the likeliest condition if it reaches the threshold, then the default.
+ */
+export interface ModelRouterConfig {
+  patterns: ModelRouterPattern[];
+  conditions: ModelRouterCondition[];
+  defaultModelConfigId: string;
+  /** Null when there are no conditions to score. */
+  scoring: ModelRouterScoring | null;
+}
+
+export const DEFAULT_MODEL_ROUTER_THRESHOLD = 0.5;
+
+/** What an administrator saves for a router. */
+export interface ModelRouterInput {
+  label: string;
+  enabled: boolean;
+  router: ModelRouterConfig;
+}
+
 /** Admin-facing model config DTO. Includes secrets and provider options for editing. */
 export interface AdminModelConfig {
   modelType: "chat" | "image";
@@ -72,10 +114,13 @@ export interface AdminModelConfig {
   toolCallingEnabled: boolean;
   enabled: boolean;
   taskModel: boolean;
-  /** True for the synthetic Auto/router entry; never called directly. */
-  isRouter?: boolean;
   /** Absent on servers that predate per-user credentials; treat as `shared`. */
   credentialScope?: ModelCredentialScope;
+  /**
+   * Set on a router, whose connection fields are placeholders. Routers are
+   * listed only for a client that asks for them.
+   */
+  router?: ModelRouterConfig;
   sortOrder: number;
 }
 

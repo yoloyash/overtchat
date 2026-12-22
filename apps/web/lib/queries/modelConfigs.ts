@@ -15,6 +15,7 @@ import type {
   ModelUserCredentialWrite,
   PublicModelConfig,
 } from "@/lib/model-config/schema";
+import type { ModelRouterInput } from "@/lib/model-config/router";
 import { CLIENT_HEADER } from "@overtchat/shared";
 import { apiUrl, getApiOrigin } from "@/lib/api-url";
 
@@ -42,7 +43,8 @@ export function useModelConfigs() {
 export const adminModelConfigsQuery = queryOptions({
   queryKey: modelConfigKeys.adminList(),
   queryFn: async (): Promise<AdminModelConfig[]> => {
-    const r = await fetch(apiUrl("/api/model-configs?admin=1"), {
+    // Routers are listed for this client, which edits them as routers.
+    const r = await fetch(apiUrl("/api/model-configs?admin=1&routers=1"), {
       headers: adminHeaders(),
     });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -124,6 +126,40 @@ export function useUpdateModelConfig() {
   });
 }
 
+export function useCreateModelRouter() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: ModelRouterInput) =>
+      saveModelRouter("/api/model-configs/routers", "POST", input),
+    onSuccess: () => invalidateAll(qc),
+  });
+}
+
+export function useUpdateModelRouter() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: ModelRouterInput }) =>
+      saveModelRouter(`/api/model-configs/routers/${id}`, "PUT", input),
+    onSuccess: () => invalidateAll(qc),
+  });
+}
+
+async function saveModelRouter(
+  path: string,
+  method: "POST" | "PUT",
+  input: ModelRouterInput,
+) {
+  const r = await fetch(apiUrl(path), {
+    method,
+    headers: { "Content-Type": "application/json", ...adminHeaders() },
+    body: JSON.stringify(input),
+  });
+  if (!r.ok) {
+    const j = (await r.json().catch(() => ({}))) as { error?: string };
+    throw new Error(j.error ?? `HTTP ${r.status}`);
+  }
+}
+
 export function useDeleteModelConfig() {
   const qc = useQueryClient();
   return useMutation({
@@ -180,56 +216,6 @@ export function useSetTaskModel() {
     },
   });
 }
-
-/** One role and the model it points at, or null when nobody assigned it. */
-export interface ModelRoleRow {
-  role: string;
-  kind: "task" | "tier";
-  modelConfigId: string | null;
-}
-
-export function useModelRoles() {
-  return useQuery({
-    queryKey: modelConfigKeys.roles(),
-    queryFn: async (): Promise<ModelRoleRow[]> => {
-      const r = await fetch(apiUrl("/api/model-configs/roles"), {
-        headers: adminHeaders(),
-      });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const json = (await r.json()) as { roles: ModelRoleRow[] };
-      return json.roles;
-    },
-  });
-}
-
-/** Points a role at a model, or clears it with a null id. */
-export function useSetModelRole() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async ({
-      role,
-      modelConfigId,
-    }: {
-      role: string;
-      modelConfigId: string | null;
-    }) => {
-      const r = await fetch(
-        apiUrl(`/api/model-configs/roles/${encodeURIComponent(role)}`),
-        {
-          method: "PUT",
-          headers: { "Content-Type": "application/json", ...adminHeaders() },
-          body: JSON.stringify({ modelConfigId }),
-        },
-      );
-      if (!r.ok) {
-        const j = (await r.json().catch(() => ({}))) as { error?: string };
-        throw new Error(j.error ?? `HTTP ${r.status}`);
-      }
-    },
-    onSuccess: () => invalidateAll(qc),
-  });
-}
-
 
 export type ModelHealth =
   | { ok: true; elapsedMs: number }

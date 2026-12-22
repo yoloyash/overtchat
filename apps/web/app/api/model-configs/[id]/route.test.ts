@@ -55,6 +55,25 @@ describe("model updates", () => {
       id: "model",
     }));
   });
+  it("does not save a router as a model", async () => {
+    mocks.get.mockResolvedValue({
+      ...existing,
+      router: {
+        patterns: [],
+        conditions: [],
+        defaultModelConfigId: "default",
+        scoring: null,
+      },
+    });
+
+    const response = await PATCH(request({ ...existing, enabled: false }), params);
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toEqual({
+      error: expect.stringContaining("router"),
+    });
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
   it("retains the existing complete-editor request contract", async () => {
     expect(
       (await PATCH(request({ ...existing, label: "Renamed" }), params)).status,

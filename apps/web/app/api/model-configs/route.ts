@@ -6,6 +6,7 @@ import {
   type ModelConfigRow,
 } from "@/lib/db/modelConfigs";
 import { adminModelConfigForClient } from "@/lib/model-config/legacy-clients";
+import { routerModelIds } from "@/lib/model-config/router";
 import {
   ModelConfigSchema,
   connectionForValidation,
@@ -43,7 +44,29 @@ function toPublic(row: ModelConfigRow): PublicModelConfig {
     hasProviderOptions:
       !!row.providerOptions && Object.keys(row.providerOptions).length > 0,
     toolCallingEnabled: row.toolCallingEnabled,
-    ...(row.isRouter ? { isRouter: true } : {}),
+  };
+}
+
+/**
+ * A router as the picker lists it: an entry like any model. It offers tools
+ * when a model behind it does, and no thinking levels, which belong to one
+ * model.
+ */
+function toPublicRouter(
+  row: ModelConfigRow,
+  rows: ModelConfigRow[],
+): PublicModelConfig {
+  const ids = new Set(row.router ? routerModelIds(row.router) : []);
+  return {
+    id: row.id,
+    label: row.label,
+    displayProvider: "Router",
+    model: row.model,
+    hasProviderOptions: false,
+    toolCallingEnabled: rows.some(
+      (model) => ids.has(model.id) && model.toolCallingEnabled,
+    ),
+    isRouter: true,
   };
 }
 
@@ -60,14 +83,19 @@ export async function GET(req: Request) {
     if (session.user.role !== "admin") {
       return new Response("Forbidden", { status: 403 });
     }
+    // A client that edits models as connections would show a router as a
+    // broken one, so routers go only to a client that asks for them.
+    const wantRouters = url.searchParams.get("routers") === "1";
     return Response.json({
-      modelConfigs: rows.map((row) =>
-        adminModelConfigForClient(req, toAdminModelConfig(row)),
-      ),
+      modelConfigs: rows
+        .filter((row) => wantRouters || !row.router)
+        .map((row) => adminModelConfigForClient(req, toAdminModelConfig(row))),
     });
   }
   return Response.json({
-    modelConfigs: rows.filter((r) => r.enabled && r.modelType !== "image").map(toPublic),
+    modelConfigs: rows
+      .filter((r) => r.enabled && r.modelType !== "image")
+      .map((row) => (row.router ? toPublicRouter(row, rows) : toPublic(row))),
   });
 }
 

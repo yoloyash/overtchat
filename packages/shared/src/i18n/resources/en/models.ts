@@ -22,82 +22,6 @@ export const models = {
     sameAsChatModel: "Same as chat model",
     notInChat: "Not in chat",
   },
-  routing: {
-    title: "Auto routing",
-    description:
-      "A chat set to Auto runs each message on the default model, or on the advanced model when the message asks for complex reasoning. Manual chats keep the model picked in the composer.",
-    enableTitle: "Route each message",
-    enableDescription:
-      "The router picks the default or advanced model for each message. Off, chats run on the model picked in the composer.",
-    notReady: "Choose {{parts}} before Auto can run.",
-    notSet: "Not set",
-    decisionTitle: "Scoring model",
-    decisionDescription:
-      "A small, fast shared chat model that scores conditions. It never answers the chat itself.",
-    defaultTitle: "Default model",
-    defaultDescription:
-      "Used whenever no rule matches, or a rule's target cannot take this message.",
-    advancedModelTitle: "Advanced model",
-    advancedModelDescription:
-      "Route messages that need complex reasoning to a stronger model. Off, every message uses the default model.",
-    advancedModelTarget: "Advanced model",
-    advancedModelToggleLabel: "Route advanced queries to an advanced model",
-    temperatureTitle: "Temperature",
-    temperatureDescription:
-      "Sampling temperature for scoring advanced queries. 0 keeps scores repeatable.",
-    thresholdTitle: "Default threshold",
-    thresholdDescription:
-      "Fallback probability threshold when a condition does not set its own (0–1).",
-    engineTitle: "Scoring engine",
-    engineDescription: "How the scoring model is asked for condition scores.",
-    engine: {
-      structured_outputs: "Structured outputs",
-      decisions_api: "JSON completion",
-    },
-    timeoutTitle: "Scoring timeout",
-    timeoutDescription:
-      "Maximum milliseconds for one scoring call before falling back.",
-    truncationTitle: "Prompt truncation",
-    truncationDescription:
-      "Newest messages kept, and characters kept per message (middle-truncated).",
-    maxMessages: "Max messages",
-    maxChars: "Max chars",
-    promptTitle: "Prompt template",
-    promptDescription:
-      "Instructions for the scoring model. {{history}} becomes the truncated conversation branch; conditions are appended automatically.",
-    patternsTitle: "Pattern rules",
-    patternsDescription:
-      "Case-insensitive regex rules checked before conditions. The last matching pattern wins; no scoring call is made.",
-    addPattern: "Add pattern",
-    noPatterns: "No pattern rules.",
-    patternId: "Rule id",
-    patternRegex: "Pattern",
-    patternRegexPlaceholder: "e.g. (quick|regex)",
-    patternScope: "Scope",
-    scope: { latest: "Latest user message", branch: "Conversation branch" },
-    targetModel: "Target model",
-    removePattern: "Remove pattern rule",
-    patternRequired: "Pattern rules need an id and a valid regular expression.",
-    conditionsTitle: "Condition rules",
-    conditionsDescription:
-      "Plain-language conditions scored in one call at temperature 0. The first condition at or above its threshold wins.",
-    addCondition: "Add condition",
-    noConditions: "No conditions; no matching rule uses the default.",
-    conditionId: "Condition id",
-    conditionText: "Condition",
-    conditionTextPlaceholder: "When does this condition apply?",
-    conditionThreshold: "Threshold",
-    useDefaultModel: "Use default model",
-    removeCondition: "Remove condition rule",
-    conditionRequired: "Conditions need an id and text.",
-    testDescription:
-      "Send one message through the same resolver and scoring call as a chat turn, without saving anything.",
-    testPlaceholder: "Message to test",
-    testAction: "Test route",
-    testResult: "{{rule}} · {{model}} · score {{score}} · {{latency}} ms",
-    testReason: "Reason: {{reason}}",
-    saveFailed: "Could not save the routing settings",
-  },
   item: {
     taskBadge: "Task",
     imageBadge: "Image",
@@ -119,6 +43,8 @@ export const models = {
       "<name>{{name}}</name> will be removed from chat. Existing chats keep their messages.",
     descriptionTaskModel:
       "<name>{{name}}</name> will be removed from chat. Existing chats keep their messages. Background tasks will return to using the active chat model.",
+    usedByRouters:
+      "Routers stop sending messages to it. A router that has it as its default model is switched off.",
   },
   toast: {
     reorderFailed: "Couldn't save model order",
@@ -135,6 +61,53 @@ export const models = {
     createdSeveral_other: "{{count}} models added",
     severalNeedServerUpdate: "Update the server to add several models at once.",
     saveFailed: "Failed to save model",
+  },
+  router: {
+    badge: "Router",
+    addRouter: "Add router",
+    editTitle: "Edit router",
+    description:
+      "A router appears in the chat model picker like a model and sends each message to one of the models you choose here.",
+    namePlaceholder: "Auto",
+    availableInChatDescription:
+      "Turn off to keep this router saved without showing it in chat.",
+    patternsTitle: "Patterns",
+    patternsDescription:
+      "Regular expressions, checked first against the whole conversation. The first match wins and nothing is scored.",
+    patternPlaceholder: "Regular expression",
+    patternLabel: "Pattern {{number}}",
+    addPattern: "Add pattern",
+    conditionsTitle: "Conditions",
+    conditionsDescription:
+      "Plain-language conditions, all scored in one call. The likeliest one wins if it reaches the threshold.",
+    conditionPlaceholder: "e.g. the request needs careful, multi-step reasoning",
+    conditionLabel: "Condition {{number}}",
+    addCondition: "Add condition",
+    defaultTitle: "Default model",
+    defaultDescription:
+      "Answers when no pattern or condition matches, or when scoring fails.",
+    scoringTitle: "Condition scoring",
+    scoringModelTitle: "Scoring model",
+    scoringModelDescription:
+      "Scores the conditions, at most once per message and never when a pattern matches. A fast, inexpensive model works best.",
+    thresholdTitle: "Threshold",
+    thresholdDescription: "How likely a condition must be to win, from 0 to 1.",
+    selectModel: "Select a model",
+    modelLabel: "Model for {{rule}}",
+    removeLabel: "Remove {{rule}}",
+    deletedModel: "Deleted model",
+    errors: {
+      incompleteRule: "Give every pattern and condition its text and a model.",
+      invalidPattern: "{{pattern}} is not a valid regular expression.",
+      defaultModel: "Choose a default model.",
+      scoringModel: "Choose a scoring model for the conditions.",
+      threshold: "Enter a threshold from 0 to 1.",
+    },
+    saved: "Router saved",
+    created: "Router created",
+    saveFailed: "Failed to save router",
+    deleted: "Router deleted",
+    deleteTitle: "Delete router?",
   },
   health: {
     check: "Check",

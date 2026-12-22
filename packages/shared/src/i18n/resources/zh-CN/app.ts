@@ -291,8 +291,6 @@ export const app: Translation["app"] = {
     ariaLabel: "提醒",
   },
   modelPicker: {
-    auto: "自动",
-    autoDescription: "按每条消息根据规则和默认模型选择模型",
     selectModel: "选择模型",
     noModels: "未配置模型",
     triggerWithThinking: "{{label}}，思考 {{level}}",

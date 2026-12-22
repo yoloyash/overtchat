@@ -187,6 +187,7 @@ export const chat: Translation["chat"] = {
     forkFromResponse: "この応答からフォーク",
     forkFailed: "フォークできませんでした",
     handOffToAgent: "エージェントに引き継ぐ",
+    routedTo: "{{model}} が回答",
     handOffFailed: "エージェントに引き継げませんでした",
     handOffMessageMissing: "その返信は利用できません。もう一度お試しください。",
     handOffNoAgents: "利用可能なエージェントワークスペースはありません",

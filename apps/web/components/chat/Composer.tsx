@@ -19,7 +19,6 @@ import type {
   ModelReasoningControls,
 } from "@overtchat/shared";
 import { formatQuotedMessage } from "@overtchat/shared";
-
 import {
   AlertCircle,
   AudioLines,
@@ -48,7 +47,6 @@ import {
 import { Menu } from "@base-ui/react/menu";
 import { Button } from "@/components/ui/button";
 import { ModelPicker } from "@/components/ModelPicker";
-
 import { LibraryPicker } from "@/components/library/LibraryPicker";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
@@ -133,9 +131,6 @@ interface ComposerProps {
   onToggleConnector?: (id: ComposerConnector["id"]) => void;
   /** The MCP servers the user may use, as this chat has them on or off. */
   mcpServers?: readonly ChatMcpServer[];
-  /** Auto needs the capability and a configured router; both are checked here. */
-  autoAvailable: boolean;
-  autoUnavailableReason?: string;
   /** Why this chat cannot use MCP servers, when it cannot. */
   mcpUnavailableReason?: string;
   onToggleMcpServer?: (id: string) => void;
@@ -189,8 +184,6 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   connectors = NO_CONNECTORS,
   onToggleConnector,
   mcpServers = NO_MCP_SERVERS,
-  autoAvailable,
-  autoUnavailableReason,
   mcpUnavailableReason,
   onToggleMcpServer,
   imageAvailable, imageModel, imageSupportsQuality, imageConfiguredSize, imageOptions, onImageOptions,
@@ -1123,8 +1116,6 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
                 models={models}
                 selectedId={selectedModelId}
                 onSelect={commandActions.onSelectModel}
-                autoAvailable={autoAvailable}
-                autoUnavailableReason={autoUnavailableReason}
                 reasoningControls={reasoningControls}
                 reasoningLevel={reasoningLevel}
                 onSelectReasoningLevel={onSelectReasoningLevel}

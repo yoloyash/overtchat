@@ -15,16 +15,7 @@ export const chat = {
     scheduledTitle: "Gestartet durch die geplante Aufgabe „{{name}}“",
     scheduledLabel: "Geplante Aufgabe: {{name}}",
   },
-  routing: {
-    chip: "Auto · {{rule}}",
-    rule: { pattern: "Muster", condition: "Bedingung", default: "Standard" },
-    score: "Wert {{score}}",
-    ruleId: "Regel {{id}}",
-    fallback: "ausgewichen",
-  },
   composer: {
-    autoUnavailable: "Auto braucht ein Bewertungsmodell und ein Standardmodell unter Einstellungen → Modelle → Routing.",
-    autoMissing: "Auto braucht noch {{parts}} unter Einstellungen → Modelle → Routing.",
     resumeVoicePlaceholder: "Sprachunterhaltung fortsetzen",
     replyPlaceholder: "Antworten…",
     messagePlaceholderWithProject:
@@ -203,6 +194,7 @@ export const chat = {
     forkFromResponse: "Von dieser Antwort forken",
     forkFailed: "Chat konnte nicht geforkt werden",
     handOffToAgent: "An Agenten übergeben",
+    routedTo: "Beantwortet von {{model}}",
     handOffFailed: "Übergabe an den Agenten fehlgeschlagen",
     handOffMessageMissing:
       "Diese Antwort ist nicht mehr verfügbar. Versuche es erneut.",

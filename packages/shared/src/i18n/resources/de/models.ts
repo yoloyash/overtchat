@@ -22,81 +22,6 @@ export const models = {
     sameAsChatModel: "Wie Chat-Modell",
     notInChat: "Nicht im Chat",
   },
-  routing: {
-    title: "Auto-Routing",
-    description:
-      "Ein Chat auf Auto nutzt für jede Nachricht das Standardmodell oder, bei komplexeren Anfragen, das erweiterte Modell. Manuelle Chats behalten das im Composer gewählte Modell.",
-    enableTitle: "Jede Nachricht routen",
-    enableDescription:
-      "Der Router wählt für jede Nachricht das Standard- oder erweiterte Modell. Aus bleibt der Chat beim Modell aus dem Composer.",
-    notReady: "Wähle {{parts}}, bevor Auto läuft.",
-    notSet: "Nicht gesetzt",
-    decisionTitle: "Bewertungsmodell",
-    decisionDescription:
-      "Ein kleines, schnelles gemeinsames Chat-Modell, das Bedingungen bewertet. Es antwortet nie selbst im Chat.",
-    defaultTitle: "Standardmodell",
-    defaultDescription:
-      "Wird genutzt, wenn keine Regel passt oder das Ziel einer Regel diese Nachricht nicht annehmen kann.",
-    advancedModelTitle: "Erweitertes Modell",
-    advancedModelDescription:
-      "Nachrichten, die komplexes Denken brauchen, an ein stärkeres Modell routen. Aus nutzt jede Nachricht das Standardmodell.",
-    advancedModelTarget: "Erweitertes Modell",
-    advancedModelToggleLabel: "Erweiterte Anfragen an ein erweitertes Modell routen",
-    temperatureTitle: "Temperatur",
-    temperatureDescription:
-      "Sampling-Temperatur für die Bewertung erweiterter Anfragen. 0 hält die Werte wiederholbar.",
-    thresholdTitle: "Standard-Schwelle",
-    thresholdDescription:
-      "Wahrscheinlichkeitsschwelle, wenn eine Bedingung keine eigene setzt (0–1).",
-    engineTitle: "Bewertungs-Engine",
-    engineDescription: "Wie das Bewertungsmodell nach Bedingungswerten gefragt wird.",
-    engine: {
-      structured_outputs: "Strukturierte Ausgaben",
-      decisions_api: "JSON-Antwort",
-    },
-    timeoutTitle: "Bewertungs-Timeout",
-    timeoutDescription: "Maximale Millisekunden für eine Bewertung, bevor zurückgefallen wird.",
-    truncationTitle: "Prompt-Kürzung",
-    truncationDescription:
-      "Neueste Nachrichten und Zeichen pro Nachricht (in der Mitte gekürzt).",
-    maxMessages: "Max. Nachrichten",
-    maxChars: "Max. Zeichen",
-    promptTitle: "Prompt-Vorlage",
-    promptDescription:
-      "Anweisungen für das Bewertungsmodell. {{history}} wird zum gekürzten Gesprächsverlauf; Bedingungen werden automatisch angehängt.",
-    patternsTitle: "Musterregeln",
-    patternsDescription:
-      "Regex-Regeln ohne Groß-/Kleinschreibung, vor Bedingungen geprüft. Das letzte passende Muster gewinnt; keine Bewertung.",
-    addPattern: "Muster hinzufügen",
-    noPatterns: "Keine Musterregeln.",
-    patternId: "Regel-ID",
-    patternRegex: "Muster",
-    patternRegexPlaceholder: "z. B. (quick|regex)",
-    patternScope: "Bereich",
-    scope: { latest: "Letzte Nutzernachricht", branch: "Gesprächsverlauf" },
-    targetModel: "Zielmodell",
-    removePattern: "Musterregel entfernen",
-    patternRequired: "Musterregeln brauchen eine ID und einen gültigen Regex.",
-    conditionsTitle: "Bedingungsregeln",
-    conditionsDescription:
-      "Bedingungen in Klartext, in einem Aufruf bei Temperatur 0 bewertet. Die erste Bedingung auf oder über der Schwelle gewinnt.",
-    addCondition: "Bedingung hinzufügen",
-    noConditions: "Keine Bedingungen; keine passende Regel nutzt den Standard.",
-    conditionId: "Bedingungs-ID",
-    conditionText: "Bedingung",
-    conditionTextPlaceholder: "Wann gilt diese Bedingung?",
-    conditionThreshold: "Schwelle",
-    useDefaultModel: "Standardmodell nutzen",
-    removeCondition: "Bedingungsregel entfernen",
-    conditionRequired: "Bedingungen brauchen eine ID und Text.",
-    testDescription:
-      "Eine Nachricht durch denselben Resolver und Bewertungsaufruf wie im Chat schicken, ohne etwas zu speichern.",
-    testPlaceholder: "Nachricht zum Testen",
-    testAction: "Route testen",
-    testResult: "{{rule}} · {{model}} · Wert {{score}} · {{latency}} ms",
-    testReason: "Begründung: {{reason}}",
-    saveFailed: "Routing-Einstellungen konnten nicht gespeichert werden",
-  },
   item: {
     taskBadge: "Aufgabe",
     imageBadge: "Bild",
@@ -118,6 +43,8 @@ export const models = {
       "<name>{{name}}</name> wird aus dem Chat entfernt. Bestehende Chats behalten ihre Nachrichten.",
     descriptionTaskModel:
       "<name>{{name}}</name> wird aus dem Chat entfernt. Bestehende Chats behalten ihre Nachrichten. Hintergrundaufgaben verwenden dann wieder das aktive Chat-Modell.",
+    usedByRouters:
+      "Router senden keine Nachrichten mehr an dieses Modell. Ein Router, der es als Standardmodell verwendet, wird deaktiviert.",
   },
   toast: {
     reorderFailed: "Modellreihenfolge konnte nicht gespeichert werden",
@@ -135,6 +62,54 @@ export const models = {
     severalNeedServerUpdate:
       "Aktualisiere den Server, um mehrere Modelle gleichzeitig hinzuzufügen.",
     saveFailed: "Modell konnte nicht gespeichert werden",
+  },
+  router: {
+    badge: "Router",
+    addRouter: "Router hinzufügen",
+    editTitle: "Router bearbeiten",
+    description:
+      "Ein Router erscheint in der Modellauswahl im Chat wie ein Modell und leitet jede Nachricht an eines der Modelle weiter, die du hier auswählst.",
+    namePlaceholder: "Auto",
+    availableInChatDescription:
+      "Deaktivieren, um diesen Router gespeichert zu lassen, ohne ihn im Chat anzuzeigen.",
+    patternsTitle: "Muster",
+    patternsDescription:
+      "Reguläre Ausdrücke, die zuerst gegen die gesamte Unterhaltung geprüft werden. Der erste Treffer gewinnt, und es wird nichts bewertet.",
+    patternPlaceholder: "Regulärer Ausdruck",
+    patternLabel: "Muster {{number}}",
+    addPattern: "Muster hinzufügen",
+    conditionsTitle: "Bedingungen",
+    conditionsDescription:
+      "Bedingungen in natürlicher Sprache, die alle in einem einzigen Aufruf bewertet werden. Die wahrscheinlichste gewinnt, wenn sie den Schwellenwert erreicht.",
+    conditionPlaceholder: "z. B. die Anfrage erfordert sorgfältiges, mehrstufiges Nachdenken",
+    conditionLabel: "Bedingung {{number}}",
+    addCondition: "Bedingung hinzufügen",
+    defaultTitle: "Standardmodell",
+    defaultDescription:
+      "Antwortet, wenn kein Muster und keine Bedingung zutrifft oder die Bewertung fehlschlägt.",
+    scoringTitle: "Bewertung der Bedingungen",
+    scoringModelTitle: "Bewertungsmodell",
+    scoringModelDescription:
+      "Bewertet die Bedingungen, höchstens einmal pro Nachricht und nie, wenn ein Muster zutrifft. Ein schnelles, günstiges Modell eignet sich am besten.",
+    thresholdTitle: "Schwellenwert",
+    thresholdDescription:
+      "Wie wahrscheinlich eine Bedingung sein muss, um zu gewinnen, von 0 bis 1.",
+    selectModel: "Modell auswählen",
+    modelLabel: "Modell für {{rule}}",
+    removeLabel: "{{rule}} entfernen",
+    deletedModel: "Gelöschtes Modell",
+    errors: {
+      incompleteRule: "Gib jedem Muster und jeder Bedingung einen Text und ein Modell.",
+      invalidPattern: "{{pattern}} ist kein gültiger regulärer Ausdruck.",
+      defaultModel: "Wähle ein Standardmodell.",
+      scoringModel: "Wähle ein Bewertungsmodell für die Bedingungen.",
+      threshold: "Gib einen Schwellenwert von 0 bis 1 ein.",
+    },
+    saved: "Router gespeichert",
+    created: "Router erstellt",
+    saveFailed: "Router konnte nicht gespeichert werden",
+    deleted: "Router gelöscht",
+    deleteTitle: "Router löschen?",
   },
   health: {
     check: "Prüfen",

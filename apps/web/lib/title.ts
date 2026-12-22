@@ -4,8 +4,10 @@ import { CHAT_TITLE_TIMEOUT_MS } from "@overtchat/shared";
 import { stripCitationMarkers } from "@/lib/citations";
 import { getChat, getChatTitleContext, setTitleIfNull } from "@/lib/db/chats";
 import { tryRecordGenerationUsage } from "@/lib/db/generationUsage";
-import type { ModelConfigRow } from "@/lib/db/modelConfigs";
-import { getRoleModelConfig, LEGACY_TASK_MODEL_ROLE } from "@/lib/db/modelRoleAssignments";
+import {
+  getTaskModelConfig,
+  type ModelConfigRow,
+} from "@/lib/db/modelConfigs";
 import { resolveModelCapabilities } from "@/lib/providers/server/model-catalog";
 import { estimateGenerationCost } from "@/lib/providers/server/model-cost";
 import { createConfiguredLanguageModel } from "@/lib/providers/server/registry";
@@ -86,8 +88,7 @@ async function generateChatTitle({
 
     // `enabled` controls chat-picker visibility. A dedicated task model is
     // intentionally allowed to remain hidden from chat.
-    const modelConfig =
-      getRoleModelConfig(LEGACY_TASK_MODEL_ROLE) ?? fallbackModelConfig;
+    const modelConfig = getTaskModelConfig() ?? fallbackModelConfig;
     if (!modelConfig) return null;
 
     const userParts = context.firstUserParts;

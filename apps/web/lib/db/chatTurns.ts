@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import type { UIMessage, UIMessagePart, UIDataTypes, UITools } from "ai";
-import type { ChatGenerationStatus, ModelSelectionMode } from "@overtchat/shared";
+import type { ChatGenerationStatus } from "@overtchat/shared";
 import { db } from "@/lib/db/client";
 import { tryRecordGenerationUsage } from "@/lib/db/generationUsage";
 import { chatGenerations, chats, messages, voiceSessions } from "@/lib/db/schema";
@@ -130,7 +130,6 @@ export function commitChatTurn({
   title,
   scheduledTaskName,
   mcpServerIds,
-  modelSelectionMode,
 }: {
   chatId: string;
   modelConfigId?: string;
@@ -150,8 +149,6 @@ export function commitChatTurn({
   scheduledTaskName?: string;
   /** The MCP servers the user chose for the chat, when the request says. */
   mcpServerIds?: string[];
-  /** How the chat picks its model; absent keeps whatever it had. */
-  modelSelectionMode?: ModelSelectionMode;
 }): CommitChatTurnResult {
   return db.transaction((tx) => {
     const duplicate = tx
@@ -234,7 +231,6 @@ export function commitChatTurn({
           title: title ?? null,
           scheduledTaskName: scheduledTaskName ?? null,
           mcpServerIds: mcpServerIds ?? null,
-          modelSelectionMode: modelSelectionMode ?? "manual",
         })
         .run();
     }
@@ -297,9 +293,8 @@ export function commitChatTurn({
     tx.update(chats)
       .set({
         activeStreamId: streamId,
-        ...(modelConfigId ? { modelConfigId } : {}),
+        modelConfigId,
         ...(mcpServerIds ? { mcpServerIds } : {}),
-        ...(modelSelectionMode ? { modelSelectionMode } : {}),
         updatedAt: new Date(),
       })
       .where(eq(chats.id, chatId))
@@ -314,7 +309,6 @@ export function completeChatStream({
   assistantMessage,
   usage,
   imageUsage = [],
-  routingUsage,
   status = assistantMessage ? "complete" : "error",
   error,
 }: {
@@ -328,8 +322,6 @@ export function completeChatStream({
   usage?: CompletedGenerationUsage;
   /** Completed images are kept with the reply even when the chat model fails. */
   imageUsage?: CompletedImageUsage[];
-  /** The router's decision model, billed apart from the chat model. */
-  routingUsage?: CompletedGenerationUsage;
   status?: Exclude<ChatGenerationStatus, "running">;
   error?: string;
 }): boolean {
@@ -435,16 +427,6 @@ export function completeChatStream({
         ...image,
       });
     }
-  }
-  if (assistantMessage && routingUsage) {
-    tryRecordGenerationUsage({
-      id: `${streamId}:routing`,
-      userId: completed.userId,
-      chatId,
-      messageId: assistantMessage.id,
-      context: "routing",
-      ...routingUsage,
-    });
   }
 
   return true;

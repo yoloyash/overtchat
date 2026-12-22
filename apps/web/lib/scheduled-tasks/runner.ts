@@ -4,7 +4,7 @@ import { ChatRequestError } from "@/lib/chat/request";
 import { runChat } from "@/lib/chat/run";
 import { db } from "@/lib/db/client";
 import { getChatGenerationByRequestId } from "@/lib/db/chatTurns";
-import { isSelectableBackgroundModel } from "@/lib/db/modelPreferences";
+import { isSelectableChatModel } from "@/lib/db/modelPreferences";
 import {
   finishRun,
   setRunChat,
@@ -57,7 +57,7 @@ async function execute(
   if (owner.banned) {
     return { status: "error", error: ACCOUNT_SUSPENDED, pause: ACCOUNT_SUSPENDED };
   }
-  if (!task.modelConfigId || !isSelectableBackgroundModel(db, task.modelConfigId)) {
+  if (!task.modelConfigId || !isSelectableChatModel(db, task.modelConfigId)) {
     return { status: "error", error: MODEL_GONE, pause: MODEL_GONE };
   }
 

@@ -153,6 +153,16 @@ URLs. Adding a provider requires its catalog definition, one adapter under
 `lib/providers/server/adapters`, registry wiring, discovery behavior, and
 contract tests. Chat routes must remain provider-neutral.
 
+A router is a `model_configs` row whose `router` column holds its routes
+(`lib/model-config/router.ts`, `lib/db/modelRouters.ts`). It has no connection:
+its connection columns are placeholders, so nothing may build a model from a
+router row. `lib/chat/run.ts` asks `lib/chat/routing` once per turn for the row
+that answers, and the reply's `routing` metadata names it. The chat keeps the
+router's ID, so its next turn is routed again. A router never names another
+router. Clients select a router by its ordinary model ID, and the admin list
+leaves routers out unless asked with `routers=1`; keep both, since the mobile
+app has no API-level gate.
+
 `lib/providers/server/model-catalog.json` and its manifest are generated,
 committed inputs for offline capability and pricing defaults. Update and
 validate them through the catalog scripts; commit both artifacts.
@@ -229,21 +239,7 @@ Use the result as an update source, restore the application tables, and only
 then generate a migration.
 
 `instrumentation.ts` is the Node.js startup boundary for migrations, capability
-defaults, and maintenance.
-
-Model roles live in `lib/model-config/roles.ts`: the code owns the id list, the
-database only stores which model an id points at (`model_role_assignments`, one
-row per role). A role added to or removed from the registry is a migration
-concern, so keep ids stable and treat an unknown stored id as unassigned.
-The only role is `title`, a task role that generates chat titles; the synthetic
-`router` model config row (id `router`, `is_router = true`) is never eligible
-for any role. A chat carries `chats.model_selection_mode` (`manual` or `auto`);
-in auto the router resolves the turn from pattern rules, scored conditions,
-then the default model in the user's routing settings (`lib/chat/routing/`),
-streams the decision as a `data-routing` part, stores it on the assistant
-message, and records the scoring model's spend as a `generation_usage` row with
-`context = 'routing'`. `model_configs.task_model` is only a mirror for bundled
-clients and is never the source of truth. The production build uses standalone output; add
+defaults, and maintenance. The production build uses standalone output; add
 runtime files that imports cannot trace to `next.config.ts`.
 
 ## Client conventions

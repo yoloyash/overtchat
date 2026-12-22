@@ -56,7 +56,7 @@ export async function GET(
     const page = await getMessagesPage(id, { cursor, limit });
     page.messages = withGmailEmailState(session.user.id, page.messages);
     noteLook();
-    return Response.json({ ...page, messages: supportsOpenUI ? page.messages : withOpenUIFallback(page.messages), projectId: chat.projectId, kind: chat.kind, modelConfigId: chat.modelConfigId, modelSelectionMode: chat.modelSelectionMode, ...origin });
+    return Response.json({ ...page, messages: supportsOpenUI ? page.messages : withOpenUIFallback(page.messages), projectId: chat.projectId, kind: chat.kind, modelConfigId: chat.modelConfigId, ...origin });
   }
 
   // Compatibility path for existing mobile clients. New clients should use
@@ -65,5 +65,5 @@ export async function GET(
   const history = await getMessagesWithTimes(id);
   const messages = withGmailEmailState(session.user.id, history.messages);
   noteLook();
-  return Response.json({ messages: supportsOpenUI ? messages : withOpenUIFallback(messages), messageTimes: history.messageTimes, projectId: chat.projectId, kind: chat.kind, modelConfigId: chat.modelConfigId, modelSelectionMode: chat.modelSelectionMode, ...origin });
+  return Response.json({ messages: supportsOpenUI ? messages : withOpenUIFallback(messages), messageTimes: history.messageTimes, projectId: chat.projectId, kind: chat.kind, modelConfigId: chat.modelConfigId, ...origin });
 }

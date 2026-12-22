@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "669fc406-e99f-4c3e-a5c2-d1105d816042",
+  "id": "c7ffd6c8-bb58-4aab-bed5-adf577105ec4",
   "prevId": "938ef78e-569a-4a0c-bfe7-5309aae0bf53",
   "tables": {
     "account": {
@@ -928,13 +928,6 @@
         },
         "model_config_id": {
           "name": "model_config_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "difficulty_tier": {
-          "name": "difficulty_tier",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -2408,6 +2401,13 @@
           "autoincrement": false,
           "default": "'shared'"
         },
+        "router": {
+          "name": "router",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "sort_order": {
           "name": "sort_order",
           "type": "integer",
@@ -2452,60 +2452,6 @@
         }
       },
       "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "model_role_assignments": {
-      "name": "model_role_assignments",
-      "columns": {
-        "role": {
-          "name": "role",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "model_config_id": {
-          "name": "model_config_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
-        }
-      },
-      "indexes": {
-        "model_role_assignments_modelConfigId_idx": {
-          "name": "model_role_assignments_modelConfigId_idx",
-          "columns": [
-            "model_config_id"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "model_role_assignments_model_config_id_model_configs_id_fk": {
-          "name": "model_role_assignments_model_config_id_model_configs_id_fk",
-          "tableFrom": "model_role_assignments",
-          "tableTo": "model_configs",
-          "columnsFrom": [
-            "model_config_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}

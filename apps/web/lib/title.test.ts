@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   generateText: vi.fn(),
   getChat: vi.fn(),
   getChatTitleContext: vi.fn(),
-  getRoleModelConfig: vi.fn(),
+  getTaskModelConfig: vi.fn(),
   setTitleIfNull: vi.fn(),
   tryRecordGenerationUsage: vi.fn(),
 }));
@@ -18,9 +18,8 @@ vi.mock("@/lib/db/chats", () => ({
   getChatTitleContext: mocks.getChatTitleContext,
   setTitleIfNull: mocks.setTitleIfNull,
 }));
-vi.mock("@/lib/db/modelRoleAssignments", () => ({
-  LEGACY_TASK_MODEL_ROLE: "title",
-  getRoleModelConfig: mocks.getRoleModelConfig,
+vi.mock("@/lib/db/modelConfigs", () => ({
+  getTaskModelConfig: mocks.getTaskModelConfig,
 }));
 vi.mock("@/lib/db/generationUsage", () => ({
   tryRecordGenerationUsage: mocks.tryRecordGenerationUsage,
@@ -107,7 +106,7 @@ describe("title helpers", () => {
       title: null,
       firstUserParts,
     });
-    mocks.getRoleModelConfig.mockReturnValue(null);
+    mocks.getTaskModelConfig.mockReturnValue(null);
   });
 
   it("cleans generated title output", () => {
@@ -167,7 +166,7 @@ describe("title helpers", () => {
       }),
     ).resolves.toBeNull();
 
-    expect(mocks.getRoleModelConfig).not.toHaveBeenCalled();
+    expect(mocks.getTaskModelConfig).not.toHaveBeenCalled();
     expect(mocks.generateText).not.toHaveBeenCalled();
   });
 
@@ -178,7 +177,7 @@ describe("title helpers", () => {
       enabled: false,
       taskModel: true,
     };
-    mocks.getRoleModelConfig.mockReturnValue(hiddenTaskModel);
+    mocks.getTaskModelConfig.mockReturnValue(hiddenTaskModel);
 
     await ensureChatTitle({
       chatId: "chat",

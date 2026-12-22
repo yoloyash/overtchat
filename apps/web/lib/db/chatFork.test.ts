@@ -32,7 +32,6 @@ raw.exec(`
   );
   CREATE TABLE chats (
     model_config_id TEXT,
-    model_selection_mode TEXT NOT NULL DEFAULT 'manual',
     id TEXT PRIMARY KEY NOT NULL,
     user_id TEXT NOT NULL,
     project_id TEXT,

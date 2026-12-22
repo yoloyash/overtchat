@@ -27,82 +27,6 @@ export const models: Translation["models"] = {
     sameAsChatModel: "Identique au modèle de chat",
     notInChat: "Absent des chats",
   },
-  routing: {
-    title: "Routage automatique",
-    description:
-      "Un chat en Auto utilise pour chaque message le modèle par défaut, ou le modèle avancé quand le message demande un raisonnement complexe. En manuel, il garde le modèle choisi dans la barre de saisie.",
-    enableTitle: "Router chaque message",
-    enableDescription:
-      "Le routeur choisit le modèle par défaut ou avancé pour chaque message. Désactivé, le chat garde le modèle choisi dans la barre de saisie.",
-    notReady: "Choisissez {{parts}} avant d'activer Auto.",
-    notSet: "Non défini",
-    decisionTitle: "Modèle de notation",
-    decisionDescription:
-      "Un petit modèle de chat partagé et rapide qui note les conditions. Il ne répond jamais lui-même dans le chat.",
-    defaultTitle: "Modèle par défaut",
-    defaultDescription:
-      "Utilisé quand aucune règle ne correspond, ou quand la cible d'une règle ne peut pas prendre ce message.",
-    advancedModelTitle: "Modèle avancé",
-    advancedModelDescription:
-      "Router les messages qui demandent un raisonnement complexe vers un modèle plus fort. Désactivé, chaque message utilise le modèle par défaut.",
-    advancedModelTarget: "Modèle avancé",
-    advancedModelToggleLabel: "Router les requêtes avancées vers un modèle avancé",
-    temperatureTitle: "Température",
-    temperatureDescription:
-      "Température d'échantillonnage pour noter les requêtes avancées. 0 garde des scores reproductibles.",
-    thresholdTitle: "Seuil par défaut",
-    thresholdDescription:
-      "Seuil de probabilité de secours quand une condition n'a pas le sien (0–1).",
-    engineTitle: "Moteur de notation",
-    engineDescription: "Comment le modèle de notation est interrogé pour les scores.",
-    engine: {
-      structured_outputs: "Sorties structurées",
-      decisions_api: "Réponse JSON",
-    },
-    timeoutTitle: "Délai de notation",
-    timeoutDescription:
-      "Millisecondes maximales pour un appel de notation avant le repli.",
-    truncationTitle: "Troncature du prompt",
-    truncationDescription:
-      "Messages les plus récents gardés, et caractères gardés par message (tronqués au milieu).",
-    maxMessages: "Messages max",
-    maxChars: "Caractères max",
-    promptTitle: "Modèle de prompt",
-    promptDescription:
-      "Instructions pour le modèle de notation. {{history}} devient la branche de conversation tronquée ; les conditions sont ajoutées automatiquement.",
-    patternsTitle: "Règles de motif",
-    patternsDescription:
-      "Regex insensible à la casse, vérifiées avant les conditions. Le dernier motif correspondant gagne ; aucun appel de notation.",
-    addPattern: "Ajouter un motif",
-    noPatterns: "Aucune règle de motif.",
-    patternId: "ID de règle",
-    patternRegex: "Motif",
-    patternRegexPlaceholder: "ex. (quick|regex)",
-    patternScope: "Portée",
-    scope: { latest: "Dernier message utilisateur", branch: "Branche de conversation" },
-    targetModel: "Modèle cible",
-    removePattern: "Retirer la règle de motif",
-    patternRequired: "Une règle de motif demande un ID et une regex valide.",
-    conditionsTitle: "Règles de condition",
-    conditionsDescription:
-      "Conditions en langage clair, notées en un appel à température 0. La première condition au-dessus ou égale à son seuil gagne.",
-    addCondition: "Ajouter une condition",
-    noConditions: "Aucune condition ; sans règle correspondante, le défaut s'applique.",
-    conditionId: "ID de condition",
-    conditionText: "Condition",
-    conditionTextPlaceholder: "Quand cette condition s'applique-t-elle ?",
-    conditionThreshold: "Seuil",
-    useDefaultModel: "Utiliser le modèle par défaut",
-    removeCondition: "Retirer la règle de condition",
-    conditionRequired: "Une condition demande un ID et un texte.",
-    testDescription:
-      "Envoyer un message au même résolveur et au même appel de notation qu'un tour de chat, sans rien enregistrer.",
-    testPlaceholder: "Message à tester",
-    testAction: "Tester la route",
-    testResult: "{{rule}} · {{model}} · score {{score}} · {{latency}} ms",
-    testReason: "Raison : {{reason}}",
-    saveFailed: "Impossible d'enregistrer les réglages de routage",
-  },
   item: {
     taskBadge: "Tâche",
     imageBadge: "Image",
@@ -124,6 +48,8 @@ export const models: Translation["models"] = {
       "<name>{{name}}</name> sera retiré des chats. Les chats existants conservent leurs messages.",
     descriptionTaskModel:
       "<name>{{name}}</name> sera retiré des chats. Les chats existants conservent leurs messages. Les tâches en arrière-plan réutiliseront le modèle de chat actif.",
+    usedByRouters:
+      "Les routeurs ne lui envoient plus de messages. Un routeur dont c’est le modèle par défaut est désactivé.",
   },
   toast: {
     reorderFailed: "Impossible d’enregistrer l’ordre des modèles",
@@ -142,6 +68,55 @@ export const models: Translation["models"] = {
     severalNeedServerUpdate:
       "Mettez à jour le serveur pour ajouter plusieurs modèles à la fois.",
     saveFailed: "Impossible d’enregistrer le modèle",
+  },
+  router: {
+    badge: "Routeur",
+    addRouter: "Ajouter un routeur",
+    editTitle: "Modifier le routeur",
+    description:
+      "Un routeur apparaît dans le sélecteur de modèle du chat comme un modèle et envoie chaque message à l’un des modèles que vous choisissez ici.",
+    namePlaceholder: "Auto",
+    availableInChatDescription:
+      "Désactivez cette option pour conserver ce routeur sans l’afficher dans les chats.",
+    patternsTitle: "Motifs",
+    patternsDescription:
+      "Expressions régulières, vérifiées en premier sur toute la conversation. La première correspondance l’emporte et rien n’est évalué.",
+    patternPlaceholder: "Expression régulière",
+    patternLabel: "Motif {{number}}",
+    addPattern: "Ajouter un motif",
+    conditionsTitle: "Conditions",
+    conditionsDescription:
+      "Conditions en langage courant, toutes évaluées en un seul appel. La plus probable l’emporte si elle atteint le seuil.",
+    conditionPlaceholder:
+      "par exemple : la demande exige un raisonnement soigné en plusieurs étapes",
+    conditionLabel: "Condition {{number}}",
+    addCondition: "Ajouter une condition",
+    defaultTitle: "Modèle par défaut",
+    defaultDescription:
+      "Répond lorsqu’aucun motif ni aucune condition ne correspond, ou lorsque l’évaluation échoue.",
+    scoringTitle: "Évaluation des conditions",
+    scoringModelTitle: "Modèle d’évaluation",
+    scoringModelDescription:
+      "Évalue les conditions, au plus une fois par message et jamais lorsqu’un motif correspond. Un modèle rapide et peu coûteux convient le mieux.",
+    thresholdTitle: "Seuil",
+    thresholdDescription:
+      "Probabilité qu’une condition doit atteindre pour l’emporter, de 0 à 1.",
+    selectModel: "Sélectionner un modèle",
+    modelLabel: "Modèle pour {{rule}}",
+    removeLabel: "Supprimer {{rule}}",
+    deletedModel: "Modèle supprimé",
+    errors: {
+      incompleteRule: "Donnez un texte et un modèle à chaque motif et à chaque condition.",
+      invalidPattern: "{{pattern}} n’est pas une expression régulière valide.",
+      defaultModel: "Choisissez un modèle par défaut.",
+      scoringModel: "Choisissez un modèle d’évaluation pour les conditions.",
+      threshold: "Saisissez un seuil compris entre 0 et 1.",
+    },
+    saved: "Routeur enregistré",
+    created: "Routeur créé",
+    saveFailed: "Impossible d’enregistrer le routeur",
+    deleted: "Routeur supprimé",
+    deleteTitle: "Supprimer le routeur ?",
   },
   health: {
     check: "Vérifier",

@@ -9,8 +9,6 @@ import {
   resolveModelCapabilities,
   resolveModelContextWindow,
 } from "@/lib/providers/server/model-catalog";
-import { ROUTER_MODEL_CONFIG_ID } from "@overtchat/shared";
-import { clearRoutingReferencesForModel } from "@/lib/chat/routing/cleanup";
 import type {
   AdminModelConfig,
   AdminModelUserCredential,
@@ -18,52 +16,10 @@ import type {
   ModelUserCredentialInput,
 } from "@/lib/model-config/schema";
 import { readReasoningOverride } from "@/lib/model-config/reasoning-override";
-import {
-  LEGACY_TASK_MODEL_ROLE,
-  assignModelRole,
-  clearRoleAssignmentsForModel,
-} from "@/lib/db/modelRoleAssignments";
-import { modelRole } from "@/lib/model-config/roles";
+import { removeModelFromRouters } from "@/lib/db/modelRouters";
 
 export type { ModelConfigInput };
 export type ModelConfigRow = typeof modelConfigs.$inferSelect;
-
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-
-/**
- * Makes sure the synthetic Auto/router row exists. The migration seeds it;
- * this also repairs a database whose model list was cleared, so Auto can still
- * be chosen and set as a default.
- */
-export function ensureRouterModelConfig(tx?: Tx): ModelConfigRow {
-  const handle = tx ?? db;
-  const existing = handle
-    .select()
-    .from(modelConfigs)
-    .where(eq(modelConfigs.id, ROUTER_MODEL_CONFIG_ID))
-    .get();
-  if (existing) return existing;
-  return handle
-    .insert(modelConfigs)
-    .values({
-      id: ROUTER_MODEL_CONFIG_ID,
-      label: "Auto",
-      modelType: "chat",
-      providerId: "custom",
-      apiFormat: "openai-chat",
-      baseUrl: "http://router.local/v1",
-      apiKey: null,
-      model: "router",
-      toolCallingEnabled: false,
-      enabled: true,
-      taskModel: false,
-      credentialScope: "shared",
-      isRouter: true,
-      sortOrder: -1,
-    })
-    .returning()
-    .get();
-}
 
 export function toAdminModelConfig(row: ModelConfigRow): AdminModelConfig {
   return {
@@ -104,8 +60,8 @@ export function toAdminModelConfig(row: ModelConfigRow): AdminModelConfig {
     toolCallingEnabled: row.toolCallingEnabled,
     enabled: row.enabled,
     taskModel: row.taskModel,
-    ...(row.isRouter ? { isRouter: true } : {}),
     credentialScope: row.credentialScope,
+    ...(row.router ? { router: row.router } : {}),
     sortOrder: row.sortOrder,
   };
 }
@@ -117,17 +73,29 @@ export async function listModelConfigs(): Promise<ModelConfigRow[]> {
     .orderBy(asc(modelConfigs.sortOrder), asc(modelConfigs.label));
 }
 
-/** Save a complete order atomically, rejecting lists from an outdated catalog. */
+/**
+ * Save a complete order atomically, rejecting lists from an outdated catalog.
+ * A client that is not shown routers orders the models alone; each router
+ * then keeps its place in the list.
+ */
 export function reorderModelConfigs(modelIds: string[]): boolean {
   return db.transaction((tx) => {
-    const current = tx.select({ id: modelConfigs.id }).from(modelConfigs).all();
+    const current = tx
+      .select({ id: modelConfigs.id, router: modelConfigs.router })
+      .from(modelConfigs)
+      .orderBy(asc(modelConfigs.sortOrder), asc(modelConfigs.label))
+      .all();
     const ids = new Set(modelIds);
-    if (
-      ids.size !== modelIds.length ||
-      current.length !== ids.size ||
-      current.some((model) => !ids.has(model.id))
-    )
+    if (ids.size !== modelIds.length) return false;
+    const listed = current.some((row) => row.router && ids.has(row.id))
+      ? current
+      : current.filter((row) => !row.router);
+    if (listed.length !== ids.size || listed.some((row) => !ids.has(row.id)))
       return false;
+    if (listed.length !== current.length) {
+      const models = [...modelIds];
+      modelIds = current.map((row) => (row.router ? row.id : models.shift()!));
+    }
     modelIds.forEach((id, sortOrder) => {
       tx.update(modelConfigs)
         .set({ sortOrder })
@@ -149,17 +117,59 @@ export async function getModelConfig(
   return row ?? null;
 }
 
+export function getTaskModelConfig(): ModelConfigRow | null {
+  return (
+    db
+      .select()
+      .from(modelConfigs)
+      .where(
+        and(
+          eq(modelConfigs.taskModel, true),
+          eq(modelConfigs.modelType, "chat"),
+        ),
+      )
+      .limit(1)
+      .get() ?? null
+  );
+}
+
 export type SetTaskModelResult =
   | { status: "updated"; modelConfig: ModelConfigRow | null }
   | { status: "not_found" }
   | { status: "per_user" };
 
-/**
- * Kept for clients that still write the task model this way. The role
- * registry is the source of truth, and `model_configs.task_model` follows it.
- */
 export function setTaskModelConfig(id: string | null): SetTaskModelResult {
-  return assignModelRole(modelRole(LEGACY_TASK_MODEL_ROLE), id);
+  return db.transaction((tx) => {
+    const target = id
+      ? tx
+          .select()
+          .from(modelConfigs)
+          .where(eq(modelConfigs.id, id))
+          .limit(1)
+          .get()
+      : null;
+    if (id && (!target || target.modelType === "image" || target.router))
+      return { status: "not_found" };
+    // Task work (titles) has no single user to bill, so it needs a shared connection.
+    if (target?.credentialScope === "user") return { status: "per_user" };
+
+    tx.update(modelConfigs)
+      .set({ taskModel: false, updatedAt: new Date() })
+      .where(eq(modelConfigs.taskModel, true))
+      .run();
+
+    if (!target) return { status: "updated", modelConfig: null };
+
+    const updated = tx
+      .update(modelConfigs)
+      .set({ taskModel: true, updatedAt: new Date() })
+      .where(eq(modelConfigs.id, target.id))
+      .returning()
+      .get();
+    return updated
+      ? { status: "updated", modelConfig: updated }
+      : { status: "not_found" };
+  });
 }
 
 export async function createModelConfig(
@@ -182,7 +192,6 @@ export async function createModelConfig(
       .values({
         id: crypto.randomUUID(),
         ...input,
-        isRouter: false,
         sortOrder:
           (tx
             .select({ last: max(modelConfigs.sortOrder) })
@@ -209,7 +218,6 @@ export function createModelConfigs(inputs: ModelConfigInput[]): ModelConfigRow[]
         .values({
           id: crypto.randomUUID(),
           ...input,
-          isRouter: false,
           sortOrder: last + 1 + index,
         })
         .returning()
@@ -222,15 +230,14 @@ export async function updateModelConfig(
   id: string,
   input: ModelConfigInput,
 ): Promise<ModelConfigRow | null> {
-  let previousScope: string | null = null;
-  const updated = db.transaction((tx): ModelConfigRow | null => {
+  return db.transaction((tx) => {
     const existing = tx
-      .select()
+      .select({ router: modelConfigs.router })
       .from(modelConfigs)
       .where(eq(modelConfigs.id, id))
       .get();
-    if (!existing || existing.isRouter) return null;
-    previousScope = existing.credentialScope;
+    // A router is saved through `updateModelRouter`, never as a model.
+    if (!existing || existing.router) return null;
     if (input.modelType === "image" && input.enabled) {
       tx.update(modelConfigs)
         .set({ enabled: false, updatedAt: new Date() })
@@ -242,19 +249,12 @@ export async function updateModelConfig(
         )
         .run();
     }
-    // An image model or one per user cannot serve any role, so nothing may go
-    // on pointing at it.
-    const credentialScope = input.credentialScope ?? existing.credentialScope;
-    if (input.modelType === "image" || credentialScope === "user") {
-      clearRoleAssignmentsForModel(id, tx);
-    }
     return (
       tx
         .update(modelConfigs)
         .set({
           ...input,
-          isRouter: false,
-          ...(input.modelType === "image" || credentialScope !== "shared"
+          ...(input.modelType === "image" || input.credentialScope === "user"
             ? { taskModel: false }
             : {}),
           updatedAt: new Date(),
@@ -264,17 +264,6 @@ export async function updateModelConfig(
         .get() ?? null
     );
   });
-  // Routing references to a model that stopped being usable are cleared too.
-  if (
-    updated &&
-    previousScope !== null &&
-    (updated.modelType === "image" ||
-      updated.credentialScope !== "shared" ||
-      updated.enabled === false)
-  ) {
-    clearRoutingReferencesForModel(id);
-  }
-  return updated;
 }
 
 export function getImageModelConfig(): ModelConfigRow | null {
@@ -294,10 +283,10 @@ export function getImageModelConfig(): ModelConfigRow | null {
 }
 
 export async function deleteModelConfig(id: string): Promise<void> {
-  // The synthetic Auto row is managed by the router and cannot be deleted.
-  if (id === ROUTER_MODEL_CONFIG_ID) return;
-  await db.delete(modelConfigs).where(eq(modelConfigs.id, id));
-  clearRoutingReferencesForModel(id);
+  db.transaction((tx) => {
+    removeModelFromRouters(tx, id);
+    tx.delete(modelConfigs).where(eq(modelConfigs.id, id)).run();
+  });
 }
 
 // --- per-user credentials --------------------------------------------------
