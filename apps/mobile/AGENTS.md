@@ -70,7 +70,11 @@ Advanced MCP and agent workspace setup can open the matching web settings page.
   home with machine, folder and agent pickers, history, and a folder. Agent
   transcripts, settings, and interaction sheets live in
   `src/components/agents`; authenticated queries and commands live in
-  `src/lib/queries/agents.ts`.
+  `src/lib/queries/agents.ts`. The Chat half marks its rows the same way
+  (`ChatRowMark`): the agents' turning ring while a reply is written, their
+  green dot for one not yet read, and nothing for a read chat. Which chats are
+  writing comes from `useChatReplyWatch` while the list is visible, and a chat
+  marks itself the moment it sends (`setActiveChatInCache`), as on the web.
 - Mobile does not expose workspace file browsing. Tool command, change, and
   output details use `AgentToolDetails`; these are supplied by the agent and do
   not fetch workspace files. Approval actions preserve provider response values.

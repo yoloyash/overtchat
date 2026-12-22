@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { i18n } from "@overtchat/shared/i18n";
 import {
   useMutation,
@@ -86,15 +86,17 @@ async function fetchActiveChatIds(): Promise<string[]> {
 }
 
 /**
- * Keeps a chat list that stays on screen in step with replies that end in
- * chats nobody is on. A list that is opened asks what is new as it opens; a
- * sidebar that never closes has no such moment. `watching` is true while that
- * sidebar is in front of the person, and `openChatId` is the chat on screen:
- * leaving a chat is when its reply can go on unwatched. The server is asked
- * which chats are writing, again and again only while one is, and the list is
- * read again when one stops.
+ * Keeps a chat list that is on screen in step with replies: which chats are
+ * writing, for the drawer to mark, and the list read again when one stops, so
+ * a reply that ended in a chat nobody is on shows as new. `watching` is true
+ * while the list is in front of the person, and `openChatId` is the chat on
+ * screen: leaving a chat is when its reply can go on unwatched. The server is
+ * asked which chats are writing, again and again only while one is.
  */
-export function useChatReplyWatch(watching: boolean, openChatId: string | null) {
+export function useChatReplyWatch(
+  watching: boolean,
+  openChatId: string | null,
+): ReadonlySet<string> {
   const client = useQueryClient();
   const { data: activeChatIds, refetch } = useQuery({
     queryKey: queryKeys.activeChats(),
@@ -115,6 +117,23 @@ export function useChatReplyWatch(watching: boolean, openChatId: string | null) 
     writing.current = activeChatIds;
     if (ended) void client.invalidateQueries({ queryKey: queryKeys.chats() });
   }, [activeChatIds, client]);
+  return useMemo(() => new Set(activeChatIds ?? []), [activeChatIds]);
+}
+
+/**
+ * Marks a chat as writing as soon as it sends, and as done once its reply
+ * ends, before the server is next asked, as the web's chat does.
+ */
+export function setActiveChatInCache(
+  client: QueryClient,
+  chatId: string,
+  active: boolean,
+) {
+  client.setQueryData<string[]>(queryKeys.activeChats(), (current = []) => {
+    const contains = current.includes(chatId);
+    if (active) return contains ? current : [...current, chatId];
+    return contains ? current.filter((id) => id !== chatId) : current;
+  });
 }
 
 export function useRenameChat() {

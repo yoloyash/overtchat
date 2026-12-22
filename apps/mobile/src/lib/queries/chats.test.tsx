@@ -5,6 +5,7 @@ import { CHAT_TITLE_POLL_MS } from "@overtchat/shared";
 import { parseHTML } from "linkedom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
+  setActiveChatInCache,
   useChatReplyWatch,
   useChats,
   useForkChat,
@@ -261,4 +262,44 @@ it("reads the list again when a reply ends in a chat left behind", async () => {
   await show(true, "other");
   await advance(10);
   expect(activeRequests()).toBe(settled + 1);
+});
+
+it("names the chats that are writing, and one that sends before the server is asked", async () => {
+  let writing = ["left"];
+  request.mockImplementation(async (input) =>
+    String(input).endsWith("/api/chats/active")
+      ? Response.json({ activeChatIds: writing })
+      : Response.json({ chats: [] }),
+  );
+  let marked: ReadonlySet<string> = new Set();
+  function Watch() {
+    marked = useChatReplyWatch(true, null);
+    return null;
+  }
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <Watch />
+      </QueryClientProvider>,
+    ),
+  );
+  await advance(10);
+  expect([...marked]).toEqual(["left"]);
+
+  // A chat that sends is marked at once, and the server is asked again
+  // until it is done.
+  writing = [];
+  await act(async () => setActiveChatInCache(client, "sent", true));
+  await advance(1);
+  expect([...marked].sort()).toEqual(["left", "sent"]);
+  writing = ["sent"];
+  await advance(2_000);
+  await advance(10);
+  expect([...marked]).toEqual(["sent"]);
+
+  // Its reply ends: the mark goes before the server is next asked.
+  writing = [];
+  await act(async () => setActiveChatInCache(client, "sent", false));
+  await advance(1);
+  expect([...marked]).toEqual([]);
 });

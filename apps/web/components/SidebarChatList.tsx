@@ -10,7 +10,6 @@ import {
   Download,
   FolderInput,
   MoreHorizontal,
-  LoaderCircle,
   Pencil,
   Pin,
   PinOff,
@@ -18,6 +17,7 @@ import {
 } from "lucide-react";
 import type { ChatKind } from "@overtchat/shared";
 import { cn } from "@/lib/utils";
+import { AgentSessionStatusIcon } from "@/components/agents/AgentSessionStatus";
 import { groupByDate } from "@/lib/dateGroups";
 import {
   useDeleteChat,
@@ -260,7 +260,6 @@ export function SidebarItem({
           pinningSupported
             ? "[--chat-actions-padding:3.5rem] max-md:[--chat-actions-padding:4.5rem]"
             : "[--chat-actions-padding:2rem] max-md:[--chat-actions-padding:2.5rem]",
-          generating && "[@media(hover:none)]:[--chat-title-padding:calc(var(--chat-actions-padding)+2rem)]",
           (active || menuOpen) && "bg-sidebar-accent",
         )}
       >
@@ -272,12 +271,21 @@ export function SidebarItem({
             "block min-w-0 flex-1 truncate rounded-md px-2 py-1.5 text-sm",
             // Hidden actions overlay the title instead of reserving empty space.
             "group-hover:pr-(--chat-title-padding) group-focus-within:pr-(--chat-title-padding) group-data-[menu-open=true]:pr-(--chat-title-padding) [@media(hover:none)]:pr-(--chat-title-padding)",
-            (chat.pinned || generating) && "pr-8 max-md:pr-10",
-            chat.pinned && generating && "pr-14 max-md:pr-18",
+            chat.pinned && "pr-8 max-md:pr-10",
           )}
         >
-          {/* The open chat is being read; its marker clears as soon as it is. */}
-          {unread && !generating && !active && (
+          {/* As the agents' rows mark a session: a turning ring while a reply
+              is written, a green dot for one not yet read, and nothing once
+              it has been. The open chat is being read, so it has no dot. */}
+          {generating ? (
+            <span
+              role="status"
+              aria-label={t("sidebar.chat.generatingFor", { title: chat.title?.trim() || t("common.states.untitled") })}
+              className="mr-1.5 inline-flex align-[-0.05em]"
+            >
+              <AgentSessionStatusIcon state="working" />
+            </span>
+          ) : unread && !active ? (
             <span
               role="img"
               aria-label={
@@ -286,9 +294,11 @@ export function SidebarItem({
                   : t("sidebar.chat.newReply")
               }
               data-unread
-              className="mr-1.5 inline-block size-1.5 rounded-full bg-green-600 align-middle dark:bg-green-500"
-            />
-          )}
+              className="mr-1.5 inline-flex align-[-0.05em]"
+            >
+              <AgentSessionStatusIcon state="unread" />
+            </span>
+          ) : null}
           {chat.scheduledTaskName && (
             <CalendarClock
               role="img"
@@ -308,22 +318,6 @@ export function SidebarItem({
             t("common.states.untitled")
           )}
         </Link>
-        {generating && (
-          <span
-            role="status"
-            aria-label={t("sidebar.chat.generatingFor", { title: chat.title?.trim() || t("common.states.untitled") })}
-            className={cn(
-              "pointer-events-none absolute right-1 flex size-5.5 items-center justify-center text-muted-foreground motion-opacity max-md:size-7.5",
-              "[@media(hover:hover)]:group-hover:opacity-0 [@media(hover:hover)]:group-focus-within:opacity-0 [@media(hover:hover)]:group-data-[menu-open=true]:opacity-0 [@media(hover:none)]:right-(--chat-actions-padding)",
-              chat.pinned && "right-7 max-md:right-9",
-            )}
-          >
-            <LoaderCircle
-              aria-hidden="true"
-              className={cn("size-3.5", motionClasses.spinner)}
-            />
-          </span>
-        )}
         <div className="pointer-events-none absolute inset-y-0 right-1 flex items-center gap-0.5">
           <Menu.Root onOpenChange={(open) => {
             setMenuOpen(open);
