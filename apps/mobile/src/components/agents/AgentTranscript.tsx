@@ -403,7 +403,7 @@ export function AgentTranscript({
           </>
         )}
       </View>
-    ) : null;
+    ) : undefined;
 
   const renderItem = useCallback(
     ({ item, index }: { item: AgentTranscriptItem; index: number }) => {

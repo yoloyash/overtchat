@@ -295,7 +295,7 @@ jobs:
 
   build-ios:
     if: github.event_name == 'push' || inputs.platform != 'android'
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 90
     concurrency:
       group: mobile-ios-release
@@ -324,7 +324,7 @@ jobs:
 
       - name: Select Xcode
         run: |
-          sudo xcode-select --switch /Applications/Xcode_26.3.app/Contents/Developer
+          sudo xcode-select --switch /Applications/Xcode_27.3.app/Contents/Developer
           xcodebuild -version
 
       - name: Check Apple upload credentials

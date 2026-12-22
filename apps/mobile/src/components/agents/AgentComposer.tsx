@@ -10,6 +10,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import type { TextInputInstance } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
@@ -126,7 +127,7 @@ export function AgentComposer({
   const [error, setError] = useState<string>();
   const uploadLock = useRef(false);
   const editLock = useRef(false);
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
   const [editing, setEditing] = useState(false);
   const uploading = pendingImages.length > 0;
   const sending = commandPending || editing;

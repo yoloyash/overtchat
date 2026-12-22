@@ -121,6 +121,8 @@ function notification(
           body: null,
           categoryIdentifier: null,
           sound: null,
+          image: null,
+          threadIdentifier: null,
           data: {
             kind,
             registrationId,

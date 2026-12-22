@@ -5,7 +5,7 @@ import { useTheme } from "@/lib/theme";
 
 export { RouteErrorBoundary as ErrorBoundary } from "@/components/RouteErrorBoundary";
 
-export const unstable_settings = { initialRouteName: "index" };
+export const unstable_settings = { anchor: "index" };
 
 /**
  * The Agents half's own screens: a new session (the home, with the drawer
