@@ -4,11 +4,19 @@ import {
   BottomSheetFooter,
   BottomSheetModal,
   BottomSheetScrollView,
+  type BottomSheetScrollViewMethods,
   BottomSheetTextInput,
   type BottomSheetFooterProps,
 } from "@gorhom/bottom-sheet";
 import { SheetBackdrop, SheetHandle } from "@/components/ui/SheetChrome";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { useTranslation } from "react-i18next";
 import {
   ActivityIndicator,
@@ -336,8 +344,11 @@ export function AgentSheet({
   footer,
   closeLabel,
   snapPoints = ["80%"],
+  scrollRef,
 }: {
   title: string;
+  /** Lets the owner scroll the sheet, e.g. back to choices at its top. */
+  scrollRef?: RefObject<BottomSheetScrollViewMethods | null>;
   footer?: ReactNode;
   closeLabel?: string;
   snapPoints?: string[];
@@ -448,6 +459,7 @@ export function AgentSheet({
         )}
       </View>
       <BottomSheetScrollView
+        ref={scrollRef}
         style={{ flex: 1 }}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{

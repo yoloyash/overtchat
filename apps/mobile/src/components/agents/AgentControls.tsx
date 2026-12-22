@@ -1,7 +1,10 @@
+import type { BottomSheetScrollViewMethods } from "@gorhom/bottom-sheet";
 import { ErrorNotice } from "@/components/ErrorNotice";
-import { useEffect, useState } from "react";
+import { ModelOptionRow, ThinkingChips } from "@/components/ModelPickerParts";
+import type { ModelCapability } from "@/lib/modelCapabilities";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, View } from "react-native";
+import { Alert, Keyboard, View } from "react-native";
 import type {
   AgentProviderId,
   AgentMode,
@@ -19,6 +22,14 @@ import {
 import { AgentProviderIcon } from "./AgentProviderIcon";
 
 export type AgentSettingsPanel = "settings" | "models" | "thinking" | "permissions";
+
+/** Past this many models the list gets a search field, as in the chat picker. */
+const SEARCH_THRESHOLD = 7;
+
+/** What an agent model accepts besides text, for its row. */
+function agentModelCapabilities(model: AgentModel): ModelCapability[] {
+  return model.input?.includes("image") ? ["images"] : [];
+}
 
 export function chooseAgentMode(mode: AgentMode, apply: () => void) {
   if (!mode.dangerous) {
@@ -86,7 +97,25 @@ export function AgentControls({
       setSearch("");
     }
   }, [visible, initialPanel]);
+  const scrollRef = useRef<BottomSheetScrollViewMethods>(null);
   const model = models.find((item) => item.id === modelId);
+  const thinkingOptions = model?.thinkingOptions ?? [];
+  const query = search.trim().toLowerCase();
+  const matches = models.filter((item) =>
+    `${item.label} ${item.id}`.toLowerCase().includes(query),
+  );
+  const pickModel = (item: AgentModel) => {
+    Keyboard.dismiss();
+    setSearch("");
+    onModel(item);
+    // A model with thinking levels is usually chosen together with one, so
+    // the levels stay in view at the top; otherwise the choice is complete.
+    if ((item.thinkingOptions?.length ?? 0) > 1) {
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
+    } else {
+      close();
+    }
+  };
   const close = () => {
     setPanel("settings");
     setSearch("");
@@ -105,6 +134,7 @@ export function AgentControls({
       }
       visible={visible}
       onClose={close}
+      scrollRef={scrollRef}
     >
       {!!error && <ErrorNotice message={error} />}
       {!!notice && <AgentText muted>{notice}</AgentText>}
@@ -176,43 +206,56 @@ export function AgentControls({
         </View>
       ) : panel === "models" ? (
         <>
-          <AgentInput
-            accessibilityLabel={t("agents.mobile.controls.searchModelsLabel")}
-            placeholder={t("agents.mobile.controls.searchModelsPlaceholder")}
-            value={search}
-            onChangeText={setSearch}
-            autoCorrect={false}
-          />
-          {models
-            .filter((item) =>
-              `${item.label} ${item.id}`
-                .toLowerCase()
-                .includes(search.toLowerCase()),
-            )
-            .map((item) => (
-              <AgentButton
+          {thinkingOptions.length > 1 && model && (
+            <ThinkingChips
+              options={thinkingOptions.map((option) => ({
+                id: option.id,
+                label: option.label,
+                isDefault:
+                  option.isDefault || option.id === model.defaultThinkingOptionId,
+              }))}
+              selected={
+                thinking ??
+                model.defaultThinkingOptionId ??
+                thinkingOptions.find((option) => option.isDefault)?.id
+              }
+              modelLabel={model.label}
+              disabled={disabled}
+              onSelect={(id) => {
+                const option = thinkingOptions.find((item) => item.id === id);
+                if (option) onThinking(option);
+              }}
+            />
+          )}
+          {models.length > SEARCH_THRESHOLD && (
+            <AgentInput
+              accessibilityLabel={t("agents.mobile.controls.searchModelsLabel")}
+              placeholder={t("agents.mobile.controls.searchModelsPlaceholder")}
+              value={search}
+              onChangeText={setSearch}
+              autoCorrect={false}
+            />
+          )}
+          <View style={{ gap: 2 }}>
+            {matches.map((item) => (
+              <ModelOptionRow
                 key={item.id}
                 label={item.label}
-                leading={
-                  provider ? (
-                    <AgentProviderIcon provider={provider} />
-                  ) : undefined
+                icon={() =>
+                  provider ? <AgentProviderIcon provider={provider} size={22} /> : null
                 }
-                detail={item.description}
+                context={item.contextWindow}
+                capabilities={agentModelCapabilities(item)}
                 selected={modelId === item.id}
+                isDefault={item.isDefault === true}
                 disabled={disabled}
-                onPress={() => {
-                  onModel(item);
-                  setPanel("settings");
-                  setSearch("");
-                }}
+                onPress={() => pickModel(item)}
               />
             ))}
-          {!models.some((item) =>
-            `${item.label} ${item.id}`
-              .toLowerCase()
-              .includes(search.toLowerCase()),
-          ) && <AgentText muted>{t("agents.composer.noMatchingModels")}</AgentText>}
+          </View>
+          {!matches.length && (
+            <AgentText muted>{t("agents.composer.noMatchingModels")}</AgentText>
+          )}
         </>
       ) : panel === "thinking" ? (
         <>

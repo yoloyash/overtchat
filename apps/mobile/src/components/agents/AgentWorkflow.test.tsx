@@ -1320,7 +1320,9 @@ describe("native agent screen workflows", () => {
     mocks.snapshot!.models = [{ ...model, defaultThinkingOptionId: "high" }];
     await render();
     expect(settings()).toContain("First model  High");
+    // The pill opens the model list; the effort row is one step back.
     await click("Model, effort, and permissions");
+    await click("Agent settings");
     expect(effort()).toContain("High");
 
     mocks.snapshot!.state.thinkingLevel = "low";
@@ -1337,19 +1339,19 @@ describe("native agent screen workflows", () => {
   it("changes models and reasoning and requires confirmation for full access", async () => {
     await render();
     await click("Model, effort, and permissions");
-    await click("Model");
     await click("Second model");
     expect(mocks.send.mock.lastCall?.[0]).toEqual({
       type: "set_model",
       modelId: "second",
     });
-    await click("Reasoning effort");
+    // The list stays open with the thinking levels on top.
     await click("High");
     expect(mocks.send.mock.lastCall?.[0]).toEqual({
       type: "set_thinking_level",
       level: "high",
     });
     const calls = mocks.send.mock.calls.length;
+    await click("Agent settings");
     await click("Permissions");
     await click("Full access");
     expect(mocks.send).toHaveBeenCalledTimes(calls);
@@ -1499,9 +1501,7 @@ describe("native agent screen workflows", () => {
     await renderNewAgent();
     await input("Hello");
     await click("Model, effort, and permissions");
-    await click("Model");
     await click("Second model");
-    await click("Reasoning effort");
     await click("High");
     await click("Done");
     await click("Send message");
@@ -2538,7 +2538,6 @@ describe("audit regressions", () => {
     mocks.send.mockRejectedValueOnce(new Error("Model unavailable"));
     await render();
     await click("Model, effort, and permissions");
-    await click("Model");
     await click("Second model");
     expect(container.querySelector('[role="dialog"]')!.textContent).toContain(
       "Model unavailable",
