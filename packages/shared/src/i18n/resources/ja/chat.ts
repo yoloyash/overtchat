@@ -16,7 +16,22 @@ export const chat: Translation["chat"] = {
     scheduledTitle: "定期タスク {{name}} によって開始",
     scheduledLabel: "定期タスク: {{name}}",
   },
+  routing: {
+    chip: "自動 · {{rule}}",
+    rule: {
+      pattern: "パターン",
+      condition: "条件",
+      default: "デフォルト",
+    },
+    score: "スコア {{score}}",
+    ruleId: "ルール {{id}}",
+    fallback: "フォールバック",
+  },
   composer: {
+    autoUnavailable:
+      "自動には「設定 → モデル → ルーティング」でスコアリングモデルとデフォルトモデルが必要です。",
+    autoMissing:
+      "自動にはまだ「設定 → モデル → ルーティング」で {{parts}} が必要です。",
     resumeVoicePlaceholder: "音声会話を再開して続ける",
     replyPlaceholder: "返信…",
     messagePlaceholderWithProject: "メッセージ… / でコマンド、# でプロジェクトファイル",

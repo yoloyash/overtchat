@@ -24,6 +24,85 @@ export const models: Translation["models"] = {
     sameAsChatModel: "チャットモデルと同じ",
     notInChat: "チャットに表示しない",
   },
+  routing: {
+    title: "自動ルーティング",
+    description:
+      "自動に設定されたチャットは、各メッセージをデフォルトモデルで実行し、複雑な推論が必要な場合は高度なモデルで実行します。手動チャットはコンポーザで選んだモデルを維持します。",
+    enableTitle: "メッセージごとにルーティング",
+    enableDescription:
+      "ルーターが各メッセージにデフォルトまたは高度なモデルを選びます。オフの場合は、コンポーザで選んだモデルでチャットを実行します。",
+    notReady: "自動を実行する前に {{parts}} を選択してください。",
+    notSet: "未設定",
+    decisionTitle: "スコアリングモデル",
+    decisionDescription:
+      "条件をスコア付けする小さく高速な共有チャットモデル。チャットの回答は行いません。",
+    defaultTitle: "デフォルトモデル",
+    defaultDescription:
+      "ルールに一致しない場合や、ルールの対象モデルがこのメッセージを処理できない場合に使用します。",
+    advancedModelTitle: "高度なモデル",
+    advancedModelDescription:
+      "複雑な推論が必要なメッセージをより強力なモデルにルーティングします。オフの場合はすべてのメッセージがデフォルトモデルを使用します。",
+    advancedModelTarget: "高度なモデル",
+    advancedModelToggleLabel: "高度なクエリを高度なモデルにルーティング",
+    temperatureTitle: "温度",
+    temperatureDescription:
+      "高度なクエリのスコアリング温度。0 にするとスコアが再現可能になります。",
+    thresholdTitle: "デフォルトのしきい値",
+    thresholdDescription:
+      "条件が独自のしきい値を設定しない場合のフォールバック確率しきい値（0–1）。",
+    engineTitle: "スコアリングエンジン",
+    engineDescription: "条件スコアをスコアリングモデルにどのように問い合わせるか。",
+    engine: {
+      structured_outputs: "構造化出力",
+      decisions_api: "JSON 補完",
+    },
+    timeoutTitle: "スコアリングタイムアウト",
+    timeoutDescription:
+      "1 回のスコアリング呼び出しの最大ミリ秒数。超過するとフォールバックします。",
+    truncationTitle: "プロンプトの切り詰め",
+    truncationDescription:
+      "保持する最新メッセージ数と、1 メッセージあたりの文字数（中央を切り詰め）。",
+    maxMessages: "最大メッセージ数",
+    maxChars: "最大文字数",
+    promptTitle: "プロンプトテンプレート",
+    promptDescription:
+      "スコアリングモデル向けの指示。{{history}} は切り詰めた会話ブランチに置き換わり、条件は自動的に追加されます。",
+    patternsTitle: "パターンルール",
+    patternsDescription:
+      "条件の前に確認する大文字小文字を区別しない正規表現ルール。最後に一致したパターンが優先され、スコアリング呼び出しは行われません。",
+    addPattern: "パターンを追加",
+    noPatterns: "パターンルールがありません。",
+    patternId: "ルール ID",
+    patternRegex: "パターン",
+    patternRegexPlaceholder: "例: (quick|regex)",
+    patternScope: "対象範囲",
+    scope: {
+      latest: "最新のユーザーメッセージ",
+      branch: "会話ブランチ",
+    },
+    targetModel: "対象モデル",
+    removePattern: "パターンルールを削除",
+    patternRequired: "パターンルールには ID と有効な正規表現が必要です。",
+    conditionsTitle: "条件ルール",
+    conditionsDescription:
+      "温度 0 の 1 回の呼び出しでスコア付けされる平文条件。しきい値以上の最初の条件が優先されます。",
+    addCondition: "条件を追加",
+    noConditions: "条件がありません。一致するルールがない場合はデフォルトを使用します。",
+    conditionId: "条件 ID",
+    conditionText: "条件",
+    conditionTextPlaceholder: "この条件はいつ適用されますか？",
+    conditionThreshold: "しきい値",
+    useDefaultModel: "デフォルトモデルを使用",
+    removeCondition: "条件ルールを削除",
+    conditionRequired: "条件には ID とテキストが必要です。",
+    testDescription:
+      "チャットのターンと同じリゾルバーとスコアリング呼び出しでメッセージを 1 件テストします。保存は行いません。",
+    testPlaceholder: "テストするメッセージ",
+    testAction: "ルートをテスト",
+    testResult: "{{rule}} · {{model}} · スコア {{score}} · {{latency}} ms",
+    testReason: "理由: {{reason}}",
+    saveFailed: "ルーティング設定を保存できませんでした",
+  },
   item: {
     taskBadge: "タスク",
     imageBadge: "画像",
