@@ -10,7 +10,8 @@ export interface SharedContent {
   refused: number;
 }
 
-type Payload = SharePayload &
+/** A shared payload, resolved or not. */
+export type SharedPayload = SharePayload &
   Partial<
     Pick<ResolvedSharePayload, "contentUri" | "contentMimeType" | "originalName">
   >;
@@ -29,6 +30,40 @@ export function canAttachSharedType(mimeType: string): boolean {
   return IMAGE_TYPES.has(type) || DOCUMENT_TYPES.has(type) || type.startsWith("text/");
 }
 
+const EXTENSIONS: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/gif": "gif",
+  "image/webp": "webp",
+  "application/pdf": "pdf",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+  "application/vnd.ms-excel": "xls",
+};
+
+/**
+ * The name a shared file is kept and uploaded under. An upload takes its name
+ * and its type from the file's own name, and Android reads no type from a
+ * name with a space, an accent or another script in it. So the name is cut
+ * down to plain letters, as the pickers name their copies, and a name without
+ * an extension gets the one its type calls for.
+ */
+export function sharedFileName(
+  name: string | null | undefined,
+  mimeType: string,
+): string {
+  const plain = (name ?? "").replace(/[^A-Za-z0-9._-]+/g, "_");
+  const dot = plain.lastIndexOf(".");
+  const stem = (dot > 0 ? plain.slice(0, dot) : plain).replace(/^[._]+|[._]+$/g, "");
+  const type = mimeType.toLowerCase();
+  const extension =
+    (dot > 0 ? plain.slice(dot + 1).replace(/_/g, "") : "") ||
+    EXTENSIONS[type] ||
+    (type.startsWith("text/") ? "txt" : "");
+  const kept = /[A-Za-z0-9]/.test(stem) ? stem : "file";
+  return extension ? `${kept}.${extension}` : kept;
+}
+
 /** A shared file arrives as a URI; shared text and links arrive as themselves. */
 export function isSharedFile(payload: SharePayload): boolean {
   return /^(content|file):\/\//i.test(payload.value ?? "");
@@ -39,7 +74,7 @@ export function isSharedFile(payload: SharePayload): boolean {
  * Files must be resolved first: the resolved payload carries a readable copy
  * and the file's name.
  */
-export function sharedContent(payloads: readonly Payload[]): SharedContent {
+export function sharedContent(payloads: readonly SharedPayload[]): SharedContent {
   const files: PickedFile[] = [];
   const texts: string[] = [];
   let refused = 0;

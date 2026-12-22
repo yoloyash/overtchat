@@ -1,4 +1,5 @@
 import { i18n } from "@overtchat/shared/i18n";
+import { Directory, File, Paths } from "expo-file-system";
 import { router, useSegments } from "expo-router";
 import * as Sharing from "expo-sharing";
 import { useEffect, useEffectEvent } from "react";
@@ -8,8 +9,10 @@ import {
   isSharedFile,
   onShareAnnounced,
   sharedContent,
+  sharedFileName,
   takeShareAnnouncement,
   type SharedContent,
+  type SharedPayload,
 } from "./sharedContent";
 
 /**
@@ -52,16 +55,15 @@ async function takeShare(): Promise<SharedContent | undefined> {
   const announced = takeShareAnnouncement();
   const payloads = Sharing.getSharedPayloads();
   if (payloads.length === 0) {
-    // Android hands some shares over without content, such as a text file
-    // sent as plain text.
+    // A share can arrive with nothing in it that this app reads.
     if (announced) toastError(i18n.t("chat.mobile.incomingShare.nothingToAdd"));
     return;
   }
-  let resolved: Parameters<typeof sharedContent>[0] = payloads;
+  let resolved: readonly SharedPayload[] = payloads;
   // Only files are resolved: resolving a shared link would fetch it.
   if (payloads.some(isSharedFile)) {
     try {
-      resolved = await Sharing.getResolvedSharedPayloadsAsync();
+      resolved = keepSharedFiles(await Sharing.getResolvedSharedPayloadsAsync());
     } catch (error) {
       Sharing.clearSharedPayloads();
       toastError(i18n.t("chat.mobile.incomingShare.readFailed"), error);
@@ -78,4 +80,31 @@ async function takeShare(): Promise<SharedContent | undefined> {
     return;
   }
   return content;
+}
+
+/**
+ * Resolving copies each shared file into a folder that clearing the share
+ * empties, and the upload comes after that. So the copies move to a folder of
+ * ours first, which holds one share at a time, under names an upload can go
+ * by. A copy that could not be made is not there, and its file is left
+ * without one.
+ */
+function keepSharedFiles(payloads: readonly SharedPayload[]): SharedPayload[] {
+  const folder = new Directory(Paths.cache, "incoming-share");
+  if (folder.exists) folder.delete();
+  return payloads.map((payload, index) => {
+    if (!isSharedFile(payload) || !payload.contentUri) return payload;
+    const copy = new File(payload.contentUri);
+    if (!copy.exists) return { ...payload, contentUri: null };
+    // A folder each: two shared files can have the same name.
+    const kept = new Directory(folder, String(index));
+    kept.create({ intermediates: true });
+    const name = sharedFileName(
+      payload.originalName,
+      payload.contentMimeType ?? payload.mimeType ?? "",
+    );
+    const destination = new File(kept, name);
+    copy.moveSync(destination);
+    return { ...payload, contentUri: destination.uri, originalName: name };
+  });
 }

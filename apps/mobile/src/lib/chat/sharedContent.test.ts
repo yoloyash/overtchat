@@ -8,6 +8,7 @@ import {
   isSharePath,
   releaseSharedContent,
   sharedContent,
+  sharedFileName,
   takeShareAnnouncement,
 } from "./sharedContent";
 
@@ -95,6 +96,35 @@ describe("shared content", () => {
       const example = type.replace(/^image\/\*$/, "image/jpeg").replace(/\/\*$/, "/plain");
       expect(canAttachSharedType(example), type).toBe(true);
     }
+  });
+});
+
+describe("the name a shared file is kept under", () => {
+  it("leaves a plain name alone", () => {
+    expect(sharedFileName("IMG_2041.jpg", "image/jpeg")).toBe("IMG_2041.jpg");
+    expect(sharedFileName("report-v2.final.pdf", "application/pdf")).toBe(
+      "report-v2.final.pdf",
+    );
+  });
+
+  it("cuts out what Android reads no type from", () => {
+    expect(sharedFileName("Annual Report (1).pdf", "application/pdf")).toBe(
+      "Annual_Report_1.pdf",
+    );
+    expect(sharedFileName("my photo é 100%.jpg", "image/jpeg")).toBe("my_photo_100.jpg");
+    expect(sharedFileName("../files/secret.png", "image/png")).toBe("files_secret.png");
+  });
+
+  it("names a file in another script by its type", () => {
+    expect(sharedFileName("报告.pdf", "application/pdf")).toBe("file.pdf");
+    expect(sharedFileName("写真.JPG", "image/jpeg")).toBe("file.JPG");
+  });
+
+  it("adds the extension a name lacks", () => {
+    expect(sharedFileName("35", "image/jpeg")).toBe("35.jpg");
+    expect(sharedFileName("unknown", "text/markdown")).toBe("unknown.txt");
+    expect(sharedFileName(null, "application/pdf")).toBe("file.pdf");
+    expect(sharedFileName(".hidden", "image/png")).toBe("hidden.png");
   });
 });
 

@@ -28,7 +28,10 @@ Advanced MCP and agent workspace setup can open the matching web settings page.
   authenticated layout, opens it in a new chat. Files upload as picked ones
   do, text waits in the message box, and nothing is sent. Only shared files
   are resolved: resolving a shared link would fetch it. A share made while
-  signed out waits until sign-in. iOS has no share extension.
+  signed out waits until sign-in. `plugins/withAndroidShareIntents.js` makes
+  the activity drop a share that Android hands over again with a restored
+  activity, and read a shared `.txt` file as a file. iOS has no share
+  extension.
 - `src/app/(authed)/settings` owns the settings stack. Admin destinations use
   `AdminGate`; server APIs independently enforce authorization. Keep credentials
   out of persisted caches and preserve settings scope (device, account, server).

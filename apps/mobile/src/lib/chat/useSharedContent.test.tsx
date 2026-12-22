@@ -15,6 +15,10 @@ const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   dismissTo: vi.fn(),
   toastError: vi.fn(),
+  // What happened to files and to the share, in order.
+  steps: [] as string[],
+  missing: new Set<string>(),
+  folders: new Set<string>(),
 }));
 vi.mock("react-native", () => ({
   Platform: {
@@ -36,9 +40,49 @@ vi.mock("expo-sharing", () => ({
   },
   clearSharedPayloads: () => {
     mocks.clear();
+    mocks.steps.push("clear");
     mocks.payloads = [];
   },
 }));
+vi.mock("expo-file-system", () => {
+  const join = (parts: (string | { uri: string })[]) =>
+    parts
+      .map((part) => (typeof part === "string" ? part : part.uri))
+      .map((part) => part.replace(/\/+$/, ""))
+      .join("/");
+  class Directory {
+    uri: string;
+    constructor(...parts: (string | { uri: string })[]) {
+      this.uri = join(parts);
+    }
+    get exists() {
+      return mocks.folders.has(this.uri);
+    }
+    create() {
+      mocks.folders.add(this.uri);
+    }
+    delete() {
+      mocks.folders.delete(this.uri);
+      mocks.steps.push(`delete ${this.uri}`);
+    }
+  }
+  class File {
+    uri: string;
+    constructor(...parts: (string | { uri: string })[]) {
+      this.uri = join(parts);
+    }
+    get name() {
+      return this.uri.slice(this.uri.lastIndexOf("/") + 1);
+    }
+    get exists() {
+      return !mocks.missing.has(this.uri);
+    }
+    moveSync(to: File) {
+      mocks.steps.push(`move ${this.uri} to ${to.uri}`);
+    }
+  }
+  return { Directory, File, Paths: { cache: new Directory("file:///cache") } };
+});
 vi.mock("@/lib/toast", () => ({ toastError: mocks.toastError }));
 
 import { announceShare, takeShareAnnouncement } from "./sharedContent";
@@ -59,7 +103,7 @@ const photo: SharePayload = {
 };
 const resolvedPhoto: ResolvedSharePayload = {
   ...photo,
-  contentUri: "file:///cache/IMG_1.jpg",
+  contentUri: "file:///cache/expo-sharing/a1/IMG_1.jpg",
   contentType: "image",
   contentMimeType: "image/jpeg",
   contentSize: 1234,
@@ -74,6 +118,9 @@ beforeEach(() => {
   mocks.payloads = [];
   mocks.resolved = [];
   mocks.resolveError = null;
+  mocks.steps = [];
+  mocks.missing.clear();
+  mocks.folders.clear();
   const { window } = parseHTML('<html><body><div id="root"></div></body></html>');
   for (const [key, value] of Object.entries({
     window,
@@ -104,12 +151,77 @@ it("opens a new chat with the files a share started the app with", async () => {
   mocks.resolved = [resolvedPhoto];
   await render();
   expect(startSharedChat).toHaveBeenCalledExactlyOnceWith({
-    files: [{ uri: "file:///cache/IMG_1.jpg", name: "IMG_1.jpg", type: "image/jpeg" }],
+    files: [
+      { uri: "file:///cache/incoming-share/0/IMG_1.jpg", name: "IMG_1.jpg", type: "image/jpeg" },
+    ],
     text: "",
     refused: 0,
   });
   expect(mocks.clear).toHaveBeenCalled();
   expect(mocks.navigate).toHaveBeenCalledWith("/chat");
+});
+
+it("keeps the shared files before it clears the share, which deletes the copies", async () => {
+  mocks.folders.add("file:///cache/incoming-share");
+  await render();
+  mocks.payloads = [photo, { ...photo, value: "content://media/external/images/2" }];
+  mocks.resolved = [
+    resolvedPhoto,
+    {
+      ...resolvedPhoto,
+      value: "content://media/external/images/2",
+      contentUri: "file:///cache/expo-sharing/b2/IMG_1.jpg",
+    },
+  ];
+  await share();
+  expect(mocks.steps).toEqual([
+    "delete file:///cache/incoming-share",
+    "move file:///cache/expo-sharing/a1/IMG_1.jpg to file:///cache/incoming-share/0/IMG_1.jpg",
+    "move file:///cache/expo-sharing/b2/IMG_1.jpg to file:///cache/incoming-share/1/IMG_1.jpg",
+    "clear",
+  ]);
+  expect(startSharedChat).toHaveBeenCalledWith(
+    expect.objectContaining({
+      files: [
+        expect.objectContaining({ uri: "file:///cache/incoming-share/0/IMG_1.jpg" }),
+        expect.objectContaining({ uri: "file:///cache/incoming-share/1/IMG_1.jpg" }),
+      ],
+    }),
+  );
+});
+
+it("keeps a file under a name its upload can go by", async () => {
+  await render();
+  mocks.payloads = [photo];
+  mocks.resolved = [
+    {
+      ...resolvedPhoto,
+      contentUri: "file:///cache/expo-sharing/a1/Holiday%20photo%20%C3%A9.jpg",
+      originalName: "Holiday photo é.jpg",
+    },
+  ];
+  await share();
+  expect(startSharedChat).toHaveBeenCalledWith(
+    expect.objectContaining({
+      files: [
+        {
+          uri: "file:///cache/incoming-share/0/Holiday_photo.jpg",
+          name: "Holiday_photo.jpg",
+          type: "image/jpeg",
+        },
+      ],
+    }),
+  );
+});
+
+it("leaves out a file whose copy could not be made", async () => {
+  await render();
+  mocks.payloads = [photo];
+  mocks.resolved = [resolvedPhoto];
+  mocks.missing.add("file:///cache/expo-sharing/a1/IMG_1.jpg");
+  await share();
+  expect(mocks.toastError).toHaveBeenCalledWith("1 shared file can't be added to a chat");
+  expect(startSharedChat).not.toHaveBeenCalled();
 });
 
 it("does nothing at an ordinary start", async () => {
@@ -169,7 +281,7 @@ it("says how many shared files were left out", async () => {
     {
       ...resolvedPhoto,
       value: "content://media/external/video/2",
-      contentUri: "file:///cache/clip.mp4",
+      contentUri: "file:///cache/expo-sharing/c3/clip.mp4",
       contentMimeType: "video/mp4",
       originalName: "clip.mp4",
     },
