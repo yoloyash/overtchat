@@ -19,6 +19,7 @@ import {
   SIGN_IN_APPROVAL_METHOD,
   TOTP_CODE_LENGTH,
   TWO_FACTOR_CLIENT_HEADER,
+  passwordSignInErrorMessage,
   signInCancelled,
   ssoErrorMessage,
   twoFactorErrorMessage,
@@ -93,7 +94,7 @@ export default function LoginScreen() {
         { headers: { [TWO_FACTOR_CLIENT_HEADER]: "1" } },
       );
       if (error) {
-        setError(error.message ?? t("auth.login.failed"));
+        setError(passwordSignInErrorMessage(error, t));
         return;
       }
       if (data && "twoFactorRedirect" in data && data.twoFactorRedirect) {

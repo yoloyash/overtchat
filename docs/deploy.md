@@ -620,6 +620,12 @@ the service destination above. Manage your tunnel, domain, and credentials in
 Cloudflare; OvertChat does not install `cloudflared` or collect tunnel tokens.
 See [Cloudflare Tunnel setup](https://developers.cloudflare.com/tunnel/setup/).
 Other reverse proxies must terminate HTTPS and support WebSocket upgrades.
+Pass request headers through unchanged, and do not require an `Origin` header
+on writes: the mobile apps and the CLI are not browsers and send none, and the
+desktop app sends `Origin: overtchat://app`. OvertChat refuses cross-site
+browser writes itself. A proxy that refuses a request answers with its own
+error page, which the apps can only show as a status, such as
+"Login failed (403)".
 
 Choose **Check connection** after configuring the route. Setup verifies that
 the address reaches this particular installation without sending management
