@@ -205,6 +205,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
         with:
@@ -219,6 +221,13 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
         run: |
           test "$TAG" = "connector-v$VERSION"
+
+      # Attest here rather than in build: this job runs no npm install scripts,
+      # and a signing failure stops the release while it is still a draft.
+      - name: Attest build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: release/*
 
       - name: Create or resume draft release
         env:

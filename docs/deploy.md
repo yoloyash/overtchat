@@ -53,6 +53,35 @@ remain available on Macs, including Intel Macs. Setup can install NVIDIA Contain
 Toolkit on supported Linux systems. Kokoro needs roughly 3–4 GB VRAM, so choose CPU
 if GPU memory is limited.
 
+### Verify the download
+
+The installers are short scripts. To read one before it runs, download it first:
+
+```sh
+curl -fsSLo overtchat-install.sh https://overtchat.com/install
+less overtchat-install.sh
+sh overtchat-install.sh
+```
+
+The script downloads the CLI from the GitHub release it names and checks the
+release's SHA-256 checksum. Releases cannot be changed once published, and the
+release workflows sign build provenance for every CLI binary, connector package
+and server image. To check that a file was built by OvertChat's release workflow
+from this repository, use the [GitHub CLI](https://cli.github.com/), with
+`X.Y.Z` from `cliVersion` or `appVersion` in the
+[release manifest](https://overtchat.com/install-manifest.json):
+
+```sh
+gh release download cli-vX.Y.Z --repo yoloyash/overtchat --pattern overtchat-linux-amd64
+gh attestation verify overtchat-linux-amd64 --repo yoloyash/overtchat
+gh attestation verify oci://ghcr.io/yoloyash/overtchat-app:X.Y.Z --repo yoloyash/overtchat
+```
+
+To install that binary without the script, run
+`install -m 0755 overtchat-linux-amd64 ~/.local/bin/overtchat`, then
+`~/.local/bin/overtchat setup`. Older releases are neither locked nor signed;
+they have checksums only.
+
 ### macOS
 
 Install and start [Docker Desktop for Mac](https://docs.docker.com/desktop/setup/install/mac-install/),

@@ -8,6 +8,14 @@ stable channel used by both `overtchat setup` and `overtchat update`.
 - Version the CLI, app, realtime voice, connector, STT, mobile, and desktop apps independently.
 - Publish and verify all selected artifacts before deploying the manifest.
 - Use strict `X.Y.Z` versions. Never reuse a published tag or artifact.
+  Immutable releases enforce this: after publication only the title and notes
+  can change, the tag cannot move, and a deleted release's tag can never be
+  reused. Attach every asset while the release is a draft.
+- The CLI, connector, app, voice, STT, and sandbox workflows sign build
+  provenance. CLI and connector signing runs before the draft is published, so
+  a failure leaves a draft to resume. Images are signed right after the push;
+  a rerun reuses the pushed image without signing it, so if image signing
+  fails, release a new patch version.
 - Managed installs do not downgrade. Roll back with a higher patch version.
 - Released database changes must support forward-only upgrades; never publish
   a rollback that assumes a migration can be reversed.
@@ -39,6 +47,8 @@ Do not change unrelated manifest fields.
    `tag` input instead of moving the tag.
 4. Wait for artifact publication and the serialized promotion workflow.
 5. Verify `https://overtchat.com/install-manifest.json`.
+6. Run `gh attestation verify` on one new asset or image per component, as in
+   [Verify the download](deploy.md#verify-the-download).
 
 ## Component notes
 

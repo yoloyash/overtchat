@@ -269,7 +269,9 @@ jobs:
           path: dist/mobile
 
       # The APK is already verified, so attach it before anything that can wait
-      # on Expo or Google; the GitHub draft is never left empty.
+      # on Expo or Google; the GitHub draft is never left empty. Published
+      # releases are immutable, so a rerun after publication only confirms that
+      # the public APK is this build.
       - name: Attach APK to GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -279,7 +281,16 @@ jobs:
 
           gh release view "$TAG" >/dev/null 2>&1 || \
             gh release create "$TAG" --draft --latest=false --title "$TAG" --notes "Draft - fill in notes before publishing."
-          gh release upload "$TAG" "$APK" --clobber
+          if [ "$(gh release view "$TAG" --json isDraft --jq '.isDraft')" = "true" ]; then
+            gh release upload "$TAG" "$APK" --clobber
+          else
+            published=$(mktemp -d)
+            gh release download "$TAG" --pattern "$(basename "$APK")" --dir "$published"
+            cmp "$APK" "$published/$(basename "$APK")" || {
+              echo "$TAG is already published with a different APK; release a new version instead." >&2
+              exit 1
+            }
+          fi
 
       # Upload to Play ourselves, as the iOS job uploads to Apple itself. Google
       # answers synchronously; a version code it already has means an earlier
