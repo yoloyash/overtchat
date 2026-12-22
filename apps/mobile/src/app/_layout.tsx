@@ -49,6 +49,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { I18nProvider } from "@/components/I18nProvider";
+import { SheetBlurTarget } from "@/components/ui/SheetChrome";
 import { getAuthClient } from "@/lib/auth/client";
 import { LAUNCH_SESSION_WAIT_MS, sessionKnown } from "@/lib/auth/launch";
 import { useServerUrl } from "@/lib/server-url";
@@ -132,7 +133,9 @@ function RootLayout() {
           <SafeAreaProvider>
             <BottomSheetModalProvider>
               <StatusBar style={scheme === "dark" ? "light" : "dark"} />
-              <AuthRoutes backgroundColor={colors.background} />
+              <SheetBlurTarget>
+                <AuthRoutes backgroundColor={colors.background} />
+              </SheetBlurTarget>
             </BottomSheetModalProvider>
           </SafeAreaProvider>
         </KeyboardProvider>

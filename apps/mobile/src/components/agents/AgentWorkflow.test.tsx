@@ -268,6 +268,10 @@ vi.mock("@shopify/flash-list", async () => {
   const { FlatList } = await import("react-native");
   return { FlashList: FlatList };
 });
+vi.mock("expo-blur", async () => {
+  const { View } = await import("react-native");
+  return { BlurTargetView: View, BlurView: () => null };
+});
 vi.mock("@gorhom/bottom-sheet", async () => {
   const {
     createContext,
