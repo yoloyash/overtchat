@@ -696,8 +696,14 @@ the release validation notes. Archive verification and Expo Go testing do not
 replace this gate.
 
 Keep Expo and its native modules aligned with the selected SDK's recommended
-versions (`npx expo install --fix` from `apps/mobile`), and commit the lockfile.
-PR and release workflows enforce `npm run check:native-deps -w apps/mobile --`.
+versions (`npx expo install --fix` from `apps/mobile`), and commit the lockfile
+(see [Dependency updates](development.md#dependency-updates) if npm keeps a
+second copy). `npm run check:native-deps -w apps/mobile --` runs before every
+mobile release build, and in the Mobile native dependencies workflow for
+changes to `apps/mobile/package.json`, the root `package.json`, or
+`package-lock.json`. The check compares against Expo's current recommendations,
+so an Expo patch release can make it fail with no change of ours: bump to the
+new versions in a pull request.
 A package held ahead of the SDK's version for a fix is listed under
 `expo.install.exclude` in `apps/mobile/package.json`; remove the entry once the
 SDK recommends that version or a later one.
