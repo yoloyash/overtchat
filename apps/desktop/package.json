@@ -40,6 +40,6 @@
     "electron-updater": "6.8.9",
     "electron-vite": "^5.0.0",
     "typescript": "~6.0.3",
-    "vite": "^7.3.8"
+    "vite": "^8.1.7"
   }
 }
