@@ -7,13 +7,13 @@ import {
   lastProjectEmoji,
   PROJECT_COLOR_IDS,
   PROJECT_EMOJI_CHOICES,
+  projectColorSwatch,
   type ProjectColorId,
   type ProjectIconId,
   type ProjectIconTerms,
   searchProjectIcons,
   suggestProjectIcons,
 } from "@overtchat/shared";
-import { accentSwatchesRgb } from "@overtchat/shared/theme.rn";
 import * as Haptics from "expo-haptics";
 import type { TFunction } from "i18next";
 import { useState } from "react";
@@ -58,6 +58,21 @@ export function useProjectAppearanceDraft(name: string) {
 export type ProjectAppearanceDraft = ReturnType<typeof useProjectAppearanceDraft>;
 
 const TABS = ["symbols", "emoji"] as const;
+
+/** Swatches per row: the eighteen colors in two rows. */
+const SWATCHES_PER_ROW = 9;
+/** Inner padding of the swatch panel, which the rows share. */
+const PANEL_PADDING = 12;
+
+/**
+ * The size of a swatch with its selection ring, from the panel's width, so
+ * nine fit on a narrow phone and stay a comfortable size on a wide one.
+ */
+function swatchRingSize(panelWidth: number): number {
+  if (panelWidth <= 0) return 34;
+  const room = Math.floor((panelWidth - PANEL_PADDING * 2) / SWATCHES_PER_ROW);
+  return Math.max(28, Math.min(40, room));
+}
 type Tab = (typeof TABS)[number];
 
 /** Color swatches, then a symbol or an emoji for the project. */
@@ -73,6 +88,11 @@ export function ProjectAppearancePicker({
   const [tab, setTab] = useState<Tab>(() =>
     isProjectEmoji(draft.icon) ? "emoji" : "symbols",
   );
+  const [panelWidth, setPanelWidth] = useState(0);
+  // Fixed sizes keep every swatch a circle: Android squares off a radius
+  // larger than half the view.
+  const ring = swatchRingSize(panelWidth);
+  const dot = ring - 8;
 
   return (
     <View style={styles.root}>
@@ -80,25 +100,29 @@ export function ProjectAppearancePicker({
       <View
         accessibilityRole="radiogroup"
         accessibilityLabel={t("projects.appearance.colorHeading")}
+        onLayout={(event) => setPanelWidth(event.nativeEvent.layout.width)}
         style={[styles.panel, styles.swatches, { backgroundColor: colors.muted }]}
       >
         {PROJECT_COLOR_IDS.map((id) => {
           const on = id === draft.color;
-          const swatch = accentSwatchesRgb[id];
+          const swatch = projectColorSwatch(id);
           return (
             <Pressable
               key={id}
               accessibilityRole="radio"
-              accessibilityLabel={t(`accent.${id}`)}
+              accessibilityLabel={t(`projects.appearance.colors.${id}`)}
               accessibilityState={{ checked: on }}
+              hitSlop={4}
               onPress={() => {
                 Haptics.selectionAsync().catch(() => {});
                 draft.pickColor(id);
               }}
               style={({ pressed }) => [
-                styles.swatch,
+                styles.swatchRing,
                 {
-                  backgroundColor: swatch,
+                  width: ring,
+                  height: ring,
+                  borderRadius: ring / 2,
                   borderColor: on ? swatch : "transparent",
                   transform: [{ scale: pressed ? 0.88 : 1 }],
                 },
@@ -106,8 +130,8 @@ export function ProjectAppearancePicker({
             >
               <View
                 style={[
-                  styles.swatchInner,
-                  on && { borderColor: colors.muted, borderWidth: 2 },
+                  styles.swatch,
+                  { width: dot, height: dot, borderRadius: dot / 2, backgroundColor: swatch },
                 ]}
               >
                 {on ? <Ionicons name="checkmark" size={16} color="#ffffff" /> : null}
@@ -409,17 +433,18 @@ const styles = StyleSheet.create({
   root: { gap: 8 },
   sectionLabel: { fontSize: 13, paddingHorizontal: 6, paddingTop: 8 },
   panel: { borderRadius: 16, padding: 12 },
-  swatches: { flexDirection: "row", justifyContent: "space-between", gap: 6 },
-  swatch: {
-    flex: 1,
-    maxWidth: 40,
-    aspectRatio: 1,
-    borderRadius: 999,
-    borderWidth: 2,
+  swatches: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    rowGap: 8,
   },
-  swatchInner: {
-    flex: 1,
-    borderRadius: 999,
+  swatchRing: {
+    borderWidth: 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  swatch: {
     alignItems: "center",
     justifyContent: "center",
   },

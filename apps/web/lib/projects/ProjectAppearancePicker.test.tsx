@@ -155,7 +155,7 @@ it("follows the name until an icon or color is picked by hand", async () => {
   await render("Dog walks");
   expect(checked(groups().icons)).toBe("Dog");
   const tripColor = autoProjectColor("Dog walks");
-  expect(checked(groups().colors)).toBe(i18n.t(`accent.${tripColor}`));
+  expect(checked(groups().colors)).toBe(i18n.t(`projects.appearance.colors.${tripColor}`));
   expect(automaticButton()).toBeUndefined();
 
   await click(byLabel("Music", groups().icons));
@@ -165,7 +165,7 @@ it("follows the name until an icon or color is picked by hand", async () => {
   // A picked look stays while the name goes on changing.
   await render("Homeserver");
   expect(checked(groups().icons)).toBe("Music");
-  expect(checked(groups().colors)).toBe(i18n.t(`accent.${tripColor}`));
+  expect(checked(groups().colors)).toBe(i18n.t(`projects.appearance.colors.${tripColor}`));
 
   await click(byLabel("Blue", groups().colors));
   expect(checked(groups().colors)).toBe("Blue");
@@ -180,7 +180,7 @@ it("goes back to the look that fits the name with Automatic", async () => {
 
   expect(checked(groups().icons)).toBe("Server");
   expect(checked(groups().colors)).toBe(
-    i18n.t(`accent.${autoProjectColor("Homeserver")}`),
+    i18n.t(`projects.appearance.colors.${autoProjectColor("Homeserver")}`),
   );
   expect(automaticButton()).toBeUndefined();
 });

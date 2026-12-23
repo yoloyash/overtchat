@@ -1,6 +1,5 @@
 import { PROJECT_ICON_PATHS } from "./project-icons";
 import { foldText, textHasWord, textMatchWords } from "./text-match";
-import { ACCENT_OPTIONS, type AccentId } from "./theme/tokens";
 
 export { PROJECT_ICON_PATHS };
 
@@ -13,12 +12,42 @@ export type ProjectIconId = keyof typeof PROJECT_ICON_PATHS;
 
 export const PROJECT_ICON_IDS = Object.keys(PROJECT_ICON_PATHS) as ProjectIconId[];
 
-/** A project's color is one of the accent colors, which suit light and dark. */
-export type ProjectColorId = AccentId;
+/**
+ * The colors a project can wear, in rainbow order, each bright enough to tint
+ * a tile in light and dark. Saved projects keep their id, so an id is never
+ * renamed or removed; the first eight ids are the former accent colors.
+ */
+export const PROJECT_COLORS = [
+  { id: "red", swatch: "#e5484d" },
+  { id: "orange", swatch: "#f07a2f" },
+  { id: "amber", swatch: "#e9a21b" },
+  { id: "yellow", swatch: "#d9c01e" },
+  { id: "olive", swatch: "#8fa83a" },
+  { id: "green", swatch: "#3fb067" },
+  { id: "mint", swatch: "#22b598" },
+  { id: "teal", swatch: "#14a3a3" },
+  { id: "cyan", swatch: "#1fb0d4" },
+  { id: "sky", swatch: "#3b9ee8" },
+  { id: "blue", swatch: "#4f74e8" },
+  { id: "indigo", swatch: "#6b63e6" },
+  { id: "violet", swatch: "#8b5cf0" },
+  { id: "purple", swatch: "#b05ae0" },
+  { id: "pink", swatch: "#e055b5" },
+  { id: "rose", swatch: "#e5527a" },
+  { id: "brown", swatch: "#a87850" },
+  { id: "neutral", swatch: "#7d8794" },
+] as const;
 
-export const PROJECT_COLOR_IDS: readonly ProjectColorId[] = ACCENT_OPTIONS.map(
-  (option) => option.id,
+export type ProjectColorId = (typeof PROJECT_COLORS)[number]["id"];
+
+export const PROJECT_COLOR_IDS: readonly ProjectColorId[] = PROJECT_COLORS.map(
+  (color) => color.id,
 );
+
+/** A project color as a `#rrggbb` hex string. */
+export function projectColorSwatch(color: ProjectColorId): string {
+  return PROJECT_COLORS.find((entry) => entry.id === color)!.swatch;
+}
 
 /** The symbol of a project that has none of its own. */
 export const DEFAULT_PROJECT_ICON: ProjectIconId = "folder";
@@ -74,8 +103,18 @@ export function isProjectColorId(value: unknown): value is ProjectColorId {
   );
 }
 
-// Grey says nothing about a project, so it is only ever picked by hand.
-const AUTO_COLORS = PROJECT_COLOR_IDS.filter((id) => id !== "neutral");
+// The colors given before there were more, in their order then, so a project
+// without a color of its own keeps the one it has always shown. Grey says
+// nothing about a project, so it is only ever picked by hand.
+const AUTO_COLORS: readonly ProjectColorId[] = [
+  "olive",
+  "green",
+  "teal",
+  "blue",
+  "violet",
+  "rose",
+  "amber",
+];
 
 /**
  * A color that always comes out the same for the same text, for a project

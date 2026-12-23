@@ -2,10 +2,10 @@ import {
   PROJECT_ICON_PATHS,
   type ProjectColorId,
   type ProjectIconId,
+  projectColorSwatch,
   projectGlyph,
   resolveProjectAppearance,
 } from "@overtchat/shared";
-import { accentSwatchesRgb } from "@overtchat/shared/theme.rn";
 import { StyleSheet, Text, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { useTheme } from "@/lib/theme";
@@ -27,7 +27,7 @@ export function projectTileColors(
   color: ProjectColorId,
   scheme: "light" | "dark",
 ): { background: string; glyph: string } {
-  const swatch = accentSwatchesRgb[color].slice(0, 7);
+  const swatch = projectColorSwatch(color);
   return scheme === "dark"
     ? { background: `${swatch}47`, glyph: mixWithWhite(swatch, 0.65) }
     : { background: `${swatch}2e`, glyph: swatch };

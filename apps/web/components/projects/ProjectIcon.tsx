@@ -2,10 +2,10 @@
 
 import type { CSSProperties } from "react";
 import {
-  ACCENT_OPTIONS,
   PROJECT_ICON_PATHS,
   type ProjectColorId,
   type ProjectIconId,
+  projectColorSwatch,
   projectGlyph,
   resolveProjectAppearance,
 } from "@overtchat/shared";
@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 
 /** The CSS color a project is drawn in. */
 export function projectSwatch(color: ProjectColorId): string {
-  return ACCENT_OPTIONS.find((option) => option.id === color)!.swatch;
+  return projectColorSwatch(color);
 }
 
 /** Sets the color that `projectTint` draws with, for an element and its children. */

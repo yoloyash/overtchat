@@ -11,7 +11,10 @@ import {
   projectGlyph,
   isProjectColorId,
   isProjectIconId,
+  PROJECT_COLOR_IDS,
+  PROJECT_COLORS,
   PROJECT_ICON_IDS,
+  projectColorSwatch,
   resolveProjectAppearance,
   searchProjectIcons,
   suggestProjectIcons,
@@ -38,6 +41,31 @@ test("only known icons and colors are accepted", () => {
   assert.ok(!isProjectIconId(null));
   assert.ok(isProjectColorId("blue"));
   assert.ok(!isProjectColorId("#4081d2"));
+});
+
+test("every color has a swatch and a name, and the former accent ids stay valid", () => {
+  for (const id of ["olive", "green", "teal", "blue", "violet", "rose", "amber", "neutral"]) {
+    assert.ok(isProjectColorId(id), id);
+  }
+  assert.equal(new Set(PROJECT_COLOR_IDS).size, PROJECT_COLORS.length);
+  for (const id of PROJECT_COLOR_IDS) assert.match(projectColorSwatch(id), /^#[0-9a-f]{6}$/);
+  for (const [locale, resources] of Object.entries(LOCALE_RESOURCES)) {
+    assert.deepEqual(
+      Object.keys(resources.projects.appearance.colors).sort(),
+      [...PROJECT_COLOR_IDS].sort(),
+      locale,
+    );
+  }
+});
+
+test("a project without a color keeps the one it showed before there were more", () => {
+  // Picked from the former seven accent colors, in their order then.
+  const former = ["olive", "green", "teal", "blue", "violet", "rose", "amber"];
+  for (const seed of ["project-1", "Homeserver", "f3a9c2d0-7b1e-4c55-9e0a-2d6b8e1f4a77"]) {
+    let hash = 0;
+    for (const char of seed) hash = (hash * 31 + char.codePointAt(0)) >>> 0;
+    assert.equal(autoProjectColor(seed), former[hash % former.length], seed);
+  }
 });
 
 test("a project without choices gets the folder and a color that never changes", () => {

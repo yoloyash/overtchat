@@ -158,14 +158,14 @@ export function ProjectAppearancePicker({
           onValueChange={(next) => {
             if (isProjectColorId(next)) onChange({ ...value, color: next });
           }}
-          className="mt-2 flex flex-wrap gap-2.5 p-0.5"
+          className="mt-2 grid grid-cols-9 justify-items-center gap-y-2.5 p-0.5"
         >
           {PROJECT_COLOR_IDS.map((id) => (
             <Radio.Root
               key={id}
               value={id}
-              aria-label={t(`accent.${id}`)}
-              title={t(`accent.${id}`)}
+              aria-label={t(`projects.appearance.colors.${id}`)}
+              title={t(`projects.appearance.colors.${id}`)}
               className="flex size-7 cursor-pointer items-center justify-center rounded-full text-white outline-none ring-offset-2 ring-offset-card motion-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring data-checked:ring-2 data-checked:ring-foreground/60 forced-colors:focus-visible:outline-[Highlight]"
               style={{ backgroundColor: projectSwatch(id) }}
             >

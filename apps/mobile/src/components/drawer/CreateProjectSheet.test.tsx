@@ -217,7 +217,27 @@ const button = (label: string) =>
 const buttonWithText = (text: string) =>
   [...container.querySelectorAll("button")].find((b) => b.textContent === text);
 
-const COLORS = ["Olive", "Green", "Teal", "Blue", "Violet", "Rose", "Amber", "Neutral"];
+const COLOR_NAMES: Record<string, string> = {
+  red: "Red",
+  orange: "Orange",
+  amber: "Amber",
+  yellow: "Yellow",
+  olive: "Olive",
+  green: "Green",
+  mint: "Mint",
+  teal: "Teal",
+  cyan: "Cyan",
+  sky: "Sky",
+  blue: "Blue",
+  indigo: "Indigo",
+  violet: "Violet",
+  purple: "Purple",
+  pink: "Pink",
+  rose: "Rose",
+  brown: "Brown",
+  neutral: "Gray",
+};
+const COLORS = Object.values(COLOR_NAMES);
 
 it("picks an icon and color from the name until one is picked by hand", async () => {
   await open();
@@ -289,7 +309,7 @@ it("draws a project saved before icons with the folder and its own color", async
   });
   expect(checked("icon")).toEqual(["Folder"]);
   const auto = autoProjectColor("old");
-  expect(checked("color")).toEqual([COLORS[["olive", "green", "teal", "blue", "violet", "rose", "amber", "neutral"].indexOf(auto)]]);
+  expect(checked("color")).toEqual([COLOR_NAMES[auto]]);
 });
 
 it("takes an emoji from the grid or from what is typed", async () => {
