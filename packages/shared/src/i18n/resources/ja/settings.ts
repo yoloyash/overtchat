@@ -26,6 +26,16 @@ export const settings: Translation["settings"] = {
         description: "チャットヘッダーにセッションのコストを表示します。",
         toggle: "セッションコストを表示",
       },
+      thinkingStyle: {
+        title: "思考スタイル",
+        description: "応答が思考中やツール使用中に、ステータス行をどう動かすかを選びます。",
+        options: {
+          plain: "シンプル",
+          words: "言葉あそび",
+          blob: "ブロブ",
+          decode: "デコード",
+        },
+      },
     },
   },
   appearance: {
@@ -155,6 +165,7 @@ export const settings: Translation["settings"] = {
       messageStatsDetail: "応答の下に日時・トークン数・生成速度を表示します。",
       contextMeterDetail: "チャットヘッダーにコンテキストウィンドウのリングを表示します。",
       sessionCostDetail: "料金情報がある場合、使用量の詳細に記録されたコストを表示します。",
+      thinkingStyleDetail: "応答が思考中やツール使用中に、ステータス行をどう動かすかを選びます。",
     },
     notifications: {
       responsesTitle: "応答",
