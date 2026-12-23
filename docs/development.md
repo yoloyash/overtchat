@@ -104,6 +104,12 @@ npm run test -w apps/web -- lib/chat/markdown-math.test.tsx
 E2E_PORT=4791 npm run test:e2e -w apps/web -- math.spec.ts mermaid.spec.ts
 ```
 
+A root npm override keeps `cross-spawn` on `^7.1.2`. `@opencode-ai/sdk` pins
+7.0.6 exactly, which has Windows command and argument injection advisories
+fixed in 7.1; every other dependent's range already allows 7.1. Remove the
+override once `@opencode-ai/sdk` allows a patched version. Don't raise it to 8:
+that release is an ES module with a different API, and the dependents use 7.
+
 ### Authentication upgrade validation
 
 The compatibility test checks password hashes, signed cookies, desktop bearer
