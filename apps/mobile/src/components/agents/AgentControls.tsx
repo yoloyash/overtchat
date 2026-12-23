@@ -21,7 +21,11 @@ import {
 
 import { AgentProviderIcon } from "./AgentProviderIcon";
 
-export type AgentSettingsPanel = "settings" | "models" | "thinking" | "permissions";
+/**
+ * What the sheet shows: the model list, opened from the model pill, or the
+ * permission modes, opened from the shield. Each pill opens its own list.
+ */
+export type AgentSettingsPanel = "models" | "permissions";
 
 /** Past this many models the list gets a search field, as in the chat picker. */
 const SEARCH_THRESHOLD = 7;
@@ -52,7 +56,7 @@ export function chooseAgentMode(mode: AgentMode, apply: () => void) {
 
 export function AgentControls({
   visible,
-  initialPanel = "settings",
+  initialPanel = "models",
   provider,
   onClose,
   models,
@@ -64,8 +68,6 @@ export function AgentControls({
   onModel,
   onMode,
   onThinking,
-  planMode,
-  onPlan,
   error,
   notice,
 }: {
@@ -83,14 +85,12 @@ export function AgentControls({
   onModel: (model: AgentModel) => void;
   onMode: (mode: AgentMode) => void;
   onThinking: (option: AgentSelectOption) => void;
-  planMode?: boolean;
-  onPlan?: () => void;
   error?: string;
   notice?: string;
 }) {
   const { t } = useTranslation();
   const [search, setSearch] = useState("");
-  const [panel, setPanel] = useState<AgentSettingsPanel>("settings");
+  const [panel, setPanel] = useState<AgentSettingsPanel>(initialPanel);
   useEffect(() => {
     if (visible) {
       setPanel(initialPanel);
@@ -117,7 +117,6 @@ export function AgentControls({
     }
   };
   const close = () => {
-    setPanel("settings");
     setSearch("");
     onClose();
   };
@@ -126,11 +125,7 @@ export function AgentControls({
       title={
         panel === "models"
           ? t("agents.mobile.controls.chooseModel")
-          : panel === "thinking"
-            ? t("agents.mobile.controls.reasoningEffort")
-            : panel === "permissions"
-              ? t("agents.composer.permissions")
-              : t("agents.mobile.controls.agentSettings")
+          : t("agents.composer.permissions")
       }
       visible={visible}
       onClose={close}
@@ -138,73 +133,7 @@ export function AgentControls({
     >
       {!!error && <ErrorNotice message={error} />}
       {!!notice && <AgentText muted>{notice}</AgentText>}
-      {panel !== "settings" && (
-        <AgentButton
-          label={t("agents.mobile.controls.agentSettings")}
-          icon="arrow-back"
-          onPress={() => {
-            setPanel("settings");
-            setSearch("");
-          }}
-        />
-      )}
-      {panel === "settings" ? (
-        <View style={{ gap: 6 }}>
-          <AgentButton
-            label={t("agents.composer.model")}
-            detail={model?.label ?? (modelId || t("agents.mobile.controls.modelUnavailable"))}
-            leading={
-              provider ? <AgentProviderIcon provider={provider} /> : undefined
-            }
-            icon="hardware-chip-outline"
-            chevron
-            disabled={disabled || !models.length}
-            onPress={() => setPanel("models")}
-          />
-          {!!model?.thinkingOptions?.length && (
-            <AgentButton
-              label={t("agents.mobile.controls.reasoningEffort")}
-              detail={
-                model.thinkingOptions.find((option) => option.id === thinking)
-                  ?.label ??
-                thinking ??
-                t("agents.composer.thinking.default")
-              }
-              icon="sparkles-outline"
-              chevron
-              disabled={disabled}
-              onPress={() => setPanel("thinking")}
-            />
-          )}
-          {!!modes.length && (
-            <AgentButton
-              label={t("agents.composer.permissions")}
-              detail={
-                modes.find((mode) => mode.id === modeId)?.label ??
-                t("agents.composer.thinking.default")
-              }
-              icon="shield-checkmark-outline"
-              chevron
-              disabled={disabled}
-              onPress={() => setPanel("permissions")}
-            />
-          )}
-          {onPlan && (
-            <AgentButton
-              label={t("agents.composer.planMode")}
-              detail={
-                planMode
-                  ? t("agents.mobile.controls.planOn")
-                  : t("agents.mobile.controls.planOff")
-              }
-              icon="list-outline"
-              selected={planMode}
-              disabled={disabled}
-              onPress={onPlan}
-            />
-          )}
-        </View>
-      ) : panel === "models" ? (
+      {panel === "models" ? (
         <>
           {thinkingOptions.length > 1 && model && (
             <ThinkingChips
@@ -257,23 +186,6 @@ export function AgentControls({
             <AgentText muted>{t("agents.composer.noMatchingModels")}</AgentText>
           )}
         </>
-      ) : panel === "thinking" ? (
-        <>
-          {model?.thinkingOptions?.map((option) => (
-            <AgentButton
-              key={option.id}
-              label={option.label}
-              icon="sparkles-outline"
-              detail={option.description}
-              selected={thinking === option.id}
-              disabled={disabled}
-              onPress={() => {
-                onThinking(option);
-                setPanel("settings");
-              }}
-            />
-          ))}
-        </>
       ) : (
         <>
           {modes.map((mode) => (
@@ -290,7 +202,7 @@ export function AgentControls({
               onPress={() =>
                 chooseAgentMode(mode, () => {
                   onMode(mode);
-                  setPanel("settings");
+                  close();
                 })
               }
             />

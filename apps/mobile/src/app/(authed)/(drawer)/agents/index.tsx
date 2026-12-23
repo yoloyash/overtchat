@@ -469,8 +469,7 @@ function NewAgent({
           })()}
           onSettings={() => {
             Keyboard.dismiss();
-            // As in chats, the model pill opens the model list; the other
-            // agent settings are one step back from there.
+            // As in chats, the model pill opens the model list.
             setSettings("models");
           }}
           onPermissions={() => {
@@ -483,7 +482,7 @@ function NewAgent({
       </View>
       <AgentControls
         visible={settings !== null}
-        initialPanel={settings ?? "settings"}
+        initialPanel={settings ?? "models"}
         provider={provider}
         onClose={() => setSettings(null)}
         models={catalog.data?.models ?? []}
