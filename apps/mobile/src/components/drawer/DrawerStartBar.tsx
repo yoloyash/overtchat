@@ -1,93 +1,113 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useTheme } from "@/lib/theme";
+import { DrawerBarBackdrop } from "./DrawerBarBackdrop";
+
+/** Room a list leaves at its end so its last row can scroll clear of the bar. */
+export const DRAWER_START_BAR_SPACE = 64;
 
 /**
- * The sidebar's start action and search, kept at the bottom above the account
- * so the thumb reaches them without stretching to the top of the screen.
+ * The sidebar's search and start action in one capsule, floating over the end
+ * of the list above the account, where the thumb reaches it. The search half
+ * reads as a field; the start action is the round button at its end.
  */
 export function DrawerStartBar({
   label,
   onStart,
+  searchPlaceholder,
   searchLabel,
   onSearch,
 }: {
   label: string;
   onStart: () => void;
+  /** What the field shows; `searchLabel` is read out instead when longer. */
+  searchPlaceholder: string;
   searchLabel: string;
   onSearch: () => void;
 }) {
   const { colors, radii, fonts } = useTheme();
   return (
-    <View style={styles.bar}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        onPress={onStart}
-        style={({ pressed }) => [
-          styles.start,
-          {
-            backgroundColor: colors.primary,
-            borderRadius: radii.pill,
-            opacity: pressed ? 0.85 : 1,
-            transform: [{ scale: pressed ? 0.98 : 1 }],
-          },
-        ]}
-      >
-        <Ionicons name="create-outline" size={19} color={colors.primaryForeground} />
-        <Text
-          numberOfLines={1}
-          style={[
-            styles.startText,
-            { color: colors.primaryForeground, fontFamily: fonts.sansSemiBold },
-          ]}
-        >
-          {label}
-        </Text>
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={searchLabel}
-        onPress={onSearch}
-        style={({ pressed }) => [
-          styles.search,
+    <View style={styles.bar} pointerEvents="box-none">
+      <DrawerBarBackdrop />
+      <View
+        style={[
+          styles.capsule,
           {
             borderRadius: radii.pill,
             borderColor: colors.border,
-            backgroundColor: pressed ? colors.accent : colors.muted,
+            backgroundColor: colors.muted,
           },
         ]}
       >
-        <Ionicons name="search-outline" size={20} color={colors.foreground} />
-      </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={searchLabel}
+          onPress={onSearch}
+          style={({ pressed }) => [styles.search, { opacity: pressed ? 0.6 : 1 }]}
+        >
+          <Ionicons name="search-outline" size={17} color={colors.mutedForeground} />
+          <Text
+            numberOfLines={1}
+            style={[
+              styles.placeholder,
+              { color: colors.mutedForeground, fontFamily: fonts.sansRegular },
+            ]}
+          >
+            {searchPlaceholder}
+          </Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          onPress={onStart}
+          hitSlop={6}
+          style={({ pressed }) => [
+            styles.start,
+            {
+              borderRadius: radii.pill,
+              backgroundColor: colors.primary,
+              opacity: pressed ? 0.85 : 1,
+              transform: [{ scale: pressed ? 0.94 : 1 }],
+            },
+          ]}
+        >
+          <Ionicons name="create-outline" size={17} color={colors.primaryForeground} />
+        </Pressable>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   bar: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
     paddingHorizontal: 12,
-    paddingTop: 10,
-    paddingBottom: 4,
+    paddingTop: 8,
+    paddingBottom: 10,
   },
-  start: {
-    flex: 1,
-    minHeight: 48,
+  capsule: {
+    height: 40,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingHorizontal: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingLeft: 14,
+    paddingRight: 4,
   },
-  startText: { fontSize: 15, flexShrink: 1 },
   search: {
-    width: 48,
-    height: 48,
+    flex: 1,
+    alignSelf: "stretch",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  placeholder: { flexShrink: 1, fontSize: 14 },
+  start: {
+    width: 32,
+    height: 32,
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: StyleSheet.hairlineWidth,
   },
 });
