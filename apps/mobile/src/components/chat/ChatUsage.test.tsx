@@ -57,6 +57,10 @@ vi.mock("@/lib/chatPreferences", () => ({
 vi.mock("@/lib/queries/settings", () => ({
   settingsRequest: mocks.request,
 }));
+vi.mock("expo-blur", async () => {
+  const { View } = await import("react-native");
+  return { BlurTargetView: View, BlurView: () => null };
+});
 vi.mock("@gorhom/bottom-sheet", async () => {
   const { useState, useImperativeHandle, forwardRef } = await import("react");
   const { View } = await import("react-native");
@@ -87,6 +91,7 @@ vi.mock("react-native", () => {
     View,
     Text: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
     StyleSheet: { create: (value: unknown) => value, hairlineWidth: 1 },
+    Platform: { OS: "android", Version: 30 },
     Pressable: ({
       children,
       onPress,
