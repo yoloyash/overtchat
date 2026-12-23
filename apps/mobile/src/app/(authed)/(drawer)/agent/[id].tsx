@@ -588,8 +588,23 @@ function AgentSession({
           }}
           onSettings={() => {
             Keyboard.dismiss();
-            setSettings("settings");
+            // As in chats, the model pill opens the model list.
+            setSettings("models");
           }}
+          planMode={snapshot?.state.collaborationMode === "plan"}
+          onPlan={
+            Array.isArray(snapshot?.state.collaborationModes) &&
+            snapshot.state.collaborationModes.includes("plan")
+              ? () =>
+                  void execute({
+                    type: "set_collaboration_mode",
+                    mode:
+                      snapshot?.state.collaborationMode === "plan"
+                        ? "default"
+                        : "plan",
+                  })
+              : undefined
+          }
           onPermissions={() => {
             Keyboard.dismiss();
             setSettings("permissions");
@@ -600,7 +615,7 @@ function AgentSession({
       </View>
       <AgentControls
         visible={settings !== null}
-        initialPanel={settings ?? "settings"}
+        initialPanel={settings ?? "models"}
         error={error}
         notice={notice}
         provider={snapshot?.provider}
@@ -617,20 +632,6 @@ function AgentSession({
         onMode={(mode) => void execute({ type: "set_mode", modeId: mode.id })}
         onThinking={(option) =>
           void execute({ type: "set_thinking_level", level: option.id })
-        }
-        planMode={snapshot?.state.collaborationMode === "plan"}
-        onPlan={
-          Array.isArray(snapshot?.state.collaborationModes) &&
-          snapshot.state.collaborationModes.includes("plan")
-            ? () =>
-                void execute({
-                  type: "set_collaboration_mode",
-                  mode:
-                    snapshot?.state.collaborationMode === "plan"
-                      ? "default"
-                      : "plan",
-                })
-            : undefined
         }
       />
       <AgentContextSheet

@@ -969,7 +969,6 @@ export const chat: Translation["chat"] = {
     modelPicker: {
       setAsDefaultHint:
         "Utiliser {{model}} pour les nouveaux chats sur tous vos appareils",
-      thinkingLevel: "Niveau de réflexion : {{level}}",
       clearSearch: "Effacer la recherche de modèles",
       loading: "Chargement des modèles…",
       noModelsHint:
@@ -978,7 +977,12 @@ export const chat: Translation["chat"] = {
       noMatchesHint:
         "Essayez un nom de modèle, de fournisseur ou une URL d’API.",
       reasoningDefault: "Par défaut",
-      backToModels: "Retour aux modèles",
+      contextSize: "Contexte {{size}}",
+      capabilityTools: "Outils",
+      capabilityImages: "Images",
+      capabilityFiles: "Fichiers",
+      recentHeading: "Utilisés récemment",
+      allModelsHeading: "Tous les modèles",
     },
     openui: {
       unavailableFallback:

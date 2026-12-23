@@ -945,7 +945,6 @@ export const chat = {
     },
     modelPicker: {
       setAsDefaultHint: "{{model}} für neue Chats auf allen deinen Geräten verwenden",
-      thinkingLevel: "Reasoning-Stufe: {{level}}",
       clearSearch: "Modellsuche löschen",
       loading: "Modelle werden geladen…",
       noModelsHint:
@@ -953,7 +952,12 @@ export const chat = {
       noMatches: "Keine Modelle entsprechen „{{query}}“",
       noMatchesHint: "Versuche einen Modell-, Anbieter- oder Endpunktnamen.",
       reasoningDefault: "Standard",
-      backToModels: "Zurück zu den Modellen",
+      contextSize: "{{size}} Kontext",
+      capabilityTools: "Tools",
+      capabilityImages: "Bilder",
+      capabilityFiles: "Dateien",
+      recentHeading: "Zuletzt verwendet",
+      allModelsHeading: "Alle Modelle",
     },
     openui: {
       unavailableFallback:

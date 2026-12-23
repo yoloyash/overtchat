@@ -85,7 +85,7 @@ vi.mock("react-native", async () => {
   type Props = {
     children?: ReactNode;
     accessibilityLabel?: string;
-    accessibilityState?: { selected?: boolean; expanded?: boolean };
+    accessibilityState?: { selected?: boolean; expanded?: boolean; checked?: boolean };
     onPress?: () => void;
     onLongPress?: () => void;
     disabled?: boolean;
@@ -221,6 +221,7 @@ vi.mock("react-native", async () => {
         aria-label={accessibilityLabel}
         aria-expanded={accessibilityState?.expanded}
         aria-selected={accessibilityState?.selected}
+        aria-checked={accessibilityState?.checked}
         data-testid={testID}
         disabled={disabled}
         onClick={onPress}
@@ -1314,13 +1315,15 @@ describe("native agent screen workflows", () => {
       container.querySelector(
         'button[aria-label="Model, effort, and permissions"]',
       )?.textContent;
+    // The level chips on top of the model list.
     const effort = () =>
-      container.querySelector('button[aria-label="Reasoning effort"]')
-        ?.textContent;
+      container.querySelector('button[aria-checked="true"]')?.textContent;
     mocks.snapshot!.models = [{ ...model, defaultThinkingOptionId: "high" }];
     await render();
     expect(settings()).toContain("First model  High");
+    // The pill opens the model list, with no way back to a settings menu.
     await click("Model, effort, and permissions");
+    expect(container.querySelector('button[aria-label="Agent settings"]')).toBeNull();
     expect(effort()).toContain("High");
 
     mocks.snapshot!.state.thinkingLevel = "low";
@@ -1337,20 +1340,21 @@ describe("native agent screen workflows", () => {
   it("changes models and reasoning and requires confirmation for full access", async () => {
     await render();
     await click("Model, effort, and permissions");
-    await click("Model");
     await click("Second model");
     expect(mocks.send.mock.lastCall?.[0]).toEqual({
       type: "set_model",
       modelId: "second",
     });
-    await click("Reasoning effort");
+    // The list stays open with the thinking levels on top.
     await click("High");
     expect(mocks.send.mock.lastCall?.[0]).toEqual({
       type: "set_thinking_level",
       level: "high",
     });
     const calls = mocks.send.mock.calls.length;
-    await click("Permissions");
+    // The shield opens the permission modes directly.
+    await click("Permissions: Safe");
+    expect(container.querySelector('button[aria-label="Agent settings"]')).toBeNull();
     await click("Full access");
     expect(mocks.send).toHaveBeenCalledTimes(calls);
     const actions = mocks.alert.mock.lastCall?.[2] as {
@@ -1363,6 +1367,30 @@ describe("native agent screen workflows", () => {
     expect(mocks.send.mock.lastCall?.[0]).toEqual({
       type: "set_mode",
       modeId: "full",
+    });
+  });
+  it("switches plan mode from its own pill, only where the agent can plan", async () => {
+    await render();
+    expect(container.querySelector('button[aria-label="Plan mode"]')).toBeNull();
+
+    mocks.snapshot!.state.collaborationModes = ["default", "plan"];
+    mocks.snapshot!.state.collaborationMode = "default";
+    await render();
+    const plan = () => container.querySelector('button[aria-label="Plan mode"]');
+    expect(plan()?.getAttribute("aria-checked")).toBe("false");
+    await click("Plan mode");
+    expect(mocks.send.mock.lastCall?.[0]).toEqual({
+      type: "set_collaboration_mode",
+      mode: "plan",
+    });
+
+    mocks.snapshot!.state.collaborationMode = "plan";
+    await render();
+    expect(plan()?.getAttribute("aria-checked")).toBe("true");
+    await click("Plan mode");
+    expect(mocks.send.mock.lastCall?.[0]).toEqual({
+      type: "set_collaboration_mode",
+      mode: "default",
     });
   });
   it("submits the provider's approval value and leaves dismissed requests pending", async () => {
@@ -1499,9 +1527,7 @@ describe("native agent screen workflows", () => {
     await renderNewAgent();
     await input("Hello");
     await click("Model, effort, and permissions");
-    await click("Model");
     await click("Second model");
-    await click("Reasoning effort");
     await click("High");
     await click("Done");
     await click("Send message");
@@ -2538,7 +2564,6 @@ describe("audit regressions", () => {
     mocks.send.mockRejectedValueOnce(new Error("Model unavailable"));
     await render();
     await click("Model, effort, and permissions");
-    await click("Model");
     await click("Second model");
     expect(container.querySelector('[role="dialog"]')!.textContent).toContain(
       "Model unavailable",
