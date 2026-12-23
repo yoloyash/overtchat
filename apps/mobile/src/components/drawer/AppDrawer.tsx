@@ -731,16 +731,18 @@ function ProjectRow({
         accessibilityRole="button"
         accessibilityLabel={t("projects.actions.newChatIn", { name: project.name })}
         onPress={onNewChat}
-        hitSlop={8}
+        // The chip is smaller than a fingertip; the slop makes up the rest.
+        hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
         style={({ pressed }) => [
           styles.projectAddBtn,
           {
-            backgroundColor: pressed ? colors.muted : "transparent",
-            borderRadius: radii.sm,
+            backgroundColor: pressed ? colors.accent : colors.muted,
+            borderColor: colors.border,
+            transform: [{ scale: pressed ? 0.94 : 1 }],
           },
         ]}
       >
-        <Ionicons name="add" size={16} color={colors.mutedForeground} />
+        <Ionicons name="add" size={18} color={colors.foreground} />
       </Pressable>
     </View>
   );
@@ -927,8 +929,12 @@ const styles = StyleSheet.create({
   },
   projectNameText: { flexShrink: 1, fontSize: 14 },
   projectAddBtn: {
-    width: 28,
+    minWidth: 40,
     height: 28,
+    marginLeft: 4,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    borderWidth: StyleSheet.hairlineWidth,
     alignItems: "center",
     justifyContent: "center",
   },
