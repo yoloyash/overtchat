@@ -4,7 +4,7 @@ import { useTheme } from "@/lib/theme";
 import { DrawerBarBackdrop } from "./DrawerBarBackdrop";
 
 /** Room a list leaves at its end so its last row can scroll clear of the bar. */
-export const DRAWER_START_BAR_SPACE = 64;
+export const DRAWER_START_BAR_SPACE = 76;
 
 /**
  * The sidebar's search and start action in one capsule, floating over the end
@@ -85,8 +85,8 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     paddingHorizontal: 12,
-    paddingTop: 8,
-    paddingBottom: 10,
+    paddingTop: 10,
+    paddingBottom: 18,
   },
   capsule: {
     height: 40,
