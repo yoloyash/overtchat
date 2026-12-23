@@ -806,6 +806,12 @@ export const chat = {
       preview: "Preview {{name}}",
       closePreview: "Close preview",
     },
+    incomingShare: {
+      nothingToAdd: "Nothing shared can be added to a chat",
+      refused_one: "{{count}} shared file can't be added to a chat",
+      refused_other: "{{count}} shared files can't be added to a chat",
+      readFailed: "Couldn't read what was shared",
+    },
     composer: {
       messagePlaceholder: "Message…",
       addToChatNoSearch: "Add to chat; web search unavailable for this model",
