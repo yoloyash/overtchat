@@ -229,7 +229,9 @@ export function AppDrawer({
       out.push({ kind: "section", key: "s-projects", label: t("sidebar.sections.projects") });
       for (const p of projectList) {
         const isOpen = !!expanded[p.id];
-        const isActive = activeProjectId === p.id;
+        // Only the project's own page marks it, as on the web; a chat open
+        // inside it is marked on its own row, and the project opens to show it.
+        const isActive = pathname === `/projects/${p.id}`;
         out.push({
           kind: "project-row",
           key: `p-${p.id}`,
@@ -276,7 +278,7 @@ export function AppDrawer({
     }
 
     return out;
-  }, [chats, projects, expanded, chatsByProject, unprojected, activeChatId, activeProjectId, t]);
+  }, [chats, projects, expanded, chatsByProject, unprojected, activeChatId, pathname, t]);
 
   function toggleProject(id: string) {
     setExpanded((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -953,7 +955,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
-  rowIndented: { marginLeft: 24 },
+  // In line with the project's name: past its chevron (28 + 2) and the gap (2).
+  rowIndented: { marginLeft: 32 },
   unreadDot: { width: 7, height: 7, borderRadius: 4 },
   scheduled: {
     flexDirection: "row",
