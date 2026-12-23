@@ -30,18 +30,11 @@ describe("the Android share intents plugin", () => {
   it("settles the launch intent before the activity is created", () => {
     const patched = addShareRules(MAIN_ACTIVITY);
     expect(patched).toContain(
-      "    dropReplayedShare(savedInstanceState)\n    readSharedTextFileAsFile(intent)\n    super.onCreate(null)",
+      "    dropReplayedShare(savedInstanceState)\n    super.onCreate(null)",
     );
     expect(patched).toContain("private fun dropReplayedShare(");
     expect(patched).toContain("Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY");
     expect(patched).toContain("import android.content.Intent\nimport android.os.Bundle");
-  });
-
-  it("settles a share that reaches the running app", () => {
-    const patched = addShareRules(MAIN_ACTIVITY);
-    expect(patched).toContain(
-      "  override fun onNewIntent(intent: Intent) {\n    readSharedTextFileAsFile(intent)\n    super.onNewIntent(intent)",
-    );
   });
 
   it("changes nothing the second time", () => {
@@ -63,14 +56,6 @@ describe("the Android share intents plugin", () => {
   it("fails the build when the template has changed shape", () => {
     expect(() =>
       addShareRules(MAIN_ACTIVITY.replace("super.onCreate(null)", "")),
-    ).toThrow(/MainActivity\.kt/);
-    expect(() =>
-      addShareRules(
-        MAIN_ACTIVITY.replace(
-          "  override fun getMainComponentName",
-          "  override fun onNewIntent(intent: android.content.Intent) {}\n\n  override fun getMainComponentName",
-        ),
-      ),
     ).toThrow(/MainActivity\.kt/);
   });
 });

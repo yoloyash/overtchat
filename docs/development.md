@@ -1009,9 +1009,9 @@ adb shell am start -a android.intent.action.SEND -t text/plain \
 from the device's share sheet.
 
 On Android, share one photo and several photos from the gallery, a PDF and a
-`.txt` file from the files app, a link from the browser and text from a notes
-app. Each opens a new chat with the files uploading and the text in the
-message box, and sends nothing. Repeat with the app closed, open on a chat,
+`.txt` file from the files app, a link from the browser, text from a notes
+app, and a photo with a caption. Each opens a new chat with the files
+uploading and the text in the message box, and sends nothing. Repeat with the app closed, open on a chat,
 open on a settings screen, and signed out, where the chat opens after sign-in.
 A video or a HEIC photo is left out with a toast.
 
