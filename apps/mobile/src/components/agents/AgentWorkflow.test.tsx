@@ -339,6 +339,10 @@ vi.mock("@/lib/theme", () => ({
 vi.mock("react-native-svg", () => ({
   default: ({ children }: { children: ReactNode }) => <svg>{children}</svg>,
   Circle: () => <circle />,
+  Defs: () => null,
+  LinearGradient: () => null,
+  Rect: () => <rect />,
+  Stop: () => null,
 }));
 vi.mock("expo-secure-store", () => ({
   getItem: (key: string) => mocks.storage.get(key) ?? null,
@@ -1999,6 +2003,11 @@ describe("agents drawer and navigation", () => {
       pathname: "/agent/[id]",
       params: { id: "claude-chat", workspace: "claude-workspace", name: "Project" },
     });
+    // Starting and searching sit below the sessions, within the thumb's reach.
+    const buttons = [...container.querySelectorAll("button")].map((button) =>
+      button.getAttribute("aria-label"),
+    );
+    expect(buttons.slice(-2)).toEqual(["New agent", "Search agent sessions"]);
     await click("New agent");
     expect(mocks.navigate).toHaveBeenLastCalledWith("/agents");
     await click("Search agent sessions");
