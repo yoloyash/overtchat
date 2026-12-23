@@ -55,6 +55,20 @@ export function MessageActionButton({
   );
 }
 
+/** The model a router picked to write a reply. */
+export function MessageRoutedModel({ label }: { label: string }) {
+  const { t } = useTranslation();
+  return (
+    <span
+      data-slot="message-routed-model"
+      title={t("chat.messages.routedTo", { model: label })}
+      className="max-w-48 truncate px-1.5 text-xs text-muted-foreground"
+    >
+      {label}
+    </span>
+  );
+}
+
 /**
  * When a message was sent, as a short relative label whose tooltip gives the
  * full date and time. Inside a bar that is always on screen, pass

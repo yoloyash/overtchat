@@ -186,6 +186,7 @@ export const chat: Translation["chat"] = {
     forkFromResponse: "从此回复创建分支对话",
     forkFailed: "无法创建分支对话",
     handOffToAgent: "交给 Agent",
+    routedTo: "由 {{model}} 回答",
     handOffFailed: "无法交给 Agent",
     handOffMessageMissing: "该回复已不可用，请重试。",
     handOffNoAgents: "没有可用的 Agent 工作区",

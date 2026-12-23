@@ -43,6 +43,8 @@ export const models = {
       "<name>{{name}}</name> wird aus dem Chat entfernt. Bestehende Chats behalten ihre Nachrichten.",
     descriptionTaskModel:
       "<name>{{name}}</name> wird aus dem Chat entfernt. Bestehende Chats behalten ihre Nachrichten. Hintergrundaufgaben verwenden dann wieder das aktive Chat-Modell.",
+    usedByRouters:
+      "Router senden keine Nachrichten mehr an dieses Modell. Ein Router, der seine Bedingungen damit bewertet, bewertet sie nicht mehr, und ein Router, der es als Standardmodell verwendet, wird deaktiviert.",
   },
   toast: {
     reorderFailed: "Modellreihenfolge konnte nicht gespeichert werden",
@@ -60,6 +62,54 @@ export const models = {
     severalNeedServerUpdate:
       "Aktualisiere den Server, um mehrere Modelle gleichzeitig hinzuzufügen.",
     saveFailed: "Modell konnte nicht gespeichert werden",
+  },
+  router: {
+    badge: "Router",
+    addRouter: "Router hinzufügen",
+    editTitle: "Router bearbeiten",
+    description:
+      "Ein Router erscheint in der Modellauswahl im Chat wie ein Modell und leitet jede Nachricht an eines der Modelle weiter, die du hier auswählst.",
+    namePlaceholder: "Auto",
+    availableInChatDescription:
+      "Deaktivieren, um diesen Router gespeichert zu lassen, ohne ihn im Chat anzuzeigen.",
+    patternsTitle: "Muster",
+    patternsDescription:
+      "Reguläre Ausdrücke, die zuerst gegen die gesamte Unterhaltung geprüft werden. Der erste Treffer gewinnt, und es wird nichts bewertet.",
+    patternPlaceholder: "Regulärer Ausdruck",
+    patternLabel: "Muster {{number}}",
+    addPattern: "Muster hinzufügen",
+    conditionsTitle: "Bedingungen",
+    conditionsDescription:
+      "Bedingungen in natürlicher Sprache, die alle in einem einzigen Aufruf bewertet werden. Die wahrscheinlichste gewinnt, wenn sie den Schwellenwert erreicht.",
+    conditionPlaceholder: "z. B. die Anfrage erfordert sorgfältiges, mehrstufiges Nachdenken",
+    conditionLabel: "Bedingung {{number}}",
+    addCondition: "Bedingung hinzufügen",
+    defaultTitle: "Standardmodell",
+    defaultDescription:
+      "Antwortet, wenn kein Muster und keine Bedingung zutrifft oder die Bewertung fehlschlägt.",
+    scoringTitle: "Bewertung der Bedingungen",
+    scoringModelTitle: "Bewertungsmodell",
+    scoringModelDescription:
+      "Bewertet die Bedingungen, höchstens einmal pro Nachricht und nie, wenn ein Muster zutrifft. Ein schnelles, günstiges Modell eignet sich am besten.",
+    thresholdTitle: "Schwellenwert",
+    thresholdDescription:
+      "Wie wahrscheinlich eine Bedingung sein muss, um zu gewinnen, von 0 bis 1.",
+    selectModel: "Modell auswählen",
+    modelLabel: "Modell für {{rule}}",
+    removeLabel: "{{rule}} entfernen",
+    deletedModel: "Gelöschtes Modell",
+    errors: {
+      incompleteRule: "Gib jedem Muster und jeder Bedingung einen Text und ein Modell.",
+      invalidPattern: "{{pattern}} ist kein gültiger regulärer Ausdruck.",
+      defaultModel: "Wähle ein Standardmodell.",
+      scoringModel: "Wähle ein Bewertungsmodell für die Bedingungen.",
+      threshold: "Gib einen Schwellenwert von 0 bis 1 ein.",
+    },
+    saved: "Router gespeichert",
+    created: "Router erstellt",
+    saveFailed: "Router konnte nicht gespeichert werden",
+    deleted: "Router gelöscht",
+    deleteTitle: "Router löschen?",
   },
   health: {
     check: "Prüfen",

@@ -185,6 +185,7 @@ export const chat = {
     forkFromResponse: "Fork from this response",
     forkFailed: "Couldn't fork chat",
     handOffToAgent: "Hand off to agent",
+    routedTo: "Answered by {{model}}",
     handOffFailed: "Couldn't hand off to agent",
     handOffMessageMissing: "That reply is no longer available. Try again.",
     handOffNoAgents: "No agent workspaces available",

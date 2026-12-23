@@ -21,6 +21,7 @@ import {
   type ScheduledTaskRunTrigger,
   type TaskSchedule,
 } from "@overtchat/shared";
+import type { ModelRouterConfig } from "@overtchat/shared/admin-settings";
 import {
   API_FORMAT_IDS,
   PROVIDER_IDS,
@@ -609,7 +610,7 @@ export const generationUsage = sqliteTable(
     messageId: text("message_id").references(() => messages.id, {
       onDelete: "set null",
     }),
-    context: text("context", { enum: ["chat", "title", "image"] })
+    context: text("context", { enum: ["chat", "title", "image", "routing"] })
       .default("chat")
       .notNull(),
     occurredAt: integer("occurred_at", { mode: "timestamp_ms" }).notNull(),
@@ -947,6 +948,12 @@ export const modelConfigs = sqliteTable(
     credentialScope: text("credential_scope", { enum: MODEL_CREDENTIAL_SCOPES })
       .default("shared")
       .notNull(),
+    /**
+     * Set on a router: a row people pick like a model, which sends each turn
+     * to one of the models its routes name. A router has no connection of its
+     * own, so its provider fields are placeholders and nothing may call it.
+     */
+    router: text("router", { mode: "json" }).$type<ModelRouterConfig>(),
     sortOrder: integer("sort_order").default(0).notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
       .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)

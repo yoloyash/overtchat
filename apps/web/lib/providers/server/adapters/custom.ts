@@ -51,6 +51,7 @@ function createCustomLanguageModel(
           headers: config.headers,
           model: config.model,
           supportsImageInput: config.supportsImageInput,
+          supportsStructuredOutput: config.supportsStructuredOutput,
           transformRequestBody: (body) =>
             applyLocalReasoningLevel(
               body,
