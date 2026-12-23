@@ -388,7 +388,6 @@ export function AgentsDrawer({
         <DrawerStartBar
           label={t("sidebar.nav.newAgent")}
           onStart={() => startSession()}
-          searchPlaceholder={t("sidebar.nav.searchAgents")}
           searchLabel={t("sidebar.mobile.agents.searchSessionsLabel")}
           onSearch={() => {
             onNavigate();

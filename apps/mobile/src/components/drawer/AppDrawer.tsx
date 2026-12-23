@@ -517,7 +517,6 @@ export function AppDrawer({
             <DrawerStartBar
               label={t("sidebar.nav.newChat")}
               onStart={startNewChatHere}
-              searchPlaceholder={t("sidebar.nav.searchChats")}
               searchLabel={t("sidebar.nav.searchChats")}
               onSearch={() => {
                 props.navigation.closeDrawer();
