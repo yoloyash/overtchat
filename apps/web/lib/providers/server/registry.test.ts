@@ -7,6 +7,7 @@ import { PROVIDER_IDS } from "@/lib/providers/catalog";
 import { ProviderConfigurationError } from "@/lib/providers/server/errors";
 import {
   createConfiguredLanguageModel,
+  discoverProviderModels,
   getProviderAdapter,
   validateProviderConnection,
   validateProviderModelConfig,
@@ -778,5 +779,117 @@ describe("provider registry", () => {
     expect(error).toMatchObject({
       message: 'Unsupported model provider "corrupt-provider".',
     });
+  });
+});
+
+describe("model discovery", () => {
+  const typed = {
+    providerId: "custom" as const,
+    apiFormat: "openai-chat" as const,
+    baseUrl: "http://192.168.1.5:8080",
+    apiKey: null,
+  };
+  const modelList = () => Response.json({ data: [{ id: "local-model" }] });
+
+  /** A model server that answers `GET` on the listed paths and 404s elsewhere. */
+  function stubServer(routes: Record<string, () => Response>) {
+    const fetchMock = vi.fn<typeof fetch>((input) => {
+      const { pathname } = new URL(String(input));
+      const route = routes[pathname];
+      return Promise.resolve(
+        route ? route() : new Response("404 page not found", { status: 404 }),
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    return () => fetchMock.mock.calls.map(([url]) => String(url));
+  }
+
+  it.each(["openai-chat", "openai-responses", "anthropic-messages"] as const)(
+    "uses /v1 for a bare %s endpoint whose server lists models at both paths",
+    async (apiFormat) => {
+      const requests = stubServer({ "/models": modelList, "/v1/models": modelList });
+      await expect(
+        discoverProviderModels({ ...typed, apiFormat }),
+      ).resolves.toEqual({
+        models: [{ id: "local-model" }],
+        baseUrl: "http://192.168.1.5:8080/v1",
+      });
+      expect(requests().map((url) => new URL(url).pathname)).toEqual([
+        "/v1/models",
+      ]);
+    },
+  );
+
+  it("uses /v1 for a local runtime that answers nowhere else", async () => {
+    stubServer({ "/v1/models": modelList });
+    await expect(
+      discoverProviderModels({
+        ...typed,
+        providerId: "vllm",
+        apiFormat: "auto",
+        baseUrl: "http://192.168.1.5:8000/",
+      }),
+    ).resolves.toEqual({
+      models: [{ id: "local-model" }],
+      baseUrl: "http://192.168.1.5:8000/v1",
+    });
+  });
+
+  it.each([
+    ["nothing", undefined],
+    ["a page", () => new Response("<!doctype html>")],
+    ["no models", () => Response.json({ error: "Unexpected endpoint" })],
+  ])("keeps the endpoint as entered when /v1 answers with %s", async (_, v1) => {
+    const requests = stubServer({
+      "/models": modelList,
+      ...(v1 ? { "/v1/models": v1 } : {}),
+    });
+    await expect(discoverProviderModels(typed)).resolves.toEqual({
+      models: [{ id: "local-model" }],
+    });
+    expect(requests()).toEqual([
+      "http://192.168.1.5:8080/v1/models",
+      "http://192.168.1.5:8080/models",
+    ]);
+  });
+
+  it.each([
+    { ...typed, baseUrl: "http://192.168.1.5:8080/v1" },
+    { ...typed, baseUrl: "https://gateway.example.test/v1beta/openai" },
+    { ...typed, baseUrl: "http://192.168.1.5:3000/api" },
+    { ...typed, baseUrl: "http://192.168.1.5:8080/?tenant=a" },
+    {
+      providerId: "deepseek" as const,
+      apiFormat: "auto" as const,
+      baseUrl: "https://api.deepseek.com",
+      apiKey: "secret",
+    },
+  ])("asks $providerId at $baseUrl only where it was pointed", async (connection) => {
+    const fetchMock = vi.fn<typeof fetch>(() => Promise.resolve(modelList()));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(discoverProviderModels(connection)).resolves.toEqual({
+      models: [{ id: "local-model" }],
+    });
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
+      expect.stringContaining(
+        `${new URL(connection.baseUrl).pathname.replace(/\/$/, "")}/models`,
+      ),
+    ]);
+  });
+
+  it("reports an unreachable server once", async () => {
+    const fetchMock = vi.fn<typeof fetch>(() =>
+      Promise.reject(new TypeError("fetch failed")),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(discoverProviderModels(typed)).rejects.toThrow("fetch failed");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports the entered endpoint's error when neither path lists models", async () => {
+    stubServer({});
+    await expect(discoverProviderModels(typed)).rejects.toThrow(
+      "Upstream 404",
+    );
   });
 });

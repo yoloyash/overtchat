@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getSession: vi.fn(),
-  listProviderModels: vi.fn(),
+  discoverProviderModels: vi.fn(),
   catalogContextWindowFor: vi.fn(),
   catalogCapabilitiesFor: vi.fn(),
   catalogImagePricingFor: vi.fn(),
@@ -14,7 +14,7 @@ vi.mock("@/lib/auth/server", () => ({
   auth: { api: { getSession: mocks.getSession } },
 }));
 vi.mock("@/lib/providers/server/registry", () => ({
-  listProviderModels: mocks.listProviderModels,
+  discoverProviderModels: mocks.discoverProviderModels,
 }));
 vi.mock("@/lib/providers/server/model-catalog", () => ({
   catalogContextWindowFor: mocks.catalogContextWindowFor,
@@ -31,11 +31,13 @@ describe("model discovery route", () => {
     mocks.getSession.mockResolvedValue({
       user: { id: "admin", role: "admin" },
     });
-    mocks.listProviderModels.mockResolvedValue([
-      { id: "runtime-model", contextWindow: 32_768 },
-      { id: "catalog-model" },
-      { id: "unknown-model" },
-    ]);
+    mocks.discoverProviderModels.mockResolvedValue({
+      models: [
+        { id: "runtime-model", contextWindow: 32_768 },
+        { id: "catalog-model" },
+        { id: "unknown-model" },
+      ],
+    });
     mocks.catalogContextWindowFor.mockImplementation(
       (_providerId: string, model: string) =>
         model === "runtime-model"
@@ -114,12 +116,12 @@ describe("model discovery route", () => {
     expect((await discover({ ...connection, modelType: "image" })).status).toBe(
       200,
     );
-    expect(mocks.listProviderModels).toHaveBeenLastCalledWith(
+    expect(mocks.discoverProviderModels).toHaveBeenLastCalledWith(
       { ...connection, apiKey: "router-key" },
       { modelType: "image" },
     );
     expect((await discover(connection)).status).toBe(200);
-    expect(mocks.listProviderModels).toHaveBeenLastCalledWith(
+    expect(mocks.discoverProviderModels).toHaveBeenLastCalledWith(
       { ...connection, apiKey: "router-key" },
       { modelType: undefined },
     );
@@ -168,6 +170,30 @@ describe("model discovery route", () => {
         },
         { id: "unknown-model" },
       ],
+    });
+  });
+
+  it("returns the endpoint the models were found at when it was corrected", async () => {
+    mocks.discoverProviderModels.mockResolvedValue({
+      models: [{ id: "unknown-model" }],
+      baseUrl: "http://192.168.1.5:8080/v1",
+    });
+    const response = await POST(
+      new Request("http://server.test/api/models", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          providerId: "custom",
+          apiFormat: "openai-chat",
+          baseUrl: "http://192.168.1.5:8080",
+        }),
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      models: [{ id: "unknown-model" }],
+      baseUrl: "http://192.168.1.5:8080/v1",
     });
   });
 });
