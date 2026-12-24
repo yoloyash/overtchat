@@ -720,6 +720,83 @@ describe("provider registry", () => {
     }
   });
 
+  it("sends Ollama Cloud chats with its key and configured thinking request", async () => {
+    const requests: { url: string; auth: string | null; body: Record<string, unknown> }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        requests.push({
+          url: String(input),
+          auth: new Headers(init?.headers).get("authorization"),
+          body: JSON.parse(String(init?.body)) as Record<string, unknown>,
+        });
+        return Response.json(
+          { error: { message: "intentional test response" } },
+          { status: 400 },
+        );
+      }),
+    );
+    for (const [reasoningLevel, reasoningRequest] of [
+      ["off", { reasoning_effort: "none" }],
+      ["default", undefined],
+    ] as const) {
+      const configured = createConfiguredLanguageModel({
+        ...baseConfig,
+        providerId: "ollama",
+        baseUrl: "https://ollama.com/v1",
+        apiKey: "ollama-key",
+        model: "gpt-oss:120b",
+        reasoningLevel,
+        reasoningRequest,
+      });
+      expect(configured.providerOptionsKey).toBe("ollama");
+      expect(configured.promptCacheStrategy).toBeUndefined();
+      await expect(
+        generateText({ model: configured.model, prompt: "Hello" }),
+      ).rejects.toThrow("intentional test response");
+    }
+
+    expect(requests.map(({ url, auth }) => [url, auth])).toEqual([
+      ["https://ollama.com/v1/chat/completions", "Bearer ollama-key"],
+      ["https://ollama.com/v1/chat/completions", "Bearer ollama-key"],
+    ]);
+    expect(requests[0]?.body).toMatchObject({
+      model: "gpt-oss:120b",
+      reasoning_effort: "none",
+    });
+    expect(requests[0]?.body).not.toHaveProperty("chat_template_kwargs");
+    expect(requests[1]?.body).not.toHaveProperty("reasoning_effort");
+  });
+
+  it("lists Ollama models and reaches a local server without a key", async () => {
+    const fetchMock = vi.fn<typeof fetch>(() =>
+      Promise.resolve(
+        Response.json({
+          object: "list",
+          data: [{ id: "gpt-oss:120b", object: "model", owned_by: "ollama" }],
+        }),
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const connection = {
+      providerId: "ollama" as const,
+      apiFormat: "auto" as const,
+      baseUrl: "http://localhost:11434/v1",
+      apiKey: "",
+    };
+
+    expect(() => validateProviderConnection(connection)).not.toThrow();
+    const models = await getProviderAdapter("ollama").listModels(connection);
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      "http://localhost:11434/v1/models",
+    );
+    expect(
+      new Headers(fetchMock.mock.calls[0]?.[1]?.headers).has("authorization"),
+    ).toBe(false);
+    expect(models).toEqual([expect.objectContaining({ id: "gpt-oss:120b" })]);
+  });
+
   it("rejects malformed endpoints and missing registered-provider credentials", () => {
     expect(() =>
       validateProviderConnection({
