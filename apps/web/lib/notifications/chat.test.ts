@@ -26,6 +26,7 @@ describe("chat notifications", () => {
       kind: "chat",
       targetId: "chat",
       eventId: "stream",
+      replaces: "reply:chat",
       title: "Your response is ready",
       body: "Tap to view your response.",
       preview: { title: "Balcony solar", body: "Three stories today." },
