@@ -11,7 +11,7 @@ export const PROVIDER_IDS = [
   "vllm",
   "llamacpp",
   "sglang",
-  "ollama",
+  "ollamacloud",
   "custom",
 ] as const;
 
@@ -124,15 +124,14 @@ export const PROVIDERS: Record<ProviderId, ProviderDefinition> = {
     requiresApiKey: false,
     localRuntime: true,
   },
-  ollama: {
-    id: "ollama",
-    label: "Ollama",
+  ollamacloud: {
+    id: "ollamacloud",
+    label: "Ollama Cloud",
     iconId: "ollama",
-    // Ollama Cloud needs a key; a local server at http://localhost:11434/v1 does not.
     defaultBaseUrl: "https://ollama.com/v1",
     defaultApiFormat: "auto",
     modelPlaceholder: "gpt-oss:120b",
-    requiresApiKey: false,
+    requiresApiKey: true,
   },
   custom: {
     id: "custom",

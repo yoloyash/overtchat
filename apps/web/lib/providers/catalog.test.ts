@@ -46,13 +46,14 @@ describe("provider catalog", () => {
       requiresApiKey: false,
       localRuntime: true,
     });
-    expect(PROVIDERS.ollama).toMatchObject({
+    expect(PROVIDERS.ollamacloud).toMatchObject({
+      label: "Ollama Cloud",
       iconId: "ollama",
       defaultApiFormat: "auto",
       defaultBaseUrl: "https://ollama.com/v1",
-      requiresApiKey: false,
+      requiresApiKey: true,
     });
-    expect(PROVIDERS.ollama).not.toHaveProperty("localRuntime");
+    expect(PROVIDERS.ollamacloud).not.toHaveProperty("localRuntime");
     expect(PROVIDERS.custom.defaultApiFormat).toBe("openai-chat");
     expect(API_FORMATS["anthropic-messages"].label).toBe(
       "Anthropic Messages",

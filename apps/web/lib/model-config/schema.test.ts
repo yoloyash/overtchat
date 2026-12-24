@@ -75,10 +75,10 @@ describe("provider configuration", () => {
     ).toBe(false);
   });
 
-  it("lets Ollama models carry configured thinking levels with or without a key", () => {
+  it("lets Ollama Cloud models carry configured thinking levels and needs a key", () => {
     const config = {
       label: "gpt-oss",
-      providerId: "ollama",
+      providerId: "ollamacloud",
       apiFormat: "auto",
       baseUrl: "https://ollama.com/v1",
       apiKey: "secret",
@@ -95,12 +95,8 @@ describe("provider configuration", () => {
 
     expect(ModelConfigSchema.safeParse(config).success).toBe(true);
     expect(
-      ModelConfigSchema.safeParse({
-        ...config,
-        baseUrl: "http://localhost:11434/v1",
-        apiKey: "",
-      }).success,
-    ).toBe(true);
+      ModelConfigSchema.safeParse({ ...config, apiKey: "" }).success,
+    ).toBe(false);
     expect(
       ModelConfigSchema.safeParse({
         ...config,

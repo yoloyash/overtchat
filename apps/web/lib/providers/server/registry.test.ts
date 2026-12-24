@@ -742,14 +742,14 @@ describe("provider registry", () => {
     ] as const) {
       const configured = createConfiguredLanguageModel({
         ...baseConfig,
-        providerId: "ollama",
+        providerId: "ollamacloud",
         baseUrl: "https://ollama.com/v1",
         apiKey: "ollama-key",
         model: "gpt-oss:120b",
         reasoningLevel,
         reasoningRequest,
       });
-      expect(configured.providerOptionsKey).toBe("ollama");
+      expect(configured.providerOptionsKey).toBe("ollamacloud");
       expect(configured.promptCacheStrategy).toBeUndefined();
       await expect(
         generateText({ model: configured.model, prompt: "Hello" }),
@@ -768,7 +768,7 @@ describe("provider registry", () => {
     expect(requests[1]?.body).not.toHaveProperty("reasoning_effort");
   });
 
-  it("lists Ollama models and reaches a local server without a key", async () => {
+  it("lists Ollama Cloud models with its key", async () => {
     const fetchMock = vi.fn<typeof fetch>(() =>
       Promise.resolve(
         Response.json({
@@ -778,22 +778,18 @@ describe("provider registry", () => {
       ),
     );
     vi.stubGlobal("fetch", fetchMock);
-    const connection = {
-      providerId: "ollama" as const,
-      apiFormat: "auto" as const,
-      baseUrl: "http://localhost:11434/v1",
-      apiKey: "",
-    };
 
-    expect(() => validateProviderConnection(connection)).not.toThrow();
-    const models = await getProviderAdapter("ollama").listModels(connection);
+    const models = await getProviderAdapter("ollamacloud").listModels({
+      providerId: "ollamacloud",
+      apiFormat: "auto",
+      baseUrl: "https://ollama.com/v1",
+      apiKey: "ollama-key",
+    });
 
-    expect(fetchMock.mock.calls[0]?.[0]).toBe(
-      "http://localhost:11434/v1/models",
-    );
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("https://ollama.com/v1/models");
     expect(
-      new Headers(fetchMock.mock.calls[0]?.[1]?.headers).has("authorization"),
-    ).toBe(false);
+      new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get("authorization"),
+    ).toBe("Bearer ollama-key");
     expect(models).toEqual([expect.objectContaining({ id: "gpt-oss:120b" })]);
   });
 
@@ -819,6 +815,13 @@ describe("provider registry", () => {
         apiKey: "",
       }),
     ).toThrow("DeepSeek requires an API key");
+    expect(() =>
+      validateProviderConnection({
+        ...baseConfig,
+        providerId: "ollamacloud",
+        apiKey: "",
+      }),
+    ).toThrow("Ollama Cloud requires an API key");
   });
 
   it("runs Bedrock endpoint and model-family validation before construction", () => {
