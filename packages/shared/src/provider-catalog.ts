@@ -8,6 +8,7 @@ export const PROVIDER_IDS = [
   "deepseek",
   "bedrock",
   "openrouter",
+  "synthetic",
   "vllm",
   "llamacpp",
   "sglang",
@@ -91,6 +92,15 @@ export const PROVIDERS: Record<ProviderId, ProviderDefinition> = {
     defaultBaseUrl: "https://openrouter.ai/api/v1",
     defaultApiFormat: "auto",
     modelPlaceholder: "openai/gpt-5-mini",
+    requiresApiKey: true,
+  },
+  synthetic: {
+    id: "synthetic",
+    label: "Synthetic",
+    iconId: null,
+    defaultBaseUrl: "https://api.synthetic.new/openai/v1",
+    defaultApiFormat: "auto",
+    modelPlaceholder: "hf:zai-org/GLM-5.3",
     requiresApiKey: true,
   },
   vllm: {

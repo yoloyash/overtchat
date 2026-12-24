@@ -720,6 +720,93 @@ describe("provider registry", () => {
     }
   });
 
+  it("sends Synthetic chats with its key and configured thinking request", async () => {
+    const requests: { url: string; auth: string | null; body: Record<string, unknown> }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        requests.push({
+          url: String(input),
+          auth: new Headers(init?.headers).get("authorization"),
+          body: JSON.parse(String(init?.body)) as Record<string, unknown>,
+        });
+        return Response.json(
+          { error: { message: "intentional test response" } },
+          { status: 400 },
+        );
+      }),
+    );
+    for (const [reasoningLevel, reasoningRequest] of [
+      ["high", { reasoning_effort: "high" }],
+      ["default", undefined],
+    ] as const) {
+      const configured = createConfiguredLanguageModel({
+        ...baseConfig,
+        providerId: "synthetic",
+        baseUrl: "https://api.synthetic.new/openai/v1",
+        apiKey: "synthetic-key",
+        model: "hf:zai-org/GLM-5.3",
+        reasoningLevel,
+        reasoningRequest,
+      });
+      expect(configured.providerOptionsKey).toBe("synthetic");
+      expect(configured.promptCacheStrategy).toBeUndefined();
+      await expect(
+        generateText({ model: configured.model, prompt: "Hello" }),
+      ).rejects.toThrow("intentional test response");
+    }
+
+    expect(requests.map(({ url, auth }) => [url, auth])).toEqual([
+      ["https://api.synthetic.new/openai/v1/chat/completions", "Bearer synthetic-key"],
+      ["https://api.synthetic.new/openai/v1/chat/completions", "Bearer synthetic-key"],
+    ]);
+    expect(requests[0]?.body).toMatchObject({
+      model: "hf:zai-org/GLM-5.3",
+      reasoning_effort: "high",
+    });
+    expect(requests[0]?.body).not.toHaveProperty("chat_template_kwargs");
+    expect(requests[1]?.body).not.toHaveProperty("reasoning_effort");
+  });
+
+  it("lists Synthetic models with their context window and modalities", async () => {
+    const fetchMock = vi.fn<typeof fetch>(() =>
+      Promise.resolve(
+        Response.json({
+          data: [
+            {
+              id: "hf:zai-org/GLM-5.3",
+              context_length: 524288,
+              input_modalities: ["text", "image"],
+              output_modalities: ["text"],
+            },
+          ],
+        }),
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const models = await getProviderAdapter("synthetic").listModels({
+      providerId: "synthetic",
+      apiFormat: "auto",
+      baseUrl: "https://api.synthetic.new/openai/v1",
+      apiKey: "synthetic-key",
+    });
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      "https://api.synthetic.new/openai/v1/models",
+    );
+    expect(models).toEqual([
+      expect.objectContaining({
+        id: "hf:zai-org/GLM-5.3",
+        contextWindow: 524288,
+        capabilities: expect.objectContaining({
+          inputModalities: ["text", "image"],
+          outputModalities: ["text"],
+        }),
+      }),
+    ]);
+  });
+
   it("rejects malformed endpoints and missing registered-provider credentials", () => {
     expect(() =>
       validateProviderConnection({
@@ -742,6 +829,13 @@ describe("provider registry", () => {
         apiKey: "",
       }),
     ).toThrow("DeepSeek requires an API key");
+    expect(() =>
+      validateProviderConnection({
+        ...baseConfig,
+        providerId: "synthetic",
+        apiKey: "",
+      }),
+    ).toThrow("Synthetic requires an API key");
   });
 
   it("runs Bedrock endpoint and model-family validation before construction", () => {
