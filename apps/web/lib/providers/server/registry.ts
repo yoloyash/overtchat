@@ -16,6 +16,7 @@ import { llamaCppAdapter } from "@/lib/providers/server/adapters/llamacpp";
 import { openAIAdapter } from "@/lib/providers/server/adapters/openai";
 import { openRouterAdapter } from "@/lib/providers/server/adapters/openrouter";
 import { sglangAdapter } from "@/lib/providers/server/adapters/sglang";
+import { syntheticAdapter } from "@/lib/providers/server/adapters/synthetic";
 import { vllmAdapter } from "@/lib/providers/server/adapters/vllm";
 import { ProviderConfigurationError } from "@/lib/providers/server/errors";
 import { appendPath } from "@/lib/providers/server/http";
@@ -38,6 +39,7 @@ const PROVIDER_REGISTRY: Record<ProviderId, ProviderAdapter> = {
   deepseek: deepSeekAdapter,
   bedrock: bedrockAdapter,
   openrouter: openRouterAdapter,
+  synthetic: syntheticAdapter,
   vllm: vllmAdapter,
   llamacpp: llamaCppAdapter,
   sglang: sglangAdapter,
