@@ -85,6 +85,7 @@ import { useChatUsageSummary } from "@/lib/chat/useChatUsageSummary";
 import { imageOptionsFromMetadata, type ImageGenerationOptions } from "@overtchat/shared";
 import { useAttachments, type PickedFile } from "@/lib/chat/useAttachments";
 import { useChatSession } from "@/lib/chat/session";
+import { heldSharedContent, releaseSharedContent } from "@/lib/chat/sharedContent";
 import { useChatQueue } from "@/lib/chat/useChatQueue";
 import { replyLifecycle } from "@/lib/chat/replyLifecycle";
 import { useChatGeneration } from "@/lib/chat/useChatGeneration";
@@ -548,6 +549,16 @@ function ChatSurface({
     clear: clearAttachments,
     dismissError: dismissUploadError,
   } = useAttachments();
+
+  // A new chat opened by sharing from another app starts with what was
+  // shared: the files upload as picked ones do, the text waits in the box.
+  const [sharedText] = useState(() =>
+    isNew ? heldSharedContent(chatId)?.text : undefined,
+  );
+  useEffect(() => {
+    const shared = releaseSharedContent(chatId);
+    if (shared?.files.length) void addFiles(shared.files);
+  }, [chatId, addFiles]);
 
   const onNewChat = useCallback(() => {
     startNewChat();
@@ -1206,6 +1217,7 @@ function ChatSurface({
             />
           )}
           <Composer
+            initialText={sharedText}
             voiceInstalled={voiceInstalled}
             voiceEligible={voiceEligible}
             voiceAvailable={voiceAvailable}

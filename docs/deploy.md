@@ -172,8 +172,10 @@ only named volumes, so no SELinux relabeling or host path ownership is needed.
 
 1. Download it into an empty directory and rename it `compose.yml`.
 2. Set `BETTER_AUTH_URL` and `HOST_CONNECTOR_URL` to the address you open in
-   your browser. Keep the published port on `127.0.0.1` behind a reverse proxy,
-   or change it to `"4718:4717"` to listen on every interface.
+   your browser. Keep the published port on `127.0.0.1` behind a reverse proxy
+   (to add one for a certificate you already have, see
+   [Use your own certificate](#use-your-own-certificate)), or change it to
+   `"4718:4717"` to listen on every interface.
 3. Create the session secret beside the file. Compose refuses to start without it:
 
    ```sh
@@ -252,6 +254,60 @@ test session rather than a permanent install.
 
 For password recovery, see
 [manual installations without the management CLI](#manual-installations-without-the-management-cli).
+
+### Use your own certificate
+
+To serve HTTPS with a certificate and key you already have for your domain, add
+a [Caddy](https://caddyserver.com/) service to the Minimal Compose file. It
+passes everything to the app, including WebSocket upgrades and streamed replies.
+
+1. Create `Caddyfile` beside `compose.yml`, with your domain:
+
+   ```
+   chat.example.com {
+   	tls /certs/fullchain.pem /certs/privkey.pem
+   	reverse_proxy app:4717
+   }
+   ```
+
+2. Add the service under `services:` in `compose.yml`, mounting the directory
+   that holds the two files:
+
+   ```yaml
+     caddy:
+       image: docker.io/library/caddy:2
+       restart: always
+       ports:
+         - "443:443"
+         # Optional: sends http:// visits to https://.
+         - "80:80"
+       volumes:
+         - ./Caddyfile:/etc/caddy/Caddyfile:ro
+         - /path/to/certificates:/certs:ro
+       depends_on:
+         - app
+   ```
+
+3. Set `BETTER_AUTH_URL` and `HOST_CONNECTOR_URL` to `https://chat.example.com`
+   and run `docker compose up -d`.
+
+Use the full-chain file as the certificate. The paths after `tls` are paths
+inside the container. certbot's `live` directory holds links into `archive`, so
+mount all of `/etc/letsencrypt` and use
+`/certs/live/chat.example.com/fullchain.pem` and `privkey.pem`.
+
+Caddy reads the files when it starts. After each renewal, load the new ones:
+
+```sh
+docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile --force
+```
+
+To use another port, publish it instead, for example `"8443:443"`, and include
+it in both addresses (`https://chat.example.com:8443`). Rootless Podman cannot
+publish ports below 1024 by default, so it needs another port, and the key file
+must be readable by your user. If the certificate comes from your own CA, see
+[Connector address and transport](#connector-address-and-transport) for the
+Host Connector.
 
 ### Minimal Compose updates
 

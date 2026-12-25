@@ -194,6 +194,7 @@ export const chat = {
     forkFromResponse: "Von dieser Antwort forken",
     forkFailed: "Chat konnte nicht geforkt werden",
     handOffToAgent: "An Agenten übergeben",
+    routedTo: "Beantwortet von {{model}}",
     handOffFailed: "Übergabe an den Agenten fehlgeschlagen",
     handOffMessageMissing:
       "Diese Antwort ist nicht mehr verfügbar. Versuche es erneut.",
@@ -845,6 +846,14 @@ export const chat = {
     attachment: {
       preview: "{{name}} in der Vorschau anzeigen",
       closePreview: "Vorschau schließen",
+    },
+    incomingShare: {
+      nothingToAdd: "Das Geteilte kann nicht zu einem Chat hinzugefügt werden",
+      refused_one:
+        "{{count}} geteilte Datei kann nicht zu einem Chat hinzugefügt werden",
+      refused_other:
+        "{{count}} geteilte Dateien können nicht zu einem Chat hinzugefügt werden",
+      readFailed: "Das Geteilte konnte nicht gelesen werden",
     },
     composer: {
       messagePlaceholder: "Nachricht…",

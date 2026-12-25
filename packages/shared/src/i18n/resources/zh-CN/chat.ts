@@ -186,6 +186,7 @@ export const chat: Translation["chat"] = {
     forkFromResponse: "从此回复创建分支对话",
     forkFailed: "无法创建分支对话",
     handOffToAgent: "交给 Agent",
+    routedTo: "由 {{model}} 回答",
     handOffFailed: "无法交给 Agent",
     handOffMessageMissing: "该回复已不可用，请重试。",
     handOffNoAgents: "没有可用的 Agent 工作区",
@@ -781,6 +782,11 @@ export const chat: Translation["chat"] = {
     attachment: {
       preview: "预览 {{name}}",
       closePreview: "关闭预览",
+    },
+    incomingShare: {
+      nothingToAdd: "分享的内容无法添加到对话",
+      refused_other: "{{count}} 个分享的文件无法添加到对话",
+      readFailed: "无法读取分享的内容",
     },
     composer: {
       messagePlaceholder: "发送消息…",

@@ -26,6 +26,12 @@ describe("provider catalog", () => {
       modelPlaceholder: "deepseek-v4-flash",
       requiresApiKey: true,
     });
+    expect(PROVIDERS.synthetic).toMatchObject({
+      iconId: null,
+      defaultApiFormat: "auto",
+      defaultBaseUrl: "https://api.synthetic.new/openai/v1",
+      requiresApiKey: true,
+    });
     expect(PROVIDERS.vllm).toMatchObject({
       defaultApiFormat: "auto",
       defaultBaseUrl: "http://localhost:8000/v1",
@@ -46,6 +52,14 @@ describe("provider catalog", () => {
       requiresApiKey: false,
       localRuntime: true,
     });
+    expect(PROVIDERS.ollamacloud).toMatchObject({
+      label: "Ollama Cloud",
+      iconId: "ollama",
+      defaultApiFormat: "auto",
+      defaultBaseUrl: "https://ollama.com/v1",
+      requiresApiKey: true,
+    });
+    expect(PROVIDERS.ollamacloud).not.toHaveProperty("localRuntime");
     expect(PROVIDERS.custom.defaultApiFormat).toBe("openai-chat");
     expect(API_FORMATS["anthropic-messages"].label).toBe(
       "Anthropic Messages",

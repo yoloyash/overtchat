@@ -8,9 +8,11 @@ export const PROVIDER_IDS = [
   "deepseek",
   "bedrock",
   "openrouter",
+  "synthetic",
   "vllm",
   "llamacpp",
   "sglang",
+  "ollamacloud",
   "custom",
 ] as const;
 
@@ -93,6 +95,15 @@ export const PROVIDERS: Record<ProviderId, ProviderDefinition> = {
     modelPlaceholder: "openai/gpt-5-mini",
     requiresApiKey: true,
   },
+  synthetic: {
+    id: "synthetic",
+    label: "Synthetic",
+    iconId: null,
+    defaultBaseUrl: "https://api.synthetic.new/openai/v1",
+    defaultApiFormat: "auto",
+    modelPlaceholder: "hf:zai-org/GLM-5.3",
+    requiresApiKey: true,
+  },
   vllm: {
     id: "vllm",
     label: "vLLM",
@@ -122,6 +133,15 @@ export const PROVIDERS: Record<ProviderId, ProviderDefinition> = {
     modelPlaceholder: "model-id",
     requiresApiKey: false,
     localRuntime: true,
+  },
+  ollamacloud: {
+    id: "ollamacloud",
+    label: "Ollama Cloud",
+    iconId: "ollama",
+    defaultBaseUrl: "https://ollama.com/v1",
+    defaultApiFormat: "auto",
+    modelPlaceholder: "gpt-oss:120b",
+    requiresApiKey: true,
   },
   custom: {
     id: "custom",

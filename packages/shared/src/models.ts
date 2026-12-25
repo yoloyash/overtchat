@@ -88,6 +88,8 @@ export interface PublicModelConfig {
   capabilities?: ModelCapabilities;
   hasProviderOptions: boolean;
   toolCallingEnabled: boolean;
+  /** A router: it sends each turn to one of the models behind it. */
+  isRouter?: boolean;
 }
 
 /** Treat older servers that omit the capability as tool-capable. */

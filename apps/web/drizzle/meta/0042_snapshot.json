@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "9e3f8d23-7356-4eb8-9b54-f716b07b8d2d",
+  "id": "c7ffd6c8-bb58-4aab-bed5-adf577105ec4",
   "prevId": "938ef78e-569a-4a0c-bfe7-5309aae0bf53",
   "tables": {
     "account": {
@@ -2401,6 +2401,13 @@
           "autoincrement": false,
           "default": "'shared'"
         },
+        "router": {
+          "name": "router",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "sort_order": {
           "name": "sort_order",
           "type": "integer",
@@ -2566,20 +2573,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
-        },
-        "icon": {
-          "name": "icon",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "color": {
-          "name": "color",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
           "autoincrement": false
         },
         "instructions": {

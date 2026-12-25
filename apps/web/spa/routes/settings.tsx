@@ -16,7 +16,10 @@ import {
   mcpServersQuery,
 } from "@/lib/queries/mcpServers";
 import { integrationsQuery } from "@/lib/queries/integrations";
-import { adminModelConfigsQuery } from "@/lib/queries/modelConfigs";
+import {
+  adminModelConfigsQuery,
+  useAdminModelConfigs,
+} from "@/lib/queries/modelConfigs";
 import { serverCapabilitiesQuery } from "@/lib/queries/serverCapabilities";
 import { usersQuery } from "@/lib/queries/users";
 import { withPages } from "@/spa/lazy";
@@ -37,6 +40,10 @@ const ConnectionsPanel = lazyRouteComponent(
 const ModelEditor = lazyRouteComponent(
   () => import("@/components/settings/models/ModelEditor"),
   "ModelEditor",
+);
+const RouterEditor = lazyRouteComponent(
+  () => import("@/components/settings/models/RouterEditor"),
+  "RouterEditor",
 );
 const ProfileForm = lazyRouteComponent(
   () => import("@/components/settings/profile/ProfileForm"),
@@ -226,6 +233,15 @@ export const newModelSettingsRoute = createRoute({
   ),
 });
 
+export const newRouterSettingsRoute = createRoute({
+  ...settingsPage,
+  path: "models/new-router",
+  beforeLoad: requireAdmin,
+  loader: ({ context }) =>
+    context.queryClient.ensureQueryData(adminModelConfigsQuery),
+  component: RouterEditor,
+});
+
 export const modelSettingsRoute = createRoute({
   ...settingsPage,
   path: "models/$id",
@@ -241,9 +257,15 @@ export const modelSettingsRoute = createRoute({
   component: withPages(
     function ModelPage() {
       const { id } = modelSettingsRoute.useParams();
-      return <ModelEditor modelId={id} />;
+      const { data: models = [] } = useAdminModelConfigs();
+      return models.find((model) => model.id === id)?.router ? (
+        <RouterEditor routerId={id} />
+      ) : (
+        <ModelEditor modelId={id} />
+      );
     },
     ModelEditor,
+    RouterEditor,
   ),
 });
 

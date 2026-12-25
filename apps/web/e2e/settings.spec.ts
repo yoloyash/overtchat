@@ -97,6 +97,7 @@ test("all settings pages fit narrow screens and MCP transport preserves draft fi
     ["connections", "Agents"],
     ["users", "Users"],
     ["models/new", "Add model"],
+    ["models/new-router", "Add router"],
     ["tools/mcp/new", "Add MCP server"],
   ]) {
     await page.goto(`/settings/${route}`);

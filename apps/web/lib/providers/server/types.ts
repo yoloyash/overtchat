@@ -25,6 +25,8 @@ export interface ProviderModelConfig extends ProviderConnection {
   supportsImageInput?: boolean;
   /** The model's output limit, for transports that must send one. */
   maxOutputTokens?: number;
+  /** Resolved model capability: accepts a JSON schema in response_format. */
+  supportsStructuredOutput?: boolean;
   /** Per-chat override. Provider adapters decide whether and how to consume it. */
   reasoningLevel?: ChatReasoningLevel;
   /** Administrator-configured request fields for `reasoningLevel`. */
