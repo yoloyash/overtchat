@@ -2409,6 +2409,7 @@
       "cost": {
         "cache_read": 0.15,
         "input": 1.5,
+        "input_audio": 1.5,
         "output": 7.5
       },
       "input_modalities": [
@@ -2963,7 +2964,7 @@
     },
     "gemini-4-argon": {
       "context": 1048576,
-      "output": 32768,
+      "output": 65536,
       "cost": {
         "cache_read": 0.2,
         "input": 4,
@@ -2997,7 +2998,7 @@
     },
     "gemini-4-carbon": {
       "context": 1048576,
-      "output": 32768,
+      "output": 65536,
       "cost": {
         "cache_read": 0.2,
         "input": 4,
@@ -4531,6 +4532,29 @@
       "reasoning": false,
       "structured_output": false,
       "temperature": true
+    },
+    "eu.anthropic.claude-fable-5-2": {
+      "context": 1000000,
+      "output": 128000,
+      "cost": {
+        "cache_read": 0.22,
+        "cache_write": 11,
+        "input": 8.8,
+        "output": 44
+      },
+      "input_modalities": [
+        "text",
+        "image",
+        "pdf"
+      ],
+      "output_modalities": [
+        "text"
+      ],
+      "attachment": true,
+      "tool_call": true,
+      "reasoning": true,
+      "structured_output": true,
+      "temperature": false
     },
     "eu.anthropic.claude-haiku-4-5-20251001-v1:0": {
       "context": 200000,
