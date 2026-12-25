@@ -230,12 +230,14 @@ function Editor({ model }: { model?: SettingsModelConfig }) {
           disabled={busy}
           onPress={() =>
             void action.run(async () => {
-              const data = await settingsRequest<{ models: Discovered[] }>(
-                "/models",
-                "POST",
-                draft,
-              );
+              const data = await settingsRequest<{
+                models: Discovered[];
+                baseUrl?: string;
+              }>("/models", "POST", draft);
               setDiscovered(data.models);
+              // The server found this endpoint's API under a fuller path,
+              // such as /v1; that is the endpoint to save.
+              if (data.baseUrl) patch({ baseUrl: data.baseUrl });
               if (!data.models.length)
                 setResult(t("models.mobile.editor.noModelsDiscovered"));
             })

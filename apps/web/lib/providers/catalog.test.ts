@@ -26,6 +26,12 @@ describe("provider catalog", () => {
       modelPlaceholder: "deepseek-v4-flash",
       requiresApiKey: true,
     });
+    expect(PROVIDERS.synthetic).toMatchObject({
+      iconId: null,
+      defaultApiFormat: "auto",
+      defaultBaseUrl: "https://api.synthetic.new/openai/v1",
+      requiresApiKey: true,
+    });
     expect(PROVIDERS.vllm).toMatchObject({
       defaultApiFormat: "auto",
       defaultBaseUrl: "http://localhost:8000/v1",

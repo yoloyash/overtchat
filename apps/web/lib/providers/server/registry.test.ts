@@ -7,6 +7,7 @@ import { PROVIDER_IDS } from "@/lib/providers/catalog";
 import { ProviderConfigurationError } from "@/lib/providers/server/errors";
 import {
   createConfiguredLanguageModel,
+  discoverProviderModels,
   getProviderAdapter,
   validateProviderConnection,
   validateProviderModelConfig,
@@ -720,6 +721,93 @@ describe("provider registry", () => {
     }
   });
 
+  it("sends Synthetic chats with its key and configured thinking request", async () => {
+    const requests: { url: string; auth: string | null; body: Record<string, unknown> }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        requests.push({
+          url: String(input),
+          auth: new Headers(init?.headers).get("authorization"),
+          body: JSON.parse(String(init?.body)) as Record<string, unknown>,
+        });
+        return Response.json(
+          { error: { message: "intentional test response" } },
+          { status: 400 },
+        );
+      }),
+    );
+    for (const [reasoningLevel, reasoningRequest] of [
+      ["high", { reasoning_effort: "high" }],
+      ["default", undefined],
+    ] as const) {
+      const configured = createConfiguredLanguageModel({
+        ...baseConfig,
+        providerId: "synthetic",
+        baseUrl: "https://api.synthetic.new/openai/v1",
+        apiKey: "synthetic-key",
+        model: "hf:zai-org/GLM-5.3",
+        reasoningLevel,
+        reasoningRequest,
+      });
+      expect(configured.providerOptionsKey).toBe("synthetic");
+      expect(configured.promptCacheStrategy).toBeUndefined();
+      await expect(
+        generateText({ model: configured.model, prompt: "Hello" }),
+      ).rejects.toThrow("intentional test response");
+    }
+
+    expect(requests.map(({ url, auth }) => [url, auth])).toEqual([
+      ["https://api.synthetic.new/openai/v1/chat/completions", "Bearer synthetic-key"],
+      ["https://api.synthetic.new/openai/v1/chat/completions", "Bearer synthetic-key"],
+    ]);
+    expect(requests[0]?.body).toMatchObject({
+      model: "hf:zai-org/GLM-5.3",
+      reasoning_effort: "high",
+    });
+    expect(requests[0]?.body).not.toHaveProperty("chat_template_kwargs");
+    expect(requests[1]?.body).not.toHaveProperty("reasoning_effort");
+  });
+
+  it("lists Synthetic models with their context window and modalities", async () => {
+    const fetchMock = vi.fn<typeof fetch>(() =>
+      Promise.resolve(
+        Response.json({
+          data: [
+            {
+              id: "hf:zai-org/GLM-5.3",
+              context_length: 524288,
+              input_modalities: ["text", "image"],
+              output_modalities: ["text"],
+            },
+          ],
+        }),
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const models = await getProviderAdapter("synthetic").listModels({
+      providerId: "synthetic",
+      apiFormat: "auto",
+      baseUrl: "https://api.synthetic.new/openai/v1",
+      apiKey: "synthetic-key",
+    });
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      "https://api.synthetic.new/openai/v1/models",
+    );
+    expect(models).toEqual([
+      expect.objectContaining({
+        id: "hf:zai-org/GLM-5.3",
+        contextWindow: 524288,
+        capabilities: expect.objectContaining({
+          inputModalities: ["text", "image"],
+          outputModalities: ["text"],
+        }),
+      }),
+    ]);
+  });
+
   it("sends Ollama Cloud chats with its key and configured thinking request", async () => {
     const requests: { url: string; auth: string | null; body: Record<string, unknown> }[] = [];
     vi.stubGlobal(
@@ -818,6 +906,13 @@ describe("provider registry", () => {
     expect(() =>
       validateProviderConnection({
         ...baseConfig,
+        providerId: "synthetic",
+        apiKey: "",
+      }),
+    ).toThrow("Synthetic requires an API key");
+    expect(() =>
+      validateProviderConnection({
+        ...baseConfig,
         providerId: "ollamacloud",
         apiKey: "",
       }),
@@ -858,5 +953,117 @@ describe("provider registry", () => {
     expect(error).toMatchObject({
       message: 'Unsupported model provider "corrupt-provider".',
     });
+  });
+});
+
+describe("model discovery", () => {
+  const typed = {
+    providerId: "custom" as const,
+    apiFormat: "openai-chat" as const,
+    baseUrl: "http://192.168.1.5:8080",
+    apiKey: null,
+  };
+  const modelList = () => Response.json({ data: [{ id: "local-model" }] });
+
+  /** A model server that answers `GET` on the listed paths and 404s elsewhere. */
+  function stubServer(routes: Record<string, () => Response>) {
+    const fetchMock = vi.fn<typeof fetch>((input) => {
+      const { pathname } = new URL(String(input));
+      const route = routes[pathname];
+      return Promise.resolve(
+        route ? route() : new Response("404 page not found", { status: 404 }),
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    return () => fetchMock.mock.calls.map(([url]) => String(url));
+  }
+
+  it.each(["openai-chat", "openai-responses", "anthropic-messages"] as const)(
+    "uses /v1 for a bare %s endpoint whose server lists models at both paths",
+    async (apiFormat) => {
+      const requests = stubServer({ "/models": modelList, "/v1/models": modelList });
+      await expect(
+        discoverProviderModels({ ...typed, apiFormat }),
+      ).resolves.toEqual({
+        models: [{ id: "local-model" }],
+        baseUrl: "http://192.168.1.5:8080/v1",
+      });
+      expect(requests().map((url) => new URL(url).pathname)).toEqual([
+        "/v1/models",
+      ]);
+    },
+  );
+
+  it("uses /v1 for a local runtime that answers nowhere else", async () => {
+    stubServer({ "/v1/models": modelList });
+    await expect(
+      discoverProviderModels({
+        ...typed,
+        providerId: "vllm",
+        apiFormat: "auto",
+        baseUrl: "http://192.168.1.5:8000/",
+      }),
+    ).resolves.toEqual({
+      models: [{ id: "local-model" }],
+      baseUrl: "http://192.168.1.5:8000/v1",
+    });
+  });
+
+  it.each([
+    ["nothing", undefined],
+    ["a page", () => new Response("<!doctype html>")],
+    ["no models", () => Response.json({ error: "Unexpected endpoint" })],
+  ])("keeps the endpoint as entered when /v1 answers with %s", async (_, v1) => {
+    const requests = stubServer({
+      "/models": modelList,
+      ...(v1 ? { "/v1/models": v1 } : {}),
+    });
+    await expect(discoverProviderModels(typed)).resolves.toEqual({
+      models: [{ id: "local-model" }],
+    });
+    expect(requests()).toEqual([
+      "http://192.168.1.5:8080/v1/models",
+      "http://192.168.1.5:8080/models",
+    ]);
+  });
+
+  it.each([
+    { ...typed, baseUrl: "http://192.168.1.5:8080/v1" },
+    { ...typed, baseUrl: "https://gateway.example.test/v1beta/openai" },
+    { ...typed, baseUrl: "http://192.168.1.5:3000/api" },
+    { ...typed, baseUrl: "http://192.168.1.5:8080/?tenant=a" },
+    {
+      providerId: "deepseek" as const,
+      apiFormat: "auto" as const,
+      baseUrl: "https://api.deepseek.com",
+      apiKey: "secret",
+    },
+  ])("asks $providerId at $baseUrl only where it was pointed", async (connection) => {
+    const fetchMock = vi.fn<typeof fetch>(() => Promise.resolve(modelList()));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(discoverProviderModels(connection)).resolves.toEqual({
+      models: [{ id: "local-model" }],
+    });
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
+      expect.stringContaining(
+        `${new URL(connection.baseUrl).pathname.replace(/\/$/, "")}/models`,
+      ),
+    ]);
+  });
+
+  it("reports an unreachable server once", async () => {
+    const fetchMock = vi.fn<typeof fetch>(() =>
+      Promise.reject(new TypeError("fetch failed")),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(discoverProviderModels(typed)).rejects.toThrow("fetch failed");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports the entered endpoint's error when neither path lists models", async () => {
+    stubServer({});
+    await expect(discoverProviderModels(typed)).rejects.toThrow(
+      "Upstream 404",
+    );
   });
 });
