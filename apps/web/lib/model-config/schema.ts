@@ -83,9 +83,14 @@ export function supportsLocalReasoningConfig(
   apiFormat: string,
 ): boolean {
   return (
-    ["vllm", "llamacpp", "sglang", "openrouter", "synthetic"].includes(
-      providerId,
-    ) ||
+    [
+      "vllm",
+      "llamacpp",
+      "sglang",
+      "openrouter",
+      "synthetic",
+      "ollamacloud",
+    ].includes(providerId) ||
     (providerId === "custom" && apiFormat === "openai-chat")
   );
 }

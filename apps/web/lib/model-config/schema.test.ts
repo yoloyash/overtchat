@@ -102,6 +102,37 @@ describe("provider configuration", () => {
     ).toBe(false);
   });
 
+  it("lets Ollama Cloud models carry configured thinking levels and needs a key", () => {
+    const config = {
+      label: "gpt-oss",
+      providerId: "ollamacloud",
+      apiFormat: "auto",
+      baseUrl: "https://ollama.com/v1",
+      apiKey: "secret",
+      model: "gpt-oss:120b",
+      reasoningOverride: {
+        defaultLevel: "medium",
+        requests: {
+          low: { reasoning_effort: "low" },
+          medium: { reasoning_effort: "medium" },
+          high: { reasoning_effort: "high" },
+        },
+      },
+    };
+
+    expect(ModelConfigSchema.safeParse(config).success).toBe(true);
+    expect(
+      ModelConfigSchema.safeParse({ ...config, apiKey: "" }).success,
+    ).toBe(false);
+    expect(
+      ModelConfigSchema.safeParse({
+        ...config,
+        providerId: "openai",
+        baseUrl: "https://api.openai.com/v1",
+      }).success,
+    ).toBe(false);
+  });
+
   it("rejects protocol overrides for providers that own their routing", () => {
     const result = ProviderConnectionSchema.safeParse({
       providerId: "openai",
