@@ -1,0 +1,26 @@
+{
+  "targets": {
+    "app-store/iphone-6.9": { "captures": "iphone", "width": 1320, "height": 2868, "top": 7.6, "headline": 9.6, "measure": 88, "gap": 5.8, "bottom": 5.2, "side": 6, "bezel": 1.15, "radius": 12.4, "cutout": "island" },
+    "app-store/ipad-13": { "captures": "ipad", "width": 2064, "height": 2752, "top": 6.2, "headline": 7.0, "measure": 80, "gap": 4.6, "bottom": 4.4, "side": 6, "bezel": 2.0, "radius": 2.6 },
+    "play/phone": { "captures": "android", "width": 1440, "height": 2560, "top": 5.4, "headline": 8.4, "measure": 86, "gap": 4.4, "bottom": 3.8, "side": 6, "bezel": 1.2, "radius": 7.5, "cutout": "camera" },
+    "play/tablet": { "captures": "android-tablet", "width": 2560, "height": 1440, "top": 6.2, "headline": 8.6, "measure": 160, "gap": 4.6, "bottom": 5.4, "side": 6, "bezel": 1.6, "radius": 2.2, "oneLine": true }
+  },
+  "frames": [
+    { "id": "chat", "headline": "Your AI, on\n*your* server", "captures": { "iphone": "chat.png", "ipad": "chat.png", "android": "chat.png", "android-tablet": "chat.png" } },
+    { "id": "approve", "headline": "Approve agents\nfrom *anywhere*", "captures": { "iphone": "approve.png", "ipad": "approve.png", "android": "approve.png", "android-tablet": "approve.png" } },
+    { "id": "models", "headline": "Every model,\nin *one* app", "captures": { "iphone": "models.png", "ipad": "models.png", "android": "models.png" } },
+    { "id": "agent-changes", "headline": "See what your\nagent *changed*", "captures": { "iphone": "agent-changes.png", "ipad": "agent-changes.png", "android": "agent-changes.png", "android-tablet": "agent-changes.png" } },
+    { "id": "projects", "headline": "Organize chats\ninto *projects*", "captures": { "iphone": "projects.png", "ipad": "trip.png", "android": "projects.png", "android-tablet": "trip.png" } },
+    { "id": "trip", "headline": "Plan the trip.\n*Then* pack.", "captures": { "iphone": "trip.png", "android": "trip.png" } },
+    { "id": "sources", "headline": "Answers that show\ntheir *sources*", "captures": { "iphone": "sources.png", "ipad": "sources.png", "android": "sources.png", "android-tablet": "sources.png" } },
+    { "id": "code", "headline": "Code that’s ready\nto *paste*", "captures": { "iphone": "code.png", "ipad": "code.png", "android": "code.png", "android-tablet": "code.png" } }
+  ],
+  "featureGraphic": {
+    "output": "play/feature-graphic.jpg",
+    "width": 1024,
+    "height": 500,
+    "headline": "Your AI, on\n*your* server",
+    "body": "Chat with local and hosted models, and run coding agents on your own machines.",
+    "captures": ["android/chat.png", "android/agent-changes.png"]
+  }
+}
