@@ -13,6 +13,7 @@ import {
   setWindowBounds,
   setZoomLevel,
 } from "./settings";
+import { showWhenReady } from "./show-when-ready";
 
 /** Height of the UI's header row, which the traffic lights center within. */
 const TITLEBAR_HEIGHT = 48;
@@ -182,7 +183,7 @@ function createWindow(): BrowserWindow {
     webPreferences: secureWebPreferences(true),
   });
   if (bounds.maximized) win.maximize();
-  win.once("ready-to-show", () => win.show());
+  showWhenReady(win);
 
   win.on("close", (event) => {
     if (quitting || !isMac || win !== mainWindow) return;
