@@ -273,8 +273,10 @@ function ChatSurface({
   const {
     data: models,
     isPending: modelsPending,
-    error: modelsError,
+    error: modelsRefreshError,
   } = useModelConfigs();
+  // A refresh that fails leaves the models it was refreshing in use.
+  const modelsError = models ? null : modelsRefreshError;
   const [hasSavedHistory, setHasSavedHistory] = useState(!isNew);
   const {
     data: savedHistory,

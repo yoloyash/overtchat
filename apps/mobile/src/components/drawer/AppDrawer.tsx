@@ -93,7 +93,15 @@ export function AppDrawer({
   } = useChatSession();
   const pathname = usePathname();
   const activeChatId = pathname === "/chat" ? sessionChatId : null;
-  const { data: chats, isPending, isFetching, error, refetch } = useChats();
+  const {
+    data: chats,
+    isPending,
+    isFetching,
+    error: refreshError,
+    refetch,
+  } = useChats();
+  // A refresh that fails leaves the list it was refreshing on the screen.
+  const error = chats ? null : refreshError;
   const { data: projects } = useProjects();
   const { data: capabilities } = useCapabilities();
   const pinningSupported = capabilities?.capabilities.chatPinning === true;
@@ -154,12 +162,13 @@ export function AppDrawer({
   const wasFetching = useRef(false);
   useEffect(() => {
     if (wasFetching.current && !isFetching && userRefreshing.current) {
-      if (error) toastError(i18n.t("sidebar.mobile.refreshChatsError"), error);
+      if (refreshError)
+        toastError(i18n.t("sidebar.mobile.refreshChatsError"), refreshError);
       userRefreshing.current = false;
       setPulling(false);
     }
     wasFetching.current = isFetching;
-  }, [isFetching, error]);
+  }, [isFetching, refreshError]);
 
   function onPullToRefresh() {
     userRefreshing.current = true;
