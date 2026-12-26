@@ -791,6 +791,33 @@ enabled in the binary; `SENTRY_AUTH_TOKEN` remains a credential but must be
 readable by the local build. Keep each EAS build profile's environment explicit
 and run the workflow preflight before spending time on a release build.
 
+### Store listing
+
+`apps/mobile/store/listing/` holds the App Store and Google Play listing text
+for each locale, and `apps/mobile/store/screenshots/` the images uploaded with
+it. `.github/scripts/store-listing.test.mjs`, part of `npm run test:dev`, keeps
+both within each store's limits. A listing change needs no new build. Commit
+the change first, then copy it into App Store Connect (the version page and App
+Information) and Play Console (Main store listing) by hand.
+
+Screenshots change only when the app's look does. To regenerate them:
+
+1. Run the development stack with a demo account: chats in a few projects,
+   several models, and a connected Host Connector with coding-agent sessions.
+   Use example names, addresses, and email domains only.
+2. Capture in dark mode with a clean status bar on the iPhone 17 Pro Max and
+   iPad Pro 13-inch simulators (`xcrun simctl status_bar <device> override`)
+   and on an Android emulator in System UI demo mode at 1080×2400. For the Play
+   tablet set, switch the emulator to `adb shell wm size 2560x1440` and
+   `adb shell wm density 300`.
+3. Save the PNGs in one folder per capture set, named as in
+   `apps/mobile/store/screenshots.json`, which also holds the headlines. From
+   `apps/mobile`, run `node scripts/store-screenshots.mjs <captures dir>`. It
+   uses the repository's Playwright Chromium.
+4. Upload the iPhone 6.9-inch and iPad 13-inch sets to App Store Connect, which
+   scales them for smaller devices. Upload the phone and tablet sets and the
+   feature graphic to Play Console.
+
 ## Validation
 
 Run the standard repository lint, typecheck, and test scripts, followed by the
