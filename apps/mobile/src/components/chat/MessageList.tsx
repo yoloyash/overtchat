@@ -7,6 +7,7 @@ import {
   type OpenUIAction,
 } from "@overtchat/shared";
 import { ErrorNotice } from "@/components/ErrorNotice";
+import { useFormatLocale } from "@/components/I18nProvider";
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import type { ChatStatus, FileUIPart, UIMessage } from "ai";
@@ -26,11 +27,12 @@ import { createEndFollower } from "@/lib/chat/endFollower";
 import { sameMap, sameSet, useStable } from "@/lib/equal";
 import { readingColumn } from "@/lib/layout";
 import { useTheme } from "@/lib/theme";
+import { CompactionDivider } from "./CompactionDivider";
 import { MessageBubble, type MessageSpeech } from "./MessageBubble";
 import {
-  contextStatusLabel,
+  contextCompactionMarker,
+  contextCompactionText,
   isManualCompactionMessage,
-  isContextStatus,
   canContinueMessage,
   type ContextStatus,
 } from "@overtchat/shared";
@@ -128,6 +130,7 @@ export function MessageList({
   const liveOpenUI = useStable(useMemo(() => recentOpenUICards(messages), [messages]), sameSet);
   const { colors, fonts } = useTheme();
   const { t, i18n } = useTranslation();
+  const locale = useFormatLocale();
   const latestMessage = messages.at(-1);
   const latestMessageId = latestMessage?.id;
   const latestMessageRole = latestMessage?.role;
@@ -143,6 +146,7 @@ export function MessageList({
       forkable: onFork !== undefined,
       canHandOff: onHandOff !== undefined,
       language: i18n.language,
+      locale,
       messageTimes,
       readOnly,
       replacedEmails,
@@ -156,6 +160,7 @@ export function MessageList({
       onFork,
       onHandOff,
       i18n.language,
+      locale,
       messageTimes,
       readOnly,
       replacedEmails,
@@ -264,37 +269,17 @@ export function MessageList({
           ) : undefined
         }
         renderItem={({ item: message }) => {
-          const savedContextStatus = (
-            message.metadata as Record<string, unknown> | undefined
-          )?.contextStatus;
-          const visibleContextStatus =
-            message.id === latestMessageId && streaming && contextStatus
-              ? contextStatus
-              : isContextStatus(savedContextStatus) &&
-                  savedContextStatus !== "compacting" &&
-                  savedContextStatus !== "manual-compacting"
-                ? savedContextStatus
-                : null;
-          const contextIndicator = visibleContextStatus && (
-            <View style={styles.contextStatus}>
-              {(visibleContextStatus === "compacting" ||
-                visibleContextStatus === "manual-compacting") && (
-                <ActivityIndicator
-                  size="small"
-                  color={colors.mutedForeground}
-                />
-              )}
-              <Text
-                accessibilityLiveRegion="polite"
-                style={{
-                  color: colors.mutedForeground,
-                  fontFamily: fonts.sansRegular,
-                  fontSize: 12,
-                }}
-              >
-                {contextStatusLabel(visibleContextStatus, t)}
-              </Text>
-            </View>
+          const compaction = contextCompactionMarker(
+            message.metadata,
+            message.id === latestMessageId && streaming ? contextStatus : null,
+          );
+          const contextIndicator = compaction && (
+            <CompactionDivider
+              {...contextCompactionText(compaction, t, locale)}
+              active={compaction.state === "running"}
+              summary={compaction.summary}
+              testID="chat-compaction"
+            />
           );
           return (
             <View style={styles.messageRow}>

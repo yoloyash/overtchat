@@ -27,6 +27,7 @@ import {
   type AgentTranscriptItem,
 } from "@overtchat/shared/agent-presentation";
 import { useFormatLocale } from "@/components/I18nProvider";
+import { CompactionDivider } from "@/components/chat/CompactionDivider";
 import { MarkdownBody } from "@/components/chat/MarkdownBody";
 import { useTheme } from "@/lib/theme";
 import { AgentToolDetails, AgentToolRow, agentToolIcon } from "./AgentToolDetails";
@@ -655,29 +656,14 @@ export function AgentCompactionDivider({
 }: {
   item: Extract<AgentTranscriptItem, { type: "compaction" }>;
 }) {
-  const { colors } = useTheme();
   return (
-    <View
-      accessibilityLabel={item.label}
+    <CompactionDivider
+      label={item.label}
+      detail={item.detail}
+      active={item.active}
+      failed={item.failed}
       testID="agent-compaction"
-      style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 4 }}
-    >
-      <View style={{ height: StyleSheet.hairlineWidth, flex: 1, backgroundColor: colors.border }} />
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 }}>
-        {item.active ? (
-          <ActivityIndicator size="small" color={colors.mutedForeground} />
-        ) : (
-          <Ionicons name="contract-outline" size={14} color={colors.mutedForeground} />
-        )}
-        <View style={{ flexShrink: 1, alignItems: "center" }}>
-          <AgentText muted={!item.failed} danger={item.failed}>
-            {item.label}
-          </AgentText>
-          {item.detail && <AgentText muted>{item.detail}</AgentText>}
-        </View>
-      </View>
-      <View style={{ height: StyleSheet.hairlineWidth, flex: 1, backgroundColor: colors.border }} />
-    </View>
+    />
   );
 }
 

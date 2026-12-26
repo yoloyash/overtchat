@@ -199,12 +199,6 @@ export const chat = {
     removeNamedAttachment: "Remove {{filename}}",
     removeAttachment: "Remove attachment",
     sourcesCount: "{{count}} Sources",
-    contextStatus: {
-      compacting: "Auto compacting…",
-      manualCompacting: "Compacting…",
-      manualCompacted: "Compacted",
-      compacted: "Auto compacted",
-    },
   },
   inference: {
     processingPrompt: "Processing prompt",

@@ -201,12 +201,6 @@ export const chat: Translation["chat"] = {
     removeNamedAttachment: "{{filename}} を削除",
     removeAttachment: "添付ファイルを削除",
     sourcesCount: "{{count}} 件のソース",
-    contextStatus: {
-      compacting: "自動圧縮中…",
-      manualCompacting: "圧縮中…",
-      manualCompacted: "圧縮済み",
-      compacted: "自動圧縮済み",
-    },
   },
   inference: {
     processingPrompt: "プロンプトを処理中",
