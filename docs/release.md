@@ -636,7 +636,8 @@ Gradle falls back to downloading a JDK during the build.
    does not submit to Play or create a GitHub release.
 2. A tagged release performs the same build and emulator gate, attaches the
    APK to the matching GitHub release, then uploads the verified AAB to the
-   Play production track with release status completed. The upload is
+   Play production track with release status completed and the version's
+   release notes as its en-US "What's new". The upload is
    `.github/scripts/upload-play-bundle.mjs` talking to the Play Developer
    API directly with `ANDROID_PLAY_SERVICE_ACCOUNT_JSON`; Expo's submission
    queue is not involved, as it is not for iOS. Google answers within the
@@ -759,6 +760,14 @@ If signing credentials expire, renew them with `eas credentials --platform ios`
 from `apps/mobile` and the production profile before rerunning. Do not add PR
 triggers to this credentialed workflow; PR validation runs on hosted machines
 without release credentials.
+
+Each tagged release also needs its store "What's new" text in
+`apps/mobile/store/release-notes/<version>.txt`, named for `expo.version`:
+plain English text of at most 500 characters, Google Play's limit. Write it
+for app users, covering only what changed in the mobile app. A tag push, or a
+dispatch with `tag`, fails before building when the file is missing, empty,
+or too long. Play receives it with the upload; on iOS, enter the same text as
+the version's What's New in App Store Connect before submitting.
 
 Local EAS builds cannot read secret-visibility variables.
 `EXPO_PUBLIC_SENTRY_DSN` must have plain-text visibility so crash reporting is
