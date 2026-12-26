@@ -20,9 +20,9 @@ import type {
 } from "@overtchat/shared";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import {
+import type {
   OvertChatVoiceClient,
-  type VoiceClientStatus,
+  VoiceClientStatus,
 } from "@/lib/voice/client";
 import { apiUrl } from "@/lib/api-url";
 import type { UIMessage } from "ai";
@@ -169,6 +169,9 @@ export const RealtimeVoiceSession = forwardRef<
         // in-flight grant. Finish the old cleanup before acquiring a new lease.
         await previousCleanup;
         if (!active()) return;
+        // Only a voice session needs the realtime SDK, so it downloads here,
+        // alongside the session's grant, instead of with every chat.
+        const loading = import("@/lib/voice/client").catch(() => null);
         setStatus("connecting");
         setError(null);
         setTurnWarning(null);
@@ -180,6 +183,9 @@ export const RealtimeVoiceSession = forwardRef<
         const body = await response.json();
         if (!response.ok || !body.token) throw apiError(response.status, body, i18n.t("chat.voice.startRequestFailed"));
         grant = body as VoiceSessionGrant;
+        if (!active()) return;
+        const voice = await loading;
+        if (!voice) throw new Error(i18n.t("chat.voice.startFailed"));
         if (!active()) return;
         // Subscribe before opening the microphone: no initial turn can race the
         // canonical message stream. The realtime transcript is audio-only.
@@ -225,7 +231,7 @@ export const RealtimeVoiceSession = forwardRef<
             }
           } finally { reader.releaseLock(); }
         })();
-        client = new OvertChatVoiceClient(grant, {
+        client = new voice.OvertChatVoiceClient(grant, {
           onStatus: (next) => active() && setStatus(next),
           onInputLevel: (level) => active() && setInputLevel(level),
           onOutputLevel: (level) => active() && setOutputLevel(level),
