@@ -58,6 +58,7 @@ import {
 } from "@/components/chat/ChatUsageSheet";
 import { ErrorNotice } from "@/components/ErrorNotice";
 import { VoiceControls } from "@/components/chat/VoiceControls";
+import { ProjectIcon } from "@/components/projects/ProjectIcon";
 import { useMobileVoice } from "@/lib/voice/useMobileVoice";
 import { Composer } from "@/components/chat/Composer";
 import { ChatHeaderMenu } from "@/components/chat/ChatHeaderMenu";
@@ -654,11 +655,7 @@ function ChatSurface({
                       { backgroundColor: pressed ? colors.muted : "transparent" },
                     ]}
                   >
-                    <Ionicons
-                      name="folder-outline"
-                      size={15}
-                      color={colors.mutedForeground}
-                    />
+                    <ProjectIcon project={project} size="xs" />
                     <Text
                       numberOfLines={1}
                       style={[
