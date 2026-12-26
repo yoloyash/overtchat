@@ -431,8 +431,8 @@ jobs:
           overwrite: true
           retention-days: 3
 
-      # Upload only. App Review submission is the separate ios-submit dispatch,
-      # run after the TestFlight check on a physical device.
+      # Upload only. For a tagged release the submit-ios job then sends this
+      # build to App Review.
       - name: Upload IPA to App Store Connect
         if: github.event_name == 'push' || inputs.platform == 'ios-release' || inputs.tag != ''
         timeout-minutes: 30
@@ -444,10 +444,16 @@ jobs:
           bash .github/scripts/upload-ios-ipa.sh \
             "dist/mobile/overtchat-v${{ steps.version.outputs.version }}.ipa"
 
-  # After the TestFlight check: submit the uploaded build for App Review.
-  # ios-submit-check only reads and reports what ios-submit would change.
+  # Submit the uploaded build for App Review: after the iOS upload of a tagged
+  # release, or on its own with ios-submit. ios-submit-check only reads and
+  # reports what a submission would change.
   submit-ios:
-    if: github.event_name == 'workflow_dispatch' && (inputs.platform == 'ios-submit-check' || inputs.platform == 'ios-submit')
+    needs: build-ios
+    if: >-
+      !cancelled() && (
+        ((github.event_name == 'push' || inputs.tag != '') && needs.build-ios.result == 'success') ||
+        (github.event_name == 'workflow_dispatch' && (inputs.platform == 'ios-submit-check' || inputs.platform == 'ios-submit'))
+      )
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     concurrency:
@@ -461,6 +467,7 @@ jobs:
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
+          ref: ${{ inputs.tag || github.sha }}
           persist-credentials: false
 
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
