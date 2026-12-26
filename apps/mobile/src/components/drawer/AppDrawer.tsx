@@ -64,6 +64,11 @@ import { DrawerModeToggle } from "./DrawerModeToggle";
 /** How old the chat list may be when the drawer opens before it is asked for again. */
 const DRAWER_OPEN_REFRESH_MS = 5_000;
 
+// The list keeps the rows on screen where they are by default, which leaves
+// rows that arrive above them (projects that load after the chats, a new
+// chat) out of view above the top. A sidebar shows them instead.
+const LIST_POSITION = { disabled: true } as const;
+
 type ListEntry =
   | { kind: "section"; key: string; label: string }
   | { kind: "project-row"; key: string; project: ProjectListItem; expanded: boolean; isActive: boolean }
@@ -452,6 +457,7 @@ export function AppDrawer({
               keyExtractor={(e) => e.key}
               getItemType={(e) => e.kind}
               extraData={unreadChats}
+              maintainVisibleContentPosition={LIST_POSITION}
               contentContainerStyle={styles.listContent}
               showsVerticalScrollIndicator={false}
               refreshing={pulling}
