@@ -684,9 +684,25 @@ No Apple password or personal MacBook keychain is needed.
    delivery, with a 30-minute upload timeout. Apple processing happens afterward.
    iOS jobs are serialized across refs to avoid overlapping uploads. Failure on
    either platform does not prevent the other platform from completing.
-4. After Apple processes the upload, select that build in App Store Connect,
-   complete the version's release details, and submit it for App Review.
-   The workflow does not change review submissions or store metadata.
+4. After the TestFlight check below, submit the build for App Review from
+   the release tag:
+
+   ```bash
+   gh workflow run mobile-eas.yml --ref mobile-v<version> -f platform=ios-submit-check
+   gh workflow run mobile-eas.yml --ref mobile-v<version> -f platform=ios-submit
+   ```
+
+   `ios-submit-check` only reads and lists what a submission would change in
+   the job summary. `ios-submit` (`.github/scripts/submit-app-store.mjs`, App
+   Store Connect API with the same key) waits up to 30 minutes for Apple to
+   finish processing the build, then prepares the App Store version for
+   `expo.version`: it reuses a version already in preparation, renaming it if
+   needed, or creates one. It sets every localization's What's New to the
+   release notes, selects the build for `ios.buildNumber`, sets release to
+   automatic after approval, and submits. A rerun after submission reports it
+   as done. It stops without changes when a review submission is already with
+   Apple or has unresolved issues; handle that in App Store Connect. Other
+   store metadata (description, keywords, screenshots) is not changed.
 
 Before submitting to App Review, install the exact uploaded build through
 TestFlight on a physical device running the latest public iOS. Check cold launch,
@@ -766,8 +782,8 @@ Each tagged release also needs its store "What's new" text in
 plain English text of at most 500 characters, Google Play's limit. Write it
 for app users, covering only what changed in the mobile app. A tag push, or a
 dispatch with `tag`, fails before building when the file is missing, empty,
-or too long. Play receives it with the upload; on iOS, enter the same text as
-the version's What's New in App Store Connect before submitting.
+or too long. Play receives it with the upload and the iOS submission sets it
+as the version's What's New.
 
 Local EAS builds cannot read secret-visibility variables.
 `EXPO_PUBLIC_SENTRY_DSN` must have plain-text visibility so crash reporting is
