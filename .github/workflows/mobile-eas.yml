@@ -10,9 +10,9 @@ on:
         required: false
         type: string
       platform:
-        description: Build and validate, or explicitly build and upload iOS with ios-release
+        description: Build and validate; ios-release builds and uploads iOS; ios-submit-check and ios-submit act on the uploaded build in App Store Connect
         type: choice
-        options: [all, android, ios, ios-release]
+        options: [all, android, ios, ios-release, ios-submit-check, ios-submit]
         default: all
 
 permissions: {}
@@ -28,7 +28,7 @@ env:
 
 jobs:
   build-android:
-    if: github.event_name == 'push' || (inputs.platform != 'ios' && inputs.platform != 'ios-release')
+    if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'android'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
@@ -311,7 +311,7 @@ jobs:
             --app-json apps/mobile/app.json --track production
 
   build-ios:
-    if: github.event_name == 'push' || inputs.platform != 'android'
+    if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'ios' || inputs.platform == 'ios-release'
     runs-on: xcode-27
     timeout-minutes: 90
     concurrency:
@@ -431,7 +431,8 @@ jobs:
           overwrite: true
           retention-days: 3
 
-      # Upload only. App Review submission remains an App Store Connect action.
+      # Upload only. App Review submission is the separate ios-submit dispatch,
+      # run after the TestFlight check on a physical device.
       - name: Upload IPA to App Store Connect
         if: github.event_name == 'push' || inputs.platform == 'ios-release' || inputs.tag != ''
         timeout-minutes: 30
@@ -442,3 +443,46 @@ jobs:
         run: |
           bash .github/scripts/upload-ios-ipa.sh \
             "dist/mobile/overtchat-v${{ steps.version.outputs.version }}.ipa"
+
+  # After the TestFlight check: submit the uploaded build for App Review.
+  # ios-submit-check only reads and reports what ios-submit would change.
+  submit-ios:
+    if: github.event_name == 'workflow_dispatch' && (inputs.platform == 'ios-submit-check' || inputs.platform == 'ios-submit')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    concurrency:
+      group: mobile-ios-release
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22.x
+
+      - name: Require the release tag for a submission
+        if: inputs.platform == 'ios-submit'
+        run: |
+          VERSION="$(node -p "require('./apps/mobile/app.json').expo.version")"
+          if [[ "${GITHUB_REF_TYPE}" != "tag" || "${GITHUB_REF_NAME}" != "mobile-v${VERSION}" ]]; then
+            echo "::error::Dispatch ios-submit on the release tag: gh workflow run mobile-eas.yml --ref mobile-v${VERSION} -f platform=ios-submit"
+            exit 1
+          fi
+
+      - name: Submit for App Review
+        env:
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_PRIVATE_KEY: ${{ secrets.ASC_API_PRIVATE_KEY }}
+          DRY_RUN: ${{ inputs.platform == 'ios-submit-check' }}
+        run: |
+          args=(apps/mobile/app.json)
+          if [[ "$DRY_RUN" == "true" ]]; then args+=(--dry-run); fi
+          node .github/scripts/submit-app-store.mjs "${args[@]}"
