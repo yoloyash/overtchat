@@ -13,6 +13,7 @@ import { customAdapter } from "@/lib/providers/server/adapters/custom";
 import { deepSeekAdapter } from "@/lib/providers/server/adapters/deepseek";
 import { googleAdapter } from "@/lib/providers/server/adapters/google";
 import { llamaCppAdapter } from "@/lib/providers/server/adapters/llamacpp";
+import { martLLMAdapter } from "@/lib/providers/server/adapters/martllm";
 import { ollamaCloudAdapter } from "@/lib/providers/server/adapters/ollama-cloud";
 import { openAIAdapter } from "@/lib/providers/server/adapters/openai";
 import { openRouterAdapter } from "@/lib/providers/server/adapters/openrouter";
@@ -45,6 +46,7 @@ const PROVIDER_REGISTRY: Record<ProviderId, ProviderAdapter> = {
   llamacpp: llamaCppAdapter,
   sglang: sglangAdapter,
   ollamacloud: ollamaCloudAdapter,
+  martllm: martLLMAdapter,
   custom: customAdapter,
 };
 

@@ -13,6 +13,7 @@ export const PROVIDER_IDS = [
   "llamacpp",
   "sglang",
   "ollamacloud",
+  "martllm",
   "custom",
 ] as const;
 
@@ -141,6 +142,15 @@ export const PROVIDERS: Record<ProviderId, ProviderDefinition> = {
     defaultBaseUrl: "https://ollama.com/v1",
     defaultApiFormat: "auto",
     modelPlaceholder: "gpt-oss:120b",
+    requiresApiKey: true,
+  },
+  martllm: {
+    id: "martllm",
+    label: "MartLLM",
+    iconId: null,
+    defaultBaseUrl: "https://api.martllm.com/v1",
+    defaultApiFormat: "auto",
+    modelPlaceholder: "deepseek/deepseek-v4.1-flash",
     requiresApiKey: true,
   },
   custom: {
