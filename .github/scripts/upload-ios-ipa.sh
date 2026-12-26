@@ -28,6 +28,7 @@ if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
 
 The verified IPA was uploaded directly from the GitHub macOS runner.
 Check [App Store Connect](https://appstoreconnect.apple.com/apps/6812165221/testflight/ios)
-for processing status and TestFlight availability. App Review remains a manual step.
+for processing status and TestFlight availability. After the TestFlight check,
+submit for App Review with the `ios-submit` dispatch from the release tag.
 SUMMARY
 fi
