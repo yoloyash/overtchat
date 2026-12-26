@@ -23,8 +23,8 @@ import type { InferenceActivity } from "@/lib/chat/inference-activity";
 import type { MessageTimes } from "@/lib/chat/message-times";
 import {
   isManualCompactionMessage,
-  contextCheckpointMarkers,
-  readContextTokenEstimate,
+  contextCompactionMarker,
+  contextCompactionText,
   canContinueMessage,
   type ContextStatus,
 } from "@overtchat/shared";
@@ -37,11 +37,8 @@ import {
 import { motionClasses } from "@/lib/motion";
 import type { useSpeech } from "@/lib/useSpeech";
 import { ChatFindBar } from "./ChatFindBar";
+import { CompactionDivider } from "./CompactionDivider";
 import { MessageBubble } from "./MessageBubble";
-import {
-  ContextCheckpointCard,
-  ContextCompactionCard,
-} from "./ContextCheckpointCard";
 import { QuoteSelectionButton } from "./QuoteSelectionButton";
 import { useChatFind } from "./useChatFind";
 
@@ -105,13 +102,10 @@ export function MessageList({
   onReconnect: () => void;
 }) {
   const { t } = useTranslation();
+  const locale = useFormatLocale();
   const openuiStates = useMemo(() => collectOpenUIStates(messages), [messages]);
   const codeFiles = useMemo(() => codeExecutionFileIndex(messages), [messages]);
   const replacedEmails = useMemo(() => replacedGmailEmailIds(messages), [messages]);
-  const checkpointMarkers = useMemo(
-    () => contextCheckpointMarkers(messages),
-    [messages],
-  );
   const scrollRef = useRef<HTMLDivElement>(null);
   const initialScrollCompleteRef = useRef(false);
   const latestMessageIdRef = useRef(messages.at(-1)?.id);
@@ -225,10 +219,6 @@ export function MessageList({
     virtualizer.scrollToEnd();
   }, [latestMessageId, latestMessageRole, virtualizer]);
 
-  const isCompacting =
-    streaming &&
-    (contextStatus === "compacting" || contextStatus === "manual-compacting");
-
   return (
     <div className="relative min-h-0 flex-1 overflow-hidden">
       <div
@@ -245,24 +235,21 @@ export function MessageList({
             const message = messages[item.index];
             if (message) {
               const isLast = item.index === messages.length - 1;
-              const marker = checkpointMarkers.get(message.id);
-              const owner = marker ? messages[marker.ownerIndex] : undefined;
+              const compaction = contextCompactionMarker(
+                message.metadata,
+                isLast && streaming ? contextStatus : null,
+              );
+              const contextIndicator = compaction && (
+                <CompactionDivider
+                  {...contextCompactionText(compaction, t, locale)}
+                  active={compaction.state === "running"}
+                  summary={compaction.summary}
+                  testId="chat-compaction"
+                />
+              );
               content = (
                 <>
-                  {marker && (
-                    <ContextCheckpointCard
-                      checkpoint={marker.checkpoint}
-                      manual={marker.manual}
-                      messageCount={
-                        marker.boundaryIndex
-                      }
-                      sentAt={owner ? (messageTimes[owner.id] ?? null) : null}
-                      afterTokens={readContextTokenEstimate(owner?.metadata)}
-                    />
-                  )}
-                  {isLast && isCompacting && message.role === "assistant" && (
-                    <ContextCompactionCard />
-                  )}
+                  {message.role === "assistant" && contextIndicator}
                   {!isManualCompactionMessage(message) && (
                     <MessageBubble
                       message={message}
@@ -289,9 +276,7 @@ export function MessageList({
                       }
                     />
                   )}
-                  {isLast && isCompacting && message.role !== "assistant" && (
-                    <ContextCompactionCard />
-                  )}
+                  {message.role !== "assistant" && contextIndicator}
                   {isLast && !error && reconnecting && <ReconnectingIndicator />}
                   {isLast &&
                     !error &&

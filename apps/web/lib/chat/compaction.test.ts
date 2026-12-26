@@ -140,10 +140,6 @@ describe("automatic chat compaction", () => {
     expect(options.onCheckpoint).toHaveBeenCalledWith(
       "u2",
       expect.stringContaining("ORCHID-47"),
-      expect.objectContaining({
-        budgetTokens: options.inputTokens,
-        afterTokens: expect.any(Number),
-      }),
     );
     expect(
       vi.mocked(options.onStatus).mock.calls.map(([status]) => status),
@@ -312,10 +308,6 @@ describe("automatic chat compaction", () => {
     expect(options.onCheckpoint).toHaveBeenCalledWith(
       "u2",
       expect.stringContaining("ORCHID-47"),
-      expect.objectContaining({
-        budgetTokens: options.inputTokens,
-        afterTokens: expect.any(Number),
-      }),
     );
     expect(vi.mocked(options.onStatus).mock.calls.map(([status]) => status)).toEqual([
       "manual-compacting",
@@ -360,10 +352,6 @@ describe("automatic chat compaction", () => {
     expect(options.onCheckpoint).toHaveBeenCalledWith(
       "u2",
       expect.stringContaining("ORCHID-47"),
-      expect.objectContaining({
-        budgetTokens: options.inputTokens,
-        afterTokens: expect.any(Number),
-      }),
     );
   });
 
@@ -395,6 +383,63 @@ describe("automatic chat compaction", () => {
       manager.prepare([user(large), assistant("Okay"), user("Continue")]),
     ).rejects.toThrow();
     expect(options.onCheckpoint).not.toHaveBeenCalled();
+  });
+});
+
+describe("compaction token numbers", () => {
+  it("reports the prompt size before and after a compaction", async () => {
+    const { manager, options } = setup();
+    expect(manager.compaction).toBeUndefined();
+    await manager.prepare([
+      user("Remember ORCHID-47. " + large),
+      assistant("Understood"),
+      user("What is the launch code?"),
+    ]);
+    expect(options.onCheckpoint).toHaveBeenCalled();
+    expect(manager.compaction!.beforeTokens).toBeGreaterThan(options.inputTokens);
+    expect(manager.compaction!.afterTokens).toBeLessThanOrEqual(options.inputTokens);
+    expect(manager.compaction!.afterTokens).toBe(manager.estimatedInputTokens);
+  });
+
+  it("reports them when only a tool result was shortened and no checkpoint exists", async () => {
+    const { manager, options } = setup({ userMessageIds: ["u1"] });
+    await manager.prepare([
+      user("Find the code"),
+      {
+        role: "assistant",
+        content: [
+          { type: "tool-call", toolCallId: "call-1", toolName: "search", input: {} },
+        ],
+      },
+      {
+        role: "tool",
+        content: [
+          {
+            type: "tool-result",
+            toolCallId: "call-1",
+            toolName: "search",
+            output: { type: "text", value: large },
+          },
+        ],
+      },
+    ]);
+    expect(options.onCheckpoint).not.toHaveBeenCalled();
+    expect(manager.status).toBe("compacted");
+    expect(manager.compaction!.beforeTokens).toBeGreaterThan(
+      manager.compaction!.afterTokens,
+    );
+  });
+
+  it("scales them by what the provider reported", async () => {
+    const { manager } = setup({ calibration: 2 });
+    await manager.prepare([
+      user("Remember ORCHID-47. " + large),
+      assistant("Understood"),
+      user("What is the launch code?"),
+    ]);
+    expect(manager.compaction!.afterTokens).toBe(
+      manager.estimatedInputTokens * 2,
+    );
   });
 });
 
@@ -449,20 +494,5 @@ describe("message metadata checkpoints", () => {
         },
       ]).checkpoint,
     ).toBeUndefined();
-  });
-
-  it("records the token reduction a checkpoint achieved", async () => {
-    const { manager, options } = setup();
-    await manager.prepare([
-      user("Remember ORCHID-47. " + large),
-      assistant("Understood"),
-      user("What is the launch code?"),
-    ]);
-    const call = vi.mocked(options.onCheckpoint).mock.calls.at(-1);
-    const stats = call?.[2];
-    expect(stats).toBeDefined();
-    expect(stats!.beforeTokens).toBeGreaterThan(stats!.afterTokens);
-    expect(stats!.afterTokens).toBeLessThanOrEqual(options.inputTokens);
-    expect(stats!.budgetTokens).toBe(options.inputTokens);
   });
 });

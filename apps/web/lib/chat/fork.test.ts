@@ -103,11 +103,7 @@ describe("copyMessagesForFork", () => {
     ];
     source.push(
       message("a2", "assistant", "New answer", {
-        contextCheckpoint: createContextCheckpoint(source, "q2", "Summary", {
-          beforeTokens: 9_000,
-          afterTokens: 1_200,
-          budgetTokens: 10_000,
-        }),
+        contextCheckpoint: createContextCheckpoint(source, "q2", "Summary"),
       }),
     );
     expect(restoreContextCheckpoint(source).checkpoint?.summary).toBe("Summary");
@@ -118,11 +114,6 @@ describe("copyMessagesForFork", () => {
     expect(restored.checkpoint).toMatchObject({
       summary: "Summary",
       boundaryMessageId: "copy-3",
-      stats: {
-        beforeTokens: 9_000,
-        afterTokens: 1_200,
-        budgetTokens: 10_000,
-      },
     });
     expect(restored.messages.map(({ id }) => id)).toEqual(["copy-3", "copy-4"]);
   });

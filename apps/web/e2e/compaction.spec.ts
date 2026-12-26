@@ -112,7 +112,10 @@ test("compacts large MCP results between real tool-loop steps without limiting r
     await page.getByPlaceholder("Message…").fill("Use lookup twice, then tell me the launch details.");
     await page.getByLabel("Send message").click();
     await expect(page.getByText("Cedar launches Tuesday with code ORCHID-47.", { exact: true })).toBeVisible({ timeout: 30000 });
-    await expect(page.getByRole("button", { name: /Context compacted/ })).toBeVisible();
+    const marker = page.getByTestId("chat-compaction");
+    await expect(marker).toContainText(/Context automatically compacted[\d,]+ → [\d,]+ tokens/);
+    await marker.getByRole("button", { name: /Context automatically compacted/ }).click();
+    await expect(marker).toContainText("Project Cedar, code ORCHID-47, launch Tuesday. Reference reviewed.");
     expect(toolCalls).toBe(2);
     expect(prompts).toHaveLength(3);
     expect(summaryCalls).toBeGreaterThan(0);
@@ -133,7 +136,7 @@ test("compacts large MCP results between real tool-loop steps without limiting r
     const saved = (await (await api.get(`/api/chat/${chat.id}/messages`)).json()).messages;
     expect(JSON.stringify(saved)).toContain(reference);
     await page.reload();
-    await expect(page.getByRole("button", { name: /Context compacted/ })).toBeVisible();
+    await expect(marker).toContainText(/Context automatically compacted[\d,]+ → [\d,]+ tokens/);
   } finally {
     await api.delete(`/api/mcp-servers/${mcp.id}`);
   }

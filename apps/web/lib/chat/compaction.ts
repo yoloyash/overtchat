@@ -5,8 +5,7 @@ import {
   countTextTokens,
   splitContextText,
 } from "@/lib/chat/context-budget";
-import type { ContextStatus } from "@overtchat/shared";
-import type { ContextCheckpointStats } from "@overtchat/shared";
+import type { ContextCompactionStats, ContextStatus } from "@overtchat/shared";
 
 const SUMMARY_INSTRUCTIONS = `Write a concise checkpoint of the conversation for its continuation.
 Preserve the user's goals, constraints, preferences, important facts and exact identifiers,
@@ -27,6 +26,8 @@ export class ChatContextManager {
   private lastEstimate = 0;
   private observedSteps = 0;
   status?: Exclude<ContextStatus, "compacting" | "manual-compacting">;
+  /** The prompt size around the latest compaction, for the transcript. */
+  compaction?: ContextCompactionStats;
 
   constructor(
     private readonly options: {
@@ -38,11 +39,7 @@ export class ChatContextManager {
       calibration?: number;
       summarize: Summarize;
       signal: AbortSignal;
-      onCheckpoint: (
-        boundaryMessageId: string,
-        summary: string,
-        stats: ContextCheckpointStats,
-      ) => void;
+      onCheckpoint: (boundaryMessageId: string, summary: string) => void;
       onStatus: (status: ContextStatus) => void;
     },
   ) {
@@ -68,6 +65,11 @@ export class ChatContextManager {
       this.options.instructionTokens +
       messages.reduce((n, message) => n + countMessageTokens(message), 0)
     );
+  }
+
+  /** An estimate scaled by what the provider has reported so far. */
+  private scaledEstimate(messages: ModelMessage[]): number {
+    return Math.round(this.estimate(messages) * this.calibration);
   }
 
   private fits(messages: ModelMessage[]): boolean {
@@ -177,7 +179,7 @@ export class ChatContextManager {
         "There are no older turns to compact yet. Continue the conversation first.",
       );
     }
-    const beforeTokens = this.estimate(withSummary());
+    const beforeTokens = this.scaledEstimate(withSummary());
     this.notify(force ? "manual-compacting" : "compacting");
     let checkpoint: { boundaryId: string; summary: string } | undefined;
     if (
@@ -302,11 +304,11 @@ export class ChatContextManager {
     }
     this.options.signal.throwIfAborted();
     if (checkpoint)
-      this.options.onCheckpoint(checkpoint.boundaryId, checkpoint.summary, {
-        beforeTokens,
-        afterTokens: this.estimate(withSummary()),
-        budgetTokens: this.options.inputTokens,
-      });
+      this.options.onCheckpoint(checkpoint.boundaryId, checkpoint.summary);
+    this.compaction = {
+      beforeTokens,
+      afterTokens: this.scaledEstimate(withSummary()),
+    };
     this.notify(force ? "manual-compacted" : "compacted");
     this.lastEstimate = this.estimate(withSummary());
     return withSummary();

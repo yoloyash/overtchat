@@ -32,6 +32,7 @@ import {
   readMessageRouting,
   canContinueMessage,
   joinContinuationTextParts,
+  type ContextCompactionStats,
   type ContextStatus,
 } from "@overtchat/shared";
 import {
@@ -825,6 +826,7 @@ export async function runChat(
   let hasUnpricedStep = false;
   let completedGenerationUsage: CompletedGenerationUsage | undefined;
   let streamError: unknown = null;
+  let reportedCompaction: ContextCompactionStats | undefined;
   let emitContextStatus: ((status: ContextStatus) => void) | undefined;
   const pendingContextStatuses: ContextStatus[] = [];
 
@@ -898,12 +900,11 @@ export async function runChat(
             modelConfig.model,
           ),
           signal: abortSignal,
-          onCheckpoint(boundaryMessageId, summary, stats) {
+          onCheckpoint(boundaryMessageId, summary) {
             contextCheckpoint = createContextCheckpoint(
               messages,
               boundaryMessageId,
               summary,
-              stats,
             );
           },
           onStatus(status) {
@@ -1119,6 +1120,20 @@ export async function runChat(
         if (part.type === "start" && imageGeneration)
           return { imageGeneration, ...routing };
         if (part.type === "start") return routing;
+        // A step that follows a compaction says so at once, so the transcript
+        // marks it while the reply is still streaming.
+        if (part.type === "start-step") {
+          if (
+            !contextManager?.status ||
+            contextManager.compaction === reportedCompaction
+          )
+            return undefined;
+          reportedCompaction = contextManager.compaction;
+          return {
+            contextStatus: contextManager.status,
+            contextCompaction: contextManager.compaction,
+          };
+        }
         if (part.type !== "finish") return undefined;
 
         const finishedAt = Date.now();
@@ -1216,6 +1231,9 @@ export async function runChat(
           ...(contextCheckpoint ? { contextCheckpoint } : {}),
           ...(contextManager?.status
             ? { contextStatus: contextManager.status }
+            : {}),
+          ...(contextManager?.compaction
+            ? { contextCompaction: contextManager.compaction }
             : {}),
           ...(!manualCompaction &&
           contextManager &&
