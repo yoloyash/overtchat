@@ -216,12 +216,6 @@ export const chat: Translation["chat"] = {
     removeNamedAttachment: "Retirer {{filename}}",
     removeAttachment: "Retirer la pièce jointe",
     sourcesCount: "{{count}} sources",
-    contextStatus: {
-      compacting: "Compactage automatique…",
-      manualCompacting: "Compactage…",
-      manualCompacted: "Compacté",
-      compacted: "Compacté automatiquement",
-    },
   },
   inference: {
     processingPrompt: "Traitement du prompt",

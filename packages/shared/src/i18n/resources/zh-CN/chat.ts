@@ -199,12 +199,6 @@ export const chat: Translation["chat"] = {
     removeNamedAttachment: "移除 {{filename}}",
     removeAttachment: "移除附件",
     sourcesCount: "{{count}} 个来源",
-    contextStatus: {
-      compacting: "正在自动压缩…",
-      manualCompacting: "正在压缩…",
-      manualCompacted: "已压缩",
-      compacted: "已自动压缩",
-    },
   },
   inference: {
     processingPrompt: "正在处理提示词",
