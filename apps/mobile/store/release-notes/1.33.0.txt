@@ -1,0 +1,6 @@
+• Give each project an icon and a color so it is easy to spot in the sidebar.
+• Japanese is now an app language.
+• Code and commands keep their spacing: "--" and "=>" no longer run into the text before them.
+• Projects and new agent sessions appear in the sidebar as soon as they load.
+• Attached files keep their own names.
+• Sign-in failures now show the server's response.
