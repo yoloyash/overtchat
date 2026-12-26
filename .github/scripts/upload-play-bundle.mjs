@@ -9,11 +9,15 @@
 import { Buffer } from "node:buffer";
 import { createSign } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { basename } from "node:path";
+import path, { basename } from "node:path";
 import { fileURLToPath } from "node:url";
+import { readReleaseNotes } from "./mobile-release-notes.mjs";
 
 const API = "https://androidpublisher.googleapis.com";
 const SCOPE = "https://www.googleapis.com/auth/androidpublisher";
+// The default (and only) store listing language. Play rejects release notes in
+// a language the listing does not have.
+const NOTES_LANGUAGE = "en-US";
 
 export function parseServiceAccount(json) {
   let key;
@@ -73,6 +77,7 @@ export async function uploadPlayBundle({
   packageName,
   bundlePath,
   versionCode,
+  releaseNotes,
   track = "production",
   fetchImpl = fetch,
   log = console.log,
@@ -136,7 +141,11 @@ export async function uploadPlayBundle({
       );
     }
 
-    const release = { status: "completed", versionCodes: [expectedCode] };
+    const release = {
+      status: "completed",
+      versionCodes: [expectedCode],
+      ...(releaseNotes ? { releaseNotes: [{ language: NOTES_LANGUAGE, text: releaseNotes }] } : {}),
+    };
     const assign = await fetchImpl(`${app}/edits/${edit}/tracks/${track}`, {
       method: "PUT",
       headers: { ...headers, "content-type": "application/json" },
@@ -177,19 +186,21 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   if (!bundlePath) {
     throw new Error("Usage: upload-play-bundle.mjs <bundle.aab> --app-json <app.json> [--track production]");
   }
-  const appJson = JSON.parse(readFileSync(argument(argv, "--app-json"), "utf8")).expo ?? {};
+  const appJsonPath = argument(argv, "--app-json");
+  const appJson = JSON.parse(readFileSync(appJsonPath, "utf8")).expo ?? {};
   const packageName = appJson.android?.package;
   const versionCode = appJson.android?.versionCode;
   if (!packageName || !Number.isInteger(versionCode)) {
     throw new Error("The Expo config must declare android.package and an integer android.versionCode.");
   }
+  const releaseNotes = readReleaseNotes(appJson.version, path.resolve(path.dirname(appJsonPath), "../.."));
   const trackIndex = argv.indexOf("--track");
   const track = trackIndex === -1 ? "production" : argv[trackIndex + 1];
   if (!env.ANDROID_PLAY_SERVICE_ACCOUNT_JSON) {
     throw new Error("Configure ANDROID_PLAY_SERVICE_ACCOUNT_JSON in GitHub Actions secrets.");
   }
   const key = parseServiceAccount(env.ANDROID_PLAY_SERVICE_ACCOUNT_JSON);
-  return uploadPlayBundle({ key, packageName, bundlePath, versionCode, track });
+  return uploadPlayBundle({ key, packageName, bundlePath, versionCode, releaseNotes, track });
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

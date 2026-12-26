@@ -84,6 +84,12 @@ jobs:
             echo "expected_tag=$EXPECTED_TAG"
           } >> "$GITHUB_OUTPUT"
 
+      # A tagged release publishes this text as the store "What's new"; fail
+      # before the build rather than after it.
+      - name: Check release notes
+        if: github.event_name == 'push' || inputs.tag != ''
+        run: node .github/scripts/mobile-release-notes.mjs apps/mobile/app.json
+
       # The gate below evaluates the Expo config, so gitignored mobile secret
       # material must be installed before any config evaluation.
       - name: Install Android release credentials
@@ -373,6 +379,12 @@ jobs:
           }
           fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${expo.version}\n`);
           NODE
+
+      # A tagged release publishes this text as the store "What's new"; fail
+      # before the build rather than after it.
+      - name: Check release notes
+        if: github.event_name == 'push' || inputs.tag != ''
+        run: node .github/scripts/mobile-release-notes.mjs apps/mobile/app.json
 
       - name: Check mobile native dependency versions
         run: npm run check:native-deps -w apps/mobile --
