@@ -35,8 +35,10 @@ import {
 import { i18n } from "@overtchat/shared/i18n";
 import { getApiBase } from "@/lib/api";
 import { agentFetch, agentJson } from "@/lib/agents/api";
+import { savedAgentReplica } from "@/lib/agents/savedReplica";
 import { AgentSessionStream, type StreamStatus } from "@/lib/agents/stream";
 import { findAgentSession, groupWorkspaces } from "@/lib/agents/workspaces";
+import { deviceCacheOf } from "./deviceCache";
 import { queryKeys } from "./keys";
 
 export function useAgentForeground() {
@@ -248,20 +250,46 @@ export function useAgentSession(id: string) {
       setStatus("paused");
       return;
     }
-    const client = new AgentSessionStream({
-      id,
-      initial: queryClient.getQueryData(queryKeys.agentSession(server, id)),
-      request: (path, signal) =>
-        agentFetch(path, { signal, cache: "no-store" }),
-      onReplica: (replica) =>
-        queryClient.setQueryData(queryKeys.agentSession(server, id), replica),
-      onStatus: (next, message) => {
-        setStatus(next);
-        setError(message);
-      },
-    });
-    stream.current = client;
-    client.start();
+    const sessionKey = queryKeys.agentSession(server, id);
+    const cache = deviceCacheOf(queryClient);
+    let stopped = false;
+    let client: AgentSessionStream | undefined;
+    let running = false;
+    const start = () => {
+      if (stopped) return;
+      client = new AgentSessionStream({
+        id,
+        initial: queryClient.getQueryData(sessionKey),
+        request: (path, signal) =>
+          agentFetch(path, { signal, cache: "no-store" }),
+        onReplica: (replica) => {
+          queryClient.setQueryData(sessionKey, replica);
+          // The device's copy is written when a turn ends and when the
+          // session is left, not for each row that arrives.
+          const wasRunning = running;
+          running = replica.snapshot.status === "running";
+          if (wasRunning && !running) void cache?.save(sessionKey);
+        },
+        onStatus: (next, message) => {
+          setStatus(next);
+          setError(message);
+        },
+      });
+      stream.current = client;
+      client.start();
+    };
+    if (!cache || queryClient.getQueryData(sessionKey)) {
+      start();
+    } else {
+      // The session as the device last saved it shows at once, and the
+      // stream catches up from the cursor it had reached.
+      void cache.read(sessionKey).then((saved) => {
+        const replica = savedAgentReplica(saved, id);
+        if (replica && !stopped && !queryClient.getQueryData(sessionKey))
+          queryClient.setQueryData(sessionKey, replica);
+        start();
+      }, start);
+    }
     let previousNetwork:
       | { available: boolean; type?: Network.NetworkStateType }
       | undefined;
@@ -280,12 +308,14 @@ export function useAgentSession(id: string) {
         (!previousNetwork.available ||
           (type && previousNetwork.type && type !== previousNetwork.type));
       previousNetwork = { available, type };
-      if (changed) client.reconnect();
+      if (changed) client?.reconnect();
     });
     return () => {
+      stopped = true;
       listener.remove();
-      client.stop();
+      client?.stop();
       stream.current = null;
+      void cache?.save(sessionKey);
     };
   }, [id, server, active, queryClient]);
   const history = useMutation({

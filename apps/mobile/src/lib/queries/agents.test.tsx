@@ -6,6 +6,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AgentSessionStream } from "@/lib/agents/stream";
 import type { NetworkState } from "expo-network";
 import { snapshot } from "@/lib/agents/test-fixtures";
+import { attachDeviceCache } from "./deviceCache";
+import type { DeviceCacheStorage } from "./deviceCacheStore";
 import { queryKeys } from "./keys";
 import {
   useAgentSession,
@@ -33,6 +35,10 @@ vi.mock("react-native", () => ({
   },
 }));
 vi.mock("expo-router/react-navigation", () => ({ useIsFocused: () => true }));
+vi.mock("expo-sqlite", () => ({
+  openDatabaseAsync: vi.fn(),
+  deleteDatabaseAsync: vi.fn(),
+}));
 vi.mock("expo-network", () => ({
   addNetworkStateListener: (listener: (state: NetworkState) => void) => {
     mocks.networkListener = listener;
@@ -130,6 +136,111 @@ it("observes stream replicas through real React Query without a missing-queryFn 
   expect(mocks.fetch).not.toHaveBeenCalled();
   expect(client.getQueryState(key)?.fetchStatus).toBe("idle");
   expect(consoleError).not.toHaveBeenCalled();
+});
+
+/** A device's storage, kept in memory. */
+function memoryStorage() {
+  const entries = new Map<string, string>();
+  const writes: string[] = [];
+  const storage: DeviceCacheStorage = {
+    getItem: async (key) => entries.get(key) ?? null,
+    setItem: async (key, value) => {
+      writes.push(key);
+      entries.set(key, value);
+    },
+    removeItem: async (key) => void entries.delete(key),
+  };
+  return { writes, storage };
+}
+
+it("shows the session the device saved and starts the stream from its cursor", async () => {
+  const { storage } = memoryStorage();
+  const saved = { snapshot: snapshot("idle"), cursor: { epoch: "epoch", sequence: 7 } };
+  const earlier = new QueryClient();
+  earlier.setQueryData(key, saved);
+  await attachDeviceCache(earlier, "server\nuser", storage).save(key);
+  await flushNotifications();
+  earlier.clear();
+
+  attachDeviceCache(client, "server\nuser", storage);
+  await mount();
+  await flushNotifications();
+  expect(container.textContent).toBe("idle");
+  expect(mocks.start).toHaveBeenCalledTimes(1);
+  expect(mocks.options!.initial).toEqual(saved);
+  expect(mocks.fetch).not.toHaveBeenCalled();
+});
+
+it("starts the stream with nothing when the device has no usable copy", async () => {
+  const { storage } = memoryStorage();
+  // Another session's replica under this session's key.
+  const earlier = new QueryClient();
+  earlier.setQueryData(key, {
+    snapshot: { ...snapshot("idle"), sessionId: "other" },
+    cursor: null,
+  });
+  await attachDeviceCache(earlier, "server\nuser", storage).save(key);
+  await flushNotifications();
+  earlier.clear();
+
+  attachDeviceCache(client, "server\nuser", storage);
+  await mount();
+  await flushNotifications();
+  expect(container.textContent).toBe("empty");
+  expect(mocks.start).toHaveBeenCalledTimes(1);
+  expect(mocks.options!.initial).toBeUndefined();
+});
+
+it("saves the session when a turn ends and when it is left, not for each row", async () => {
+  const { writes, storage } = memoryStorage();
+  attachDeviceCache(client, "server\nuser", storage);
+  await mount();
+  await flushNotifications();
+  const replica = (status: "running" | "idle", sequence: number) => ({
+    snapshot: snapshot(status),
+    cursor: { epoch: "epoch", sequence },
+  });
+  await act(async () => mocks.options!.onReplica(replica("running", 1)));
+  await act(async () => mocks.options!.onReplica(replica("running", 2)));
+  await flushNotifications();
+  expect(writes).toHaveLength(0);
+
+  await act(async () => mocks.options!.onReplica(replica("idle", 3)));
+  await flushNotifications();
+  expect(writes).toHaveLength(1);
+
+  await act(async () => mocks.options!.onReplica(replica("running", 4)));
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <div />
+      </QueryClientProvider>,
+    ),
+  );
+  await flushNotifications();
+  expect(mocks.stop).toHaveBeenCalledTimes(1);
+  expect(writes).toHaveLength(2);
+});
+
+it("does not start a stream for a session left while its copy was being read", async () => {
+  let release!: () => void;
+  const storage: DeviceCacheStorage = {
+    getItem: () => new Promise((resolve) => (release = () => resolve(null))),
+    setItem: async () => {},
+    removeItem: async () => {},
+  };
+  attachDeviceCache(client, "server\nuser", storage);
+  await mount();
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <div />
+      </QueryClientProvider>,
+    ),
+  );
+  release();
+  await flushNotifications();
+  expect(mocks.start).not.toHaveBeenCalled();
 });
 
 it("renders an existing replica while backgrounded without fetching or opening a stream", async () => {
