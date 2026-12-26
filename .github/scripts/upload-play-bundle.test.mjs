@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { createVerify, generateKeyPairSync } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -116,6 +116,21 @@ describe("Play bundle upload", () => {
     assert.match(play.logs[0], /::notice::Uploaded version code 33/);
   });
 
+  it("attaches the release notes to the track release in the listing language", async () => {
+    const play = fakePlay();
+    await uploadPlayBundle({
+      key, packageName: "com.overtchat.mobile", bundlePath, versionCode: 33,
+      releaseNotes: "Share photos into a chat.", fetchImpl: play.fetchImpl, log() {},
+    });
+    assert.deepEqual(JSON.parse(play.calls[3].body).releases, [
+      {
+        status: "completed",
+        versionCodes: ["33"],
+        releaseNotes: [{ language: "en-US", text: "Share photos into a chat." }],
+      },
+    ]);
+  });
+
   it("treats a version code Play already has as delivered when the track carries it", async () => {
     const play = fakePlay({
       upload: () => failure("APK specifies a version code that has already been used."),
@@ -168,9 +183,15 @@ describe("Play bundle upload", () => {
     assert.equal(play.calls.length, 1);
   });
 
-  it("reads the package and version code from the Expo config and requires the secret", async () => {
-    const appJson = path.join(directory, "app.json");
-    writeFileSync(appJson, JSON.stringify({ expo: { android: { package: "com.overtchat.mobile", versionCode: 33 } } }));
+  it("reads the package, version code, and release notes from the repository and requires the secret", async () => {
+    mkdirSync(path.join(directory, "apps/mobile/store/release-notes"), { recursive: true });
+    const appJson = path.join(directory, "apps/mobile/app.json");
+    writeFileSync(
+      appJson,
+      JSON.stringify({ expo: { version: "1.33.0", android: { package: "com.overtchat.mobile", versionCode: 33 } } }),
+    );
+    await assert.rejects(main([bundlePath, "--app-json", appJson], {}), /Missing release notes for mobile 1\.33\.0/);
+    writeFileSync(path.join(directory, "apps/mobile/store/release-notes/1.33.0.txt"), "Share photos into a chat.\n");
     await assert.rejects(main([bundlePath, "--app-json", appJson], {}), /ANDROID_PLAY_SERVICE_ACCOUNT_JSON/);
     writeFileSync(appJson, JSON.stringify({ expo: { android: { package: "com.overtchat.mobile" } } }));
     await assert.rejects(
