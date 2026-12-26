@@ -1,6 +1,12 @@
 import { withOpenUIFallback } from "@overtchat/shared";
 import { auth } from "@/lib/auth/server";
-import { getChat, getMessagesPage, getMessagesWithTimes } from "@/lib/db/chats";
+import {
+  chatIsUnread,
+  getChat,
+  getMessagesPage,
+  getMessagesWithTimes,
+  markChatSeen,
+} from "@/lib/db/chats";
 import { withGmailEmailState } from "@/lib/integrations/gmail-emails";
 
 export async function GET(
@@ -24,6 +30,12 @@ export async function GET(
 
   const url = new URL(req.url);
   const supportsOpenUI = url.searchParams.get("openui") === "1";
+  // An app from before chats kept an unread mark never reports a look, so
+  // reading the chat is taken as one. Apps that report their own say so.
+  const readingIsLooking = url.searchParams.get("tracksSeen") !== "1";
+  const noteLook = () => {
+    if (readingIsLooking && chatIsUnread(chat)) markChatSeen(id, session.user.id);
+  };
   const cursor = url.searchParams.get("cursor") ?? undefined;
   const requestedLimit = url.searchParams.get("limit");
   if (cursor !== undefined || requestedLimit !== null) {
@@ -43,6 +55,7 @@ export async function GET(
     }
     const page = await getMessagesPage(id, { cursor, limit });
     page.messages = withGmailEmailState(session.user.id, page.messages);
+    noteLook();
     return Response.json({ ...page, messages: supportsOpenUI ? page.messages : withOpenUIFallback(page.messages), projectId: chat.projectId, kind: chat.kind, modelConfigId: chat.modelConfigId, ...origin });
   }
 
@@ -51,5 +64,6 @@ export async function GET(
   // Message times are an added field that older clients ignore.
   const history = await getMessagesWithTimes(id);
   const messages = withGmailEmailState(session.user.id, history.messages);
+  noteLook();
   return Response.json({ messages: supportsOpenUI ? messages : withOpenUIFallback(messages), messageTimes: history.messageTimes, projectId: chat.projectId, kind: chat.kind, modelConfigId: chat.modelConfigId, ...origin });
 }

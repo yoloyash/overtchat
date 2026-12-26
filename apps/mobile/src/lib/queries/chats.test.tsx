@@ -4,7 +4,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { CHAT_TITLE_POLL_MS } from "@overtchat/shared";
 import { parseHTML } from "linkedom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { useChats, useForkChat, type ChatListItem } from "./chats";
+import {
+  useChatReplyWatch,
+  useChats,
+  useForkChat,
+  useReadChatReplies,
+  type ChatListItem,
+} from "./chats";
 
 // The query library decides at import whether it runs on a server, where it
 // never polls. A phone has a window; this test environment has none yet.
@@ -148,4 +154,111 @@ it("fails a fork the server refuses", async () => {
   await expect(
     fork!.mutateAsync({ id: "chat", messageId: "reply" }),
   ).rejects.toThrow("Failed to fork (404)");
+});
+
+it("reports a look at an unread chat only while it is on screen, and drops its dot", async () => {
+  let unread = true;
+  request.mockImplementation(async (url, init) => {
+    if (String(url).endsWith("/api/chats/chat/seen") && init?.method === "POST") {
+      unread = false;
+      return new Response(null, { status: 204 });
+    }
+    return Response.json({
+      chats: [
+        { ...chat("Trip plans"), ...(unread ? { unread: true } : {}) },
+        { ...chat("Elsewhere"), id: "other", unread: true },
+      ],
+    });
+  });
+  const looks = () =>
+    request.mock.calls.filter(([, init]) => init?.method === "POST").map(([url]) => String(url));
+  function Reader({ watching }: { watching: boolean }) {
+    chats = useChats().data;
+    useReadChatReplies("chat", watching);
+    return null;
+  }
+  const show = async (watching: boolean) => {
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <Reader watching={watching} />
+        </QueryClientProvider>,
+      ),
+    );
+    await advance(10);
+  };
+
+  // Another screen covers the chat, or the app is away: nothing is read.
+  await show(false);
+  expect(chats?.map((item) => item.unread)).toEqual([true, true]);
+  expect(looks()).toEqual([]);
+
+  await show(true);
+  expect(looks()).toEqual(["https://chat.example/api/chats/chat/seen"]);
+  // The other chat is still new.
+  expect(chats?.map((item) => item.unread)).toEqual([false, true]);
+
+  // Read, it is not reported again with the next list.
+  await act(async () => client.invalidateQueries());
+  await advance(10);
+  expect(looks()).toHaveLength(1);
+});
+
+it("reads the list again when a reply ends in a chat left behind", async () => {
+  let writing = ["left"];
+  let listRequests = 0;
+  const activeRequests = () =>
+    request.mock.calls.filter(([url]) => String(url).endsWith("/api/chats/active"))
+      .length;
+  request.mockImplementation(async (input) => {
+    if (String(input).endsWith("/api/chats/active")) {
+      return Response.json({ activeChatIds: writing });
+    }
+    listRequests += 1;
+    return Response.json({
+      chats: [{ ...chat("Left"), id: "left", unread: writing.length === 0 }],
+    });
+  });
+  function Watch({ watching, open }: { watching: boolean; open: string | null }) {
+    useChatReplyWatch(watching, open);
+    return <Probe />;
+  }
+  const show = (watching: boolean, open: string | null) =>
+    act(async () =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <Watch watching={watching} open={open} />
+        </QueryClientProvider>,
+      ),
+    );
+
+  // A sidebar that is not permanent asks nothing.
+  await show(false, "left");
+  await advance(5_000);
+  expect(activeRequests()).toBe(0);
+
+  await show(true, "left");
+  await advance(10);
+  expect(activeRequests()).toBe(1);
+  expect(chats?.[0]?.unread).toBe(false);
+  expect(listRequests).toBe(1);
+
+  // Still writing: asked again, the list left alone.
+  await advance(2_000);
+  expect(activeRequests()).toBe(2);
+  expect(listRequests).toBe(1);
+
+  writing = [];
+  await advance(2_000);
+  await advance(10);
+  expect(listRequests).toBe(2);
+  expect(chats?.[0]?.unread).toBe(true);
+
+  // Nothing is writing, so nothing more is asked until a chat is left.
+  const settled = activeRequests();
+  await advance(10_000);
+  expect(activeRequests()).toBe(settled);
+  await show(true, "other");
+  await advance(10);
+  expect(activeRequests()).toBe(settled + 1);
 });

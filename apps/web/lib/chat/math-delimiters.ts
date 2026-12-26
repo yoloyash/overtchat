@@ -29,10 +29,16 @@ import type {
  * A backslash and the character after it count as one, so `\$` is a dollar
  * inside the formula.
  *
+ * One more check reads what is between the dollars, for the spans those rules
+ * let through ("I have $5 and you have 10$", "$HOME is set, as is PATH$"): a
+ * span of several words that opens on a shell variable's name, or holds plain
+ * words and no math symbol, is not a formula.
+ *
  * `\(...\)` is an inline formula and `\[...\]` a display one. Either may run
  * over several lines of a paragraph and must hold more than spaces. A display
  * formula is lifted out of its paragraph into a block of its own, the same
- * block `$$` on its own lines makes.
+ * block `$$` on its own lines makes. Escaped brackets around numbers alone are
+ * a citation ("\[1, 2\]"), not a formula.
  */
 declare module "micromark-util-types" {
   interface TokenTypeMap {
@@ -43,6 +49,20 @@ declare module "micromark-util-types" {
   }
 }
 
+const VARIABLE_NAME = /^[A-Z_][A-Z0-9_]+\s+(.*)$/;
+// What follows a name that is a formula's after all: "$AB \parallel CD$".
+const RELATION = /^[=<>+*/^|≤≥≠≈×∈→\\]/;
+const MATH_SYMBOL = /[\\^_=<>+*/{}|~≤≥≠≈×∈→]/;
+const TWO_WORDS = /\b[a-z]{3,}\s+[a-z]{3,}\b/;
+
+/** A span of several words that opens on a shell variable's name, or has no math in it. */
+function readsAsShellOrProse(body: string): boolean {
+  if (!/\s/.test(body)) return false;
+  const afterName = VARIABLE_NAME.exec(body)?.[1];
+  if (afterName !== undefined && !RELATION.test(afterName)) return true;
+  return !MATH_SYMBOL.test(body) && TWO_WORDS.test(body);
+}
+
 function tokenizeDollarMath(
   this: TokenizeContext,
   effects: Effects,
@@ -51,6 +71,12 @@ function tokenizeDollarMath(
 ): State {
   let last: Code = null;
   let depth = 0;
+  let body = "";
+
+  // A tab arrives as a negative code; the checks only need to know it is a space.
+  const read = (code: Code) => {
+    if (code !== null) body += code < 0 ? " " : String.fromCodePoint(code);
+  };
 
   return start;
 
@@ -82,6 +108,7 @@ function tokenizeDollarMath(
     }
     if (code === codes.dollarSign) {
       if (markdownSpace(last) || depth !== 0) return nok(code);
+      if (readsAsShellOrProse(body)) return nok(code);
       effects.exit("chatMathData");
       effects.enter("chatMathMarker");
       effects.consume(code);
@@ -89,6 +116,7 @@ function tokenizeDollarMath(
       return after;
     }
     if (code === codes.backslash) {
+      read(code);
       effects.consume(code);
       return escaped;
     }
@@ -98,6 +126,7 @@ function tokenizeDollarMath(
       depth -= 1;
     }
     last = code;
+    read(code);
     effects.consume(code);
     return inside;
   }
@@ -105,6 +134,7 @@ function tokenizeDollarMath(
   function escaped(code: Code): State | undefined {
     if (code === codes.eof || markdownLineEnding(code)) return nok(code);
     last = code;
+    read(code);
     effects.consume(code);
     return inside;
   }
@@ -136,6 +166,8 @@ function bracketMath(
     nok: State,
   ): State {
     let filled = false;
+    // Numbers and their separators alone: "\[1, 2\]" is a citation.
+    let numbersOnly = token === "chatDisplayMath";
 
     return start;
 
@@ -183,7 +215,12 @@ function bracketMath(
         effects.consume(code);
         return closer;
       }
-      if (!markdownSpace(code)) filled = true;
+      if (!markdownSpace(code)) {
+        filled = true;
+        if (!asciiDigit(code) && code !== codes.comma && code !== codes.dot && code !== codes.dash) {
+          numbersOnly = false;
+        }
+      }
       effects.consume(code);
       return inside;
     }
@@ -192,7 +229,7 @@ function bracketMath(
     // a command or an escape that belongs to the formula.
     function closer(code: Code): State | undefined {
       if (code === close) {
-        if (!filled) return nok(code);
+        if (!filled || numbersOnly) return nok(code);
         effects.consume(code);
         effects.exit("chatMathMarker");
         effects.exit(token);
@@ -201,6 +238,7 @@ function bracketMath(
       if (code === codes.eof) return nok(code);
       effects.exit("chatMathMarker").type = "chatMathData";
       filled = true;
+      numbersOnly = false;
       if (markdownLineEnding(code)) return line(code);
       effects.enter("chatMathData");
       effects.consume(code);

@@ -24,6 +24,7 @@ import {
 } from "react-native";
 import { createEndFollower } from "@/lib/chat/endFollower";
 import { sameMap, sameSet, useStable } from "@/lib/equal";
+import { readingColumn } from "@/lib/layout";
 import { useTheme } from "@/lib/theme";
 import { MessageBubble, type MessageSpeech } from "./MessageBubble";
 import {
@@ -210,7 +211,7 @@ export function MessageList({
   }, [follower, messages, replyInFlight]);
 
   const footer = (
-    <>
+    <View style={readingColumn}>
       {!error && reconnecting && (
         <View style={styles.contextStatus}>
           <ActivityIndicator size="small" color={colors.mutedForeground} />
@@ -239,7 +240,7 @@ export function MessageList({
       )}
       {error && <ErrorNotice message={error} fallback={t("chat.errors.responseFailed")} action={onReconnect ? { label: t("chat.messages.reconnect"), onPress: onReconnect } : undefined} />}
 
-    </>
+    </View>
   );
 
   return (
@@ -359,7 +360,7 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   scroll: { flex: 1 },
   content: { paddingHorizontal: 16, paddingVertical: 16 },
-  messageRow: { marginBottom: 16 },
+  messageRow: { ...readingColumn, marginBottom: 16 },
   contextStatus: {
     flexDirection: "row",
     alignItems: "center",

@@ -580,6 +580,10 @@ export function ModelEditor({ modelId, duplicateOf }: ModelEditorProps) {
                 };
               });
             }}
+            onEndpointCorrected={(baseUrl) =>
+              // The same server, so what is set for the model stays.
+              setDraft((current) => ({ ...current, baseUrl }))
+            }
             onDiscoveredContextWindow={(next) =>
               setDetectedContextWindow(next ?? null)
             }

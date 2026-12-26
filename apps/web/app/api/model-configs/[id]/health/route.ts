@@ -15,6 +15,12 @@ export async function POST(
   const { id } = await params;
   const stored = await getModelConfig(id);
   if (!stored) return new Response("Not found", { status: 404 });
+  if (stored.router) {
+    return Response.json(
+      { error: "A router has no connection to test." },
+      { status: 400 },
+    );
+  }
   // A per-user model is tested as the administrator would chat with it.
   const row = modelConfigForUser(stored, session.user.id);
 

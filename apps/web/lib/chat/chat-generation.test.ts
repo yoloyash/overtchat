@@ -35,8 +35,10 @@ describe("generation coordination", () => {
     vi.useFakeTimers();
     const { generation, adapter } = setup("streaming");
     adapter.read.mockResolvedValueOnce(state(true, "running"));
-    const prepared = generation.prepare(new AbortController().signal, false);
+    const waiting = vi.fn();
+    const prepared = generation.prepare(new AbortController().signal, false, waiting);
     await vi.advanceTimersByTimeAsync(0);
+    expect(waiting).toHaveBeenCalledOnce();
     expect(adapter.apply).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1500);
     await expect(prepared).resolves.toBe(true);

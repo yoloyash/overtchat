@@ -68,6 +68,11 @@ export interface ConnectionFieldsProps {
   draft: ConnectionDraft;
   previouslyUsedApiKeys?: string[];
   onChange: (next: Partial<ConnectionDraft>) => void;
+  /**
+   * Model discovery found the same server's API under a fuller path, such as
+   * `/v1`. Unlike `onChange`, this is not a move to another endpoint.
+   */
+  onEndpointCorrected: (baseUrl: string) => void;
   onDiscoveredContextWindow?: (next: number | undefined) => void;
   onCatalogContextWindow?: (next: number | undefined) => void;
   onDiscoveredCapabilities?: (next: ModelCapabilities | undefined) => void;
@@ -93,10 +98,26 @@ export interface ConnectionFieldsProps {
 
 const NO_MODEL_IDS: ReadonlySet<string> = new Set();
 
+/** Identifies what a model fetch depends on. */
+function probeKeyOf(
+  connection: Pick<
+    ConnectionDraft,
+    "providerId" | "apiFormat" | "baseUrl" | "apiKey"
+  >,
+): string {
+  return [
+    connection.providerId,
+    connection.apiFormat,
+    connection.baseUrl,
+    connection.apiKey,
+  ].join("\n");
+}
+
 export function ConnectionFields({
   draft,
   previouslyUsedApiKeys = [],
   onChange,
+  onEndpointCorrected,
   onDiscoveredContextWindow,
   onCatalogContextWindow,
   onDiscoveredCapabilities,
@@ -129,12 +150,12 @@ export function ConnectionFields({
   const { contains } = useComboboxFilter();
 
   const canProbe = Boolean(draft.baseUrl) && !(requiresKey && !draft.apiKey);
-  const probeKey = [
-    draft.providerId,
-    draft.apiFormat,
-    draft.baseUrl,
-    draft.apiKey,
-  ].join("\n");
+  const probeKey = probeKeyOf(draft);
+  // The endpoint as it reads now, for a fetch that finishes after an edit.
+  const baseUrlRef = useRef(draft.baseUrl);
+  useEffect(() => {
+    baseUrlRef.current = draft.baseUrl;
+  }, [draft.baseUrl]);
 
   const selectedIds = useMemo(
     () =>
@@ -200,14 +221,15 @@ export function ConnectionFields({
       setProbing(true);
       setProbeError("");
       try {
-        const allModels = await fetchModelsForProvider({
-          providerId: connection.providerId,
-          apiFormat: connection.apiFormat,
-          baseUrl: connection.baseUrl,
-          apiKey: connection.apiKey,
-          headers: connection.headers,
-          modelType: imageModel ? "image" : "chat",
-        });
+        const { models: allModels, baseUrl: correctedBaseUrl } =
+          await fetchModelsForProvider({
+            providerId: connection.providerId,
+            apiFormat: connection.apiFormat,
+            baseUrl: connection.baseUrl,
+            apiKey: connection.apiKey,
+            headers: connection.headers,
+            modelType: imageModel ? "image" : "chat",
+          });
         const discovered = imageModel
           ? allModels.filter((model) => {
               const outputs =
@@ -240,6 +262,16 @@ export function ConnectionFields({
           reportDiscovered(undefined);
           setModelMode("manual");
         }
+        // Last, so the reports above are weighed against the endpoint as
+        // entered. An edit made while fetching wins over the correction.
+        if (correctedBaseUrl && baseUrlRef.current === connection.baseUrl) {
+          // The models shown are this endpoint's; do not fetch them again.
+          lastAutoProbeKeyRef.current = probeKeyOf({
+            ...connection,
+            baseUrl: correctedBaseUrl,
+          });
+          onEndpointCorrected(correctedBaseUrl);
+        }
       } catch (e) {
         setModels([]);
         onFetchedModels?.([]);
@@ -254,6 +286,7 @@ export function ConnectionFields({
     [
       imageModel,
       multiple,
+      onEndpointCorrected,
       onFetchedModels,
       reportDiscovered,
       selectDiscoveredModel,

@@ -1,3 +1,4 @@
+import type { ProjectColorId } from "@overtchat/shared";
 import { i18n } from "@overtchat/shared/i18n";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { authFetch, getApiBase } from "@/lib/api";
@@ -6,6 +7,13 @@ import { queryKeys } from "@/lib/queries/keys";
 export type ProjectListItem = {
   id: string;
   name: string;
+  /**
+   * A symbol's id or one emoji; null draws the default folder. Missing from
+   * servers older than project icons.
+   */
+  icon?: string | null;
+  /** Null draws the default gray. */
+  color?: ProjectColorId | null;
   instructions: string | null;
   /** New chats in the project start with this model when it is available. */
   defaultModelId: string | null;
@@ -56,6 +64,8 @@ export function useCreateProject() {
     mutationFn: async (input: {
       name: string;
       instructions?: string | null;
+      icon?: string | null;
+      color?: ProjectColorId | null;
     }): Promise<ProjectListItem> => {
       const res = await authFetch(`${getApiBase()}/api/projects`, {
         method: "POST",
@@ -80,6 +90,8 @@ export function useUpdateProject(id: string) {
       name?: string;
       instructions?: string | null;
       defaultModelId?: string | null;
+      icon?: string | null;
+      color?: ProjectColorId | null;
     }): Promise<ProjectListItem> => {
       const res = await authFetch(`${getApiBase()}/api/projects/${id}`, {
         method: "PATCH",

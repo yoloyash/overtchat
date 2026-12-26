@@ -194,6 +194,7 @@ export const chat = {
     forkFromResponse: "Von dieser Antwort forken",
     forkFailed: "Chat konnte nicht geforkt werden",
     handOffToAgent: "An Agenten übergeben",
+    routedTo: "Beantwortet von {{model}}",
     handOffFailed: "Übergabe an den Agenten fehlgeschlagen",
     handOffMessageMissing:
       "Diese Antwort ist nicht mehr verfügbar. Versuche es erneut.",
@@ -253,6 +254,7 @@ export const chat = {
     outputTruncated: "Ausgabe (gekürzt)",
     errors: "Fehler",
     errorsTruncated: "Fehler (gekürzt)",
+    showAllCharacters: "Alle anzeigen ({{formattedCount}} Zeichen)",
     results_one: "{{count}} Ergebnis",
     results_other: "{{count}} Ergebnisse",
     answer: "Antwort",
@@ -860,6 +862,14 @@ export const chat = {
       preview: "{{name}} in der Vorschau anzeigen",
       closePreview: "Vorschau schließen",
     },
+    incomingShare: {
+      nothingToAdd: "Das Geteilte kann nicht zu einem Chat hinzugefügt werden",
+      refused_one:
+        "{{count}} geteilte Datei kann nicht zu einem Chat hinzugefügt werden",
+      refused_other:
+        "{{count}} geteilte Dateien können nicht zu einem Chat hinzugefügt werden",
+      readFailed: "Das Geteilte konnte nicht gelesen werden",
+    },
     composer: {
       messagePlaceholder: "Nachricht…",
       addToChatNoSearch:
@@ -914,7 +924,6 @@ export const chat = {
       subtitleActiveNoModel: "Sprachunterhaltung",
     },
     activity: {
-      inputHeader: "EINGABE",
       outputHeader: "AUSGABE",
       outputTruncatedHeader: "AUSGABE (GEKÜRZT)",
       errorsHeader: "FEHLER",

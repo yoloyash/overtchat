@@ -24,7 +24,10 @@ export function useChatMessages(chatId: string | null) {
     queryKey: chatId ? queryKeys.chatMessages(chatId) : ["chat", "messages", "none"],
     enabled: !!chatId,
     queryFn: async (): Promise<ChatMessagesResponse> => {
-      const res = await authFetch(`${getApiBase()}/api/chat/${chatId}/messages?openui=1`);
+      // Reading a chat is not a look: the chat screen reports its own.
+      const res = await authFetch(
+        `${getApiBase()}/api/chat/${chatId}/messages?openui=1&tracksSeen=1`,
+      );
       if (!res.ok) throw new Error(i18n.t("common.mobile.errors.loadChat", { status: res.status }));
       return (await res.json()) as ChatMessagesResponse;
     },

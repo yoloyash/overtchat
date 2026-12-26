@@ -8,8 +8,9 @@ import { router, usePathname } from "expo-router";
 import {
   useDrawerStatus,
   type DrawerContentComponentProps,
-} from "expo-router/build/react-navigation/drawer";
+} from "expo-router/drawer";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   ActivityIndicator,
   Pressable,
@@ -28,10 +29,15 @@ import {
   type SidebarMode,
 } from "@/lib/agents/sidebarMode";
 import { getApiBase } from "@/lib/api";
+import { queryKeys } from "@/lib/queries/keys";
 import { getAuthClient } from "@/lib/auth/client";
 import { useChatSession } from "@/lib/chat/session";
 import { DATE_BUCKET_KEYS, groupByDate } from "@/lib/dateGroups";
-import { useChats, type ChatListItem } from "@/lib/queries/chats";
+import {
+  useChatReplyWatch,
+  useChats,
+  type ChatListItem,
+} from "@/lib/queries/chats";
 import {
   useCreateProject,
   useProjects,
@@ -44,12 +50,19 @@ import {
   useScheduledTasksSupported,
 } from "@/lib/queries/scheduledTasks";
 import { useTheme } from "@/lib/theme";
+import { useAppActive } from "@/lib/useAppActive";
+import { useWindowControlsInset } from "@/lib/windowControls";
 import { toastError } from "@/lib/toast";
 import { useChatActions } from "@/components/chat/useChatActions";
 import { AgentsDrawer } from "./AgentsDrawer";
 import { ChatRowMenu } from "./ChatRowMenu";
-import { CreateProjectSheet } from "./CreateProjectSheet";
+import { CreateProjectSheet, type ProjectDetails } from "./CreateProjectSheet";
+import { ProjectIcon } from "@/components/projects/ProjectIcon";
+import { agentSessionStateColor } from "@/components/agents/AgentSessionStatus";
 import { DrawerModeToggle } from "./DrawerModeToggle";
+
+/** How old the chat list may be when the drawer opens before it is asked for again. */
+const DRAWER_OPEN_REFRESH_MS = 5_000;
 
 type ListEntry =
   | { kind: "section"; key: string; label: string }
@@ -61,8 +74,12 @@ type ListEntry =
   | { kind: "date-header"; key: string; label: string }
   | { kind: "chat-row"; key: string; chat: ChatListItem; isActive: boolean };
 
-export function AppDrawer(props: DrawerContentComponentProps) {
-  const { colors, radii, fonts } = useTheme();
+export function AppDrawer({
+  pinned = false,
+  ...props
+}: DrawerContentComponentProps & { pinned?: boolean }) {
+  const theme = useTheme();
+  const { colors, radii, fonts } = theme;
   const { t } = useTranslation();
   const {
     activeChatId: sessionChatId,
@@ -78,7 +95,16 @@ export function AppDrawer(props: DrawerContentComponentProps) {
   const scheduledTasksSupported = useScheduledTasksSupported();
   const { data: scheduledRuns } = useScheduledTaskActivity();
   // Chats that finished scheduled runs wrote and nobody has opened.
-  const unreadChats = useMemo(() => unreadRunChatIds(scheduledRuns), [scheduledRuns]);
+  const unreadRunChats = useMemo(() => unreadRunChatIds(scheduledRuns), [scheduledRuns]);
+  // Those, and chats where a reply ended that nobody has seen. The one on
+  // screen is being read, and its marker clears as soon as it is.
+  const unreadChats = useMemo(() => {
+    const ids = new Set(unreadRunChats);
+    for (const chat of chats ?? []) if (chat.unread) ids.add(chat.id);
+    if (activeChatId) ids.delete(activeChatId);
+    return ids;
+  }, [activeChatId, chats, unreadRunChats]);
+  const unreadColor = agentSessionStateColor("unread", theme);
   const session = getAuthClient().useSession();
   const user = session.data?.user;
   // Agents are an administrator's feature, as on the web; everyone else keeps
@@ -88,9 +114,11 @@ export function AppDrawer(props: DrawerContentComponentProps) {
   // Each account on each server returns to its own screens.
   const sidebarMode = useSidebarMode(user ? `${getApiBase()}:${user.id}` : null);
   const mode: SidebarMode = isAdmin ? sidebarMode : "chat";
-  // The list is only read while the drawer is open, where the toggle's count
-  // and the Agents half show it.
-  const open = useDrawerStatus() === "open";
+  // The list is only read while the drawer is visible: open on phones, always
+  // on tablets where it is a permanent sidebar.
+  const drawerStatus = useDrawerStatus();
+  const open = pinned || drawerStatus === "open";
+  const queryClient = useQueryClient();
   const agentConnections = useAgentConnections({ enabled: isAdmin && open });
   const agentCounts = useMemo(
     () => agentAttentionCounts(agentConnections.data ?? []),
@@ -117,19 +145,39 @@ export function AppDrawer(props: DrawerContentComponentProps) {
   });
 
   const userRefreshing = useRef(false);
+  const [pulling, setPulling] = useState(false);
   const wasFetching = useRef(false);
   useEffect(() => {
     if (wasFetching.current && !isFetching && userRefreshing.current) {
       if (error) toastError(i18n.t("sidebar.mobile.refreshChatsError"), error);
       userRefreshing.current = false;
+      setPulling(false);
     }
     wasFetching.current = isFetching;
   }, [isFetching, error]);
 
   function onPullToRefresh() {
     userRefreshing.current = true;
+    setPulling(true);
     refetch();
   }
+
+  // The drawer is where unread dots are read, and a reply can end in a chat
+  // that is no longer on screen: opening the drawer asks what is new, and so
+  // does coming back to an app whose drawer was left open.
+  const appActive = useAppActive();
+  const windowControls = useWindowControlsInset();
+  const reading = open && appActive;
+  useEffect(() => {
+    if (!reading) return;
+    void queryClient.refetchQueries({
+      queryKey: queryKeys.chats(),
+      predicate: (query) =>
+        Date.now() - query.state.dataUpdatedAt > DRAWER_OPEN_REFRESH_MS,
+    });
+  }, [reading, queryClient]);
+  // A permanent sidebar is never opened, so it watches for replies ending.
+  useChatReplyWatch(pinned && appActive, activeChatId);
 
   // Chats grouped by project, plus the unprojected list.
   const { chatsByProject, unprojected } = useMemo(() => {
@@ -258,9 +306,9 @@ export function AppDrawer(props: DrawerContentComponentProps) {
     router.navigate("/chat");
   }
 
-  function submitCreateProject(name: string) {
+  function submitCreateProject(details: ProjectDetails) {
     createProjectMutation.mutate(
-      { name },
+      details,
       {
         onSuccess: ({ id }) => {
           createProjectSheetRef.current?.dismiss();
@@ -273,9 +321,22 @@ export function AppDrawer(props: DrawerContentComponentProps) {
   }
 
   return (
-    <SafeAreaView edges={["top", "bottom"]} style={[styles.root, { backgroundColor: colors.card }]}>
+    <SafeAreaView
+      edges={["top", "bottom"]}
+      // The drawer's top-left corner is the window's: its first row starts
+      // below an iPad's window controls.
+      style={[
+        styles.root,
+        { backgroundColor: colors.card, paddingTop: windowControls.top },
+      ]}
+    >
       {isAdmin && (
-        <DrawerModeToggle mode={mode} agentCounts={agentCounts} onSelect={switchMode} />
+        <DrawerModeToggle
+          mode={mode}
+          agentCounts={agentCounts}
+          unreadChats={unreadChats.size}
+          onSelect={switchMode}
+        />
       )}
       {mode === "agents" ? (
         <AgentsDrawer
@@ -336,8 +397,8 @@ export function AppDrawer(props: DrawerContentComponentProps) {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={
-                unreadChats.size > 0
-                  ? t("sidebar.mobile.scheduledUnread", { count: unreadChats.size })
+                unreadRunChats.size > 0
+                  ? t("sidebar.mobile.scheduledUnread", { count: unreadRunChats.size })
                   : t("scheduled.page.title")
               }
               onPress={() => {
@@ -361,8 +422,8 @@ export function AppDrawer(props: DrawerContentComponentProps) {
               >
                 {t("scheduled.page.title")}
               </Text>
-              {unreadChats.size > 0 && (
-                <View style={[styles.unreadDot, { backgroundColor: colors.primary }]} />
+              {unreadRunChats.size > 0 && (
+                <View style={[styles.unreadDot, { backgroundColor: unreadColor }]} />
               )}
             </Pressable>
           )}
@@ -393,7 +454,7 @@ export function AppDrawer(props: DrawerContentComponentProps) {
               extraData={unreadChats}
               contentContainerStyle={styles.listContent}
               showsVerticalScrollIndicator={false}
-              refreshing={isFetching && !isPending}
+              refreshing={pulling}
               onRefresh={onPullToRefresh}
               renderItem={({ item: entry }) => {
                 switch (entry.kind) {
@@ -417,6 +478,13 @@ export function AppDrawer(props: DrawerContentComponentProps) {
                         project={entry.project}
                         expanded={entry.expanded}
                         isActive={entry.isActive}
+                        unread={
+                          entry.expanded
+                            ? 0
+                            : (chatsByProject.get(entry.project.id) ?? []).filter(
+                                (chat) => unreadChats.has(chat.id),
+                              ).length
+                        }
                         onToggle={() => toggleProject(entry.project.id)}
                         onOpen={() => openProject(entry.project.id)}
                         onNewChat={() => startNewChatInProject(entry.project.id)}
@@ -576,6 +644,7 @@ function ProjectRow({
   project,
   expanded,
   isActive,
+  unread,
   onToggle,
   onOpen,
   onNewChat,
@@ -583,11 +652,14 @@ function ProjectRow({
   project: ProjectListItem;
   expanded: boolean;
   isActive: boolean;
+  /** Unread chats inside, counted while the project is closed and hides them. */
+  unread: number;
   onToggle: () => void;
   onOpen: () => void;
   onNewChat: () => void;
 }) {
-  const { colors, radii, fonts } = useTheme();
+  const theme = useTheme();
+  const { colors, radii, fonts } = theme;
   const { t } = useTranslation();
   return (
     <View style={styles.projectRow}>
@@ -616,7 +688,11 @@ function ProjectRow({
       </Pressable>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={t("sidebar.mobile.openProject", { name: project.name })}
+        accessibilityLabel={
+          unread > 0
+            ? `${t("sidebar.mobile.openProject", { name: project.name })}, ${t("sidebar.projects.unreadChats", { count: unread })}`
+            : t("sidebar.mobile.openProject", { name: project.name })
+        }
         onPress={onOpen}
         style={({ pressed }) => [
           styles.projectName,
@@ -630,6 +706,7 @@ function ProjectRow({
           },
         ]}
       >
+        <ProjectIcon project={project} />
         <Text
           numberOfLines={1}
           style={[
@@ -642,6 +719,15 @@ function ProjectRow({
         >
           {project.name}
         </Text>
+        {unread > 0 && (
+          <View
+            testID="project-unread"
+            style={[
+              styles.unreadDot,
+              { backgroundColor: agentSessionStateColor("unread", theme) },
+            ]}
+          />
+        )}
       </Pressable>
       <Pressable
         accessibilityRole="button"
@@ -683,12 +769,13 @@ function ChatRow({
   onPin: (item: ChatListItem) => void;
   pinPending: boolean;
   pinningSupported: boolean;
-  /** A scheduled run wrote this chat and it has not been opened. */
+  /** A reply or a scheduled result here has not been seen. */
   unread?: boolean;
   onMove: (item: ChatListItem) => void;
   onDelete: (item: ChatListItem) => void;
 }) {
-  const { colors, radii, fonts } = useTheme();
+  const theme = useTheme();
+  const { colors, radii, fonts } = theme;
   const { t } = useTranslation();
   const menu = useMeasuredPopoverAnchor();
 
@@ -717,8 +804,15 @@ function ChatRow({
         {unread && (
           <View
             accessible
-            accessibilityLabel={t("sidebar.chat.newResult")}
-            style={[styles.unreadDot, { backgroundColor: colors.primary }]}
+            accessibilityLabel={
+              item.scheduledTaskName
+                ? t("sidebar.chat.newResult")
+                : t("sidebar.chat.newReply")
+            }
+            style={[
+              styles.unreadDot,
+              { backgroundColor: agentSessionStateColor("unread", theme) },
+            ]}
           />
         )}
         {item.scheduledTaskName && (
@@ -825,8 +919,15 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginRight: 2,
   },
-  projectName: { flex: 1, paddingHorizontal: 6, paddingVertical: 8 },
-  projectNameText: { fontSize: 14 },
+  projectName: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 6,
+    paddingVertical: 8,
+  },
+  projectNameText: { flexShrink: 1, fontSize: 14 },
   projectAddBtn: {
     width: 28,
     height: 28,

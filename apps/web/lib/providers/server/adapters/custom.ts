@@ -51,6 +51,7 @@ function createCustomLanguageModel(
           headers: config.headers,
           model: config.model,
           supportsImageInput: config.supportsImageInput,
+          supportsStructuredOutput: config.supportsStructuredOutput,
           transformRequestBody: (body) =>
             applyLocalReasoningLevel(
               body,
@@ -83,6 +84,7 @@ function createCustomLanguageModel(
         }),
         providerOptionsKey: "custom",
         promptCacheKind: "anthropic",
+        requiresOutputLimit: true,
       };
     case "openai-images":
       throw new ProviderConfigurationError(

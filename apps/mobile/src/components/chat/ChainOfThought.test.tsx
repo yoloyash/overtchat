@@ -9,9 +9,11 @@ import {
   type CalendarToolPart,
   type CodeExecutionPart,
   type GmailToolPart,
+  type ReadDocumentPart,
   type ReadFilePart,
   type SearchFilesPart,
 } from "@overtchat/shared";
+import type { DynamicToolUIPart } from "ai";
 
 vi.mock("@expo/vector-icons", () => ({
   Feather: () => null,
@@ -49,6 +51,19 @@ vi.mock("./CodeExecutionFiles", () => ({
       ))}
     </ul>
   ),
+}));
+vi.mock("@/components/agents/AgentPrimitives", () => ({
+  AgentSheet: ({ title, visible, children }: { title: string; visible: boolean; children: ReactNode }) =>
+    visible ? <section data-sheet={title}>{children}</section> : null,
+  AgentText: ({ children }: { children: ReactNode }) => <p>{children}</p>,
+}));
+vi.mock("@/components/agents/AgentToolDetails", () => ({
+  AgentDetailSections: ({ sections }: { sections: Array<{ label: string; value: string }> }) =>
+    sections.map((section) => (
+      <pre key={section.label} data-section={section.label}>
+        {section.value}
+      </pre>
+    )),
 }));
 vi.mock("./CodeBlock", () => ({
   CodeBlock: ({ code, language }: { code: string; language: string }) => (
@@ -182,6 +197,45 @@ it("summarizes and expands file reads and searches", async () => {
   expect(text).toContain("…The zebra protocol access code is ZX-41.");
   expect(text).toContain("118k–122k of 122k chars");
   expect(container.querySelector('[data-icon="file-search-outline"]')).not.toBeNull();
+});
+
+const documentRead: ReadDocumentPart = {
+  type: "tool-read_document",
+  toolCallId: "document-read",
+  state: "output-available",
+  input: { id: "match-report", offset: 24_000 },
+  output: {
+    id: "match-report",
+    title: "Match report",
+    version: 3,
+    offset: 24_000,
+    end: 48_200,
+    totalCharacters: 60_385,
+    nextOffset: 48_200,
+  },
+};
+
+it("shows a read of a document the model wrote as a step", async () => {
+  expect(groupMessageParts([documentRead] as never)).toMatchObject([{ kind: "activity" }]);
+  await act(async () => {
+    root.render(<ChainOfThought parts={[documentRead]} active={false} />);
+  });
+  expect(container.textContent).toContain("Read Match report");
+  expect(container.querySelector('[data-icon="document-text-outline"]')).not.toBeNull();
+  await act(async () => {
+    (container.querySelector("button") as unknown as { click(): void }).click();
+  });
+  expect(container.textContent).toContain("24k–48k of 60k chars");
+
+  await act(async () => {
+    root.render(
+      <ChainOfThought
+        parts={[{ ...documentRead, state: "input-available", output: undefined }]}
+        active
+      />,
+    );
+  });
+  expect(container.textContent).toContain("Reading match-report");
 });
 
 it("shows live labels and failures", async () => {
@@ -503,6 +557,59 @@ function buttons() {
     click(): void;
   }>;
 }
+
+it("keeps an MCP call to one line and opens what it sent and got back in a sheet", async () => {
+  const structuredContent = { entities: Array.from({ length: 43 }, () => "climate.living_room") };
+  const mcpCall: DynamicToolUIPart = {
+    type: "dynamic-tool",
+    toolName: "mcp__home_assistant__search",
+    toolCallId: "mcp-search",
+    state: "output-available",
+    input: { domain_filter: "climate" },
+    output: {
+      structuredContent,
+      content: [
+        { type: "text", text: JSON.stringify(structuredContent) },
+        { type: "text", text: "Two rooms have no sensor.\nCheck the hallway." },
+      ],
+    },
+  };
+  await act(async () => root.render(<ChainOfThought parts={[mcpCall]} active={false} />));
+  await act(async () => buttons()[0].click());
+  expect(container.textContent).toContain("Home Assistant · search");
+  expect(container.textContent).toContain("Done");
+  expect(container.textContent).not.toContain("climate");
+  expect(container.querySelector("[data-sheet]")).toBeNull();
+
+  await act(async () =>
+    buttons().find((button) => button.textContent?.startsWith("Home Assistant · search"))!.click(),
+  );
+  const sheet = container.querySelector("[data-sheet='Home Assistant · search']")!;
+  expect(sheet.querySelector("[data-section='Input']")!.textContent).toBe(
+    JSON.stringify({ domain_filter: "climate" }, null, 2),
+  );
+  // The text reads as written, and the structured copy is printed once.
+  const output = sheet.querySelector("[data-section='Output']")!.textContent!;
+  expect(output).toContain("Two rooms have no sensor.\nCheck the hallway.");
+  expect(output.split("climate.living_room").length - 1).toBe(43);
+});
+
+it("marks an MCP result its server flagged as an error as failed", async () => {
+  const failedCall: DynamicToolUIPart = {
+    type: "dynamic-tool",
+    toolName: "mcp__home_assistant__call_service",
+    toolCallId: "mcp-fail",
+    state: "output-available",
+    input: {},
+    output: { isError: true, content: [{ type: "text", text: "Entity not found" }] },
+  };
+  await act(async () => root.render(<ChainOfThought parts={[failedCall]} active={false} />));
+  expect(container.textContent).toContain("Home Assistant · call service failed");
+  await act(async () => buttons()[0].click());
+  expect(container.textContent).toContain("Failed");
+  await act(async () => buttons().find((button) => button.textContent?.includes("Failed"))!.click());
+  expect(container.querySelector("[data-section='Error output']")!.textContent).toBe("Entity not found");
+});
 
 it("keeps thinking among tool steps to one line until it is opened", async () => {
   await act(async () => {

@@ -1,5 +1,10 @@
 import "server-only";
 import { and, desc, eq } from "drizzle-orm";
+import {
+  isProjectColorId,
+  isProjectIcon,
+  type ProjectColorId,
+} from "@overtchat/shared";
 import { db } from "@/lib/db/client";
 import { isSelectableChatModel } from "@/lib/db/modelPreferences";
 import { chats, projects, scheduledTasks } from "@/lib/db/schema";
@@ -11,6 +16,8 @@ export function toProjectListItem(row: ProjectRow): ProjectListItem {
   return {
     id: row.id,
     name: row.name,
+    icon: isProjectIcon(row.icon) ? row.icon : null,
+    color: isProjectColorId(row.color) ? row.color : null,
     instructions: row.instructions,
     defaultModelId: row.defaultModelConfigId,
     updatedAt: row.updatedAt.getTime(),
@@ -37,6 +44,20 @@ export async function getProject(
   return row ?? null;
 }
 
+/**
+ * Why a request's icon or color cannot be saved, or null when it can. Each may
+ * be left out or set to null for the default; an icon is a symbol's id or one
+ * emoji, a color one of the project color ids.
+ */
+export function invalidProjectAppearance(body: {
+  icon?: unknown;
+  color?: unknown;
+}): string | null {
+  if (body.icon != null && !isProjectIcon(body.icon)) return "Invalid icon";
+  if (body.color != null && !isProjectColorId(body.color)) return "Invalid color";
+  return null;
+}
+
 function normalizeInstructions(value: string | null | undefined): string | null {
   if (value == null) return null;
   const trimmed = value.trim();
@@ -45,7 +66,12 @@ function normalizeInstructions(value: string | null | undefined): string | null 
 
 export async function createProject(
   userId: string,
-  input: { name: string; instructions?: string | null },
+  input: {
+    name: string;
+    instructions?: string | null;
+    icon?: string | null;
+    color?: ProjectColorId | null;
+  },
 ): Promise<ProjectRow> {
   const name = input.name.trim().slice(0, 120);
   if (!name) throw new Error("name required");
@@ -55,6 +81,8 @@ export async function createProject(
       id: crypto.randomUUID(),
       userId,
       name,
+      icon: input.icon ?? null,
+      color: input.color ?? null,
       instructions: normalizeInstructions(input.instructions),
     })
     .returning();
@@ -72,6 +100,8 @@ export async function updateProject(
     name?: string;
     instructions?: string | null;
     defaultModelId?: string | null;
+    icon?: string | null;
+    color?: ProjectColorId | null;
   },
 ): Promise<ProjectRow | null | "model-unavailable"> {
   const patch: Partial<typeof projects.$inferInsert> = { updatedAt: new Date() };
@@ -83,6 +113,8 @@ export async function updateProject(
   if (input.instructions !== undefined) {
     patch.instructions = normalizeInstructions(input.instructions);
   }
+  if (input.icon !== undefined) patch.icon = input.icon;
+  if (input.color !== undefined) patch.color = input.color;
   return db.transaction((tx) => {
     if (input.defaultModelId !== undefined) {
       if (

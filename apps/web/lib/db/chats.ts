@@ -169,6 +169,30 @@ export async function listChatsByProject(
     .orderBy(desc(chats.updatedAt));
 }
 
+/** Whether a reply ended after the owner last had the chat in front of them. */
+export function chatIsUnread(
+  chat: Pick<ChatRow, "lastReplyAt" | "lastSeenAt">,
+): boolean {
+  if (!chat.lastReplyAt) return false;
+  return !chat.lastSeenAt || chat.lastSeenAt < chat.lastReplyAt;
+}
+
+/** The owner has the chat in front of them: its replies are no longer new. */
+export function markChatSeen(
+  id: string,
+  userId: string,
+  now = new Date(),
+): boolean {
+  return (
+    db
+      .update(chats)
+      // Looking at a chat is not activity: it keeps its place in the list.
+      .set({ lastSeenAt: now, updatedAt: sql`${chats.updatedAt}` })
+      .where(and(eq(chats.id, id), eq(chats.userId, userId)))
+      .run().changes > 0
+  );
+}
+
 export async function deleteChat(id: string, userId: string): Promise<void> {
   db.transaction((tx) => {
     tx.delete(voiceSessions).where(and(eq(voiceSessions.chatId, id), eq(voiceSessions.userId, userId))).run();

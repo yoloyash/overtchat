@@ -1,4 +1,8 @@
 import { isAgentTurnDelta } from "./message-delta";
+import {
+  AGENT_SESSION_STATE_EVENT,
+  isAgentSessionStateEvent,
+} from "./session-state";
 import { AGENT_HISTORY_SEARCH_QUERY_LENGTH } from "./transcript";
 import type {
   AgentConnectionDraft,
@@ -38,7 +42,7 @@ import {
 /** Increment only for a breaking web-to-connector wire contract change. */
 export const HOST_CONNECTOR_PROTOCOL_VERSION = 6;
 /** Published connector artifact version; independent of wire compatibility. */
-export const HOST_CONNECTOR_RELEASE_VERSION = "0.25.0";
+export const HOST_CONNECTOR_RELEASE_VERSION = "0.26.0";
 /**
  * The name stored for the computer of the connector setup installs. Clients
  * show their own words for it in its place.
@@ -89,6 +93,7 @@ export * from "./catalog";
 export * from "./history";
 export * from "./commands";
 export * from "./state";
+export * from "./session-state";
 export * from "./replica";
 export * from "./transcript";
 export * from "./turn-changes";
@@ -265,6 +270,11 @@ export type AgentDaemonRequest =
       type: "open_session";
       session: AgentDaemonSessionDescriptor;
       after?: AgentRuntimeCursor;
+      /**
+       * The reader applies `overtchat_session_state` events. Without it, a
+       * catch-up that would contain one is answered with a reset.
+       */
+      stateEvents?: boolean;
     }
   | { type: "session_history"; session: AgentDaemonSessionDescriptor; before: string }
   | {
@@ -286,6 +296,11 @@ export type AgentDaemonRequest =
       subscriptionId: string;
       session: AgentDaemonSessionDescriptor;
       after?: { epoch: string; sequence: number };
+      /**
+       * The subscriber applies `overtchat_session_state` events. Without it,
+       * each one is delivered as a snapshot of the session.
+       */
+      stateEvents?: boolean;
     }
   | { type: "unsubscribe_session"; subscriptionId: string }
   | { type: "stop_session"; sessionId: string }
@@ -712,7 +727,8 @@ function isAgentDaemonRequest(value: unknown): value is AgentDaemonRequest {
     case "open_session":
       return (
         isAgentDaemonSessionDescriptor(value.session) &&
-        (value.after === undefined || isAgentRuntimeCursor(value.after))
+        (value.after === undefined || isAgentRuntimeCursor(value.after)) &&
+        (value.stateEvents === undefined || typeof value.stateEvents === "boolean")
       );
     case "session_history":
       return isAgentDaemonSessionDescriptor(value.session) && typeof value.before === "string" && value.before.length > 0 && value.before.length <= 2048;
@@ -738,7 +754,8 @@ function isAgentDaemonRequest(value: unknown): value is AgentDaemonRequest {
       return (
         isNonEmptyString(value.subscriptionId) &&
         isAgentDaemonSessionDescriptor(value.session) &&
-        (value.after === undefined || isAgentRuntimeCursor(value.after))
+        (value.after === undefined || isAgentRuntimeCursor(value.after)) &&
+        (value.stateEvents === undefined || typeof value.stateEvents === "boolean")
       );
     case "unsubscribe_session":
       return isNonEmptyString(value.subscriptionId);
@@ -813,6 +830,8 @@ export function isAgentRuntimeEnvelope(
         ["idle", "running", "exited"].includes(String(value.data.status))
     : isNonEmptyString(value.data.type) &&
       (value.data.type !== "overtchat_turn_delta" || isAgentTurnDelta(value.data)) &&
+      (value.data.type !== AGENT_SESSION_STATE_EVENT ||
+        isAgentSessionStateEvent(value.data)) &&
       (value.data.type !== "usage_update" ||
         agentUsageUpdateSchema.safeParse(Reflect.get(value.data, "usage")).success);
 }

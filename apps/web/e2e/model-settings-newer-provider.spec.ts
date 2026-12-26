@@ -33,7 +33,7 @@ test("lists and opens models from providers the UI does not know", async ({
   const { modelConfig } = (await created.json()) as {
     modelConfig: { id: string };
   };
-  await page.route("**/api/model-configs?admin=1", async (route) => {
+  await page.route("**/api/model-configs?admin=1&routers=1", async (route) => {
     const response = await route.fetch();
     const json = (await response.json()) as {
       modelConfigs: Record<string, unknown>[];

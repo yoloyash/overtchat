@@ -185,6 +185,7 @@ export const chat = {
     forkFromResponse: "Fork from this response",
     forkFailed: "Couldn't fork chat",
     handOffToAgent: "Hand off to agent",
+    routedTo: "Answered by {{model}}",
     handOffFailed: "Couldn't hand off to agent",
     handOffMessageMissing: "That reply is no longer available. Try again.",
     handOffNoAgents: "No agent workspaces available",
@@ -242,6 +243,7 @@ export const chat = {
     outputTruncated: "Output (truncated)",
     errors: "Errors",
     errorsTruncated: "Errors (truncated)",
+    showAllCharacters: "Show all ({{formattedCount}} characters)",
     results_one: "{{count}} result",
     results_other: "{{count}} results",
     answer: "answer",
@@ -819,6 +821,12 @@ export const chat = {
       preview: "Preview {{name}}",
       closePreview: "Close preview",
     },
+    incomingShare: {
+      nothingToAdd: "Nothing shared can be added to a chat",
+      refused_one: "{{count}} shared file can't be added to a chat",
+      refused_other: "{{count}} shared files can't be added to a chat",
+      readFailed: "Couldn't read what was shared",
+    },
     composer: {
       messagePlaceholder: "Message…",
       addToChatNoSearch: "Add to chat; web search unavailable for this model",
@@ -862,7 +870,6 @@ export const chat = {
       subtitleActiveNoModel: "Realtime voice",
     },
     activity: {
-      inputHeader: "INPUT",
       outputHeader: "OUTPUT",
       outputTruncatedHeader: "OUTPUT (TRUNCATED)",
       errorsHeader: "ERRORS",

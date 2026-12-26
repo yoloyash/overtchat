@@ -28,6 +28,87 @@ function deferred() {
 }
 
 describe("chat queue", () => {
+  it("returns the preview to the queue when another client is generating", async () => {
+    const queue = new ChatMessageQueue();
+    const checked = deferred();
+    const send = vi.fn().mockResolvedValue(undefined);
+    let waiting!: () => void;
+    queue.attach({
+      prepare: async (_signal, _explicit, onWaiting) => {
+        waiting = onWaiting;
+        await checked.promise;
+      },
+      cancel: async () => {},
+      send,
+    });
+    queue.setBusy(false);
+    queue.enqueue(message("one"));
+    queue.enqueue(message("two"));
+    expect(queue.getSnapshot().preview).toEqual(message("one"));
+    waiting();
+    expect(queue.getSnapshot()).toMatchObject({
+      preview: null,
+      messages: [message("one"), message("two")],
+    });
+    expect(send).not.toHaveBeenCalled();
+    checked.resolve();
+    await tick();
+    expect(send.mock.calls).toEqual([[message("one")], [message("two")]]);
+  });
+
+  it("keeps an admitted preview until the reply ends", async () => {
+    const queue = new ChatMessageQueue();
+    const checked = deferred();
+    const replied = deferred();
+    queue.attach({
+      prepare: () => checked.promise,
+      cancel: async () => {},
+      send: () => replied.promise,
+    });
+    queue.setBusy(false);
+    queue.enqueue(message("one"));
+    checked.resolve();
+    await tick();
+    // Sent, and no longer queued, but the chat may not report it yet.
+    expect(queue.getSnapshot()).toMatchObject({
+      preview: message("one"),
+      messages: [],
+    });
+    queue.setBusy(true);
+    queue.enqueue(message("two"));
+    expect(queue.getSnapshot().preview).toEqual(message("one"));
+    replied.resolve();
+    await tick();
+    queue.setBusy(false);
+    expect(queue.getSnapshot().preview).toBeNull();
+  });
+
+  it("keeps the preview when a later draft is removed during its check", async () => {
+    const queue = new ChatMessageQueue();
+    const checked = deferred();
+    const prepare = vi.fn(() => checked.promise);
+    const send = vi.fn().mockResolvedValue(undefined);
+    queue.attach({ prepare, cancel: async () => {}, send });
+    queue.setBusy(false);
+    queue.enqueue(message("one"));
+    queue.enqueue(message("two"));
+    queue.remove("two");
+    expect(queue.getSnapshot()).toMatchObject({
+      preview: message("one"),
+      messages: [message("one")],
+    });
+    expect(prepare).toHaveBeenCalledOnce();
+    queue.enqueue(message("three"));
+    queue.remove("one");
+    expect(queue.getSnapshot()).toMatchObject({
+      preview: null,
+      messages: [message("three")],
+    });
+    checked.resolve();
+    await tick();
+    expect(send.mock.calls).toEqual([[message("three")]]);
+  });
+
   it("holds FIFO messages while busy, preserves payloads, and edits without losing another draft", async () => {
     const queue = new ChatMessageQueue();
     const send = vi.fn().mockResolvedValue(undefined);
@@ -35,6 +116,7 @@ describe("chat queue", () => {
     queue.enqueue(message("one"));
     queue.enqueue(message("two"));
     queue.enqueue(message("delete"));
+    expect(queue.getSnapshot().preview).toBeNull();
     queue.remove("delete");
     queue.edit("one");
     queue.setBusy(false);
@@ -99,6 +181,7 @@ describe("chat queue", () => {
     expect(send).not.toHaveBeenCalled();
     expect(queue.getSnapshot()).toMatchObject({
       paused: true,
+      preview: null,
       messages: [message("one")],
     });
     await queue.sendNow("one");
@@ -149,6 +232,7 @@ describe("chat queue", () => {
     await tick();
     expect(queue.getSnapshot()).toMatchObject({
       paused: true,
+      preview: null,
       messages: [message("one")],
     });
     expect(send).not.toHaveBeenCalled();

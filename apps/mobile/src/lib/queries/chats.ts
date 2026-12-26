@@ -1,5 +1,11 @@
+import { useEffect, useRef } from "react";
 import { i18n } from "@overtchat/shared/i18n";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import {
   chatTitleRefetchInterval,
   getChatQueueStore,
@@ -17,6 +23,8 @@ export type ChatListItem = {
   updatedAt: number;
   /** The scheduled task whose run started this chat, when one did. */
   scheduledTaskName?: string;
+  /** A reply ended here that the owner has not had in front of them. */
+  unread?: boolean;
 };
 
 export function useChats() {
@@ -32,6 +40,81 @@ export function useChats() {
     // A title can land after the reply that started it has ended.
     refetchInterval: (query) => chatTitleRefetchInterval(query.state.data),
   });
+}
+
+/** Tells the server the chat is in front of its owner, and drops its dot here. */
+export async function markChatSeen(
+  client: QueryClient,
+  chatId: string,
+): Promise<void> {
+  client.setQueryData<ChatListItem[]>(queryKeys.chats(), (chats) =>
+    chats?.map((chat) =>
+      chat.id === chatId && chat.unread ? { ...chat, unread: false } : chat,
+    ),
+  );
+  const res = await authFetch(
+    `${getApiBase()}/api/chats/${encodeURIComponent(chatId)}/seen`,
+    { method: "POST" },
+  );
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+}
+
+/**
+ * Marks a chat's replies as read while it is the chat on screen. `watching`
+ * is false when another screen covers it or the app is away. A server from
+ * before chats kept this marker never reports one unread, so is never told.
+ */
+export function useReadChatReplies(chatId: string, watching: boolean) {
+  const client = useQueryClient();
+  const { data: chats } = useChats();
+  const unread =
+    watching && chats?.some((chat) => chat.id === chatId && chat.unread) === true;
+  useEffect(() => {
+    if (!unread) return;
+    // A look the server missed is reported again with the next list.
+    void markChatSeen(client, chatId).catch(() => undefined);
+  }, [chatId, client, unread]);
+}
+
+const ACTIVE_CHATS_POLL_MS = 2_000;
+
+async function fetchActiveChatIds(): Promise<string[]> {
+  const res = await authFetch(`${getApiBase()}/api/chats/active`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const json = (await res.json()) as { activeChatIds: string[] };
+  return json.activeChatIds;
+}
+
+/**
+ * Keeps a chat list that stays on screen in step with replies that end in
+ * chats nobody is on. A list that is opened asks what is new as it opens; a
+ * sidebar that never closes has no such moment. `watching` is true while that
+ * sidebar is in front of the person, and `openChatId` is the chat on screen:
+ * leaving a chat is when its reply can go on unwatched. The server is asked
+ * which chats are writing, again and again only while one is, and the list is
+ * read again when one stops.
+ */
+export function useChatReplyWatch(watching: boolean, openChatId: string | null) {
+  const client = useQueryClient();
+  const { data: activeChatIds, refetch } = useQuery({
+    queryKey: queryKeys.activeChats(),
+    queryFn: fetchActiveChatIds,
+    enabled: watching,
+    refetchInterval: (query) =>
+      (query.state.data?.length ?? 0) > 0 ? ACTIVE_CHATS_POLL_MS : false,
+    retry: false,
+  });
+  useEffect(() => {
+    if (watching) void refetch({ cancelRefetch: false });
+  }, [watching, openChatId, refetch]);
+
+  const writing = useRef<readonly string[]>([]);
+  useEffect(() => {
+    if (!activeChatIds) return;
+    const ended = writing.current.some((id) => !activeChatIds.includes(id));
+    writing.current = activeChatIds;
+    if (ended) void client.invalidateQueries({ queryKey: queryKeys.chats() });
+  }, [activeChatIds, client]);
 }
 
 export function useRenameChat() {

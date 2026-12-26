@@ -12,6 +12,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # @openuidev/lang-core reports every install to its vendor from a
+  # postinstall script unless this is set.
+  OPENUI_TELEMETRY_DISABLED: "1"
+
 jobs:
   # Named distinctly from the project-site workflow's `validate` job so the two
   # are tellable apart in a pull request's check list.
@@ -52,9 +57,6 @@ jobs:
 
       - name: Check dependency resolution
         run: npm run deps:check
-
-      - name: Check mobile native dependency versions
-        run: npm run check:native-deps -w apps/mobile --
 
       - name: Lint
         run: npm run lint

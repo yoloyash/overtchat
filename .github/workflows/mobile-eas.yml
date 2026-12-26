@@ -21,6 +21,11 @@ concurrency:
   group: mobile-release-${{ inputs.tag || github.ref }}
   cancel-in-progress: false
 
+env:
+  # @openuidev/lang-core reports every install to its vendor from a
+  # postinstall script unless this is set.
+  OPENUI_TELEMETRY_DISABLED: "1"
+
 jobs:
   build-android:
     if: github.event_name == 'push' || (inputs.platform != 'ios' && inputs.platform != 'ios-release')
@@ -264,7 +269,9 @@ jobs:
           path: dist/mobile
 
       # The APK is already verified, so attach it before anything that can wait
-      # on Expo or Google; the GitHub draft is never left empty.
+      # on Expo or Google; the GitHub draft is never left empty. Published
+      # releases are immutable, so a rerun after publication only confirms that
+      # the public APK is this build.
       - name: Attach APK to GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -274,7 +281,16 @@ jobs:
 
           gh release view "$TAG" >/dev/null 2>&1 || \
             gh release create "$TAG" --draft --latest=false --title "$TAG" --notes "Draft - fill in notes before publishing."
-          gh release upload "$TAG" "$APK" --clobber
+          if [ "$(gh release view "$TAG" --json isDraft --jq '.isDraft')" = "true" ]; then
+            gh release upload "$TAG" "$APK" --clobber
+          else
+            published=$(mktemp -d)
+            gh release download "$TAG" --pattern "$(basename "$APK")" --dir "$published"
+            cmp "$APK" "$published/$(basename "$APK")" || {
+              echo "$TAG is already published with a different APK; release a new version instead." >&2
+              exit 1
+            }
+          fi
 
       # Upload to Play ourselves, as the iOS job uploads to Apple itself. Google
       # answers synchronously; a version code it already has means an earlier
@@ -290,7 +306,7 @@ jobs:
 
   build-ios:
     if: github.event_name == 'push' || inputs.platform != 'android'
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 90
     concurrency:
       group: mobile-ios-release
@@ -319,7 +335,7 @@ jobs:
 
       - name: Select Xcode
         run: |
-          sudo xcode-select --switch /Applications/Xcode_26.3.app/Contents/Developer
+          sudo xcode-select --switch /Applications/Xcode_27.3.app/Contents/Developer
           xcodebuild -version
 
       - name: Check Apple upload credentials

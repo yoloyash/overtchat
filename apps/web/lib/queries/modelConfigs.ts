@@ -15,7 +15,8 @@ import type {
   ModelUserCredentialWrite,
   PublicModelConfig,
 } from "@/lib/model-config/schema";
-import { CLIENT_HEADER } from "@overtchat/shared";
+import type { ModelRouterInput } from "@/lib/model-config/router";
+import { CLIENT_HEADER, apiError } from "@overtchat/shared";
 import { apiUrl, getApiOrigin } from "@/lib/api-url";
 
 /**
@@ -42,7 +43,8 @@ export function useModelConfigs() {
 export const adminModelConfigsQuery = queryOptions({
   queryKey: modelConfigKeys.adminList(),
   queryFn: async (): Promise<AdminModelConfig[]> => {
-    const r = await fetch(apiUrl("/api/model-configs?admin=1"), {
+    // Routers are listed for this client, which edits them as routers.
+    const r = await fetch(apiUrl("/api/model-configs?admin=1&routers=1"), {
       headers: adminHeaders(),
     });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -122,6 +124,44 @@ export function useUpdateModelConfig() {
     },
     onSuccess: () => invalidateAll(qc),
   });
+}
+
+export function useCreateModelRouter() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: ModelRouterInput) =>
+      saveModelRouter("/api/model-configs/routers", "POST", input),
+    onSuccess: () => invalidateAll(qc),
+  });
+}
+
+export function useUpdateModelRouter() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: ModelRouterInput }) =>
+      saveModelRouter(`/api/model-configs/routers/${id}`, "PUT", input),
+    onSuccess: () => invalidateAll(qc),
+  });
+}
+
+async function saveModelRouter(
+  path: string,
+  method: "POST" | "PUT",
+  input: ModelRouterInput,
+) {
+  const r = await fetch(apiUrl(path), {
+    method,
+    headers: { "Content-Type": "application/json", ...adminHeaders() },
+    body: JSON.stringify(input),
+  });
+  // The server names the model a router cannot use; that is worth showing.
+  if (!r.ok) {
+    throw apiError(
+      r.status,
+      await r.json().catch(() => null),
+      i18n.t("models.router.saveFailed"),
+    );
+  }
 }
 
 export function useDeleteModelConfig() {

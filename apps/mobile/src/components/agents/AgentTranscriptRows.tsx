@@ -502,7 +502,7 @@ export function AgentPlanCard({
     <Card icon="map-outline" title={t("agents.messages.plan")}>
       {!!item.explanation && <AgentText muted>{item.explanation}</AgentText>}
       {item.text ? (
-        <MarkdownBody math={false} text={item.text} />
+        <MarkdownBody math={false} text={item.text} selectable />
       ) : (
         item.steps.map((step, index) => (
           <TaskRow

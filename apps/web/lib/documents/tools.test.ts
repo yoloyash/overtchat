@@ -1,6 +1,6 @@
 import type { UIMessage } from "ai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { DocumentOutput } from "@overtchat/shared";
+import type { DocumentOutput, ReadDocumentOutput } from "@overtchat/shared";
 
 const mocks = vi.hoisted(() => ({
   uploads: new Map<string, { extractedText: string | null; truncated: boolean }>(),
@@ -21,8 +21,8 @@ function settled<T>(value: T | AsyncIterable<T>): T {
   return value as T;
 }
 
-function tools(messages: UIMessage[] = []) {
-  return createDocumentTools({ userId: "user", messages });
+function tools(messages: UIMessage[] = [], chunkTokens?: number) {
+  return createDocumentTools({ userId: "user", messages, chunkTokens });
 }
 
 async function create(
@@ -37,6 +37,35 @@ async function update(
   input: Parameters<NonNullable<ReturnType<typeof tools>["update_document"]["execute"]>>[0],
 ): Promise<DocumentOutput> {
   return settled(await documentTools.update_document.execute!(input, options));
+}
+
+async function read(
+  documentTools: ReturnType<typeof tools>,
+  input: Parameters<NonNullable<ReturnType<typeof tools>["read_document"]["execute"]>>[0],
+): Promise<ReadDocumentOutput> {
+  return settled(await documentTools.read_document.execute!(input, options));
+}
+
+/** What the model is shown for a read, as when history is replayed. */
+async function readText(
+  documentTools: ReturnType<typeof tools>,
+  output: ReadDocumentOutput,
+): Promise<string> {
+  const result = await documentTools.read_document.toModelOutput!({
+    toolCallId: "read",
+    input: { id: output.id },
+    output,
+  });
+  return (result as { value: string }).value;
+}
+
+/** A page long enough that its script is far past what a failed edit shows. */
+function longPage(): string {
+  const styles = Array.from(
+    { length: 1_500 },
+    (_, index) => `.rule-${index} { margin: ${index}px; }`,
+  ).join("\n");
+  return `<style>\n${styles}\n</style>\n<script>\nfunction polyPerim(points) {\n  let total = 0;\n  for (const [a, b] of pairs(points)) total += distance(a, b);\n  return total;\n}\n</script>\n`;
 }
 
 function savedVersion(
@@ -64,10 +93,11 @@ describe("document tools", () => {
     mocks.uploads.clear();
   });
 
-  it("exposes create then update and describes when to use them", () => {
+  it("exposes create, update and read and describes when to use them", () => {
     expect(Object.keys(tools())).toEqual([...DOCUMENT_TOOL_ORDER]);
     expect(DOCUMENT_TOOL_PROMPT).toContain("create_document");
     expect(DOCUMENT_TOOL_PROMPT).toContain("update_document");
+    expect(DOCUMENT_TOOL_PROMPT).toContain("read_document");
   });
 
   it("creates versioned documents with readable, unique ids", async () => {
@@ -206,13 +236,166 @@ describe("document tools", () => {
         ],
       }),
     ).rejects.toThrow(
-      'Edit 2: the find text does not occur in "list". No edits were applied. Copy the text exactly from the latest version:\n- item\n- item\n- last',
+      'Edit 2: the find text does not occur in "list" after the earlier edits of this call. No edits were applied. Copy the find text exactly from the text at that point:\n<content>\n- item\n- item\n- last\n</content>',
+    );
+    await expect(
+      update(documentTools, { id: "list", edits: [{ find: "missing", replace: "x" }] }),
+    ).rejects.toThrow(
+      'Edit 1: the find text does not occur in "list". No edits were applied. Copy the find text exactly from the latest version:\n<content>\n- item\n- item\n- other\n</content>',
     );
     const next = await update(documentTools, {
       id: "list",
       edits: [{ find: "- other", replace: "- final" }],
     });
     expect(next).toMatchObject({ version: 2, content: "- item\n- item\n- final" });
+  });
+
+  it("shows the closest text when an edit misses in a long document", async () => {
+    const documentTools = tools();
+    const content = longPage();
+    await create(documentTools, { title: "Page", type: "html", content });
+    // Remembered with other indentation and one line that was never there.
+    const error = await update(documentTools, {
+      id: "page",
+      edits: [
+        {
+          find: "function polyPerim(points) {\n    let total = 0;\n    let count = 0;\n    for (const [a, b] of pairs(points)) total += distance(a, b);\n    return total;",
+          replace: "function polyPerim() {",
+        },
+      ],
+    }).catch((caught: Error) => caught.message);
+    const [, start, end] = /at characters (\d+) to (\d+):/.exec(String(error))!;
+    expect(error).toContain(
+      `:\n<content>\n${content.slice(Number(start), Number(end))}\n</content>\nCopy the find text exactly from it, or read more of the document with read_document.`,
+    );
+    expect(content.slice(Number(start), Number(end))).toContain(
+      "function polyPerim(points) {\n  let total = 0;\n  for (const [a, b] of pairs(points)) total += distance(a, b);\n  return total;\n}",
+    );
+    expect(error).not.toContain(".rule-0 ");
+    expect(String(error).length).toBeLessThan(1_500);
+    // The offset it names is one read_document accepts.
+    const shown = await read(documentTools, { id: "page", offset: Number(start) });
+    expect(await readText(documentTools, shown)).toContain("function polyPerim(points) {");
+  });
+
+  it("points to read_document when nothing in a long document is close", async () => {
+    const documentTools = tools();
+    await create(documentTools, { title: "Page", type: "html", content: longPage() });
+    await expect(
+      update(documentTools, {
+        id: "page",
+        edits: [{ find: "function h2h(left, right) {", replace: "x" }],
+      }),
+    ).rejects.toThrow(
+      'Edit 1: the find text does not occur in "page". No edits were applied. Read the document with read_document, then copy the find text exactly.',
+    );
+    // A line found all over the document says nothing about where.
+    await create(documentTools, {
+      title: "List",
+      type: "html",
+      content: "<li>entry</li>\n".repeat(400),
+    });
+    await expect(
+      update(documentTools, {
+        id: "list",
+        edits: [{ find: "<li>entry</li>\n<li>another</li>", replace: "x" }],
+      }),
+    ).rejects.toThrow("Read the document with read_document");
+  });
+
+  it("says when a missed edit looks already applied", async () => {
+    const documentTools = tools();
+    await create(documentTools, { title: "Page", type: "html", content: longPage() });
+    const edit = {
+      find: "function polyPerim(points) {\n  let total = 0;",
+      replace: "function polyPerim(points) {\n  let total = 1;",
+    };
+    await update(documentTools, { id: "page", edits: [edit] });
+    await expect(update(documentTools, { id: "page", edits: [edit] })).rejects.toThrow(
+      "The replacement text is already there, so this edit may already be applied. The closest text, at characters",
+    );
+  });
+
+  it("reads the latest version in chunks", async () => {
+    const documentTools = tools([], 1_000);
+    const content = longPage();
+    await create(documentTools, { title: "Page", type: "html", content });
+    const first = await read(documentTools, { id: "Page" });
+    expect(first).toMatchObject({
+      id: "page",
+      title: "Page",
+      version: 1,
+      offset: 0,
+      totalCharacters: content.length,
+      nextOffset: first.end,
+    });
+    expect(first.end).toBeGreaterThan(0);
+    expect(first.end).toBeLessThan(content.length);
+    expect(await readText(documentTools, first)).toBe(
+      `"page", version 1: characters 0 to ${first.end} of ${content.length}.\n<content>\n${content.slice(0, first.end)}\n</content>\nMore text follows. Continue with read_document offset ${first.end}.`,
+    );
+    // A stored read holds the range, not the text.
+    expect(JSON.stringify(first)).not.toContain(".rule-0");
+
+    await update(documentTools, {
+      id: "page",
+      edits: [{ find: "return total;", replace: "return total * 2;" }],
+    });
+    const tail = await read(documentTools, { id: "page", offset: content.length - 40 });
+    expect(tail).toMatchObject({ version: 2, end: content.length + 4 });
+    expect(tail.nextOffset).toBeUndefined();
+    expect(await readText(documentTools, tail)).toContain(
+      "return total * 2;\n}\n</script>\n\n</content>\nEnd of document.",
+    );
+    await expect(read(documentTools, { id: "page", offset: 999_999 })).rejects.toThrow(
+      `Offset 999999 is past the end of "page", which has ${content.length + 4} characters.`,
+    );
+    await expect(read(documentTools, { id: "nope" })).rejects.toThrow(
+      'No document has the id "nope". Documents in this conversation: "page".',
+    );
+  });
+
+  it("replays a read of an earlier version from history", async () => {
+    const documentTools = tools([
+      savedVersion(
+        { id: "notes", title: "Notes", type: "markdown", version: 1, content: "first draft" },
+        "one",
+      ),
+      savedVersion(
+        { id: "notes", title: "Notes", type: "markdown", version: 2, content: "second draft" },
+        "two",
+        "update",
+      ),
+    ]);
+    const earlier: ReadDocumentOutput = {
+      id: "notes",
+      title: "Notes",
+      version: 1,
+      offset: 0,
+      end: 11,
+      totalCharacters: 11,
+    };
+    expect(await readText(documentTools, earlier)).toBe(
+      '"notes", version 1: characters 0 to 11 of 11.\n<content>\nfirst draft\n</content>\nEnd of document.',
+    );
+    expect(await read(documentTools, { id: "notes" })).toMatchObject({ version: 2, end: 12 });
+    expect(
+      await documentTools.read_document.toModelOutput!({
+        toolCallId: "read",
+        input: { id: "notes" },
+        output: { ...earlier, version: 7 },
+      }),
+    ).toEqual({
+      type: "error-text",
+      value: 'Version 7 of "notes" is no longer available.',
+    });
+    expect(
+      await documentTools.read_document.toModelOutput!({
+        toolCallId: "read",
+        input: { id: "notes" },
+        output: { id: "notes" } as never,
+      }),
+    ).toEqual({ type: "error-text", value: "This document read is unavailable." });
   });
 
   it("validates update requests", async () => {
@@ -244,6 +427,59 @@ describe("document tools", () => {
     expect(next).not.toHaveProperty("messageId");
     const created = await create(documentTools, { title: "Plan", type: "markdown", content: "new" });
     expect(created.id).toBe("plan-2");
+  });
+
+  it("saves Markdown documents without web citation anchors", async () => {
+    const documentTools = tools();
+    const created = await create(documentTools, {
+      title: "Report",
+      type: "markdown",
+      content: "Fast.\\ue202turn0search3 Cheap.\ue202turn1search0",
+    });
+    expect(created.content).toBe("Fast. Cheap.");
+
+    // The model still remembers the anchors it wrote.
+    const edited = await update(documentTools, {
+      id: "report",
+      edits: [
+        { find: "Fast.\\ue202turn0search3", replace: "Quick.\\ue202turn0search3" },
+      ],
+    });
+    expect(edited.content).toBe("Quick. Cheap.");
+    const replaced = await update(documentTools, {
+      id: "report",
+      content: "Slow.\ue202turn0search0",
+    });
+    expect(replaced.content).toBe("Slow.");
+    await expect(
+      update(documentTools, {
+        id: "report",
+        edits: [{ find: "\\ue202turn0search0", replace: "" }],
+      }),
+    ).rejects.toThrow(/Edit 1: the find text does not occur/);
+
+    const code = await create(documentTools, {
+      title: "Parser",
+      type: "code",
+      language: "ts",
+      content: 'const marker = "\\ue202turn0search0";',
+    });
+    expect(code.content).toBe('const marker = "\\ue202turn0search0";');
+  });
+
+  it("cleans a version saved with anchors before it is revised", async () => {
+    const saved = {
+      id: "plan",
+      title: "Plan",
+      type: "markdown" as const,
+      version: 1,
+      content: "One.\ue202turn0search0 Two.",
+    };
+    const next = await update(tools([savedVersion(saved, "c1")]), {
+      id: "plan",
+      edits: [{ find: "Two.", replace: "Three." }],
+    });
+    expect(next.content).toBe("One. Three.");
   });
 
   it("applies parallel revisions one after another", async () => {

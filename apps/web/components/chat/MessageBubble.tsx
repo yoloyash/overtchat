@@ -7,6 +7,7 @@ import type { FileUIPart, UIMessage } from "ai";
 import {
   codeExecutionFileIndex,
   openUIStateKey,
+  readMessageRouting,
   type CodeExecutionFile,
   type OpenUIAction,
   type OpenUIFormState,
@@ -66,6 +67,7 @@ import { OpenUICard } from "./OpenUICard";
 import { StatsPopover } from "./StatsPopover";
 import {
   MessageActions,
+  MessageRoutedModel,
   MessageActionButton as ActionButton,
   MessageTime,
 } from "./MessageActions";
@@ -296,6 +298,7 @@ function AssistantBubble({
   stats: MessageStats | null;
 }) {
   const markdownLabels = useMarkdownLabels();
+  const routing = readMessageRouting(message);
   const { t } = useTranslation();
   const text = textOf(message);
   const lookup = useMemo(() => buildSourceLookup(message), [message]);
@@ -456,6 +459,7 @@ function AssistantBubble({
             />
           )}
           {showStats && stats && <StatsPopover stats={stats} />}
+          {routing && <MessageRoutedModel label={routing.modelLabel} />}
           {sentAt !== null && (
             <MessageTime at={sentAt} revealOnHover={pinActions} />
           )}

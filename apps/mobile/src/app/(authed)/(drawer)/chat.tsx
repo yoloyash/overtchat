@@ -58,13 +58,14 @@ import {
 } from "@/components/chat/ChatUsageSheet";
 import { ErrorNotice } from "@/components/ErrorNotice";
 import { VoiceControls } from "@/components/chat/VoiceControls";
+import { ProjectIcon } from "@/components/projects/ProjectIcon";
 import { useMobileVoice } from "@/lib/voice/useMobileVoice";
 import { Composer } from "@/components/chat/Composer";
 import { ChatHeaderMenu } from "@/components/chat/ChatHeaderMenu";
 import { ShareChatModal } from "@/components/chat/ShareChatModal";
 import { useChatActions } from "@/components/chat/useChatActions";
 import type { ChatRowAction } from "@/components/drawer/ChatRowMenu";
-import { useChats, useForkChat } from "@/lib/queries/chats";
+import { useChats, useForkChat, useReadChatReplies } from "@/lib/queries/chats";
 import { MessageList } from "@/components/chat/MessageList";
 import { DocumentViewer } from "@/components/chat/DocumentViewer";
 import { DocumentViewerProvider } from "@/components/chat/DocumentViewerContext";
@@ -84,6 +85,7 @@ import { useChatUsageSummary } from "@/lib/chat/useChatUsageSummary";
 import { imageOptionsFromMetadata, type ImageGenerationOptions } from "@overtchat/shared";
 import { useAttachments, type PickedFile } from "@/lib/chat/useAttachments";
 import { useChatSession } from "@/lib/chat/session";
+import { heldSharedContent, releaseSharedContent } from "@/lib/chat/sharedContent";
 import { useChatQueue } from "@/lib/chat/useChatQueue";
 import { replyLifecycle } from "@/lib/chat/replyLifecycle";
 import { useChatGeneration } from "@/lib/chat/useChatGeneration";
@@ -91,6 +93,7 @@ import { useChatMessages } from "@/lib/queries/chatMessages";
 import { fetchAgentConnections } from "@/lib/queries/agents";
 import { hasSeveralAgentFolders, recentAgentSetups } from "@/lib/agents/setups";
 import { writeAgentDraft } from "@/lib/agents/drafts";
+import { composerColumn } from "@/lib/layout";
 import { useModelConfigs } from "@/lib/queries/modelConfigs";
 import { useOptionalProject } from "@/lib/queries/projects";
 import type { ChatListItem } from "@/lib/queries/chats";
@@ -124,7 +127,9 @@ export default function ChatScreen() {
   const { activeChatId, isNewChat, activeProjectId } = useChatSession();
   const focused = useIsFocused();
   const appState = useSyncExternalStore(subscribeToAppState, () => AppState.currentState);
-  useReadScheduledResults(activeChatId, focused && appState === "active" && !isNewChat);
+  const watching = focused && appState === "active" && !isNewChat;
+  useReadScheduledResults(activeChatId, watching);
+  useReadChatReplies(activeChatId, watching);
   return (
     <ChatGate
       key={activeChatId}
@@ -545,6 +550,16 @@ function ChatSurface({
     dismissError: dismissUploadError,
   } = useAttachments();
 
+  // A new chat opened by sharing from another app starts with what was
+  // shared: the files upload as picked ones do, the text waits in the box.
+  const [sharedText] = useState(() =>
+    isNew ? heldSharedContent(chatId)?.text : undefined,
+  );
+  useEffect(() => {
+    const shared = releaseSharedContent(chatId);
+    if (shared?.files.length) void addFiles(shared.files);
+  }, [chatId, addFiles]);
+
   const onNewChat = useCallback(() => {
     startNewChat();
   }, [startNewChat]);
@@ -640,11 +655,7 @@ function ChatSurface({
                       { backgroundColor: pressed ? colors.muted : "transparent" },
                     ]}
                   >
-                    <Ionicons
-                      name="folder-outline"
-                      size={15}
-                      color={colors.mutedForeground}
-                    />
+                    <ProjectIcon project={project} size="xs" />
                     <Text
                       numberOfLines={1}
                       style={[
@@ -1206,6 +1217,7 @@ function ChatSurface({
             />
           )}
           <Composer
+            initialText={sharedText}
             voiceInstalled={voiceInstalled}
             voiceEligible={voiceEligible}
             voiceAvailable={voiceAvailable}
@@ -1246,6 +1258,42 @@ function ChatSurface({
             onOpenAddSheet={() => {
               Keyboard.dismiss();
               addSheetRef.current?.present();
+            }}
+            commandActions={{
+              searchUnavailableReason: searchAvailable
+                ? undefined
+                : searchUnavailableReason,
+              onToggleSearch: () => setSearchRequested((on) => !on),
+              openuiUnavailableReason: openuiAvailable
+                ? undefined
+                : openuiUnavailableReason,
+              onToggleOpenUI: () => setOpenuiRequested((on) => !on),
+              mcp:
+                mcpServers.length > 0
+                  ? {
+                      unavailableReason: openuiAvailable
+                        ? undefined
+                        : t("chat.composer.unavailable.mcpModel"),
+                      onOpen: () => {
+                        Keyboard.dismiss();
+                        mcpSheetRef.current?.present();
+                      },
+                    }
+                  : undefined,
+              compactUnavailableReason: streaming
+                ? t("chat.composer.unavailable.waitForResponse")
+                : messages.length === 0
+                  ? t("chat.composer.unavailable.startConversationFirst")
+                  : undefined,
+              onNewChat,
+              onSearchChats: () => {
+                Keyboard.dismiss();
+                router.push("/search");
+              },
+              onOpenSettings: () => {
+                Keyboard.dismiss();
+                router.push("/settings");
+              },
             }}
             onRemoveAttachment={removeAttachment}
             onDismissUploadError={dismissUploadError}
@@ -1379,6 +1427,7 @@ const styles = StyleSheet.create({
   emptyTitle: { fontSize: 24, textAlign: "center" },
   emptySub: { fontSize: 14, textAlign: "center" },
   composerWrap: {
+    ...composerColumn,
     paddingHorizontal: 12,
     paddingTop: 8,
     gap: 8,

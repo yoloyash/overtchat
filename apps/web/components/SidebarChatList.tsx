@@ -16,7 +16,7 @@ import {
   PinOff,
   Trash2,
 } from "lucide-react";
-import type { ChatKind } from "@overtchat/shared";
+import type { ChatKind, ProjectColorId } from "@overtchat/shared";
 import { cn } from "@/lib/utils";
 import { groupByDate } from "@/lib/dateGroups";
 import {
@@ -27,6 +27,7 @@ import {
 } from "@/lib/queries/chats";
 import { getErrorMessage } from "@/lib/errors";
 import { useSidebar } from "@/components/sidebar-context";
+import { ProjectIcon } from "@/components/projects/ProjectIcon";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { motionClasses } from "@/lib/motion";
@@ -50,6 +51,9 @@ interface DatedChat extends Chat {
 export interface ProjectOption {
   id: string;
   name: string;
+  /** A symbol's id or an emoji; see `resolveProjectAppearance`. */
+  icon: string | null;
+  color: ProjectColorId | null;
 }
 
 export function SidebarChatList({
@@ -63,7 +67,7 @@ export function SidebarChatList({
   chats: DatedChat[];
   projects: ProjectOption[];
   activeChatIds: ReadonlySet<string>;
-  /** Chats a scheduled task wrote that have not been opened. */
+  /** Chats with a reply or a scheduled result the owner has not seen. */
   unreadChatIds: ReadonlySet<string>;
   emptyMessage?: string;
   pinningSupported: boolean;
@@ -119,7 +123,7 @@ export function SidebarItem({
   projects: ProjectOption[];
   currentProjectId?: string | null;
   generating?: boolean;
-  /** A scheduled task wrote this chat and it has not been opened. */
+  /** A reply or a scheduled result here has not been seen. */
   unread?: boolean;
   pinningSupported: boolean;
 }) {
@@ -276,11 +280,16 @@ export function SidebarItem({
             chat.pinned && generating && "pr-14 max-md:pr-18",
           )}
         >
-          {unread && !generating && (
+          {/* The open chat is being read; its marker clears as soon as it is. */}
+          {unread && !generating && !active && (
             <span
               role="img"
-              aria-label={t("sidebar.chat.newResult")}
-              data-unread-run
+              aria-label={
+                chat.scheduledTaskName
+                  ? t("sidebar.chat.newResult")
+                  : t("sidebar.chat.newReply")
+              }
+              data-unread
               className="mr-1.5 inline-block size-1.5 rounded-full bg-green-600 align-middle dark:bg-green-500"
             />
           )}
@@ -413,6 +422,12 @@ export function SidebarItem({
                                   "text-muted-foreground",
                               )}
                             >
+                              <ProjectIcon
+                                project={p}
+                                className={cn(
+                                  p.id === currentProjectId && "opacity-60",
+                                )}
+                              />
                               <span className="truncate">{p.name}</span>
                             </Menu.Item>
                           ))}

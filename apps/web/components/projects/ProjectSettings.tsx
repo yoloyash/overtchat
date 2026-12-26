@@ -16,7 +16,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "@/components/ui/toast";
-import { ModelBrandIcon } from "@/components/ModelBrandIcon";
+import { ChatModelIcon } from "@/components/ModelBrandIcon";
 import { getErrorMessage } from "@/lib/errors";
 import { motionClasses } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -288,12 +288,7 @@ export function ProjectModelCard({
           <SelectValue>
             {projectDefault ? (
               <>
-                <ModelBrandIcon
-                  iconId={
-                    projectDefault.modelIconId ?? projectDefault.providerIconId
-                  }
-                  className="size-4"
-                />
+                <ChatModelIcon model={projectDefault} className="size-4" />
                 <span className="truncate">{projectDefault.label}</span>
               </>
             ) : (
@@ -321,10 +316,7 @@ export function ProjectModelCard({
           {(models?.length ?? 0) > 0 && <SelectSeparator />}
           {models?.map((model) => (
             <SelectItem key={model.id} value={model.id}>
-              <ModelBrandIcon
-                iconId={model.modelIconId ?? model.providerIconId}
-                className="size-4"
-              />
+              <ChatModelIcon model={model} className="size-4" />
               <span className="truncate">{model.label}</span>
             </SelectItem>
           ))}

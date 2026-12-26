@@ -15,6 +15,7 @@ import type {
   AgentUsageSnapshot,
 } from "@overtchat/agent-bridge";
 import {
+  AGENT_SESSION_STATE_EVENT,
   isAgentRuntimeEnvelope,
   isAgentSessionSync,
   isAgentHistoryPage,
@@ -98,9 +99,9 @@ async function fetchAgentSession(
   current?: AgentSessionReplica,
 ): Promise<AgentSessionReplica> {
   const after = current?.cursor
-    ? `?after=${encodeURIComponent(formatAgentRuntimeCursor(current.cursor))}`
+    ? `&after=${encodeURIComponent(formatAgentRuntimeCursor(current.cursor))}`
     : "";
-  const response = await fetch(apiUrl(`/api/agent-sessions/${id}${after}`), {
+  const response = await fetch(apiUrl(`/api/agent-sessions/${id}?state=1${after}`), {
     cache: "no-store",
   });
   if (!response.ok) throw await responseError(response);
@@ -128,7 +129,13 @@ async function fetchAgentSession(
     ...(data.snapshot ? { snapshot: data.snapshot } : {}),
     ...(sync ? { sync } : {}),
   };
-  return replicaFromOpenResult(result, current);
+  try {
+    return replicaFromOpenResult(result, current);
+  } catch (error) {
+    // The same cursor would be answered with the same events again.
+    if (!current?.cursor || !sync || sync.reset) throw error;
+    return fetchAgentSession(id);
+  }
 }
 
 export function useAgentSession(id: string) {
@@ -281,7 +288,7 @@ export function useAgentSession(id: string) {
       if (stopped) return;
       closeEvents();
       const cursor = replicaRef.current?.cursor;
-      const params = new URLSearchParams({ sync: "1" });
+      const params = new URLSearchParams({ sync: "1", state: "1" });
       if (cursor) {
         params.set("after", formatAgentRuntimeCursor(cursor));
       }
@@ -348,7 +355,10 @@ export function useAgentSession(id: string) {
         }
         if (update.type === "duplicate") return;
         commit(update.replica);
-        if (envelope.type === "snapshot") {
+        if (
+          envelope.type === "snapshot" ||
+          envelope.data.type === AGENT_SESSION_STATE_EVENT
+        ) {
           void queryClient.invalidateQueries({
             queryKey: agentConnectionKeys.list(),
           });

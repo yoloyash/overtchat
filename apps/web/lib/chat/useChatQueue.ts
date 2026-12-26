@@ -12,7 +12,20 @@ import {
   type ChatGenerationCoordinator,
   type QueuedChatMessage,
 } from "@overtchat/shared";
+import type { UIMessage } from "ai";
 import { getApiOrigin } from "@/lib/api-url";
+
+/**
+ * A queued draft as the user message the chat sends. It keeps the draft's id,
+ * so a draft the transcript already shows becomes the sent message in place.
+ */
+export function queuedUserMessage(message: QueuedChatMessage): UIMessage {
+  return {
+    id: message.id,
+    role: "user",
+    parts: [...message.files, { type: "text", text: message.text }],
+  };
+}
 
 export function useChatQueue({
   chatId,
@@ -27,7 +40,7 @@ export function useChatQueue({
   temporary?: boolean;
   status: string;
   sendMessage: (
-    message: { text: string; files: QueuedChatMessage["files"] },
+    message: UIMessage,
     options: { body: Record<string, unknown> },
   ) => Promise<void>;
   generation: ChatGenerationCoordinator;
@@ -56,10 +69,7 @@ export function useChatQueue({
       prepare: generation.prepare,
       cancel: generation.cancel,
       send: (message) =>
-        latest.current(
-          { text: message.text, files: message.files },
-          { body: message.body },
-        ),
+        latest.current(queuedUserMessage(message), { body: message.body }),
     });
     return () => {
       detach();

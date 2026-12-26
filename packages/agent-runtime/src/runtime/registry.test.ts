@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { AgentProviderId } from "@overtchat/agent-bridge";
+import {
+  AGENT_TRANSCRIPT_ROW_CHARACTERS,
+  type AgentProviderId,
+} from "@overtchat/agent-bridge";
 import type { AgentRuntimeEvent } from "@overtchat/agent-runtime/providers/types";
 
 const mocks = vi.hoisted(() => ({
@@ -579,6 +582,14 @@ describe("agent runtime", () => {
         data: expect.objectContaining({ messages: [] }),
       }),
     );
+    // Replaced rows are never published as a change of state alone.
+    expect(
+      events.filter(
+        (event) =>
+          Reflect.get(event as object, "type") === "snapshot" &&
+          Reflect.get(event as object, "rows") === undefined,
+      ),
+    ).toHaveLength(1);
     await registry.stopAll();
   });
 
@@ -1101,6 +1112,211 @@ describe("agent runtime", () => {
           : null,
       ),
     ).toEqual(["assistant", "toolResult", "custom", "assistant"]);
+    await registry.stopAll();
+  });
+
+  it("keeps a tool result's image out of the transcript, the events and the snapshot", async () => {
+    const bytes = "QUJD".repeat(4_096);
+    mocks.getMessages.mockResolvedValueOnce({
+      messages: [
+        {
+          id: "asked",
+          role: "user",
+          content: [
+            { type: "text", text: "What is on screen?" },
+            { type: "image", mimeType: "image/png", data: bytes },
+          ],
+        },
+        {
+          role: "toolResult",
+          toolCallId: "call-1",
+          toolName: "read",
+          content: [
+            { type: "text", text: "Read screen.png" },
+            { type: "image", mimeType: "image/png", data: bytes },
+          ],
+          timestamp: 1,
+        },
+      ],
+    });
+    const registry = new AgentRuntimeRegistry({
+      resolveImages: async () => [],
+    });
+    const runtime = await registry.getOrStart({
+      connectionId: "connection",
+      workspaceId: "workspace",
+      provider: "pi",
+      target: { transport: "local" },
+      executable: "pi",
+      cwd: "/workspace",
+      sessionId: "session",
+      providerSessionId: "provider-session",
+      providerSessionPath: "/sessions/provider-session.jsonl",
+      launchConfig: {},
+    });
+    const published: unknown[] = [];
+    runtime.observe((envelope) => published.push(envelope));
+
+    mocks.eventSubscriber?.({
+      type: "tool_execution_end",
+      toolCallId: "call-2",
+      toolName: "Read",
+      result: {
+        content: [
+          {
+            type: "image",
+            source: { type: "base64", media_type: "image/jpeg", data: bytes },
+          },
+        ],
+      },
+    });
+
+    const results = runtime
+      .snapshot()
+      .messages.filter(
+        (message) =>
+          message &&
+          typeof message === "object" &&
+          Reflect.get(message, "role") === "toolResult",
+      );
+    expect(results).toEqual([
+      expect.objectContaining({
+        toolCallId: "call-1",
+        content: [
+          { type: "text", text: "Read screen.png" },
+          { type: "image", mimeType: "image/png" },
+        ],
+      }),
+      expect.objectContaining({
+        toolCallId: "call-2",
+        content: [{ type: "image", mimeType: "image/jpeg" }],
+      }),
+    ]);
+    expect(JSON.stringify(results)).not.toContain(bytes);
+    expect(JSON.stringify(published)).not.toContain(bytes);
+    // What a person attached is theirs to see again.
+    expect(JSON.stringify(runtime.snapshot().messages[0])).toContain(bytes);
+    await registry.stopAll();
+  });
+
+  it("publishes a settled turn and a new title as state whose rows are unchanged", async () => {
+    mocks.getState.mockResolvedValue({
+      isStreaming: false,
+      sessionId: "provider-session",
+      sessionFile: "/sessions/provider-session.jsonl",
+    });
+    mocks.getMessages.mockResolvedValue({
+      messages: [{ id: "asked", role: "user", content: "Hello" }],
+    });
+    const registry = new AgentRuntimeRegistry({
+      resolveImages: async () => [],
+    });
+    const runtime = await registry.getOrStart({
+      connectionId: "connection",
+      workspaceId: "workspace",
+      provider: "codex",
+      target: { transport: "local" },
+      executable: "codex",
+      cwd: "/workspace",
+      sessionId: "session",
+      providerSessionId: "provider-session",
+      providerSessionPath: "/sessions/provider-session.jsonl",
+      launchConfig: {},
+    });
+    const snapshots: Array<{ rows?: string; data: { status: string; state: Record<string, unknown> } }> = [];
+    runtime.observe((envelope) => {
+      if (envelope.type === "snapshot") snapshots.push(envelope);
+    });
+
+    mocks.eventSubscriber?.({ type: "agent_start" });
+    mocks.eventSubscriber?.({
+      type: "message_end",
+      message: { id: "reply", role: "assistant", content: [{ type: "text", text: "Hi" }] },
+    });
+    mocks.eventSubscriber?.({ type: "agent_end" });
+    await vi.waitFor(() => expect(snapshots).toHaveLength(1));
+    expect(snapshots[0]).toMatchObject({ rows: "unchanged", data: { status: "idle" } });
+    // The snapshot still holds the rows, for a reader that takes it whole.
+    expect(runtime.snapshot().messages).toHaveLength(2);
+    expect(Reflect.get(snapshots[0]!.data, "messages")).toHaveLength(2);
+
+    mocks.eventSubscriber?.({ type: "session_info_update", title: "Greeting" });
+    expect(snapshots).toHaveLength(2);
+    expect(snapshots[1]).toMatchObject({
+      rows: "unchanged",
+      data: { state: { sessionName: "Greeting" } },
+    });
+
+    await registry.stopAll();
+    // The exit is a whole snapshot.
+    expect(snapshots.at(-1)).toMatchObject({ data: { status: "exited" } });
+    expect(snapshots.at(-1)!.rows).toBeUndefined();
+  });
+
+  it("limits a finished row's text and leaves a streaming reply as the provider sent it", async () => {
+    const limit = AGENT_TRANSCRIPT_ROW_CHARACTERS;
+    const huge = "x".repeat(limit * 3);
+    mocks.getMessages.mockResolvedValueOnce({
+      messages: [
+        { id: "asked", role: "user", content: huge },
+        {
+          role: "toolResult",
+          toolCallId: "call-1",
+          toolName: "bash",
+          content: [{ type: "text", text: huge }],
+          timestamp: 1,
+        },
+      ],
+    });
+    const registry = new AgentRuntimeRegistry({
+      resolveImages: async () => [],
+    });
+    const runtime = await registry.getOrStart({
+      connectionId: "connection",
+      workspaceId: "workspace",
+      provider: "pi",
+      target: { transport: "local" },
+      executable: "pi",
+      cwd: "/workspace",
+      sessionId: "session",
+      providerSessionId: "provider-session",
+      providerSessionPath: "/sessions/provider-session.jsonl",
+      launchConfig: {},
+    });
+    const text = (id: string) => {
+      const row = runtime
+        .snapshot()
+        .messages.find(
+          (message) =>
+            message &&
+            typeof message === "object" &&
+            (Reflect.get(message, "id") === id ||
+              Reflect.get(message, "toolCallId") === id),
+        ) as { content: string | Array<{ text: string }> };
+      return typeof row.content === "string" ? row.content : row.content[0]!.text;
+    };
+    // History: the person's message whole, the tool output within the limit.
+    expect(text("asked")).toBe(huge);
+    expect(text("call-1").length).toBeLessThanOrEqual(limit);
+    expect(text("call-1")).toMatch(/\n… \[\d+ characters truncated\]$/);
+
+    mocks.eventSubscriber?.({
+      type: "tool_execution_end",
+      toolCallId: "call-2",
+      toolName: "bash",
+      result: { content: [{ type: "text", text: huge }] },
+    });
+    expect(text("call-2").length).toBeLessThanOrEqual(limit);
+
+    const reply = {
+      id: "reply",
+      role: "assistant",
+      content: [{ type: "text", text: huge }],
+    };
+    mocks.eventSubscriber?.({ type: "message_update", message: reply });
+    expect(text("reply")).toBe(huge);
+    mocks.eventSubscriber?.({ type: "message_end", message: reply });
+    expect(text("reply").length).toBeLessThanOrEqual(limit);
     await registry.stopAll();
   });
 

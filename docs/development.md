@@ -63,6 +63,26 @@ fails if it changes; `npm ci` alone does not detect all dependency-flag drift.
 Run `npm ci`, `npm run deps:check`, and the affected workspace checks after
 regeneration.
 
+When a workspace raises a version range, npm can keep the old copy at the root
+and nest the new one under that workspace, so both versions end up installed.
+Try `npm update <package>` first; `npm dedupe` fails with `ERESOLVE` in this
+repository. If the update fails or still leaves two copies, start again from the
+lockfile on `main`. Delete the root `node_modules/<package>` entry, and the
+entries nested under it, for each package you are updating. Then rerun the
+install command: `npm install <package>@<version> -w <workspace>`, or
+`npx expo install` from `apps/mobile`. npm resolves those packages again and
+writes every entry itself. Delete only entries the install resolves again: the
+packages it installs and their dependencies. `npm run deps:lockfile` does not
+add a deleted entry back, so any other package you delete disappears from the
+lockfile. Confirm a single version with `npm ls <package>`, and check that a
+second `npm run deps:lockfile` changes nothing.
+
+`@openuidev/lang-core` reports each install to its vendor from a postinstall
+script: a hash of the Git origin plus OS, Node.js and npm versions. The
+Dockerfile and the CI workflows set `OPENUI_TELEMETRY_DISABLED=1` to stop it.
+Set that variable or `DO_NOT_TRACK=1` in your shell to do the same for local
+installs; a workflow that adds an `npm ci` step needs it too.
+
 Keep Better Auth and its Expo package aligned across web and mobile, including
 the pinned `auth` CLI in the web workspace. Web/mobile Vitest and the web
 `@vitest/ui` package are pinned to the same patch: Better Auth's optional Vitest
@@ -83,6 +103,12 @@ version. Validate changes with:
 npm run test -w apps/web -- lib/chat/markdown-math.test.tsx
 E2E_PORT=4791 npm run test:e2e -w apps/web -- math.spec.ts mermaid.spec.ts
 ```
+
+A root npm override keeps `cross-spawn` on `^7.1.2`. `@opencode-ai/sdk` pins
+7.0.6 exactly, which has Windows command and argument injection advisories
+fixed in 7.1; every other dependent's range already allows 7.1. Remove the
+override once `@opencode-ai/sdk` allows a patched version. Don't raise it to 8:
+that release is an ES module with a different API, and the dependents use 7.
 
 ### Authentication upgrade validation
 
@@ -966,6 +992,32 @@ agent changes, also check session creation/resume, switching between web and
 mobile, approvals and questions, and that a streaming transcript follows new
 output at the bottom, holds still once scrolled up, and loads older history at
 the top.
+
+### Sharing into the mobile app
+
+Android offers OvertChat in the share sheet through `expo-sharing`; a change
+to its MIME types in `apps/mobile/app.json` or to
+`apps/mobile/plugins/withAndroidShareIntents.js` needs a new native build.
+
+```sh
+npm run test -w apps/mobile -- src/lib/chat/sharedContent.test.ts src/lib/chat/useSharedContent.test.tsx src/androidShareIntentsPlugin.test.ts
+adb shell am start -a android.intent.action.SEND -t text/plain \
+  --es android.intent.extra.TEXT "https://example.com" -p com.overtchat.mobile
+```
+
+`adb` can send text this way, but not a file the app may read: share files
+from the device's share sheet.
+
+On Android, share one photo and several photos from the gallery, a PDF and a
+`.txt` file from the files app, a link from the browser, text from a notes
+app, and a photo with a caption. Each opens a new chat with the files
+uploading and the text in the message box, and sends nothing. Repeat with the app closed, open on a chat,
+open on a settings screen, and signed out, where the chat opens after sign-in.
+A video or a HEIC photo is left out with a toast.
+
+After a share that started the app, send it to the background, end its process
+(`adb shell am kill com.overtchat.mobile`) and reopen it from the launcher and
+from Recents: the share must not open again.
 
 ### Mobile realtime voice
 

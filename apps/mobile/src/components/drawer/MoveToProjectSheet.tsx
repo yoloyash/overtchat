@@ -10,6 +10,7 @@ import { SheetBackdrop, SheetHandle } from "@/components/ui/SheetChrome";
 import { forwardRef, useCallback } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ProjectIcon } from "@/components/projects/ProjectIcon";
 import type { ProjectListItem } from "@/lib/queries/projects";
 import { useTheme } from "@/lib/theme";
 
@@ -99,7 +100,7 @@ export const MoveToProjectSheet = forwardRef<
             <Row
               key={p.id}
               label={p.name}
-              icon="folder-outline"
+              project={p}
               selected={currentProjectId === p.id}
               onPress={() => pick(p.id)}
             />
@@ -110,17 +111,21 @@ export const MoveToProjectSheet = forwardRef<
   );
 });
 
+/** A destination: no project, drawn with `icon`, or a project with its own. */
 function Row({
   label,
   icon,
+  project,
   selected,
   onPress,
 }: {
   label: string;
-  icon: keyof typeof Ionicons.glyphMap;
   selected: boolean;
   onPress: () => void;
-}) {
+} & (
+  | { icon: keyof typeof Ionicons.glyphMap; project?: undefined }
+  | { icon?: undefined; project: ProjectListItem }
+)) {
   const { colors, radii, fonts } = useTheme();
   return (
     <Pressable
@@ -137,7 +142,11 @@ function Row({
         },
       ]}
     >
-      <Ionicons name={icon} size={18} color={colors.mutedForeground} />
+      {project ? (
+        <ProjectIcon project={project} />
+      ) : (
+        <Ionicons name={icon} size={18} color={colors.mutedForeground} />
+      )}
       <Text
         numberOfLines={1}
         style={[

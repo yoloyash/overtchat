@@ -16,15 +16,16 @@
 
 services:
   app:
-    image: ghcr.io/yoloyash/overtchat-app:${APP_VERSION:-0.39.0}
+    image: ghcr.io/yoloyash/overtchat-app:${APP_VERSION:-0.40.0}
     restart: always
     # For Podman automatic updates, use the :latest tag and uncomment these
     # lines; see docs/deploy.md#minimal-compose-updates.
     # labels:
     #   io.containers.autoupdate: registry
     ports:
-      # Loopback only; put your reverse proxy in front. Use "4718:4717" to
-      # listen on every interface instead.
+      # Loopback only; put your reverse proxy in front (for a certificate you
+      # already have, see docs/deploy.md#use-your-own-certificate). Use
+      # "4718:4717" to listen on every interface instead.
       - "127.0.0.1:4718:4717"
     environment:
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET in .env}

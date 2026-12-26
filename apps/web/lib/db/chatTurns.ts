@@ -381,6 +381,8 @@ export function completeChatStream({
       .set({
         activeStreamId: null,
         ...(assistantMessage ? { updatedAt: new Date() } : {}),
+        // A reply the owner stopped by hand is one they were watching.
+        ...(status !== "aborted" ? { lastReplyAt: new Date() } : {}),
       })
       .where(and(eq(chats.id, chatId), eq(chats.activeStreamId, streamId)))
       .run();

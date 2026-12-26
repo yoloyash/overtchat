@@ -8,6 +8,11 @@ import { agentPromptImageSchema, agentUsageUpdateSchema } from "./agents";
 import { agentProviderMetadata } from "./catalog";
 import { applyAgentTurnDelta, isAgentTurnDelta } from "./message-delta";
 import {
+  AGENT_SESSION_STATE_EVENT,
+  applyAgentSessionState,
+  isAgentSessionStateEvent,
+} from "./session-state";
+import {
   AGENT_TURN_CHANGES_EVENT,
   agentTurnChangesOf,
   agentTurnChangesRow,
@@ -470,6 +475,11 @@ export function applyAgentRuntimeEnvelope(
   if (event.type === "usage_update") {
     const stats = applyAgentRuntimeUsageEvent(current.stats, event);
     return stats === current.stats ? current : { ...current, stats };
+  }
+  if (event.type === AGENT_SESSION_STATE_EVENT) {
+    return isAgentSessionStateEvent(event)
+      ? applyAgentSessionState(current, event)
+      : current;
   }
 
   if (event.type === "agent_start" || event.type === "turn_start") {

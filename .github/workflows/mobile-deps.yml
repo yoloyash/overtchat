@@ -1,0 +1,57 @@
+name: Mobile native dependencies
+
+# `expo install --check` compares the installed Expo packages with Expo's live
+# list of recommended versions for the SDK, so it starts failing whenever Expo
+# publishes a patch release. Run it only when a change can affect those
+# versions; the mobile release workflow also runs it before every build.
+on:
+  push:
+    branches: [main, dev]
+    paths:
+      - ".github/workflows/mobile-deps.yml"
+      - "apps/mobile/package.json"
+      - "package.json"
+      - "package-lock.json"
+  pull_request:
+    paths:
+      - ".github/workflows/mobile-deps.yml"
+      - "apps/mobile/package.json"
+      - "package.json"
+      - "package-lock.json"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # @openuidev/lang-core reports every install to its vendor from a
+  # postinstall script unless this is set.
+  OPENUI_TELEMETRY_DISABLED: "1"
+
+jobs:
+  native-deps:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22.x
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Use pinned npm
+        run: npm install --global npm@10.9.8
+
+      - run: npm ci
+
+      - name: Check mobile native dependency versions
+        run: npm run check:native-deps -w apps/mobile --

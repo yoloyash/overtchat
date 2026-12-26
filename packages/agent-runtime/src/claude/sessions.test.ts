@@ -108,6 +108,59 @@ describe("Claude target session storage", () => {
     ).toContainEqual(expect.objectContaining({ name: "Repair session" }));
   });
 
+  it("replays a tool's images by type, without their bytes", async () => {
+    configureLocalTestProcessSpawner();
+    const root = await mkdtemp(join(tmpdir(), "overtchat-claude-"));
+    temporaryDirectories.push(root);
+    const sessionPath = join(root, "session.jsonl");
+    const bytes = "QUJD".repeat(4_096);
+    const image = (media_type: string) => ({
+      type: "image",
+      source: { type: "base64", media_type, data: bytes },
+    });
+    const entry = (uuid: string, role: string, content: unknown) =>
+      JSON.stringify({
+        type: role, uuid, timestamp: "2026-01-01T00:00:00.000Z",
+        message: { role, content },
+      });
+    await writeFile(
+      sessionPath,
+      [
+        entry("user-1", "user", "Look at both screens"),
+        entry("assistant-1", "assistant", [
+          { type: "tool_use", id: "tool-1", name: "Read", input: { file_path: "one.png" } },
+          { type: "tool_use", id: "tool-2", name: "Read", input: { file_path: "two.jpg" } },
+        ]),
+        entry("result-1", "user", [
+          { type: "tool_result", tool_use_id: "tool-1", content: [image("image/png")] },
+          {
+            type: "tool_result",
+            tool_use_id: "tool-2",
+            content: [{ type: "text", text: "Screen two" }, image("image/jpeg")],
+          },
+        ]),
+      ].join("\n") + "\n",
+    );
+
+    const messages = await readClaudeSessionMessages({ transport: "local" }, sessionPath);
+    expect(messages.slice(2)).toEqual([
+      expect.objectContaining({
+        role: "toolResult",
+        toolCallId: "tool-1",
+        content: [{ type: "image", mimeType: "image/png" }],
+      }),
+      expect.objectContaining({
+        role: "toolResult",
+        toolCallId: "tool-2",
+        content: [
+          { type: "text", text: "Screen two" },
+          { type: "image", mimeType: "image/jpeg" },
+        ],
+      }),
+    ]);
+    expect(JSON.stringify(messages)).not.toContain(bytes.slice(0, 64));
+  });
+
   it("replays compactions as dividers without Claude's bookkeeping turns", async () => {
     configureLocalTestProcessSpawner();
     const root = await mkdtemp(join(tmpdir(), "overtchat-claude-"));

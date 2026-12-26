@@ -35,14 +35,16 @@ import {
   isCalendarToolPart,
   isCodeExecutionPart,
   isGmailToolPart,
-  isReadFilePart,
+  isReadStepPart,
   isScheduledTaskToolPart,
   isSearchFilesPart,
   isToolSettled,
   isViewSkillToolPart,
+  mcpToolFailed,
   parseMcpToolName,
   readFileRangeLabel,
-  type ReadFilePart,
+  readStepName,
+  type ReadStepPart,
   scheduledTaskActivityLabel,
   type ScheduledTaskToolPart,
   type SearchFilesPart,
@@ -64,6 +66,7 @@ import { useTheme } from "@/lib/theme";
 import { CalendarLogo } from "../CalendarLogo";
 import { GmailLogo } from "../GmailLogo";
 import { CodeBlock } from "./CodeBlock";
+import { McpToolSheet } from "./McpToolSheet";
 import { CodeExecutionFiles } from "./CodeExecutionFiles";
 import { MarkdownBody } from "./MarkdownBody";
 
@@ -71,7 +74,7 @@ type ReasoningPart = { type: "reasoning"; text: string; state?: string };
 export type ActivityPart =
   | WebSearchPart
   | FetchUrlPart
-  | ReadFilePart
+  | ReadStepPart
   | SearchFilesPart
   | CodeExecutionPart
   | GmailToolPart
@@ -93,8 +96,8 @@ function isReasoning(p: ActivityPart): p is ReasoningPart {
 function isMcpTool(p: ActivityPart): p is DynamicToolUIPart {
   return p.type === "dynamic-tool" && parseMcpToolName(p.toolName) !== null;
 }
-function isFileTool(p: ActivityPart): p is ReadFilePart | SearchFilesPart {
-  return isReadFilePart(p) || isSearchFilesPart(p);
+function isFileTool(p: ActivityPart): p is ReadStepPart | SearchFilesPart {
+  return isReadStepPart(p) || isSearchFilesPart(p);
 }
 function isTool(
   p: ActivityPart,
@@ -110,6 +113,10 @@ function isTool(
     isScheduledTaskToolPart(p) ||
     isMcpTool(p)
   );
+}
+/** A tool call that errored, or an MCP result its server marked as an error. */
+function toolFailed(p: Exclude<ActivityPart, ReasoningPart>): boolean {
+  return p.state === "output-error" || (isMcpTool(p) && mcpToolFailed(p));
 }
 
 /**
@@ -185,7 +192,7 @@ function ChainOfThoughtView({
               ? "scheduled"
               : "web"
     : null;
-  const lastToolFailed = lastTool?.state === "output-error";
+  const lastToolFailed = lastTool !== undefined && toolFailed(lastTool);
   const last = parts[parts.length - 1];
   const label = active ? activeLabel(last, t) : settledLabel(parts, duration, t);
 
@@ -368,13 +375,13 @@ function StepView({
   expandByDefault: boolean;
 }) {
   const icon: RailIcon =
-    isTool(part) && part.state === "output-error"
+    isTool(part) && toolFailed(part)
       ? "failed"
       : isWebSearch(part)
         ? "search"
         : isFetchUrl(part)
           ? "globe"
-          : isReadFilePart(part)
+          : isReadStepPart(part)
             ? "file"
             : isSearchFilesPart(part)
               ? "file-search"
@@ -398,7 +405,7 @@ function StepView({
           <SearchStep part={part} />
         ) : isFetchUrl(part) ? (
           <FetchStep part={part} />
-        ) : isReadFilePart(part) ? (
+        ) : isReadStepPart(part) ? (
           <ReadFileStep part={part} />
         ) : isSearchFilesPart(part) ? (
           <SearchFilesStep part={part} />
@@ -492,27 +499,33 @@ function Rail({ icon, isLast }: { icon: RailIcon; isLast: boolean }) {
   );
 }
 
+/** An MCP call: one line; a tap opens what was sent and what came back. */
 function McpStep({ part }: { part: DynamicToolUIPart }) {
   const { colors, fonts } = useTheme();
   const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
   const parsed = parseMcpToolName(part.toolName);
-  const title = part.title ?? parsed?.toolName ?? part.toolName;
-  const server = parsed?.serverName ?? "MCP";
+  const name = `${parsed?.serverName ?? "MCP"} · ${part.title ?? parsed?.toolName ?? part.toolName}`;
   const running = !["output-available", "output-error", "output-denied"].includes(
     part.state,
   );
 
   return (
     <View style={styles.searchStep}>
-      <View style={styles.searchHeader}>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => setOpen(true)}
+        hitSlop={6}
+        style={({ pressed }) => [styles.thoughtHeader, { opacity: pressed ? 0.7 : 1 }]}
+      >
         <Text
           numberOfLines={1}
           style={[
-            styles.stepTitle,
+            styles.mcpTitle,
             { color: colors.foreground, fontFamily: fonts.sansMedium },
           ]}
         >
-          {server} · {title}
+          {name}
         </Text>
         <Text
           style={[
@@ -520,9 +533,14 @@ function McpStep({ part }: { part: DynamicToolUIPart }) {
             { color: colors.mutedForeground, fontFamily: fonts.sansRegular },
           ]}
         >
-          {running ? t("chat.activity.running") : part.state === "output-error" ? t("chat.activity.failed") : t("chat.activity.done")}
+          {running
+            ? t("chat.activity.running")
+            : mcpToolFailed(part)
+              ? t("chat.activity.failed")
+              : t("chat.activity.done")}
         </Text>
-      </View>
+        <Feather name="chevron-right" size={13} color={colors.mutedForeground} />
+      </Pressable>
       {part.state === "output-error" ? (
         <Text
           style={[
@@ -532,12 +550,8 @@ function McpStep({ part }: { part: DynamicToolUIPart }) {
         >
           {part.errorText}
         </Text>
-      ) : (
-        <ToolValue label={t("chat.mobile.activity.inputHeader")} value={part.input} />
-      )}
-      {part.state === "output-available" ? (
-        <ToolValue label={t("chat.mobile.activity.outputHeader")} value={part.output} />
       ) : null}
+      <McpToolSheet part={part} title={name} visible={open} onClose={() => setOpen(false)} />
     </View>
   );
 }
@@ -1323,7 +1337,7 @@ function SkillStep({ part }: { part: ViewSkillToolPart }) {
   );
 }
 
-function ReadFileStep({ part }: { part: ReadFilePart }) {
+function ReadFileStep({ part }: { part: ReadStepPart }) {
   const { colors, fonts } = useTheme();
   const { t } = useTranslation();
   const output = part.output;
@@ -1337,7 +1351,7 @@ function ReadFileStep({ part }: { part: ReadFilePart }) {
             { color: colors.foreground, fontFamily: fonts.sansMedium },
           ]}
         >
-          {output?.file ?? part.input?.file ?? t("chat.activity.fileFallback")}
+          {readStepName(part) ?? t("chat.activity.fileFallback")}
         </Text>
         <Text
           style={[
@@ -1505,8 +1519,8 @@ function activeLabel(last: ActivityPart | undefined, t: TFunction): string {
       ? t("chat.activity.readingDomain", { domain: cleanDomain(url) })
       : t("chat.activity.readingPage");
   }
-  if (isReadFilePart(last)) {
-    const file = last.input?.file;
+  if (isReadStepPart(last)) {
+    const file = readStepName(last);
     return file
       ? t("chat.activity.readingNamedFile", { file })
       : t("chat.activity.readingFile");
@@ -1556,10 +1570,10 @@ function settledLabel(
     }
     return t("chat.activity.pageFetchIncomplete");
   }
-  if (lastTool && isReadFilePart(lastTool)) {
+  if (lastTool && isReadStepPart(lastTool)) {
     if (lastTool.state === "output-error") return t("chat.activity.fileReadFailed");
     if (lastTool.state === "output-available") {
-      const file = lastTool.output?.file ?? lastTool.input?.file;
+      const file = readStepName(lastTool);
       return file
         ? t("chat.activity.readNamedFile", { file })
         : t("chat.activity.readFile");
@@ -1599,7 +1613,7 @@ function settledLabel(
   if (lastTool && isMcpTool(lastTool)) {
     const parsed = parseMcpToolName(lastTool.toolName);
     const label = parsed ? `${parsed.serverName} · ${parsed.toolName}` : null;
-    if (lastTool.state === "output-error") {
+    if (mcpToolFailed(lastTool)) {
       return label
         ? t("chat.activity.mcpNamedFailed", { label })
         : t("chat.activity.mcpToolFailed");
@@ -1669,6 +1683,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   stepTitle: { flexShrink: 1, fontSize: 13 },
+  mcpTitle: { flex: 1, minWidth: 0, fontSize: 13 },
   metaText: { fontSize: 12 },
   errorText: { fontSize: 12 },
   gmailSender: { width: "32%", flexShrink: 0, fontSize: 13 },

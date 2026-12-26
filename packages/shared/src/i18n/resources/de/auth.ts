@@ -18,6 +18,7 @@ export const auth = {
     submit: "Anmelden",
     submitting: "Wird angemeldet…",
     failed: "Anmeldung fehlgeschlagen",
+    failedWithStatus: "Anmeldung fehlgeschlagen ({{status}})",
     or: "oder",
     ssoContinue: "Weiter mit {{provider}}",
     ssoWaiting: "Warten auf {{provider}}…",
@@ -38,7 +39,7 @@ export const auth = {
       "Verwende den Code aus deinem Installationsprogramm, führe overtchat status auf dem Server aus oder prüfe die Protokolle des App-Containers.",
     passwordHint: "Mindestens 8 Zeichen.",
     submit: "Konto erstellen",
-    failed: "Registrierung fehlgeschlagen",
+    failedWithStatus: "Registrierung fehlgeschlagen ({{status}})",
   },
   sso: {
     errors: {

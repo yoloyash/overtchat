@@ -1,0 +1,6 @@
+# The pinned actionlint (1.7.12, see validate.yml) predates GitHub's hosted
+# `xcode-27` runner label, which mobile-eas.yml uses for iOS builds. Drop the
+# entry once the pinned version knows the label.
+self-hosted-runner:
+  labels:
+    - xcode-27

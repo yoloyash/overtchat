@@ -199,7 +199,7 @@ it("opens a saved version from its card and pages through versions", async () =>
 
 it("copies, shares and saves the shown version", async () => {
   const write = vi.fn();
-  const createFile = vi.fn(() => ({ write }));
+  const createFile = vi.fn(() => ({ writeSync: write }));
   mocks.pickDirectory.mockResolvedValue({ createFile });
   await act(async () => {
     root.render(
@@ -252,7 +252,7 @@ it("copies, shares and saves the shown version", async () => {
 
 it("saves other document types directly", async () => {
   const write = vi.fn();
-  mocks.pickDirectory.mockResolvedValue({ createFile: vi.fn(() => ({ write })) });
+  mocks.pickDirectory.mockResolvedValue({ createFile: vi.fn(() => ({ writeSync: write })) });
   const code = [
     assistant("a", [
       { ...version("k", 1, "print(1)"), output: { id: "s", title: "Script", type: "code", language: "python", version: 1, content: "print(1)" } },

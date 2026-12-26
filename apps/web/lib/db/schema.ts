@@ -21,6 +21,7 @@ import {
   type ScheduledTaskRunTrigger,
   type TaskSchedule,
 } from "@overtchat/shared";
+import type { ModelRouterConfig } from "@overtchat/shared/admin-settings";
 import {
   API_FORMAT_IDS,
   PROVIDER_IDS,
@@ -217,6 +218,10 @@ export const projects = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
+    /** A symbol's id or one emoji; null draws the default folder. */
+    icon: text("icon"),
+    /** A `ProjectColorId`; null draws the default gray. */
+    color: text("color"),
     instructions: text("instructions"),
     defaultModelConfigId: text("default_model_config_id").references(
       () => modelConfigs.id,
@@ -505,6 +510,11 @@ export const chats = sqliteTable(
       .default("text")
       .notNull(),
     activeStreamId: text("active_stream_id"),
+    // When the latest reply ended, and when the owner last had the chat in
+    // front of them. A reply newer than the last look is unread. Kept apart
+    // from `updatedAt`, which renames and moves also change.
+    lastReplyAt: integer("last_reply_at", { mode: "timestamp_ms" }),
+    lastSeenAt: integer("last_seen_at", { mode: "timestamp_ms" }),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
       .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
       .notNull(),
@@ -604,7 +614,7 @@ export const generationUsage = sqliteTable(
     messageId: text("message_id").references(() => messages.id, {
       onDelete: "set null",
     }),
-    context: text("context", { enum: ["chat", "title", "image"] })
+    context: text("context", { enum: ["chat", "title", "image", "routing"] })
       .default("chat")
       .notNull(),
     occurredAt: integer("occurred_at", { mode: "timestamp_ms" }).notNull(),
@@ -942,6 +952,12 @@ export const modelConfigs = sqliteTable(
     credentialScope: text("credential_scope", { enum: MODEL_CREDENTIAL_SCOPES })
       .default("shared")
       .notNull(),
+    /**
+     * Set on a router: a row people pick like a model, which sends each turn
+     * to one of the models its routes name. A router has no connection of its
+     * own, so its provider fields are placeholders and nothing may call it.
+     */
+    router: text("router", { mode: "json" }).$type<ModelRouterConfig>(),
     sortOrder: integer("sort_order").default(0).notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
       .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)

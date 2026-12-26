@@ -308,8 +308,15 @@ function share(first: number, second: number, total: number): [number, number] {
 }
 
 /**
- * What the model reads about a run: status, output, and the files it made.
- * Printed output beyond `outputChars` keeps its start and end.
+ * Closes every run the model reads. Models continue a run like a notebook
+ * cell; they follow this rule here and overlook it in the tool description.
+ */
+const RUN_ENDED = `This run has ended: its variables, imports and files outside ${SANDBOX_OUTPUTS_DIR}/ are gone. The next call must be a complete script.`;
+
+/**
+ * What the model reads about a run: status, output, the files it made, and
+ * that nothing else carries over. Printed output beyond `outputChars` keeps
+ * its start and end.
  */
 export function formatRun(output: CodeExecutionOutput, outputChars = Infinity): string {
   const seconds = `${(output.durationMs / 1000).toFixed(1)}s`;
@@ -345,6 +352,7 @@ export function formatRun(output: CodeExecutionOutput, outputChars = Infinity): 
     files,
     skipped,
     omitted,
+    RUN_ENDED,
   ]
     .filter(Boolean)
     .join("\n\n");

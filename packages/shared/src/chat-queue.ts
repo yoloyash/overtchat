@@ -10,6 +10,13 @@ export interface QueuedChatMessage {
 
 interface QueueSnapshot {
   messages: QueuedChatMessage[];
+  /**
+   * An idle submission the transcript shows ahead of its send. While it is
+   * still first in `messages` its status check is running. Once admitted it
+   * stays here until the reply ends, which covers the moment before the chat
+   * reports the message itself.
+   */
+  preview: QueuedChatMessage | null;
   paused: boolean;
   sendingId: string | null;
   editingId: string | null;
@@ -18,7 +25,11 @@ interface QueueSnapshot {
 
 export interface ChatQueueTransport {
   /** False means the preceding server turn failed or was stopped. */
-  prepare: (signal: AbortSignal, explicit: boolean) => Promise<boolean | void>;
+  prepare: (
+    signal: AbortSignal,
+    explicit: boolean,
+    onWaiting: () => void,
+  ) => Promise<boolean | void>;
   cancel: (signal: AbortSignal) => Promise<void>;
   send: (message: QueuedChatMessage) => Promise<void>;
 }
@@ -32,6 +43,7 @@ type Operation = {
 export class ChatMessageQueue {
   private state: QueueSnapshot = {
     messages: [],
+    preview: null,
     paused: false,
     sendingId: null,
     editingId: null,
@@ -61,7 +73,7 @@ export class ChatMessageQueue {
     const previous = this.operation;
     this.operation = null;
     previous?.controller.abort();
-    this.update({ sendingId: null });
+    this.update({ sendingId: null, preview: null });
   }
 
   attach(transport: ChatQueueTransport) {
@@ -80,13 +92,17 @@ export class ChatMessageQueue {
 
   setBusy(busy: boolean) {
     this.busy = busy;
+    // The reply has ended, so the chat holds the admitted message itself.
+    const preview = this.state.preview;
+    if (!busy && preview && this.state.messages[0]?.id !== preview.id)
+      this.update({ preview: null });
     this.drain();
   }
 
   enqueue(message: QueuedChatMessage) {
     if (!this.busy && !this.operation && !this.state.messages.length) {
       this.immediateId = message.id;
-      this.update({ paused: false, error: null });
+      this.update({ paused: false, error: null, preview: message });
     }
     this.update({ messages: [...this.state.messages, message] });
     this.drain();
@@ -106,7 +122,12 @@ export class ChatMessageQueue {
 
   remove(id: string) {
     if (id === this.state.sendingId) return;
-    if (this.operation?.phase === "preparing") this.invalidateOperation();
+    // Only the first message is being prepared; its check outlives the others.
+    if (
+      this.operation?.phase === "preparing" &&
+      this.state.messages[0]?.id === id
+    )
+      this.invalidateOperation();
     const messages = this.state.messages.filter((message) => message.id !== id);
     this.update({
       messages,
@@ -201,6 +222,13 @@ export class ChatMessageQueue {
       const ready = await transport.prepare(
         operation.controller.signal,
         this.immediateId === message.id,
+        () => {
+          if (
+            this.operation === operation &&
+            this.state.preview?.id === message.id
+          )
+            this.update({ preview: null });
+        },
       );
       if (this.operation !== operation) return;
       if (ready === false) {
@@ -209,6 +237,8 @@ export class ChatMessageQueue {
       }
       operation.phase = "sending";
       this.update({
+        preview:
+          this.state.preview?.id === message.id ? this.state.preview : null,
         messages: this.state.messages.filter((item) => item.id !== message.id),
       });
       this.immediateId = null;
@@ -218,6 +248,7 @@ export class ChatMessageQueue {
         if (this.operation === operation)
           this.update({
             paused: true,
+            preview: null,
             error: i18n.t("chat.queue.sendFailed"),
           });
       })

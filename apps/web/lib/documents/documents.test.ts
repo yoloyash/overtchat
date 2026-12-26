@@ -136,6 +136,30 @@ describe("document panel view", () => {
     });
   });
 
+  it("leaves web citation anchors out of Markdown documents", () => {
+    const cited = "Fast.\\ue202turn0search3 Cheap. \ue200\ue202turn1search0\ue202turn1search1\ue201";
+    const messages = [
+      assistant("a", [
+        part("saved", {
+          state: "output-available",
+          output: { ...plan, version: 1, content: cited },
+        }),
+        part("code", {
+          state: "output-available",
+          output: { id: "parser", title: "Parser", type: "code", version: 1, content: cited },
+        }),
+        part("draft", {
+          state: "input-streaming",
+          input: { title: "Draft", type: "markdown", content: cited },
+        }),
+      ]),
+    ];
+    expect(documentView(messages, "saved", i18n.t)?.versions[0].content).toBe("Fast. Cheap.");
+    expect(documentView(messages, "draft", i18n.t)?.draft?.content).toBe("Fast. Cheap.");
+    // Source files may contain the sequences as ordinary text.
+    expect(documentView(messages, "code", i18n.t)?.versions[0].content).toBe(cited);
+  });
+
   it("keeps the latest version visible while a revision is written", () => {
     const messages = [
       ...history,
