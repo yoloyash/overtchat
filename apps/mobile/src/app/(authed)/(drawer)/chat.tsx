@@ -88,8 +88,12 @@ import { useChatSession } from "@/lib/chat/session";
 import { heldSharedContent, releaseSharedContent } from "@/lib/chat/sharedContent";
 import { useChatQueue } from "@/lib/chat/useChatQueue";
 import { replyLifecycle } from "@/lib/chat/replyLifecycle";
+import { sameHistory, savedHistoryStep } from "@/lib/chat/savedHistory";
 import { useChatGeneration } from "@/lib/chat/useChatGeneration";
-import { useChatMessages } from "@/lib/queries/chatMessages";
+import {
+  useChatMessages,
+  type ChatMessagesResponse,
+} from "@/lib/queries/chatMessages";
 import { fetchAgentConnections } from "@/lib/queries/agents";
 import { hasSeveralAgentFolders, recentAgentSetups } from "@/lib/agents/setups";
 import { writeAgentDraft } from "@/lib/agents/drafts";
@@ -119,6 +123,14 @@ function subscribeToAppState(onChange: () => void) {
   const subscription = AppState.addEventListener("change", onChange);
   return () => subscription.remove();
 }
+
+/** How long a chat may take to load before the wait is shown. */
+const GATE_SPINNER_DELAY_MS = 200;
+/**
+ * A chat opened from messages read this recently is up to date. Older ones
+ * are the device's copy, and the server is being read behind them.
+ */
+const CURRENT_HISTORY_MS = 5_000;
 
 // One empty list for every render, so the picker is not handed a new one each time.
 const NO_MODELS: NonNullable<ReturnType<typeof useModelConfigs>["data"]> = [];
@@ -157,16 +169,25 @@ function ChatGate({
     error,
     refetch,
   } = useChatMessages(isNew ? null : chatId);
+  // The device's copy of a chat arrives within a few frames. A spinner shown
+  // for that long is only a flicker, so it waits for a load that is slow.
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), GATE_SPINNER_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, []);
 
   if (!isNew && isPending) {
     return (
       <View style={[styles.gate, { backgroundColor: colors.background }]}>
-        <ActivityIndicator color={colors.mutedForeground} />
+        {slow && <ActivityIndicator color={colors.mutedForeground} />}
       </View>
     );
   }
 
-  if (!isNew && error) {
+  // A copy that could not be refreshed is still shown; only a chat with
+  // nothing to show is an error.
+  if (!isNew && error && !hydration) {
     return (
       <View style={[styles.gate, { backgroundColor: colors.background }]}>
         <Text
@@ -257,9 +278,18 @@ function ChatSurface({
   const [hasSavedHistory, setHasSavedHistory] = useState(!isNew);
   const {
     data: savedHistory,
+    dataUpdatedAt: savedHistoryAt,
+    isFetching: readingHistory,
     refreshing: refreshingMessages,
     refresh: refreshMessages,
   } = useChatMessages(hasSavedHistory ? chatId : null);
+  // What the chat opened from: when those messages were read from the server.
+  const [openedFrom] = useState(() => ({
+    at: savedHistoryAt,
+    current: isNew || Date.now() - savedHistoryAt < CURRENT_HISTORY_MS,
+  }));
+  // False while the chat shows the device's copy and the server's is on its way.
+  const [historyCurrent, setHistoryCurrent] = useState(openedFrom.current);
   // A reply that finishes here is stamped with the clock so its time shows at
   // once; the saved time replaces the stamp when the history reloads.
   const [finishedTimes, setFinishedTimes] = useState<Record<string, number>>({});
@@ -438,7 +468,8 @@ function ChatSurface({
     baseURL,
     chatId,
     transport,
-    enabled: chatPersisted && !voice.busy,
+    // A reply is looked for once the history it belongs to is on screen.
+    enabled: chatPersisted && !voice.busy && historyCurrent,
     suspended: voice.busy,
     status,
     resumeOnMount: !isNew,
@@ -511,6 +542,38 @@ function ChatSurface({
   const voiceCapability = capabilitiesData?.capabilities.voice;
   const voiceInstalled = Boolean(voiceCapability?.installed);
   const [editingId, setEditingId] = useState<string | null>(null);
+  // A chat that opened from the device's copy takes the server's history
+  // once, when it arrives and nothing has happened here yet. The query is
+  // asked directly: its read starts after the render this effect closes over.
+  useEffect(() => {
+    if (historyCurrent) return;
+    const saved = qc.getQueryState<ChatMessagesResponse>(
+      queryKeys.chatMessages(chatId),
+    );
+    const step = savedHistoryStep({
+      idle: status === "ready" && !voice.busy && editingId === null,
+      reading: saved?.fetchStatus === "fetching",
+      readAt: saved?.dataUpdatedAt ?? 0,
+      openedAt: openedFrom.at,
+    });
+    if (step === "wait") return;
+    if (step === "take" && saved?.data && !sameHistory(messages, saved.data.messages)) {
+      setMessages(saved.data.messages);
+    }
+    setHistoryCurrent(true);
+  }, [
+    historyCurrent,
+    qc,
+    chatId,
+    status,
+    voice.busy,
+    editingId,
+    readingHistory,
+    savedHistoryAt,
+    openedFrom,
+    messages,
+    setMessages,
+  ]);
   const voiceEligible = Boolean(
     !editingId &&
       !imageOptions &&
