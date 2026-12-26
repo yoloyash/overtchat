@@ -1,7 +1,6 @@
 import React, { act, useRef, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { parseHTML } from "linkedom";
-import { autoProjectColor } from "@overtchat/shared";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { I18nextProvider } from "react-i18next";
 import { i18n } from "@overtchat/shared/i18n";
@@ -43,8 +42,6 @@ vi.mock("@/lib/theme", () => ({
       background: "#000",
       border: "#333",
       foreground: "#fff",
-      highlight: "#4081d2",
-      highlightTint: "#4081d22e",
       muted: "#222",
       mutedForeground: "#888",
       popover: "#111",
@@ -129,12 +126,13 @@ vi.mock("react-native", () => {
       disabled?: boolean;
       accessibilityRole?: string;
       accessibilityLabel?: string;
-      accessibilityState?: { checked?: boolean };
+      accessibilityState?: { checked?: boolean; expanded?: boolean };
     }) => (
       <button
         role={accessibilityRole}
         aria-label={accessibilityLabel}
         aria-checked={accessibilityState?.checked}
+        aria-expanded={accessibilityState?.expanded}
         disabled={disabled}
         onClick={onPress}
       >
@@ -217,69 +215,62 @@ const button = (label: string) =>
 const buttonWithText = (text: string) =>
   [...container.querySelectorAll("button")].find((b) => b.textContent === text);
 
-const COLOR_NAMES: Record<string, string> = {
-  red: "Red",
-  orange: "Orange",
-  amber: "Amber",
-  yellow: "Yellow",
-  olive: "Olive",
-  green: "Green",
-  mint: "Mint",
-  teal: "Teal",
-  cyan: "Cyan",
-  sky: "Sky",
-  blue: "Blue",
-  indigo: "Indigo",
-  violet: "Violet",
-  purple: "Purple",
-  pink: "Pink",
-  rose: "Rose",
-  brown: "Brown",
-  neutral: "Gray",
-};
-const COLORS = Object.values(COLOR_NAMES);
+const COLORS = [
+  "Red", "Orange", "Amber", "Yellow", "Olive", "Green", "Mint", "Teal", "Cyan",
+  "Sky", "Blue", "Indigo", "Violet", "Purple", "Pink", "Rose", "Brown", "Gray",
+];
+const radios = () => container.querySelectorAll('button[role="radio"]');
+const openPicker = () => click(button("Change icon and color"));
 
-it("picks an icon and color from the name until one is picked by hand", async () => {
+it("creates a project from a name alone, as a gray folder", async () => {
   await open();
-  expect(checked("icon")).toEqual(["Folder"]);
   expect(button("Create")?.disabled).toBe(true);
-  expect(buttonWithText("Automatic")).toBeUndefined();
+  // The picker stays closed until the icon beside the name is tapped.
+  expect(radios().length).toBe(0);
+  expect(button("Change icon and color")?.getAttribute("aria-expanded")).toBe("false");
 
   await type("Name", "Homeserver");
-  expect(checked("icon")).toEqual(["Server"]);
   await click(button("Create"));
-  expect(submitted).toEqual([
-    { name: "Homeserver", icon: "server", color: autoProjectColor("Homeserver") },
-  ]);
-
-  // A pick holds while the name changes, until the automatic choice is asked for.
-  await click(button("Travel"));
-  await click(button("Rose"));
-  await type("Name", "Homeserver backup");
-  expect(checked("icon")).toEqual(["Travel"]);
-  expect(checked("color")).toEqual(["Rose"]);
-  await click(buttonWithText("Automatic"));
-  expect(checked("icon")).toEqual(["Server"]);
-  expect(buttonWithText("Automatic")).toBeUndefined();
+  expect(submitted).toEqual([{ name: "Homeserver", icon: null, color: null }]);
 });
 
-it("offers icons that fit the name and finds icons by search", async () => {
+it("opens the picker from the icon and saves what is picked", async () => {
   await open();
-  await type("Name", "Smart home backup server");
-  // The best fit is chosen; the next ones are offered beside the search.
-  expect(checked("icon")).toEqual(["Home"]);
-  expect(container.textContent).toContain("Fits the name");
-  await click(container.querySelector('button[role="button"][aria-label="Server"]'));
-  expect(checked("icon")).toEqual(["Server"]);
+  await openPicker();
+  expect(checked("icon")).toEqual(["Folder"]);
+  expect(checked("color")).toEqual(["Gray"]);
 
+  await click(button("Travel"));
+  await type("Name", "Japan");
+  expect(checked("icon")).toEqual(["Travel"]);
+  await click(button("Create"));
+  // The color was left alone, so it stays the default.
+  expect(submitted).toEqual([{ name: "Japan", icon: "travel", color: null }]);
+
+  await click(button("Rose"));
+  await click(button("Create"));
+  expect(submitted[1]).toEqual({ name: "Japan", icon: "travel", color: "rose" });
+
+  // The next opening starts over.
+  await click(container.querySelector("[data-close]"));
+  await click(container.querySelector("[data-open]"));
+  expect(radios().length).toBe(0);
+  await openPicker();
+  expect(checked("icon")).toEqual(["Folder"]);
+  expect(checked("color")).toEqual(["Gray"]);
+});
+
+it("finds icons by search", async () => {
+  await open();
+  await openPicker();
   await type("Search icons", "flight");
-  expect(container.querySelectorAll('button[role="radio"]').length).toBe(COLORS.length + 1);
+  expect(radios().length).toBe(COLORS.length + 1);
   expect(button("Travel")).not.toBeNull();
   await type("Search icons", "qwxz");
   expect(container.textContent).toContain("No icon found");
 });
 
-it("edits a saved project starting from its own choices", async () => {
+it("changes a saved project's icon and color, starting from its own", async () => {
   await open({
     id: "p1",
     name: "Japan",
@@ -289,8 +280,10 @@ it("edits a saved project starting from its own choices", async () => {
     defaultModelId: null,
     updatedAt: 0,
   });
-  expect(container.textContent).toContain("Edit project");
-  expect((container.querySelector('input[aria-label="Name"]') as HTMLInputElement).value).toBe("Japan");
+  expect(container.textContent).toContain("Change icon and color");
+  // The name is shown, and renamed elsewhere.
+  expect(container.textContent).toContain("Japan");
+  expect(container.querySelector('input[aria-label="Name"]')).toBeNull();
   expect(checked("icon")).toEqual(["Travel"]);
   expect(checked("color")).toEqual(["Amber"]);
 
@@ -299,7 +292,7 @@ it("edits a saved project starting from its own choices", async () => {
   expect(submitted).toEqual([{ name: "Japan", icon: "camera", color: "amber" }]);
 });
 
-it("draws a project saved before icons with the folder and its own color", async () => {
+it("draws a project saved before icons as a gray folder and keeps it one", async () => {
   await open({
     id: "old",
     name: "Old project",
@@ -308,12 +301,14 @@ it("draws a project saved before icons with the folder and its own color", async
     updatedAt: 0,
   });
   expect(checked("icon")).toEqual(["Folder"]);
-  const auto = autoProjectColor("old");
-  expect(checked("color")).toEqual([COLOR_NAMES[auto]]);
+  expect(checked("color")).toEqual(["Gray"]);
+  await click(button("Save"));
+  expect(submitted).toEqual([{ name: "Old project", icon: null, color: null }]);
 });
 
 it("takes an emoji from the grid or from what is typed", async () => {
   await open();
+  await openPicker();
   await type("Name", "Urlaub");
   await click(buttonWithText("Emoji"));
   await click(button("🐷"));
@@ -323,9 +318,7 @@ it("takes an emoji from the grid or from what is typed", async () => {
   expect(checked("icon")).toEqual([]);
   await type("Your own emoji", "no emoji here");
   await click(button("Create"));
-  expect(submitted).toEqual([
-    { name: "Urlaub", icon: "🦄", color: autoProjectColor("Urlaub") },
-  ]);
+  expect(submitted).toEqual([{ name: "Urlaub", icon: "🦄", color: null }]);
 });
 
 it("opens a project with an emoji on the emoji choices", async () => {
@@ -339,6 +332,5 @@ it("opens a project with an emoji on the emoji choices", async () => {
     updatedAt: 0,
   });
   expect(checked("icon")).toEqual(["🏖️"]);
-  await click(buttonWithText("Automatic"));
-  expect(checked("icon")).toEqual(["Beach"]);
+  expect(checked("color")).toEqual(["Teal"]);
 });

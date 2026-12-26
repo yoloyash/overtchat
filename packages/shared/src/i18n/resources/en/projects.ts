@@ -179,7 +179,6 @@ export const projects = {
     },
   },
   appearance: {
-    // Comma-separated terms an icon is found by in search and suggested for in a name.
     colorHeading: "Color",
     colors: {
       red: "Red",
@@ -202,17 +201,15 @@ export const projects = {
       neutral: "Gray",
     },
     iconHeading: "Icon",
-    automatic: "Automatic",
-    suggestionsLabel: "Fits the name",
     searchPlaceholder: "Search icons",
     noIcons: "No icon found",
-    editTitle: "Edit project",
     editAppearance: "Change icon and color",
     saveError: "Couldn't save the project",
     tabSymbols: "Symbols",
     tabEmoji: "Emoji",
     emojiInputLabel: "Your own emoji",
     emojiInputPlaceholder: "Type or paste an emoji",
+    // `keywords` are comma-separated terms the icon search also matches.
     icons: {
       family: { label: "Family", keywords: "parents, children, household, relatives" },
       kids: { label: "Kids", keywords: "child, children, son, daughter, school run" },

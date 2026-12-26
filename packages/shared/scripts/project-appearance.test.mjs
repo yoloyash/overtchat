@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LOCALE_RESOURCES } from "../src/i18n/i18n.ts";
 import {
-  autoProjectColor,
   isProjectEmoji,
   isProjectIcon,
   lastProjectEmoji,
@@ -17,7 +16,6 @@ import {
   projectColorSwatch,
   resolveProjectAppearance,
   searchProjectIcons,
-  suggestProjectIcons,
 } from "../src/project-appearance.ts";
 
 const termsIn = (locale) => (id) => LOCALE_RESOURCES[locale].projects.appearance.icons[id];
@@ -43,10 +41,7 @@ test("only known icons and colors are accepted", () => {
   assert.ok(!isProjectColorId("#4081d2"));
 });
 
-test("every color has a swatch and a name, and the former accent ids stay valid", () => {
-  for (const id of ["olive", "green", "teal", "blue", "violet", "rose", "amber", "neutral"]) {
-    assert.ok(isProjectColorId(id), id);
-  }
+test("every color has a swatch and a name", () => {
   assert.equal(new Set(PROJECT_COLOR_IDS).size, PROJECT_COLORS.length);
   for (const id of PROJECT_COLOR_IDS) assert.match(projectColorSwatch(id), /^#[0-9a-f]{6}$/);
   for (const [locale, resources] of Object.entries(LOCALE_RESOURCES)) {
@@ -58,30 +53,26 @@ test("every color has a swatch and a name, and the former accent ids stay valid"
   }
 });
 
-test("a project without a color keeps the one it showed before there were more", () => {
-  // Picked from the former seven accent colors, in their order then.
-  const former = ["olive", "green", "teal", "blue", "violet", "rose", "amber"];
-  for (const seed of ["project-1", "Homeserver", "f3a9c2d0-7b1e-4c55-9e0a-2d6b8e1f4a77"]) {
-    let hash = 0;
-    for (const char of seed) hash = (hash * 31 + char.codePointAt(0)) >>> 0;
-    assert.equal(autoProjectColor(seed), former[hash % former.length], seed);
-  }
-});
-
-test("a project without choices gets the folder and a color that never changes", () => {
-  const color = autoProjectColor("project-1");
-  assert.equal(autoProjectColor("project-1"), color);
-  assert.notEqual(color, "neutral");
-  assert.deepEqual(resolveProjectAppearance({ id: "project-1" }), {
+test("a project without choices is a gray folder", () => {
+  assert.deepEqual(resolveProjectAppearance({}), { icon: "folder", color: "neutral" });
+  assert.deepEqual(resolveProjectAppearance({ icon: null, color: null }), {
     icon: "folder",
-    color,
+    color: "neutral",
   });
-  assert.deepEqual(
-    resolveProjectAppearance({ id: "project-1", icon: "server", color: "rose" }),
-    { icon: "server", color: "rose" },
-  );
+  // Each choice stands on its own.
+  assert.deepEqual(resolveProjectAppearance({ color: "rose" }), {
+    icon: "folder",
+    color: "rose",
+  });
+  assert.deepEqual(resolveProjectAppearance({ icon: "server", color: "rose" }), {
+    icon: "server",
+    color: "rose",
+  });
   // A value a newer client saved and this one does not know falls back.
-  assert.equal(resolveProjectAppearance({ id: "p", icon: "unicorn" }).icon, "folder");
+  assert.deepEqual(resolveProjectAppearance({ icon: "unicorn", color: "#fff" }), {
+    icon: "folder",
+    color: "neutral",
+  });
   assert.deepEqual(projectGlyph("unicorn"), { kind: "symbol", id: "folder" });
   assert.deepEqual(projectGlyph("piggy"), { kind: "symbol", id: "piggy" });
   assert.deepEqual(projectGlyph("🐷"), { kind: "emoji", emoji: "🐷" });
@@ -99,25 +90,13 @@ test("search finds icons by name and terms in the reader's language", () => {
   assert.ok(searchProjectIcons("piggy", de).includes("piggy"));
 });
 
-test("suggestions follow the project's name", () => {
-  assert.equal(suggestProjectIcons("Homeserver", de)[0], "server");
-  assert.equal(suggestProjectIcons("Familienurlaub", de)[0], "family");
-  assert.equal(suggestProjectIcons("Sparplan Kinder", de)[0], "piggy");
-  assert.equal(suggestProjectIcons("Urlaub Japan", de)[0], "travel");
-  assert.equal(suggestProjectIcons("Gym workouts", en)[0], "fitness");
-  assert.equal(suggestProjectIcons("日本旅行", termsIn("ja"))[0], "travel");
-  assert.deepEqual(suggestProjectIcons("", en), []);
-  assert.deepEqual(suggestProjectIcons("Qwrtz", en), []);
-  assert.ok(suggestProjectIcons("Haushalt Steuern Konto", de).length <= 4);
-});
-
 test("every symbol has a path, and the offered emoji are one emoji each", () => {
   for (const id of PROJECT_ICON_IDS) assert.match(PROJECT_ICON_PATHS[id], /^M/);
   for (const emoji of PROJECT_EMOJI_CHOICES) assert.ok(isProjectEmoji(emoji), emoji);
 });
 
 test("a project's icon is a symbol or exactly one emoji", () => {
-  for (const emoji of ["🐷", "👨‍👩‍👧", "👍🏽", "🇩🇪", "1️⃣", "❤️", "🏋️‍♀️"]) {
+  for (const emoji of ["🐷", "👨‍👩‍👧", "👍🏽", "🇩🇪", "🏴󠁧󠁢󠁳󠁣󠁴󠁿", "1️⃣", "❤️", "🏋️‍♀️"]) {
     assert.ok(isProjectEmoji(emoji), emoji);
     assert.ok(isProjectIcon(emoji), emoji);
   }
@@ -132,5 +111,6 @@ test("typing takes the last emoji written", () => {
   assert.equal(lastProjectEmoji("🐷"), "🐷");
   assert.equal(lastProjectEmoji("🐷👨‍👩‍👧"), "👨‍👩‍👧");
   assert.equal(lastProjectEmoji("Haus 🏠!"), "🏠");
+  assert.equal(lastProjectEmoji("Flagge 🏴󠁧󠁢󠁳󠁣󠁴󠁿"), "🏴󠁧󠁢󠁳󠁣󠁴󠁿");
   assert.equal(lastProjectEmoji("kein Emoji"), null);
 });

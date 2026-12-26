@@ -218,9 +218,9 @@ export const projects = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
-    /** A `ProjectIconId`; null draws the default folder. */
+    /** A symbol's id or one emoji; null draws the default folder. */
     icon: text("icon"),
-    /** A `ProjectColorId`; null draws a color derived from the id. */
+    /** A `ProjectColorId`; null draws the default gray. */
     color: text("color"),
     instructions: text("instructions"),
     defaultModelConfigId: text("default_model_config_id").references(

@@ -21,8 +21,8 @@ import {
 import { useSidebar } from "@/components/sidebar-context";
 import { ProjectIcon } from "@/components/projects/ProjectIcon";
 import {
+  DEFAULT_PROJECT_APPEARANCE,
   ProjectAppearancePicker,
-  useProjectAppearanceDraft,
 } from "@/components/projects/ProjectAppearancePicker";
 
 interface ProjectWithChats extends ProjectOption {
@@ -182,12 +182,15 @@ export function CreateProjectDialog({
   const createMut = useCreateProject();
   const [name, setName] = useState("");
   const [error, setError] = useState("");
-  const appearance = useProjectAppearanceDraft(name);
+  const [appearance, setAppearance] = useState(DEFAULT_PROJECT_APPEARANCE);
+  // The icon beside the name opens the picker; a name alone is enough.
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   function reset() {
     setName("");
     setError("");
-    appearance.reset();
+    setAppearance(DEFAULT_PROJECT_APPEARANCE);
+    setPickerOpen(false);
   }
 
   function submit(e: React.FormEvent) {
@@ -198,11 +201,7 @@ export function CreateProjectDialog({
       return;
     }
     createMut.mutate(
-      {
-        name: trimmed,
-        icon: appearance.value.icon,
-        color: appearance.value.color,
-      },
+      { name: trimmed, ...appearance },
       {
         onSuccess: ({ id }) => {
           reset();
@@ -252,7 +251,16 @@ export function CreateProjectDialog({
             <div className="space-y-1.5">
               <Label htmlFor="project-name">{t("sidebar.projects.createDialog.nameLabel")}</Label>
               <div className="flex items-center gap-3">
-                <ProjectIcon project={{ id: "", ...appearance.value }} size="lg" />
+                <button
+                  type="button"
+                  onClick={() => setPickerOpen((value) => !value)}
+                  aria-expanded={pickerOpen}
+                  aria-label={t("projects.appearance.editAppearance")}
+                  title={t("projects.appearance.editAppearance")}
+                  className="shrink-0 rounded-xl outline-none motion-colors hover:opacity-85 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
+                >
+                  <ProjectIcon project={appearance} size="lg" />
+                </button>
                 <Input
                   id="project-name"
                   autoFocus
@@ -262,12 +270,9 @@ export function CreateProjectDialog({
                 />
               </div>
             </div>
-            <ProjectAppearancePicker
-              name={name}
-              value={appearance.value}
-              onChange={appearance.pick}
-              onAutomatic={appearance.custom ? appearance.reset : undefined}
-            />
+            {pickerOpen && (
+              <ProjectAppearancePicker value={appearance} onChange={setAppearance} />
+            )}
             {error && <p className="text-sm text-destructive">{error}</p>}
             <div className="flex items-center justify-end gap-2 border-t pt-4">
               <Button

@@ -11,14 +11,9 @@ import {
 } from "@overtchat/shared";
 import { cn } from "@/lib/utils";
 
-/** The CSS color a project is drawn in. */
-export function projectSwatch(color: ProjectColorId): string {
-  return projectColorSwatch(color);
-}
-
 /** Sets the color that `projectTint` draws with, for an element and its children. */
 export function projectColorStyle(color: ProjectColorId): CSSProperties {
-  return { "--project-color": projectSwatch(color) } as CSSProperties;
+  return { "--project-color": projectColorSwatch(color) } as CSSProperties;
 }
 
 /**
@@ -61,7 +56,7 @@ export function ProjectIcon({
   size = "sm",
   className,
 }: {
-  project: { id: string; icon?: string | null; color?: string | null };
+  project: { icon?: string | null; color?: string | null };
   size?: keyof typeof SIZES;
   className?: string;
 }) {

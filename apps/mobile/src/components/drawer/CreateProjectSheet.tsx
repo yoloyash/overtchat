@@ -5,10 +5,8 @@ import {
   BottomSheetScrollView,
   BottomSheetTextInput,
 } from "@gorhom/bottom-sheet";
-import {
-  type ProjectColorId,
-  resolveProjectAppearance,
-} from "@overtchat/shared";
+import { Ionicons } from "@expo/vector-icons";
+import type { ProjectColorId } from "@overtchat/shared";
 import { SheetBackdrop, SheetHandle } from "@/components/ui/SheetChrome";
 import { forwardRef, useCallback, useState } from "react";
 import {
@@ -25,7 +23,7 @@ import {
   ProjectAppearancePicker,
   useProjectAppearanceDraft,
 } from "@/components/projects/ProjectAppearancePicker";
-import { ProjectIconTile } from "@/components/projects/ProjectIcon";
+import { ProjectIcon } from "@/components/projects/ProjectIcon";
 import type { ProjectListItem } from "@/lib/queries/projects";
 import { useTheme } from "@/lib/theme";
 
@@ -33,14 +31,15 @@ export type CreateProjectSheetRef = BottomSheetModal;
 
 export type ProjectDetails = {
   name: string;
-  /** A symbol's id or one emoji. */
-  icon: string;
-  color: ProjectColorId;
+  /** A symbol's id or one emoji; null keeps the default folder. */
+  icon: string | null;
+  /** Null keeps the default gray. */
+  color: ProjectColorId | null;
 };
 
 /**
- * Names a new project and picks its icon and color. Given a project, it edits
- * that project's name, icon and color instead.
+ * Names a new project; the icon beside the name opens the choice of icon and
+ * color. Given a project, it changes that project's icon and color instead.
  */
 export const CreateProjectSheet = forwardRef<
   CreateProjectSheetRef,
@@ -58,7 +57,8 @@ export const CreateProjectSheet = forwardRef<
   const [name, setName] = useState("");
   // Each opening draws the picker afresh, on the tab that fits the icon.
   const [opening, setOpening] = useState(0);
-  const draft = useProjectAppearanceDraft(name);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const draft = useProjectAppearanceDraft();
 
   const renderBackdrop = useCallback(
     (props: BottomSheetBackdropProps) => (
@@ -72,9 +72,10 @@ export const CreateProjectSheet = forwardRef<
     [],
   );
 
-  const trimmed = name.trim();
+  const trimmed = project ? project.name : name.trim();
   const canSubmit = trimmed.length > 0 && !submitting;
   const submitLabel = project ? t("common.actions.save") : t("common.actions.create");
+  const showPicker = project !== undefined || pickerOpen;
 
   function submit() {
     if (!canSubmit) return;
@@ -95,14 +96,11 @@ export const CreateProjectSheet = forwardRef<
         // Opening starts from the project as saved, or from a blank name.
         if (from !== -1 || to < 0) return;
         setOpening((count) => count + 1);
-        if (project) {
-          const saved = resolveProjectAppearance(project);
-          setName(project.name);
-          draft.reset(saved.icon, saved.color);
-        }
+        if (project) draft.reset(project.icon ?? null, project.color ?? null);
       }}
       onDismiss={() => {
         setName("");
+        setPickerOpen(false);
         draft.reset();
       }}
       backgroundStyle={{
@@ -124,7 +122,9 @@ export const CreateProjectSheet = forwardRef<
               { color: colors.popoverForeground, fontFamily: fonts.serifSemiBold },
             ]}
           >
-            {project ? t("projects.appearance.editTitle") : t("sidebar.sections.newProject")}
+            {project
+              ? t("projects.appearance.editAppearance")
+              : t("sidebar.sections.newProject")}
           </Text>
           <Pressable
             accessibilityRole="button"
@@ -168,30 +168,65 @@ export const CreateProjectSheet = forwardRef<
         )}
 
         <View style={[styles.preview, { backgroundColor: colors.muted }]}>
-          <ProjectIconTile icon={draft.icon} color={draft.color} size="lg" />
-          <BottomSheetTextInput
-            value={name}
-            onChangeText={setName}
-            placeholder={t("sidebar.projects.createDialog.namePlaceholder")}
-            accessibilityLabel={t("sidebar.projects.createDialog.nameLabel")}
-            placeholderTextColor={colors.mutedForeground}
-            maxLength={120}
-            autoFocus={!project}
-            returnKeyType="done"
-            onSubmitEditing={submit}
-            style={[
-              styles.input,
-              {
-                color: colors.foreground,
-                backgroundColor: colors.popover,
-                borderRadius: radii.md,
-                fontFamily: fonts.sansRegular,
-              },
-            ]}
-          />
+          {project ? (
+            <>
+              <ProjectIcon project={draft} size="lg" />
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.name,
+                  { color: colors.foreground, fontFamily: fonts.sansMedium },
+                ]}
+              >
+                {project.name}
+              </Text>
+            </>
+          ) : (
+            <>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t("projects.appearance.editAppearance")}
+                accessibilityState={{ expanded: pickerOpen }}
+                onPress={() => setPickerOpen((open) => !open)}
+                style={({ pressed }) => ({
+                  transform: [{ scale: pressed ? 0.94 : 1 }],
+                })}
+              >
+                <ProjectIcon project={draft} size="lg" />
+                <View
+                  style={[
+                    styles.edit,
+                    { backgroundColor: colors.popover, borderColor: colors.muted },
+                  ]}
+                >
+                  <Ionicons name="pencil" size={10} color={colors.foreground} />
+                </View>
+              </Pressable>
+              <BottomSheetTextInput
+                value={name}
+                onChangeText={setName}
+                placeholder={t("sidebar.projects.createDialog.namePlaceholder")}
+                accessibilityLabel={t("sidebar.projects.createDialog.nameLabel")}
+                placeholderTextColor={colors.mutedForeground}
+                maxLength={120}
+                autoFocus
+                returnKeyType="done"
+                onSubmitEditing={submit}
+                style={[
+                  styles.input,
+                  {
+                    color: colors.foreground,
+                    backgroundColor: colors.popover,
+                    borderRadius: radii.md,
+                    fontFamily: fonts.sansRegular,
+                  },
+                ]}
+              />
+            </>
+          )}
         </View>
 
-        <ProjectAppearancePicker key={opening} name={name} draft={draft} />
+        {showPicker ? <ProjectAppearancePicker key={opening} draft={draft} /> : null}
       </BottomSheetScrollView>
     </BottomSheetModal>
   );
@@ -214,6 +249,18 @@ const styles = StyleSheet.create({
     gap: 12,
     borderRadius: 16,
     padding: 12,
+  },
+  name: { flex: 1, minWidth: 0, fontSize: 16 },
+  edit: {
+    position: "absolute",
+    right: -4,
+    bottom: -4,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    alignItems: "center",
+    justifyContent: "center",
   },
   input: {
     flex: 1,

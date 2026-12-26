@@ -47,7 +47,7 @@ export async function getProject(
 /**
  * Why a request's icon or color cannot be saved, or null when it can. Each may
  * be left out or set to null for the default; an icon is a symbol's id or one
- * emoji, a color an accent id.
+ * emoji, a color one of the project color ids.
  */
 export function invalidProjectAppearance(body: {
   icon?: unknown;

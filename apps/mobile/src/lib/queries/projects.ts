@@ -12,7 +12,7 @@ export type ProjectListItem = {
    * servers older than project icons.
    */
   icon?: string | null;
-  /** Null draws a color derived from the project's id. */
+  /** Null draws the default gray. */
   color?: ProjectColorId | null;
   instructions: string | null;
   /** New chats in the project start with this model when it is available. */

@@ -114,10 +114,13 @@ function ProjectScreenInner({ projectId }: { projectId: string }) {
   }
 
   function saveDetails(details: ProjectDetails) {
-    updateMutation.mutate(details, {
-      onSuccess: () => editSheetRef.current?.dismiss(),
-      onError: (e) => toastError(t("projects.appearance.saveError"), e),
-    });
+    updateMutation.mutate(
+      { icon: details.icon, color: details.color },
+      {
+        onSuccess: () => editSheetRef.current?.dismiss(),
+        onError: (e) => toastError(t("projects.appearance.saveError"), e),
+      },
+    );
   }
 
   function selectDefaultModel(defaultModelId: string | null) {

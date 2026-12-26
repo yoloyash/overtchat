@@ -68,7 +68,7 @@ export function ProjectIcon({
   project,
   size = "sm",
 }: {
-  project: { id: string; icon?: string | null; color?: string | null };
+  project: { icon?: string | null; color?: string | null };
   size?: ProjectIconSize;
 }) {
   const { icon, color } = resolveProjectAppearance(project);

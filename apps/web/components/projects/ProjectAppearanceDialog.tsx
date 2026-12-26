@@ -1,8 +1,8 @@
 "use client";
 
 import { Dialog } from "@base-ui/react/dialog";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { resolveProjectAppearance } from "@overtchat/shared";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { getErrorMessage } from "@/lib/errors";
@@ -10,8 +10,8 @@ import { motionClasses } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { type ProjectListItem, useUpdateProject } from "@/lib/queries/projects";
 import {
+  type ProjectAppearance,
   ProjectAppearancePicker,
-  useProjectAppearanceDraft,
 } from "./ProjectAppearancePicker";
 import { ProjectIcon } from "./ProjectIcon";
 
@@ -39,7 +39,7 @@ export function ProjectAppearanceDialog({
           )}
         >
           <Dialog.Title className="text-lg font-semibold tracking-tight">
-            {t("projects.appearance.editTitle")}
+            {t("projects.appearance.editAppearance")}
           </Dialog.Title>
           {/* Mounted while open, so each opening starts from the saved look. */}
           <AppearanceForm project={project} onClose={() => onOpenChange(false)} />
@@ -58,39 +58,31 @@ function AppearanceForm({
 }) {
   const { t } = useTranslation();
   const updateMut = useUpdateProject(project.id);
-  const appearance = useProjectAppearanceDraft(
-    project.name,
-    resolveProjectAppearance(project),
-  );
+  const [appearance, setAppearance] = useState<ProjectAppearance>({
+    icon: project.icon,
+    color: project.color,
+  });
 
   function save(e: React.FormEvent) {
     e.preventDefault();
-    updateMut.mutate(
-      { icon: appearance.value.icon, color: appearance.value.color },
-      {
-        onSuccess: onClose,
-        onError: (err) => {
-          toast.error({
-            title: t("projects.appearance.saveError"),
-            description: getErrorMessage(err, t("common.errors.requestFailed")),
-          });
-        },
+    updateMut.mutate(appearance, {
+      onSuccess: onClose,
+      onError: (err) => {
+        toast.error({
+          title: t("projects.appearance.saveError"),
+          description: getErrorMessage(err, t("common.errors.requestFailed")),
+        });
       },
-    );
+    });
   }
 
   return (
     <form onSubmit={save} className="mt-5 space-y-4">
       <div className="flex min-w-0 items-center gap-3">
-        <ProjectIcon project={{ id: project.id, ...appearance.value }} size="lg" />
+        <ProjectIcon project={appearance} size="lg" />
         <span className="truncate font-medium">{project.name}</span>
       </div>
-      <ProjectAppearancePicker
-        name={project.name}
-        value={appearance.value}
-        onChange={appearance.pick}
-        onAutomatic={appearance.custom ? appearance.reset : undefined}
-      />
+      <ProjectAppearancePicker value={appearance} onChange={setAppearance} />
       <div className="flex items-center justify-end gap-2 border-t pt-4">
         <Button type="button" variant="ghost" size="sm" onClick={onClose}>
           {t("common.actions.cancel")}

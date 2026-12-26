@@ -15,7 +15,7 @@ export const PROJECT_ICON_IDS = Object.keys(PROJECT_ICON_PATHS) as ProjectIconId
 /**
  * The colors a project can wear, in rainbow order, each bright enough to tint
  * a tile in light and dark. Saved projects keep their id, so an id is never
- * renamed or removed; the first eight ids are the former accent colors.
+ * renamed or removed.
  */
 export const PROJECT_COLORS = [
   { id: "red", swatch: "#e5484d" },
@@ -52,6 +52,9 @@ export function projectColorSwatch(color: ProjectColorId): string {
 /** The symbol of a project that has none of its own. */
 export const DEFAULT_PROJECT_ICON: ProjectIconId = "folder";
 
+/** The color of a project that has none of its own. */
+export const DEFAULT_PROJECT_COLOR: ProjectColorId = "neutral";
+
 /** Emoji offered before the person types their own. */
 export const PROJECT_EMOJI_CHOICES = [
   "👨‍👩‍👧", "👶", "🧒", "❤️", "🏠", "🐷", "💰", "🎂",
@@ -68,6 +71,8 @@ export const PROJECT_EMOJI_CHOICES = [
  */
 const EMOJI_SOURCE =
   "\\p{Regional_Indicator}{2}" +
+  // A flag spelled with tag characters, such as Scotland's.
+  "|\\u{1F3F4}[\\u{E0020}-\\u{E007E}]+\\u{E007F}" +
   "|[#*0-9]\\uFE0F?\\u20E3" +
   "|\\p{Extended_Pictographic}(?:\\uFE0F|\\p{Emoji_Modifier})?" +
   "(?:\\u200D\\p{Extended_Pictographic}(?:\\uFE0F|\\p{Emoji_Modifier})?)*";
@@ -103,30 +108,6 @@ export function isProjectColorId(value: unknown): value is ProjectColorId {
   );
 }
 
-// The colors given before there were more, in their order then, so a project
-// without a color of its own keeps the one it has always shown. Grey says
-// nothing about a project, so it is only ever picked by hand.
-const AUTO_COLORS: readonly ProjectColorId[] = [
-  "olive",
-  "green",
-  "teal",
-  "blue",
-  "violet",
-  "rose",
-  "amber",
-];
-
-/**
- * A color that always comes out the same for the same text, for a project
- * without one of its own: its id once it exists, its name while it is being
- * named.
- */
-export function autoProjectColor(seed: string): ProjectColorId {
-  let hash = 0;
-  for (const char of seed) hash = (hash * 31 + char.codePointAt(0)!) >>> 0;
-  return AUTO_COLORS[hash % AUTO_COLORS.length]!;
-}
-
 /** What a project's tile shows: one of the symbols, or an emoji. */
 export type ProjectGlyph =
   | { kind: "symbol"; id: ProjectIconId }
@@ -139,9 +120,11 @@ export function projectGlyph(icon: string | null | undefined): ProjectGlyph {
   return { kind: "symbol", id: DEFAULT_PROJECT_ICON };
 }
 
-/** What a project is drawn with: its own choices, or the defaults for it. */
+/**
+ * What a project is drawn with: its own choices, or a gray folder until it has
+ * them.
+ */
 export function resolveProjectAppearance(project: {
-  id: string;
   icon?: string | null;
   color?: string | null;
 }): { icon: string; color: ProjectColorId } {
@@ -149,7 +132,7 @@ export function resolveProjectAppearance(project: {
     icon: isProjectIcon(project.icon) ? project.icon : DEFAULT_PROJECT_ICON,
     color: isProjectColorId(project.color)
       ? project.color
-      : autoProjectColor(project.id),
+      : DEFAULT_PROJECT_COLOR,
   };
 }
 
@@ -183,42 +166,4 @@ export function searchProjectIcons(
     const text = foldText([id, ...termsOf(id, terms)].join(" "));
     return words.every((word) => textHasWord(word, text));
   });
-}
-
-const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
-
-/**
- * Symbols that fit a project's name, best first. A term fits when the name
- * contains it ("Homeserver" holds "server"), or when a word of the name
- * begins it ("Reis" for "Reise").
- */
-export function suggestProjectIcons(
-  name: string,
-  terms: ProjectIconTerms,
-  limit = 4,
-): ProjectIconId[] {
-  const folded = foldText(name).folded;
-  const words = textMatchWords(name).filter((word) => word.length >= 4);
-  if (!folded.trim()) return [];
-  // A longer term says more, so "Homeserver" is a server before it is a home.
-  const scored: { id: ProjectIconId; score: number }[] = [];
-  for (const id of PROJECT_ICON_IDS) {
-    let score = 0;
-    for (const term of termsOf(id, terms)) {
-      // Han and kana are written without spaces, so a term is looked for
-      // inside the name; a single character is too common to mean much.
-      const minimum = UNSPACED.test(term) ? 2 : 3;
-      if (term.length >= minimum && folded.includes(term)) {
-        score = Math.max(score, term.length);
-      } else {
-        const word = words.find((w) => term.startsWith(w));
-        if (word) score = Math.max(score, word.length);
-      }
-    }
-    if (score > 0) scored.push({ id, score });
-  }
-  return scored
-    .sort((a, b) => b.score - a.score)
-    .slice(0, limit)
-    .map((entry) => entry.id);
 }

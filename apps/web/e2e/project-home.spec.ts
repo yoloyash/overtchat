@@ -128,17 +128,36 @@ test("a project wears the icon and color it was given", async ({ page }) => {
       .getByRole("link", { name, exact: true })
       .locator("[data-project-icon]");
 
-  // A new project takes the icon that fits its name.
+  // A name is enough for a new project; it starts as a plain folder.
   await page.getByRole("button", { name: "New project" }).click();
   const create = page.getByRole("dialog", { name: "New project" });
-  await create.locator("#project-name").fill("Dog walks");
-  await expect(create.getByRole("radio", { name: "Dog" })).toBeChecked();
-  await create.getByRole("button", { name: "Create", exact: true }).click();
+  await create.locator("#project-name").fill("Taxes");
+  await expect(create.getByRole("radio")).toHaveCount(0);
+  await page.keyboard.press("Enter");
   await page.waitForURL("**/projects/**");
+  await expect(sidebarIcon("Taxes")).toHaveAttribute(
+    "data-project-icon",
+    "folder",
+  );
+
+  // The icon beside the name opens the choice of icon and color.
+  await page.getByRole("button", { name: "New project" }).click();
+  await create.locator("#project-name").fill("Dog walks");
+  await create.getByRole("button", { name: "Change icon and color" }).click();
+  await expect(create.getByRole("radio", { name: "Folder" })).toBeChecked();
+  await expect(create.getByRole("radio", { name: "Gray" })).toBeChecked();
+  await create.getByRole("radio", { name: "Dog" }).click();
+  await create.getByRole("button", { name: "Create", exact: true }).click();
   await expect(sidebarIcon("Dog walks")).toHaveAttribute(
     "data-project-icon",
     "dog",
   );
+  const created = await page.request
+    .get("/api/projects")
+    .then((response) => response.json());
+  expect(
+    created.projects.find((p: { name: string }) => p.name === "Dog walks"),
+  ).toMatchObject({ icon: "dog", color: null });
 
   await page.goto("/projects/home-project");
   await expect(sidebarIcon("Launch plan")).toHaveAttribute(
@@ -146,7 +165,7 @@ test("a project wears the icon and color it was given", async ({ page }) => {
     "folder",
   );
   await page.getByRole("button", { name: "Change icon and color" }).click();
-  const edit = page.getByRole("dialog", { name: "Edit project" });
+  const edit = page.getByRole("dialog", { name: "Change icon and color" });
   await edit.getByRole("radio", { name: "Blue" }).click();
   await edit.getByPlaceholder("Search icons").fill("startup");
   await edit.getByRole("radio", { name: "Launch" }).click();

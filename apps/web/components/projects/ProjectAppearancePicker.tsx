@@ -1,20 +1,11 @@
 "use client";
 
-import {
-  useCallback,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Radio } from "@base-ui/react/radio";
 import { Tabs } from "@base-ui/react/tabs";
 import { Check } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
-  autoProjectColor,
-  DEFAULT_PROJECT_ICON,
   isProjectColorId,
   isProjectEmoji,
   isProjectIconId,
@@ -24,21 +15,28 @@ import {
   type ProjectColorId,
   type ProjectIconId,
   type ProjectIconTerms,
+  projectColorSwatch,
+  resolveProjectAppearance,
   searchProjectIcons,
-  suggestProjectIcons,
 } from "@overtchat/shared";
 import { Input } from "@/components/ui/input";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { cn } from "@/lib/utils";
-import {
-  ProjectSymbol,
-  projectColorStyle,
-  projectSwatch,
-  projectTint,
-} from "./ProjectIcon";
+import { ProjectSymbol, projectColorStyle, projectTint } from "./ProjectIcon";
 
-/** `icon` is a symbol's id or one emoji. */
-export type ProjectAppearance = { icon: string; color: ProjectColorId };
+/**
+ * A project's own choices: `icon` is a symbol's id or one emoji. Null leaves
+ * the default, a gray folder.
+ */
+export type ProjectAppearance = {
+  icon: string | null;
+  color: ProjectColorId | null;
+};
+
+export const DEFAULT_PROJECT_APPEARANCE: ProjectAppearance = {
+  icon: null,
+  color: null,
+};
 
 /** The words each symbol is found by, in the reader's language. */
 function useProjectIconTerms(): ProjectIconTerms {
@@ -50,32 +48,6 @@ function useProjectIconTerms(): ProjectIconTerms {
     }),
     [t],
   );
-}
-
-/**
- * The look a project is given until someone picks one: the symbol that fits
- * its name best, and a color derived from the name.
- */
-export function useProjectAppearanceDraft(
-  name: string,
-  initial?: ProjectAppearance,
-) {
-  const terms = useProjectIconTerms();
-  const [picked, setPicked] = useState<ProjectAppearance | null>(initial ?? null);
-  const automatic = useMemo<ProjectAppearance>(() => {
-    const trimmed = name.trim();
-    return {
-      icon: suggestProjectIcons(trimmed, terms, 1)[0] ?? DEFAULT_PROJECT_ICON,
-      color: autoProjectColor(trimmed),
-    };
-  }, [name, terms]);
-  return {
-    value: picked ?? automatic,
-    /** Whether the look was picked by hand rather than following the name. */
-    custom: picked !== null,
-    pick: setPicked,
-    reset: useCallback(() => setPicked(null), []),
-  };
 }
 
 // A choice in a grid: faint until chosen, then in the project's soft look.
@@ -90,7 +62,7 @@ const gridClass =
 
 /**
  * Scrolls a grid just far enough to show its chosen cell, which may lie below
- * the first rows or change as the name is typed.
+ * the first rows.
  */
 function revealChecked(grid: HTMLElement | null) {
   const cell = grid?.querySelector<HTMLElement>('[aria-checked="true"]');
@@ -104,47 +76,35 @@ function revealChecked(grid: HTMLElement | null) {
 const tabClass =
   "flex-1 rounded-md px-3 py-1 text-xs font-medium outline-none data-[active]:bg-background data-[active]:text-foreground data-[active]:shadow-sm focus-visible:ring-2 focus-visible:ring-ring";
 
-/**
- * Chooses a project's color and its symbol or emoji. `onAutomatic`, when
- * given, offers a way back to the look that follows the name.
- */
+/** Chooses a project's color and its symbol or emoji. */
 export function ProjectAppearancePicker({
-  name,
   value,
   onChange,
-  onAutomatic,
 }: {
-  /** The project's name, which symbols are suggested for. */
-  name: string;
   value: ProjectAppearance;
   onChange: (value: ProjectAppearance) => void;
-  onAutomatic?: () => void;
 }) {
   const { t } = useTranslation();
   const terms = useProjectIconTerms();
   const [tab, setTab] = useState<"symbols" | "emoji">(
     isProjectEmoji(value.icon) ? "emoji" : "symbols",
   );
+  // What is drawn as chosen: the project's own choices or the defaults.
+  const shown = resolveProjectAppearance(value);
   const [query, setQuery] = useState("");
   const [emojiText, setEmojiText] = useState("");
   const colorHeadingId = useId();
   const iconHeadingId = useId();
-  const suggestionsId = useId();
-  const suggestions = useMemo(
-    () => suggestProjectIcons(name.trim(), terms),
-    [name, terms],
-  );
   const icons = useMemo(() => searchProjectIcons(query, terms), [query, terms]);
-  const showSuggestions = suggestions.some((id) => id !== value.icon);
   const symbolGridRef = useRef<HTMLDivElement>(null);
   const emojiGridRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     revealChecked(symbolGridRef.current);
     revealChecked(emojiGridRef.current);
-  }, [value.icon, tab, icons]);
+  }, [shown.icon, tab, icons]);
 
   return (
-    <div className="space-y-4" style={projectColorStyle(value.color)}>
+    <div className="space-y-4" style={projectColorStyle(shown.color)}>
       <div>
         <h3
           id={colorHeadingId}
@@ -154,7 +114,7 @@ export function ProjectAppearancePicker({
         </h3>
         <RadioGroup
           aria-labelledby={colorHeadingId}
-          value={value.color}
+          value={shown.color}
           onValueChange={(next) => {
             if (isProjectColorId(next)) onChange({ ...value, color: next });
           }}
@@ -167,7 +127,7 @@ export function ProjectAppearancePicker({
               aria-label={t(`projects.appearance.colors.${id}`)}
               title={t(`projects.appearance.colors.${id}`)}
               className="flex size-7 cursor-pointer items-center justify-center rounded-full text-white outline-none ring-offset-2 ring-offset-card motion-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring data-checked:ring-2 data-checked:ring-foreground/60 forced-colors:focus-visible:outline-[Highlight]"
-              style={{ backgroundColor: projectSwatch(id) }}
+              style={{ backgroundColor: projectColorSwatch(id) }}
             >
               <Radio.Indicator aria-hidden="true">
                 <Check className="size-4" strokeWidth={3} />
@@ -178,26 +138,12 @@ export function ProjectAppearancePicker({
       </div>
 
       <div>
-        <div className="flex min-h-6 items-center justify-between gap-2">
-          <h3
-            id={iconHeadingId}
-            className="text-xs font-medium text-muted-foreground"
-          >
-            {t("projects.appearance.iconHeading")}
-          </h3>
-          {onAutomatic && (
-            <button
-              type="button"
-              onClick={() => {
-                setTab("symbols");
-                onAutomatic();
-              }}
-              className="rounded-md px-1.5 py-0.5 text-xs font-medium text-primary outline-none motion-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {t("projects.appearance.automatic")}
-            </button>
-          )}
-        </div>
+        <h3
+          id={iconHeadingId}
+          className="text-xs font-medium text-muted-foreground"
+        >
+          {t("projects.appearance.iconHeading")}
+        </h3>
         <Tabs.Root
           value={tab}
           onValueChange={(next) => setTab(next === "emoji" ? "emoji" : "symbols")}
@@ -216,41 +162,6 @@ export function ProjectAppearancePicker({
           </Tabs.List>
 
           <Tabs.Panel value="symbols" className="outline-none">
-            {showSuggestions && (
-              <div className="mt-2 flex items-center gap-2">
-                <span id={suggestionsId} className="text-xs text-muted-foreground">
-                  {t("projects.appearance.suggestionsLabel")}
-                </span>
-                <div
-                  role="group"
-                  aria-labelledby={suggestionsId}
-                  className="flex gap-1"
-                >
-                  {suggestions.map((id) => {
-                    const label = t(`projects.appearance.icons.${id}.label`);
-                    const selected = id === value.icon;
-                    return (
-                      <button
-                        key={id}
-                        type="button"
-                        aria-label={label}
-                        aria-pressed={selected}
-                        title={label}
-                        onClick={() => onChange({ ...value, icon: id })}
-                        className={cn(
-                          "flex size-8 items-center justify-center rounded-lg outline-none motion-colors focus-visible:ring-2 focus-visible:ring-ring",
-                          selected
-                            ? projectTint
-                            : "border text-muted-foreground hover:bg-accent hover:text-foreground",
-                        )}
-                      >
-                        <ProjectSymbol id={id} className="size-[18px]" />
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
             <Input
               type="search"
               value={query}
@@ -270,7 +181,7 @@ export function ProjectAppearancePicker({
             ) : (
               <RadioGroup
                 aria-labelledby={iconHeadingId}
-                value={isProjectIconId(value.icon) ? value.icon : null}
+                value={isProjectIconId(shown.icon) ? shown.icon : null}
                 onValueChange={(next) => {
                   if (isProjectIconId(next)) onChange({ ...value, icon: next });
                 }}
@@ -287,7 +198,7 @@ export function ProjectAppearancePicker({
                       title={label}
                       className={cn(
                         choiceClass,
-                        id === value.icon
+                        id === shown.icon
                           ? projectTint
                           : "text-muted-foreground hover:bg-accent hover:text-foreground",
                       )}

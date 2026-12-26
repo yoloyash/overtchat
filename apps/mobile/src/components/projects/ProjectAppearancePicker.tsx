@@ -1,8 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import {
-  autoProjectColor,
-  DEFAULT_PROJECT_ICON,
   isProjectEmoji,
   lastProjectEmoji,
   PROJECT_COLOR_IDS,
@@ -11,8 +9,8 @@ import {
   type ProjectColorId,
   type ProjectIconId,
   type ProjectIconTerms,
+  resolveProjectAppearance,
   searchProjectIcons,
-  suggestProjectIcons,
 } from "@overtchat/shared";
 import * as Haptics from "expo-haptics";
 import type { TFunction } from "i18next";
@@ -31,26 +29,21 @@ export function projectIconTerms(t: TFunction): ProjectIconTerms {
 }
 
 /**
- * What a project being created or edited will look like. Until the person
- * picks, the symbol and color follow the name; a pick (a symbol or an emoji)
- * holds until they ask for the automatic choice again.
+ * The choices for a project being created or edited: a symbol's id or one
+ * emoji, and a color. Null leaves the default, a gray folder.
  */
-export function useProjectAppearanceDraft(name: string) {
-  const { t } = useTranslation();
-  const [pickedIcon, setPickedIcon] = useState<string | null>(null);
-  const [pickedColor, setPickedColor] = useState<ProjectColorId | null>(null);
-  const autoIcon =
-    suggestProjectIcons(name, projectIconTerms(t), 1)[0] ?? DEFAULT_PROJECT_ICON;
+export function useProjectAppearanceDraft() {
+  const [icon, setIcon] = useState<string | null>(null);
+  const [color, setColor] = useState<ProjectColorId | null>(null);
   return {
-    icon: pickedIcon ?? autoIcon,
-    color: pickedColor ?? autoProjectColor(name.trim()),
-    picked: pickedIcon !== null || pickedColor !== null,
-    pickIcon: setPickedIcon,
-    pickColor: setPickedColor,
-    /** Starts from a saved project's choices, or from nothing. */
-    reset(icon: string | null = null, color: ProjectColorId | null = null) {
-      setPickedIcon(icon);
-      setPickedColor(color);
+    icon,
+    color,
+    pickIcon: setIcon,
+    pickColor: setColor,
+    /** Starts from a saved project's choices, or from none. */
+    reset(savedIcon: string | null = null, savedColor: ProjectColorId | null = null) {
+      setIcon(savedIcon);
+      setColor(savedColor);
     },
   };
 }
@@ -77,13 +70,13 @@ type Tab = (typeof TABS)[number];
 
 /** Color swatches, then a symbol or an emoji for the project. */
 export function ProjectAppearancePicker({
-  name,
   draft,
 }: {
-  name: string;
   draft: ProjectAppearanceDraft;
 }) {
   const { colors, fonts } = useTheme();
+  // What is drawn as chosen: the project's own choices or the defaults.
+  const shown = resolveProjectAppearance(draft);
   const { t } = useTranslation();
   const [tab, setTab] = useState<Tab>(() =>
     isProjectEmoji(draft.icon) ? "emoji" : "symbols",
@@ -104,7 +97,7 @@ export function ProjectAppearancePicker({
         style={[styles.panel, styles.swatches, { backgroundColor: colors.muted }]}
       >
         {PROJECT_COLOR_IDS.map((id) => {
-          const on = id === draft.color;
+          const on = id === shown.color;
           const swatch = projectColorSwatch(id);
           return (
             <Pressable
@@ -141,30 +134,7 @@ export function ProjectAppearancePicker({
         })}
       </View>
 
-      <View style={styles.iconHeader}>
-        <SectionLabel>{t("projects.appearance.iconHeading")}</SectionLabel>
-        {draft.picked ? (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
-              draft.reset();
-              setTab("symbols");
-            }}
-            hitSlop={8}
-            style={({ pressed }) => [styles.automatic, { opacity: pressed ? 0.6 : 1 }]}
-          >
-            <Text
-              style={{
-                color: colors.highlight,
-                fontFamily: fonts.sansMedium,
-                fontSize: 13,
-              }}
-            >
-              {t("projects.appearance.automatic")}
-            </Text>
-          </Pressable>
-        ) : null}
-      </View>
+      <SectionLabel>{t("projects.appearance.iconHeading")}</SectionLabel>
       <View style={[styles.panel, { backgroundColor: colors.muted }]}>
         <View
           accessibilityRole="tablist"
@@ -196,7 +166,7 @@ export function ProjectAppearancePicker({
           })}
         </View>
         {tab === "symbols" ? (
-          <SymbolChoices name={name} draft={draft} />
+          <SymbolChoices draft={draft} />
         ) : (
           <EmojiChoices draft={draft} />
         )}
@@ -205,22 +175,14 @@ export function ProjectAppearancePicker({
   );
 }
 
-function SymbolChoices({
-  name,
-  draft,
-}: {
-  name: string;
-  draft: ProjectAppearanceDraft;
-}) {
+function SymbolChoices({ draft }: { draft: ProjectAppearanceDraft }) {
   const { colors, fonts, scheme } = useTheme();
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
   const terms = projectIconTerms(t);
-  const suggestions = suggestProjectIcons(name, terms).filter(
-    (id) => id !== draft.icon,
-  );
   const icons = searchProjectIcons(query, terms);
-  const tile = projectTileColors(draft.color, scheme);
+  const shown = resolveProjectAppearance(draft);
+  const tile = projectTileColors(shown.color, scheme);
 
   const pick = (id: ProjectIconId) => {
     Haptics.selectionAsync().catch(() => {});
@@ -229,35 +191,6 @@ function SymbolChoices({
 
   return (
     <>
-      {suggestions.length ? (
-        <View style={styles.suggestions}>
-          <Text
-            style={[
-              styles.suggestionsLabel,
-              { color: colors.mutedForeground, fontFamily: fonts.sansRegular },
-            ]}
-          >
-            {t("projects.appearance.suggestionsLabel")}
-          </Text>
-          {suggestions.map((id) => (
-            <Pressable
-              key={id}
-              accessibilityRole="button"
-              accessibilityLabel={terms(id).label}
-              onPress={() => pick(id)}
-              style={({ pressed }) => [
-                styles.suggestion,
-                {
-                  backgroundColor: tile.background,
-                  transform: [{ scale: pressed ? 0.9 : 1 }],
-                },
-              ]}
-            >
-              <ProjectSymbol id={id} size={22} color={tile.glyph} />
-            </Pressable>
-          ))}
-        </View>
-      ) : null}
       <View style={[styles.search, { backgroundColor: colors.popover }]}>
         <Ionicons name="search-outline" size={16} color={colors.mutedForeground} />
         <BottomSheetTextInput
@@ -282,7 +215,7 @@ function SymbolChoices({
           style={styles.grid}
         >
           {icons.map((id) => {
-            const on = id === draft.icon;
+            const on = id === shown.icon;
             return (
               <Choice
                 key={id}
@@ -317,7 +250,7 @@ function SymbolChoices({
 function EmojiChoices({ draft }: { draft: ProjectAppearanceDraft }) {
   const { colors, fonts, scheme } = useTheme();
   const { t } = useTranslation();
-  const tile = projectTileColors(draft.color, scheme);
+  const tile = projectTileColors(resolveProjectAppearance(draft).color, scheme);
   const own =
     isProjectEmoji(draft.icon) &&
     !(PROJECT_EMOJI_CHOICES as readonly string[]).includes(draft.icon)
@@ -448,12 +381,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  iconHeader: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    justifyContent: "space-between",
-  },
-  automatic: { minHeight: 32, justifyContent: "flex-end", paddingHorizontal: 6 },
   tabs: {
     flexDirection: "row",
     borderRadius: 12,
@@ -465,20 +392,6 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 38,
     borderRadius: 9,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  suggestions: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginBottom: 10,
-  },
-  suggestionsLabel: { flexShrink: 1, fontSize: 12.5, marginRight: 4 },
-  suggestion: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
   },
