@@ -210,12 +210,6 @@ export const chat = {
     removeNamedAttachment: "{{filename}} entfernen",
     removeAttachment: "Anhang entfernen",
     sourcesCount: "{{count}} Quellen",
-    contextStatus: {
-      compacting: "Automatische Verdichtung…",
-      manualCompacting: "Wird verdichtet…",
-      manualCompacted: "Verdichtet",
-      compacted: "Automatisch verdichtet",
-    },
   },
   inference: {
     processingPrompt: "Prompt wird verarbeitet",

@@ -14,7 +14,6 @@ import {
   Info,
   GitBranch,
   ListChecks,
-  Minimize2,
   Play,
   Terminal,
   Loader2,
@@ -57,6 +56,7 @@ import { agentFindFolds } from "@/lib/agents/find";
 import { cn } from "@/lib/utils";
 import { AgentAttachedHistory } from "./AgentAttachedHistory";
 import { ChatFindBar } from "@/components/chat/ChatFindBar";
+import { CompactionDivider } from "@/components/chat/CompactionDivider";
 import { AGENT_FIND_ROW_ATTRIBUTE, useAgentFind } from "./useAgentFind";
 import {
   AgentActivityGroup,
@@ -520,19 +520,13 @@ function AgentTranscriptRow({
   );
   if (item.type === "compaction") {
     return (
-      <div role="separator" aria-label={item.label} data-testid="agent-compaction"
-        className="flex items-center gap-3 py-2 text-xs text-muted-foreground">
-        <span className="h-px min-w-4 flex-1 bg-border" />
-        <span className={cn("flex min-w-0 items-center gap-2", item.failed && "text-destructive")}>
-          {item.active ? <Loader2 className="size-3.5 shrink-0 motion-safe:animate-spin" />
-            : <Minimize2 className="size-3.5 shrink-0" />}
-          <span className="text-center">
-            {item.label}
-            {item.detail && <span className="mt-0.5 block tabular-nums">{item.detail}</span>}
-          </span>
-        </span>
-        <span className="h-px min-w-4 flex-1 bg-border" />
-      </div>
+      <CompactionDivider
+        label={item.label}
+        detail={item.detail}
+        active={item.active}
+        failed={item.failed}
+        testId="agent-compaction"
+      />
     );
   }
   if (item.type === "work_summary") {

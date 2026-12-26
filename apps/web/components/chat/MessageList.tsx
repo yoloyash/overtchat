@@ -23,7 +23,8 @@ import type { InferenceActivity } from "@/lib/chat/inference-activity";
 import type { MessageTimes } from "@/lib/chat/message-times";
 import {
   isManualCompactionMessage,
-  isContextStatus,
+  contextCompactionMarker,
+  contextCompactionText,
   canContinueMessage,
   type ContextStatus,
 } from "@overtchat/shared";
@@ -36,16 +37,10 @@ import {
 import { motionClasses } from "@/lib/motion";
 import type { useSpeech } from "@/lib/useSpeech";
 import { ChatFindBar } from "./ChatFindBar";
+import { CompactionDivider } from "./CompactionDivider";
 import { MessageBubble } from "./MessageBubble";
 import { QuoteSelectionButton } from "./QuoteSelectionButton";
 import { useChatFind } from "./useChatFind";
-
-const CONTEXT_STATUS_KEYS = {
-  compacting: "chat.messages.contextStatus.compacting",
-  "manual-compacting": "chat.messages.contextStatus.manualCompacting",
-  "manual-compacted": "chat.messages.contextStatus.manualCompacted",
-  compacted: "chat.messages.contextStatus.compacted",
-} as const;
 
 export function MessageList({
   messages,
@@ -107,6 +102,7 @@ export function MessageList({
   onReconnect: () => void;
 }) {
   const { t } = useTranslation();
+  const locale = useFormatLocale();
   const openuiStates = useMemo(() => collectOpenUIStates(messages), [messages]);
   const codeFiles = useMemo(() => codeExecutionFileIndex(messages), [messages]);
   const replacedEmails = useMemo(() => replacedGmailEmailIds(messages), [messages]);
@@ -239,28 +235,17 @@ export function MessageList({
             const message = messages[item.index];
             if (message) {
               const isLast = item.index === messages.length - 1;
-              const savedContextStatus = (
-                message.metadata as Record<string, unknown> | undefined
-              )?.contextStatus;
-              const visibleContextStatus =
-                isLast && streaming && contextStatus
-                  ? contextStatus
-                  : isContextStatus(savedContextStatus) &&
-                      savedContextStatus !== "compacting" &&
-                      savedContextStatus !== "manual-compacting"
-                    ? savedContextStatus
-                    : null;
-              const contextIndicator = visibleContextStatus && (
-                <p
-                  className="my-2 flex items-center gap-2 text-xs text-muted-foreground"
-                  role="status"
-                >
-                  {(visibleContextStatus === "compacting" ||
-                    visibleContextStatus === "manual-compacting") && (
-                    <LoaderCircle className="size-3.5 animate-spin" />
-                  )}
-                  {t(CONTEXT_STATUS_KEYS[visibleContextStatus])}
-                </p>
+              const compaction = contextCompactionMarker(
+                message.metadata,
+                isLast && streaming ? contextStatus : null,
+              );
+              const contextIndicator = compaction && (
+                <CompactionDivider
+                  {...contextCompactionText(compaction, t, locale)}
+                  active={compaction.state === "running"}
+                  summary={compaction.summary}
+                  testId="chat-compaction"
+                />
               );
               content = (
                 <>
