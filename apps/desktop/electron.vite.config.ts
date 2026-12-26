@@ -49,6 +49,8 @@ export default defineConfig(({ mode }) => ({
       hmr: { protocol: "ws", host: "localhost", clientPort: DEV_PORT },
     },
     build: {
+      // electron-vite leaves the renderer unminified unless asked.
+      minify: "esbuild",
       rollupOptions: { input: resolve(__dirname, "src/renderer/index.html") },
     },
     plugins: [react(), tailwindcss()],
