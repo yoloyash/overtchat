@@ -82,15 +82,23 @@ export const CreateProjectSheet = forwardRef<
     onSubmit({ name: trimmed, icon: draft.icon, color: draft.color });
   }
 
+  // The sheet itself rises above the keyboard. The picker is taller than the
+  // room that leaves, so its last rows need the keyboard's height to scroll
+  // clear of it.
   const bottomPadding =
-    keyboardHeight > 0 ? keyboardHeight + 16 : 16 + insets.bottom;
+    keyboardHeight > 0
+      ? 16 + (showPicker ? keyboardHeight : 0)
+      : 16 + insets.bottom;
 
   return (
     <BottomSheetModal
       handleComponent={SheetHandle}
       ref={ref}
       enableDynamicSizing
+      topInset={insets.top}
       maxDynamicContentSize={Math.round(height * 0.9)}
+      keyboardBehavior="interactive"
+      keyboardBlurBehavior="restore"
       backdropComponent={renderBackdrop}
       onAnimate={(from, to) => {
         // Opening starts from the project as saved, or from a blank name.
