@@ -241,19 +241,21 @@ test.describe("touch generation indicators", () => {
         const actions = row.getByRole("button", { name: "Chat actions" });
         await expect(status).toHaveCSS("opacity", "1");
         await expect(actions).toHaveCSS("opacity", "1");
+        // The ring leads the title, as an agent session's state does, and
+        // stays clear of the actions.
         async function expectIndicatorSpacing() {
           const bounds = await row.evaluate((element) => {
             const link = element.querySelector("a")!;
             const indicator = element.querySelector('[role="status"]')!.getBoundingClientRect();
             const action = element.querySelector('button[aria-label="Chat actions"]')!.getBoundingClientRect();
             return {
-              titleRight: link.getBoundingClientRect().right - parseFloat(getComputedStyle(link).paddingRight),
+              titleLeft: link.getBoundingClientRect().left + parseFloat(getComputedStyle(link).paddingLeft),
               indicatorLeft: indicator.left,
               indicatorRight: indicator.right,
               actionLeft: action.left,
             };
           });
-          expect(bounds.titleRight).toBeLessThanOrEqual(bounds.indicatorLeft);
+          expect(Math.abs(bounds.indicatorLeft - bounds.titleLeft)).toBeLessThan(1);
           expect(bounds.indicatorRight).toBeLessThanOrEqual(bounds.actionLeft);
         }
         await expectIndicatorSpacing();

@@ -59,6 +59,7 @@ import { ChatRowMenu } from "./ChatRowMenu";
 import { CreateProjectSheet, type ProjectDetails } from "./CreateProjectSheet";
 import { ProjectIcon } from "@/components/projects/ProjectIcon";
 import { agentSessionStateColor } from "@/components/agents/AgentSessionStatus";
+import { ChatRowMark } from "./ChatRowMark";
 import { DrawerModeToggle } from "./DrawerModeToggle";
 
 /** How old the chat list may be when the drawer opens before it is asked for again. */
@@ -176,8 +177,13 @@ export function AppDrawer({
         Date.now() - query.state.dataUpdatedAt > DRAWER_OPEN_REFRESH_MS,
     });
   }, [reading, queryClient]);
-  // A permanent sidebar is never opened, so it watches for replies ending.
-  useChatReplyWatch(pinned && appActive, activeChatId);
+  // While the list is in front of the person it marks the chats that are
+  // writing, and a permanent sidebar, never opened, sees replies end.
+  const writingChats = useChatReplyWatch(open && appActive, activeChatId);
+  const rowMarks = useMemo(
+    () => ({ unreadChats, writingChats }),
+    [unreadChats, writingChats],
+  );
 
   // Chats grouped by project, plus the unprojected list.
   const { chatsByProject, unprojected } = useMemo(() => {
@@ -451,7 +457,7 @@ export function AppDrawer({
               }
               keyExtractor={(e) => e.key}
               getItemType={(e) => e.kind}
-              extraData={unreadChats}
+              extraData={rowMarks}
               contentContainerStyle={styles.listContent}
               showsVerticalScrollIndicator={false}
               refreshing={pulling}
@@ -501,6 +507,7 @@ export function AppDrawer({
                         onPin={chatActions.togglePin}
                         pinPending={chatActions.pinPending}
                         pinningSupported={pinningSupported}
+                        writing={writingChats.has(entry.chat.id)}
                         unread={unreadChats.has(entry.chat.id)}
                         onMove={chatActions.openMove}
                         onDelete={chatActions.openDeleteConfirm}
@@ -551,6 +558,7 @@ export function AppDrawer({
                         onPin={chatActions.togglePin}
                         pinPending={chatActions.pinPending}
                         pinningSupported={pinningSupported}
+                        writing={writingChats.has(entry.chat.id)}
                         unread={unreadChats.has(entry.chat.id)}
                         onMove={chatActions.openMove}
                         onDelete={chatActions.openDeleteConfirm}
@@ -757,6 +765,7 @@ function ChatRow({
   onPin,
   pinPending,
   pinningSupported,
+  writing = false,
   unread = false,
   onMove,
   onDelete,
@@ -769,6 +778,8 @@ function ChatRow({
   onPin: (item: ChatListItem) => void;
   pinPending: boolean;
   pinningSupported: boolean;
+  /** A reply is being written here. */
+  writing?: boolean;
   /** A reply or a scheduled result here has not been seen. */
   unread?: boolean;
   onMove: (item: ChatListItem) => void;
@@ -801,20 +812,12 @@ function ChatRow({
           },
         ]}
       >
-        {unread && (
-          <View
-            accessible
-            accessibilityLabel={
-              item.scheduledTaskName
-                ? t("sidebar.chat.newResult")
-                : t("sidebar.chat.newReply")
-            }
-            style={[
-              styles.unreadDot,
-              { backgroundColor: agentSessionStateColor("unread", theme) },
-            ]}
-          />
-        )}
+        <ChatRowMark
+          title={item.title}
+          writing={writing}
+          unread={unread}
+          scheduled={Boolean(item.scheduledTaskName)}
+        />
         {item.scheduledTaskName && (
           <Ionicons
             name="calendar-outline"

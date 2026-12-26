@@ -250,10 +250,13 @@ test("sidebar tracks generation after leaving the active chat", async ({
     const chatActions = generatingRow.getByRole("button", {
       name: "Chat actions",
     });
+    // The ring leads the title, as an agent session's state does, so it stays
+    // in view while the row's actions show.
     await expect(chatActions).toHaveCSS("opacity", "0");
     await generatingRow.hover();
-    await expect(generating).toHaveCSS("opacity", "0");
     await expect(chatActions).toHaveCSS("opacity", "1");
+    await expect(generating).toHaveCSS("opacity", "1");
+    await expect(generating).toBeInViewport();
     await page.getByRole("link", { name: /New chat/u }).hover();
     await expect(generating).toHaveCSS("opacity", "1");
 
