@@ -237,6 +237,34 @@ it("saves the session at most once a second while rows arrive, and when it is le
   vi.useRealTimers();
 });
 
+it("drops the copy of a session the server no longer has", async () => {
+  const { writes, storage } = memoryStorage();
+  const earlier = new QueryClient();
+  earlier.setQueryData(key, { snapshot: snapshot("idle"), cursor: null });
+  await attachDeviceCache(earlier, "server\nuser", storage).save(key);
+  earlier.clear();
+  expect(await storage.keys()).toHaveLength(1);
+
+  attachDeviceCache(client, "server\nuser", storage);
+  await mount();
+  await flushNotifications();
+  await act(async () => mocks.options!.onGone!());
+  await flushNotifications();
+  expect(await storage.keys()).toHaveLength(0);
+
+  // Leaving the session does not write it back.
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <div />
+      </QueryClientProvider>,
+    ),
+  );
+  await flushNotifications();
+  expect(await storage.keys()).toHaveLength(0);
+  expect(writes).toHaveLength(1);
+});
+
 it("stops saving a session that has grown too large to keep", async () => {
   const { writes, storage } = memoryStorage();
   const saves = vi.spyOn(JSON, "stringify");

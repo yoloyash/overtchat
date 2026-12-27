@@ -285,6 +285,8 @@ export function useAgentSession(id: string) {
           setStatus(next);
           setError(message);
         },
+        // The device keeps nothing of a session the server no longer has.
+        onGone: () => void cache?.remove(sessionKey),
       });
       stream.current = client;
       client.start();

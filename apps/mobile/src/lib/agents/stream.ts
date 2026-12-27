@@ -83,6 +83,8 @@ type Options = {
   initial?: AgentSessionReplica;
   onReplica: (replica: AgentSessionReplica) => void;
   onStatus: (status: StreamStatus, error?: string) => void;
+  /** The server has no such session for this account. */
+  onGone?: () => void;
 };
 
 /** One foreground subscription. All retries reconcile before subscribing again. */
@@ -244,6 +246,7 @@ export class AgentSessionStream {
         error instanceof AgentHttpError &&
         [401, 403, 404].includes(error.status)
       ) {
+        if (error.status === 404) this.options.onGone?.();
         this.options.onStatus("error", message);
         return;
       }
