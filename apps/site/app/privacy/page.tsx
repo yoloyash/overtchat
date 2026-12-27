@@ -70,16 +70,10 @@ export default function PrivacyPage() {
               you self-host, you are that administrator. Local providers can keep
               processing on infrastructure the administrator controls; hosted
               providers receive the requests routed to them under their own
-              policies.
-            </p>
-            <p>
-              When a server uses OpenRouter, its requests there also carry
-              OvertChat&apos;s name and website address, the same on every
-              server. OpenRouter uses them to publish how much OvertChat is used
-              across all servers combined, such as total tokens and popular
-              models. They do not identify your server or its users. An
-              administrator can replace them by setting their own{" "}
-              <code>HTTP-Referer</code> header on the model.
+              policies. Requests to OpenRouter also name OvertChat and its
+              website, the same on every server, which OpenRouter uses to publish
+              OvertChat&apos;s combined usage; an administrator can replace this
+              by setting their own <code>HTTP-Referer</code> header on the model.
             </p>
           </section>
 
