@@ -132,6 +132,13 @@ replaces every part of the message being written with a new object, so rows
 drawn from parts compare them by content (`src/lib/equal.ts`), and handlers
 passed to memoized children go through `useStableEvent`.
 
+`metro.config.js` turns on inline requires for this repository's own modules
+(the app and the workspace packages), so each is evaluated when its code first
+runs instead of as the bundle loads. A module that has to run at launch for
+what it sets up, not for what it exports, needs an `import "x"` with no names
+in `src/app/_layout.tsx`. Libraries are left as published: several set
+themselves up while they are imported.
+
 `orientation` stays `portrait` in `app.json`. That keeps iPhones and Android
 phones in portrait from the launch screen on, while iPads rotate regardless.
 `plugins/withAndroidTabletRotation.js` lifts the lock on Android screens 600dp
