@@ -12,6 +12,7 @@ function harness() {
   let body!: ReadableStreamDefaultController<Uint8Array>;
   const onReplica = vi.fn();
   const onStatus = vi.fn();
+  const onGone = vi.fn();
   const request = vi.fn(async (path: string, signal: AbortSignal) => {
     if (!path.includes("/events"))
       return Response.json({
@@ -44,9 +45,11 @@ function harness() {
     request,
     onReplica,
     onStatus,
+    onGone,
   });
   return {
     client,
+    onGone,
     request,
     onReplica,
     onStatus,
@@ -254,6 +257,8 @@ describe("agent foreground transport", () => {
       h.client.start();
       await tick();
       expect(h.onStatus.mock.lastCall).toEqual(["error", "Denied"]);
+      // Only a session the server does not have is reported as gone.
+      expect(h.onGone).toHaveBeenCalledTimes(status === 404 ? 1 : 0);
       await vi.advanceTimersByTimeAsync(120_000);
       expect(h.request).toHaveBeenCalledTimes(1);
       h.client.stop();

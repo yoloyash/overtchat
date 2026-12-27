@@ -29,12 +29,14 @@ beforeEach(() => {
 });
 afterEach(() => client.clear());
 
-it("saves the lists and a chat's messages, and nothing else", () => {
+it("saves the lists, a chat's messages and an agent session, and nothing else", () => {
   const server = "https://chat.example";
   expect(savedOnDevice(queryKeys.chats())).toBe(true);
   expect(savedOnDevice(queryKeys.projects())).toBe(true);
   expect(savedOnDevice(queryKeys.modelConfigs())).toBe(true);
   expect(savedOnDevice(queryKeys.chatMessages("c1"))).toBe(true);
+  expect(savedOnDevice(queryKeys.agentConnections(server))).toBe(true);
+  expect(savedOnDevice(queryKeys.agentSession(server, "a1"))).toBe(true);
 
   // Settings can carry credentials; the rest is small, live or the session's.
   expect(savedOnDevice(queryKeys.settings("/model-configs"))).toBe(false);
@@ -48,8 +50,6 @@ it("saves the lists and a chat's messages, and nothing else", () => {
   expect(savedOnDevice(queryKeys.agentCatalog(server, "w1", "claude"))).toBe(false);
   expect(savedOnDevice(queryKeys.agentGitStatus(server, "w1"))).toBe(false);
   expect(savedOnDevice(queryKeys.agentProviderSnapshot(server, "t1"))).toBe(false);
-  expect(savedOnDevice(queryKeys.agentConnections(server))).toBe(false);
-  expect(savedOnDevice(queryKeys.agentSession(server, "a1"))).toBe(false);
   expect(savedOnDevice(queryKeys.search("q"))).toBe(false);
 });
 
@@ -129,7 +129,7 @@ it("drops a copy that this version of the app did not write", async () => {
 it("does not write an answer that changed nothing", async () => {
   const { writes, storage } = memoryStorage();
   attachDeviceCache(client, "server\nuser", storage);
-  const key = queryKeys.projects();
+  const key = queryKeys.agentConnections("https://chat.example");
   const poll = () =>
     client.fetchQuery({ queryKey: key, queryFn: async () => [{ id: "one" }] });
   await poll();
@@ -160,7 +160,7 @@ it("does not write an answer that changed nothing", async () => {
 it("asks the server after showing a copy, however long the query stays fresh", async () => {
   const { storage } = memoryStorage();
   attachDeviceCache(client, "server\nuser", storage);
-  const key = queryKeys.projects();
+  const key = queryKeys.agentConnections("https://chat.example");
   await client.fetchQuery({ queryKey: key, queryFn: async () => ["saved"] });
   await settle();
 
@@ -178,6 +178,47 @@ it("asks the server after showing a copy, however long the query stays fresh", a
   expect(observer.getCurrentResult().data).toEqual(["from the server"]);
   stop();
   next.clear();
+});
+
+it("saves and reads back a query that a stream fills", async () => {
+  const { entries, writes, storage } = memoryStorage();
+  const cache = attachDeviceCache(client, "server\nuser", storage);
+  expect(deviceCacheOf(client)).toBe(cache);
+  const key = queryKeys.agentSession("https://chat.example", "a1");
+  expect(await cache.read(key)).toBeUndefined();
+
+  const replica = { snapshot: { sessionId: "a1", messages: ["row"] }, cursor: null };
+  client.setQueryData(key, replica);
+  await cache.save(key);
+  await settle();
+  expect(entries.size).toBe(1);
+  // Left again with nothing new.
+  await cache.save(key);
+  await settle();
+  expect(writes).toHaveLength(1);
+
+  const next = new QueryClient();
+  const later = attachDeviceCache(next, "server\nuser", storage);
+  const read = await later.read(key);
+  expect(read).toEqual(replica);
+  // What was read is what the device holds: saving it again writes nothing.
+  next.setQueryData(key, read);
+  await later.save(key);
+  await settle();
+  expect(writes).toHaveLength(1);
+  next.clear();
+});
+
+it("reads and saves only the queries it keeps", async () => {
+  const { entries, storage } = memoryStorage();
+  const cache = attachDeviceCache(client, "server\nuser", storage);
+  const key = queryKeys.settings("/model-configs");
+  client.setQueryData(key, { apiKey: "secret" });
+  await cache.save(key);
+  await settle();
+  expect(entries.size).toBe(0);
+  expect(await cache.read(key)).toBeUndefined();
+  expect(deviceCacheOf(new QueryClient())).toBeUndefined();
 });
 
 /** A later launch over the same storage, with one saved answer for `key`. */
@@ -300,20 +341,20 @@ it("removes the copy of a query on request", async () => {
   expect(entries.size).toBe(0);
 });
 
-it("drops the saved copy of an answer that has grown too large", async () => {
-  const { entries, storage } = memoryStorage();
-  attachDeviceCache(client, "server\nuser", storage);
-  const key = queryKeys.chatMessages("c1");
-  await client.fetchQuery({ queryKey: key, queryFn: async () => ({ messages: ["small"] }) });
-  await settle();
+it("drops the saved copy of data that has grown too large, and says so", async () => {
+  const { entries, writes, storage } = memoryStorage();
+  const cache = attachDeviceCache(client, "server\nuser", storage);
+  const key = queryKeys.agentSession("https://chat.example", "a1");
+  client.setQueryData(key, { rows: ["small"] });
+  expect(await cache.save(key)).toBe(true);
   expect(entries.size).toBe(1);
 
-  await client.fetchQuery({
-    queryKey: key,
-    queryFn: async () => ({ messages: ["x".repeat(MAX_ENTRY_CHARS)] }),
-  });
-  await settle();
+  client.setQueryData(key, { rows: ["x".repeat(MAX_ENTRY_CHARS)] });
+  expect(await cache.save(key)).toBe(false);
   expect(entries.size).toBe(0);
+  // Asked again with nothing new: still too large, and not written out again.
+  expect(await cache.save(key)).toBe(false);
+  expect(writes).toHaveLength(1);
 });
 
 it("does not leave a copy it would not use awaiting the server", async () => {

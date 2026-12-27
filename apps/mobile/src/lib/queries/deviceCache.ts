@@ -26,9 +26,10 @@ import { queryKeys } from "@/lib/queries/keys";
 const CACHE_VERSION = "1";
 
 /**
- * Whether a query's result is kept on the device. Only what the drawer and a
- * conversation draw from: the lists and a chat's messages. Settings, which
- * can hold credentials, and everything about the session are never written.
+ * Whether a query's result is kept on the device. Only what the drawer, a
+ * conversation and an agent session draw from: the lists, a chat's messages
+ * and a session's transcript. Settings, which can hold credentials, and
+ * everything about the sign-in are never written.
  */
 export function savedOnDevice(queryKey: readonly unknown[]): boolean {
   const [root, , leaf] = queryKey;
@@ -39,6 +40,12 @@ export function savedOnDevice(queryKey: readonly unknown[]): boolean {
       root === queryKeys.modelConfigs()[0]
     );
   }
+  if (root === "agents") {
+    return (
+      (queryKey.length === 3 && leaf === "connections") ||
+      (queryKey.length === 4 && leaf === "session")
+    );
+  }
   return queryKey.length === 3 && root === "chat" && leaf === "messages";
 }
 
@@ -46,6 +53,16 @@ export type DeviceCache = {
   open: () => void;
   /** Ends the client's use of the cache, for when the account is left. */
   close: () => void;
+  /**
+   * The copy of a saved query that no request fills, such as a session a
+   * stream writes. Undefined when the device holds none.
+   */
+  read: (queryKey: QueryKey) => Promise<unknown>;
+  /**
+   * Saves what the client holds for such a query now. False when that is too
+   * large to keep, which also drops the copy saved before it.
+   */
+  save: (queryKey: QueryKey) => Promise<boolean>;
   /** Drops the copy of a query, for something the server no longer has. */
   remove: (queryKey: QueryKey) => Promise<void>;
   /**
@@ -104,6 +121,8 @@ export function attachDeviceCache(
   const unanswered = new Set<string>();
   // Queries whose request to the server has returned and is about to land.
   const answered = new Set<string>();
+  // Entries whose held data was too large to write.
+  const tooLarge = new Set<string>();
   // Entries removed for good. A request that was already on its way back
   // must not write one again.
   const removed = new Set<string>();
@@ -114,17 +133,25 @@ export function attachDeviceCache(
   // answered, whatever becomes of its entry.
   const forget = (key: string) => {
     held.delete(key);
+    tooLarge.delete(key);
     return storage.removeItem(key);
   };
   /** Writes an entry unless the device already holds this data. */
-  const write = async (key: string, saved: PersistedQuery): Promise<void> => {
+  const write = async (key: string, saved: PersistedQuery): Promise<boolean> => {
     // A request that outlives the account must not write after it is gone.
-    if (!attached || removed.has(key) || held.get(key) === saved.state.data) return;
+    if (!attached || removed.has(key)) return true;
+    if (held.get(key) === saved.state.data) return !tooLarge.has(key);
     held.set(key, saved.state.data);
     const text = JSON.stringify(saved);
-    // Too large to keep: the copy saved before it would show in its place.
-    if (text.length > MAX_ENTRY_CHARS) await storage.removeItem(key);
-    else await storage.setItem(key, text);
+    if (text.length > MAX_ENTRY_CHARS) {
+      // The copy saved before it would show in its place.
+      tooLarge.add(key);
+      await storage.removeItem(key);
+      return false;
+    }
+    tooLarge.delete(key);
+    await storage.setItem(key, text);
+    return true;
   };
   /** Drops the saved messages of chats the server no longer lists. */
   const pruneChats = async (chats: unknown) => {
@@ -153,7 +180,7 @@ export function attachDeviceCache(
         unanswered.add(key);
         return saved;
       },
-      setItem: write,
+      setItem: (key, saved) => write(key, saved).then(() => undefined),
       // The library drops an entry it will not use, then asks the server.
       removeItem: (key) => {
         if (unanswered.delete(key)) changed();
@@ -204,6 +231,7 @@ export function attachDeviceCache(
     const key = entryKey(event.query.queryHash);
     if (event.type === "removed") {
       held.delete(key);
+      tooLarge.delete(key);
       answered.delete(key);
       if (unanswered.delete(key)) changed();
     } else if (
@@ -230,6 +258,24 @@ export function attachDeviceCache(
     },
     close: () => {
       attached = false;
+    },
+    read: async (queryKey) => {
+      if (!savedOnDevice(queryKey)) return undefined;
+      const data = await persister.retrieveQuery(hashKey(queryKey));
+      // Nothing asks the server for a query read this way.
+      unanswered.delete(entryKey(hashKey(queryKey)));
+      return data;
+    },
+    save: async (queryKey) => {
+      const query = client.getQueryCache().find({ queryKey, exact: true });
+      if (!savedOnDevice(queryKey) || !query || query.state.data === undefined)
+        return true;
+      return write(entryKey(query.queryHash), {
+        state: query.state,
+        queryKey: query.queryKey,
+        queryHash: query.queryHash,
+        buster: CACHE_VERSION,
+      });
     },
     remove: async (queryKey) => {
       if (!attached || !savedOnDevice(queryKey)) return;
