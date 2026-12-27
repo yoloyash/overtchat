@@ -30,6 +30,7 @@ vi.mock("expo-store-review", () => ({
 
 import {
   isReviewDue,
+  recordAgentTurn,
   recordReply,
   requestReviewIfDue,
   useStoreReviewPrompt,
@@ -130,6 +131,43 @@ describe("requestReviewIfDue", () => {
     await requestReviewIfDue();
     mocks.storage.set("overtchat.storeReview", "{");
     expect(() => recordReply(true)).not.toThrow();
+    await requestReviewIfDue();
+    expect(mocks.requestReview).not.toHaveBeenCalled();
+  });
+});
+
+describe("recordAgentTurn", () => {
+  const turn = (day: number, outcome: "completed" | "failed" | "stopped" = "completed") => ({
+    outcome,
+    startedAt: null,
+    endedAt: START + day * DAY,
+  });
+
+  it("asks someone who only uses agents", async () => {
+    for (const day of [0, 0.1, 0.2, 0.3, 3, 3.1, 3.2, 7, 7.1, 7.2]) {
+      expect(recordAgentTurn(turn(day))).toBe(true);
+    }
+    vi.setSystemTime(START + 7.2 * DAY);
+    await requestReviewIfDue();
+    expect(mocks.requestReview).toHaveBeenCalledTimes(1);
+  });
+
+  it("counts a turn once however often its session is opened", async () => {
+    useForAWeek();
+    mocks.storage.clear();
+    for (let i = 0; i < 20; i += 1) recordAgentTurn(turn(i % 3));
+    vi.setSystemTime(START + 30 * DAY);
+    await requestReviewIfDue();
+    expect(mocks.requestReview).not.toHaveBeenCalled();
+    expect(JSON.parse(mocks.storage.get("overtchat.storeReview")!)).toMatchObject({ replies: 3 });
+  });
+
+  it("does not count a stopped turn, and holds off after a failed one", async () => {
+    useForAWeek();
+    expect(recordAgentTurn(turn(7, "stopped"))).toBe(false);
+    expect(JSON.parse(mocks.storage.get("overtchat.storeReview")!)).toMatchObject({ replies: 10 });
+    expect(recordAgentTurn(turn(7.1, "failed"))).toBe(false);
+    vi.setSystemTime(START + 7.2 * DAY);
     await requestReviewIfDue();
     expect(mocks.requestReview).not.toHaveBeenCalled();
   });

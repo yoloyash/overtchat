@@ -340,6 +340,7 @@ vi.mock("react-native-svg", () => ({
   default: ({ children }: { children: ReactNode }) => <svg>{children}</svg>,
   Circle: () => <circle />,
 }));
+vi.mock("@/lib/agents/turnReview", () => ({ useAgentTurnReview: () => {} }));
 vi.mock("expo-secure-store", () => ({
   getItem: (key: string) => mocks.storage.get(key) ?? null,
   setItem: (key: string, value: string) => mocks.storage.set(key, value),

@@ -42,6 +42,7 @@ import { AgentQuestionCard } from "@/components/agents/AgentQuestionCard";
 import { AgentInteraction } from "@/components/agents/AgentInteraction";
 import { AgentTranscript } from "@/components/agents/AgentTranscript";
 import { useAgentDraft } from "@/lib/agents/drafts";
+import { useAgentTurnReview } from "@/lib/agents/turnReview";
 import {
   prepareSubmission,
   sessionModel,
@@ -143,6 +144,20 @@ function AgentSession({
     session.status === "connected" && !!snapshot && !snapshot.readOnly;
   const busy =
     snapshot?.status === "running" || snapshot?.state.isCompacting === true;
+  const connected = session.status === "connected";
+  useAgentTurnReview(
+    id,
+    connected ? snapshot?.status : undefined,
+    connected &&
+      !keyboard &&
+      !busy &&
+      !mutation.isPending &&
+      !snapshot?.pendingInteraction &&
+      !snapshot?.queuedMessages.length &&
+      settings === null &&
+      !contextVisible &&
+      !usageOpen,
+  );
 
   async function execute(
     command: AgentSessionCommand,

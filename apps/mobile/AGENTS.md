@@ -48,8 +48,9 @@ Advanced MCP and agent workspace setup can open the matching web settings page.
   already running and takes the saved message of one that ended out of sight.
   Chat completion invalidates the shared chat and message query keys.
 - `src/lib/storeReview.ts` decides when to ask for the system's rating prompt:
-  after a finished reply, once the app has worked for the person for a while,
-  a few times a year at most. Its counts stay on the device. Both stores forbid
+  after a finished chat reply or agent turn, once the app has worked for the
+  person for a while, a few times a year at most. `src/lib/agents/turnReview.ts`
+  takes an agent turn's outcome from the session list. Its counts stay on the device. Both stores forbid
   a question of our own before the prompt, and a button that opens it: the row
   in About links to the store page instead.
 - Server-state hooks live under `src/lib/queries`; reusable keys are defined
