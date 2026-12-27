@@ -808,6 +808,116 @@ describe("provider registry", () => {
     ]);
   });
 
+  it("sends TrustedRouter's reasoning effort for detected levels", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        return Response.json(
+          { error: { message: "intentional test response" } },
+          { status: 400 },
+        );
+      }),
+    );
+    const send = async (
+      level: "high" | "off" | "on" | "default",
+      reasoningRequest?: { reasoning_effort: string },
+    ) => {
+      const configured = createConfiguredLanguageModel({
+        ...baseConfig,
+        providerId: "trustedrouter",
+        baseUrl: "https://api.trustedrouter.com/v1",
+        model: "vendor/model",
+        reasoningLevel: level,
+        reasoningRequest,
+      });
+      expect(configured.providerOptionsKey).toBe("trustedrouter");
+      await expect(
+        generateText({ model: configured.model, prompt: "Hello" }),
+      ).rejects.toThrow("intentional test response");
+    };
+    await send("high");
+    await send("off");
+    await send("high", { reasoning_effort: "max" });
+    await send("on");
+    await send("default");
+
+    expect(bodies.map((body) => body.reasoning_effort)).toEqual([
+      "high",
+      "none",
+      "max",
+      undefined,
+      undefined,
+    ]);
+    for (const body of bodies) {
+      expect(body).not.toHaveProperty("reasoning");
+      expect(body).not.toHaveProperty("chat_template_kwargs");
+    }
+  });
+
+  it("lists TrustedRouter's chat models with their capabilities", async () => {
+    const fetchMock = vi.fn<typeof fetch>(() =>
+      Promise.resolve(
+        Response.json({
+          data: [
+            {
+              id: "vendor/chat",
+              context_length: 400000,
+              architecture: {
+                input_modalities: ["text", "image"],
+                output_modalities: ["text"],
+              },
+              supported_parameters: ["tools", "reasoning"],
+              reasoning: {
+                mandatory: false,
+                default_enabled: true,
+                supported_efforts: ["high", "low", "none"],
+                default_effort: "low",
+              },
+            },
+            {
+              id: "vendor/video",
+              architecture: {
+                input_modalities: ["text"],
+                output_modalities: ["video"],
+              },
+            },
+            { id: "vendor/unlabelled" },
+          ],
+        }),
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const models = await getProviderAdapter("trustedrouter").listModels({
+      providerId: "trustedrouter",
+      apiFormat: "auto",
+      baseUrl: "https://api.trustedrouter.com/v1",
+      apiKey: "router-key",
+    });
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      "https://api.trustedrouter.com/v1/models",
+    );
+    expect(models.map(({ id }) => id)).toEqual([
+      "vendor/chat",
+      "vendor/unlabelled",
+    ]);
+    expect(models[0]).toMatchObject({
+      contextWindow: 400000,
+      capabilities: {
+        inputModalities: ["text", "image"],
+        toolCalling: true,
+        reasoningControls: {
+          toggle: true,
+          defaultLevel: "low",
+          efforts: ["low", "high"],
+        },
+      },
+    });
+  });
+
   it("sends Ollama Cloud chats with its key and configured thinking request", async () => {
     const requests: { url: string; auth: string | null; body: Record<string, unknown> }[] = [];
     vi.stubGlobal(

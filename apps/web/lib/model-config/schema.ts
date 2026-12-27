@@ -88,6 +88,7 @@ export function supportsLocalReasoningConfig(
       "llamacpp",
       "sglang",
       "openrouter",
+      "trustedrouter",
       "synthetic",
       "ollamacloud",
     ].includes(providerId) ||

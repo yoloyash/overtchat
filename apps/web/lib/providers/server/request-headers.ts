@@ -15,7 +15,15 @@ const OPENROUTER_ATTRIBUTION: Readonly<Record<string, string>> = {
   "X-OpenRouter-Categories": "general-chat",
 };
 
-// `X-Title` is the older name OpenRouter still accepts for the title.
+/**
+ * Names this app to TrustedRouter. The same on every install, and without a
+ * website or anything else about the server.
+ */
+const TRUSTEDROUTER_ATTRIBUTION: Readonly<Record<string, string>> = {
+  "X-Title": "OvertChat",
+};
+
+// `X-Title` is TrustedRouter's title and the older name OpenRouter still accepts.
 const APP_IDENTITY_HEADERS = new Set([
   "http-referer",
   "x-openrouter-title",
@@ -23,21 +31,23 @@ const APP_IDENTITY_HEADERS = new Set([
 ]);
 
 /**
- * The attribution for requests that go to OpenRouter itself, whichever provider
- * the connection was saved as. An administrator who names their own app gets
+ * The attribution for requests that go to one of these routers itself, whichever
+ * provider the connection was saved as. An administrator who names their own app gets
  * none of it, so the two identities never mix.
  */
 function attributionHeaders(
   baseUrl: string,
   customHeaderNames: string[],
 ): Readonly<Record<string, string>> {
-  const isOpenRouter =
-    URL.canParse(baseUrl) &&
-    /^(.+\.)?openrouter\.ai$/.test(new URL(baseUrl).hostname);
   const namesOwnApp = customHeaderNames.some((name) =>
     APP_IDENTITY_HEADERS.has(name.toLowerCase()),
   );
-  return isOpenRouter && !namesOwnApp ? OPENROUTER_ATTRIBUTION : {};
+  if (namesOwnApp || !URL.canParse(baseUrl)) return {};
+  const { hostname } = new URL(baseUrl);
+  if (/^(.+\.)?openrouter\.ai$/.test(hostname)) return OPENROUTER_ATTRIBUTION;
+  if (/^(.+\.)?trustedrouter\.com$/.test(hostname))
+    return TRUSTEDROUTER_ATTRIBUTION;
+  return {};
 }
 
 /**
