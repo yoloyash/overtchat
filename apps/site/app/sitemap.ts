@@ -21,6 +21,11 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 0.9,
     },
     {
+      url: absoluteSiteUrl("/compare/"),
+      changeFrequency: "monthly",
+      priority: 0.9,
+    },
+    {
       url: absoluteSiteUrl("/releases/"),
       changeFrequency: "weekly",
       priority: 0.8,

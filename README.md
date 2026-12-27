@@ -207,7 +207,7 @@ around it, so a local model feels like a finished product on the first day.
 | A public address without port forwarding | A free `*.overtchat.app` name through an open-source relay, or Tailscale, or your domain |
 | To own it outright | One SQLite file, no vendor account, no analytics, MIT |
 
-[Compare OvertChat, Open WebUI, and LibreChat →](docs/comparison.md)
+[Compare OvertChat, Open WebUI, and LibreChat →](https://overtchat.com/compare/)
 
 ## Learn more
 

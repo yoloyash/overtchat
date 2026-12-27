@@ -388,7 +388,10 @@ it("records OpenRouter images at the charge the provider reports", async () => {
     execution,
   );
   expect(mocks.generate).toHaveBeenCalledWith(
-    expect.objectContaining({ providerId: "openrouter" }),
+    expect.objectContaining({
+      providerId: "openrouter",
+      headers: expect.objectContaining({ "X-OpenRouter-Title": "OvertChat" }),
+    }),
     expect.objectContaining({ size: "auto", quality: "high" }),
     undefined,
   );

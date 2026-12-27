@@ -681,36 +681,40 @@ No Apple password or personal MacBook keychain is needed.
    binaries. These archive checks do not replace device/UI smoke testing.
 3. A `mobile-v*` tag builds both platforms independently. After iOS verification,
    the Mac uploads that exact IPA directly to App Store Connect and waits for
-   delivery, with a 30-minute upload timeout. Apple processing happens afterward.
-   iOS jobs are serialized across refs to avoid overlapping uploads. Failure on
-   either platform does not prevent the other platform from completing.
-4. After the TestFlight check below, submit the build for App Review from
-   the release tag:
+   delivery, with a 30-minute upload timeout. iOS jobs are serialized across
+   refs to avoid overlapping uploads. Failure on either platform does not
+   prevent the other platform from completing.
+4. After the upload, the `submit-ios` job submits that build for App Review
+   (`.github/scripts/submit-app-store.mjs`, App Store Connect API with the same
+   key). It waits up to 30 minutes for Apple to finish processing the build,
+   then prepares the App Store version for `expo.version`: it reuses a version
+   already in preparation, renaming it if needed, or creates one. It sets every
+   localization's What's New to the release notes, selects the build for
+   `ios.buildNumber`, sets release to automatic after approval, and submits. A
+   rerun after submission reports it as done. It stops without changes when a
+   review submission is already with Apple or has unresolved issues; handle
+   that in App Store Connect. Other store metadata (description, keywords,
+   screenshots) is not changed.
+
+   A dispatch with `tag` that uploads iOS submits the same way. To retry the
+   submission alone, for example after Apple's processing outlasted the wait,
+   dispatch it from the release tag; `ios-submit-check` only reads and lists
+   what a submission would change in the job summary:
 
    ```bash
    gh workflow run mobile-eas.yml --ref mobile-v<version> -f platform=ios-submit-check
    gh workflow run mobile-eas.yml --ref mobile-v<version> -f platform=ios-submit
    ```
 
-   `ios-submit-check` only reads and lists what a submission would change in
-   the job summary. `ios-submit` (`.github/scripts/submit-app-store.mjs`, App
-   Store Connect API with the same key) waits up to 30 minutes for Apple to
-   finish processing the build, then prepares the App Store version for
-   `expo.version`: it reuses a version already in preparation, renaming it if
-   needed, or creates one. It sets every localization's What's New to the
-   release notes, selects the build for `ios.buildNumber`, sets release to
-   automatic after approval, and submits. A rerun after submission reports it
-   as done. It stops without changes when a review submission is already with
-   Apple or has unresolved issues; handle that in App Store Connect. Other
-   store metadata (description, keywords, screenshots) is not changed.
-
-Before submitting to App Review, install the exact uploaded build through
-TestFlight on a physical device running the latest public iOS. Check cold launch,
-server selection, login, chat streaming, background/resume, and camera/QR access.
-Cover a fresh installation and an upgrade with saved settings; also test iPad
-because the app supports tablets. Record the version, build, device, and OS in
-the release validation notes. Archive verification and Expo Go testing do not
-replace this gate.
+The uploaded build is in TestFlight while the submission waits for review. To
+stop a release, remove the submission in App Store Connect before Apple
+approves it; an approved version releases automatically. For a release with
+native changes (an Expo SDK or native module upgrade, new permissions, or
+changes to sign-in or startup), install that build through TestFlight on a
+physical device running the latest public iOS during the wait. Check cold
+launch, server selection, login, chat streaming, background/resume, and
+camera/QR access, on a fresh installation and on an upgrade with saved
+settings. Archive verification and Expo Go testing do not cover these.
 
 Keep Expo and its native modules aligned with the selected SDK's recommended
 versions (`npx expo install --fix` from `apps/mobile`), and commit the lockfile
@@ -730,7 +734,8 @@ valid package versions can still contain incompatible precompiled frameworks.
 For a launch-crash rejection, collect the rejected build's device crash report
 before rebuilding. A `DYLD` / `Symbol missing` termination happens before
 JavaScript crash reporting can initialize. Fix the native build, increment the
-committed shared Android/iOS build number, and repeat the TestFlight gate.
+committed shared Android/iOS build number, and check the replacement build
+through TestFlight on a physical device while it waits for review.
 Correct the App Store Connect version label to match the intended public
 version and select the verified replacement build before resubmitting. Do not
 reuse an uploaded build number or move an existing mobile release tag.

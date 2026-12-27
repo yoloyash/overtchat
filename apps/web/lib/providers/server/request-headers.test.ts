@@ -10,6 +10,7 @@ import {
   fetchWithHeaders,
 } from "./request-headers";
 
+const baseUrl = "https://gateway.example/v1";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 afterEach(() => {
@@ -39,14 +40,17 @@ function captureRequests() {
 
 describe("connectionHeaders", () => {
   it("returns nothing for a connection without headers", () => {
-    expect(connectionHeaders({})).toBeUndefined();
-    expect(connectionHeaders({ headers: null, chatId: "chat" })).toBeUndefined();
-    expect(connectionHeaders({ headers: {} })).toBeUndefined();
+    expect(connectionHeaders({ baseUrl })).toBeUndefined();
+    expect(
+      connectionHeaders({ baseUrl, headers: null, chatId: "chat" }),
+    ).toBeUndefined();
+    expect(connectionHeaders({ baseUrl, headers: {} })).toBeUndefined();
   });
 
   it("fills in the chat's ID wherever the placeholder appears", () => {
     expect(
       connectionHeaders({
+        baseUrl,
         headers: {
           "x-session": "{{CHAT_ID}}",
           "x-trace": "chat-{{CHAT_ID}}",
@@ -65,27 +69,108 @@ describe("connectionHeaders", () => {
     "sends a stable digest for a chat ID a header cannot carry: %j",
     (chatId) => {
       const headers = { "x-session": "s-{{CHAT_ID}}" };
-      const value = connectionHeaders({ headers, chatId })?.["x-session"];
+      const connection = { baseUrl, headers, chatId };
+      const value = connectionHeaders(connection)?.["x-session"];
       expect(value).toMatch(/^s-[A-Za-z0-9_-]{43}$/);
-      expect(connectionHeaders({ headers, chatId })?.["x-session"]).toBe(value);
+      expect(connectionHeaders(connection)?.["x-session"]).toBe(value);
       expect(() => new Headers({ "x-session": value ?? "" })).not.toThrow();
     },
   );
 
   it("uses one fresh ID per request outside a chat", () => {
     const headers = { "x-session": "{{CHAT_ID}}", "x-trace": "t-{{CHAT_ID}}" };
-    const first = connectionHeaders({ headers });
-    const second = connectionHeaders({ headers });
+    const first = connectionHeaders({ baseUrl, headers });
+    const second = connectionHeaders({ baseUrl, headers });
     expect(first?.["x-session"]).toMatch(UUID);
     expect(first?.["x-trace"]).toBe(`t-${first?.["x-session"]}`);
     expect(second?.["x-session"]).not.toBe(first?.["x-session"]);
   });
 
   it("leaves unknown placeholders as written", () => {
-    expect(connectionHeaders({ headers: { "X-User": "{{USER_ID}}" } })).toEqual(
-      { "X-User": "{{USER_ID}}" },
-    );
+    expect(
+      connectionHeaders({ baseUrl, headers: { "X-User": "{{USER_ID}}" } }),
+    ).toEqual({ "X-User": "{{USER_ID}}" });
   });
+});
+
+describe("OpenRouter attribution", () => {
+  const openRouter = "https://openrouter.ai/api/v1";
+  const attribution = {
+    "HTTP-Referer": "https://overtchat.com",
+    "X-OpenRouter-Title": "OvertChat",
+    "X-OpenRouter-Categories": "general-chat",
+  };
+
+  it("names the app on requests to OpenRouter", () => {
+    expect(connectionHeaders({ baseUrl: openRouter })).toEqual(attribution);
+    expect(
+      connectionHeaders({ baseUrl: "https://eu.openrouter.ai/api/v1" }),
+    ).toEqual(attribution);
+  });
+
+  it.each([
+    "https://gateway.example/openrouter.ai/v1",
+    "https://openrouter.ai.example/v1",
+    "https://notopenrouter.ai/v1",
+    "http://localhost:8000/v1",
+    "not a url",
+  ])("sends nothing to another server: %s", (url) => {
+    expect(connectionHeaders({ baseUrl: url })).toBeUndefined();
+  });
+
+  it("keeps the administrator's unrelated headers beside it", () => {
+    expect(
+      connectionHeaders({
+        baseUrl: openRouter,
+        headers: { "x-session": "{{CHAT_ID}}" },
+        chatId: "chat-one",
+      }),
+    ).toEqual({ ...attribution, "x-session": "chat-one" });
+  });
+
+  it.each(["http-referer", "X-Title", "x-openrouter-title"])(
+    "stands aside when the administrator sets %s",
+    (name) => {
+      const headers = { [name]: "https://chat.example" };
+      expect(connectionHeaders({ baseUrl: openRouter, headers })).toEqual(
+        headers,
+      );
+    },
+  );
+
+  it.each([
+    ["openrouter", "auto"],
+    ["custom", "openai-chat"],
+  ] as const)(
+    "reaches OpenRouter on chat and discovery for %s",
+    async (providerId, apiFormat) => {
+      const requests = captureRequests();
+      const connection = {
+        providerId,
+        apiFormat,
+        baseUrl: openRouter,
+        apiKey: "saved-key",
+        headers: { "x-openrouter-categories": "research" },
+      };
+      const { model } = createConfiguredLanguageModel({
+        ...connection,
+        model: "vendor/model",
+        providerOptions: null,
+      });
+      await generateText({ model, prompt: "hi", maxRetries: 0 }).catch(
+        () => undefined,
+      );
+      await listProviderModels(connection);
+
+      expect(requests.length).toBeGreaterThan(1);
+      for (const { headers } of requests) {
+        expect(headers.get("authorization")).toBe("Bearer saved-key");
+        expect(headers.get("http-referer")).toBe("https://overtchat.com");
+        expect(headers.get("x-openrouter-title")).toBe("OvertChat");
+        expect(headers.get("x-openrouter-categories")).toBe("research");
+      }
+    },
+  );
 });
 
 describe("applying headers", () => {

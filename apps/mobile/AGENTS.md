@@ -153,6 +153,13 @@ replaces every part of the message being written with a new object, so rows
 drawn from parts compare them by content (`src/lib/equal.ts`), and handlers
 passed to memoized children go through `useStableEvent`.
 
+`metro.config.js` turns on inline requires for this repository's own modules
+(the app and the workspace packages), so each is evaluated when its code first
+runs instead of as the bundle loads. A module that has to run at launch for
+what it sets up, not for what it exports, needs an `import "x"` with no names
+in `src/app/_layout.tsx`. Libraries are left as published: several set
+themselves up while they are imported.
+
 `orientation` stays `portrait` in `app.json`. That keeps iPhones and Android
 phones in portrait from the launch screen on, while iPads rotate regardless.
 `plugins/withAndroidTabletRotation.js` lifts the lock on Android screens 600dp
@@ -168,6 +175,13 @@ native header moves its buttons aside by itself. Anything drawn in JavaScript
 at that corner (the drawer header's button, the drawer's first row) takes its
 offset from `useWindowControlsInset` in `src/lib/windowControls.ts`, which
 reads the local module in `modules/window-controls`.
+
+The platform HTTP clients would write the server's responses, chat text
+included, to a cache on disk that signing out does not reach: the shared URL
+cache on iOS (`Library/Caches`), React Native's client cache on Android
+(`cache/http-cache`). The local module in `modules/http-cache` turns both off
+when the app starts and deletes what earlier versions wrote. Do not give a
+client that talks to the server a cache on disk.
 
 Navigation headers and safe-area behavior are owned by Expo Router. Android
 drawer behavior currently relies on `predictiveBackGestureEnabled: false` in

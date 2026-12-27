@@ -19,6 +19,8 @@ avoid unauthenticated API rate limits.
 - `app/releases/page.tsx` renders the build-time release log.
   `lib/releases.server.ts` fetches GitHub Releases, while `lib/releases.ts`
   validates, classifies, and orders the returned data.
+- `app/compare/page.tsx` is the product comparison. Check changed claims against
+  each project's own documentation and update the date on the page.
 - `lib/site.ts` owns base-path and origin handling. `lib/metadata.ts` uses it
   for canonical, Open Graph, and other absolute page URLs.
 - `public/` contains files copied directly into the export, including the

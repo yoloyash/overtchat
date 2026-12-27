@@ -139,3 +139,17 @@ it("shows submitted text during interruption and preserves it if acceptance fail
   expect(document.body.textContent).toContain("Not confirmed sent.");
   expect(document.body.textContent).not.toContain("Private transport failure");
 });
+
+// Last: it replaces the client module for the loads that follow.
+it("reports a client that fails to download and gives the lease back", async () => {
+  vi.resetModules();
+  vi.doMock("@/lib/voice/client", () => { throw new Error("Failed to fetch dynamically imported module"); });
+  await act(async () => root.render(createElement(I18nextProvider, { i18n }, createElement(RealtimeVoiceSession, props))));
+  await act(async () => { await vi.dynamicImportSettled(); });
+  expect(document.body.textContent).toContain("The voice session could not start.");
+  expect(document.body.textContent).not.toContain("dynamically imported");
+  expect(clients).toHaveLength(0);
+  expect(claims).toBe(1);
+  expect(releases).toBe(1);
+  expect(held).toBe(false);
+});
