@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Check, Server } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { ModelBrandIcon } from "@/components/ModelBrandIcon";
+import { ChatModelIcon } from "@/components/ModelBrandIcon";
 import { cn } from "@/lib/utils";
 import { motionClasses } from "@/lib/motion";
 import {
@@ -150,10 +150,7 @@ export function SlashCommandMenu({
               active={index === activeIndex}
               disabled={false}
               icon={
-                <ModelBrandIcon
-                  iconId={model.modelIconId ?? model.providerIconId}
-                  className="size-4"
-                />
+                <ChatModelIcon model={model} className="size-4" />
               }
               title={model.label}
               description={model.displayProvider}

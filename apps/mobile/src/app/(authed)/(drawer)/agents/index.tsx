@@ -42,6 +42,7 @@ import { toastError } from "@/lib/toast";
 import { useTheme } from "@/lib/theme";
 import { useAgentConnections, useAgentCatalog } from "@/lib/queries/agents";
 import { useAgentDraft } from "@/lib/agents/drafts";
+import { composerColumn } from "@/lib/layout";
 import { agentJson } from "@/lib/agents/api";
 import { getAuthClient } from "@/lib/auth/client";
 
@@ -367,6 +368,7 @@ function NewAgent({
       </View>
       <View
         style={{
+          ...composerColumn,
           paddingHorizontal: 12,
           paddingTop: 8,
           paddingBottom: keyboard ? 8 : 12 + insets.bottom,

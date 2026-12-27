@@ -7,7 +7,7 @@ import {
   catalogImagePricingFor,
   catalogPricingFor,
 } from "@/lib/providers/server/model-catalog";
-import { listProviderModels } from "@/lib/providers/server/registry";
+import { discoverProviderModels } from "@/lib/providers/server/registry";
 
 export async function POST(req: Request) {
   const session = await auth.api.getSession({ headers: req.headers });
@@ -34,9 +34,8 @@ export async function POST(req: Request) {
 
   try {
     const { modelType, ...connection } = parsed.data;
-    const models = (
-      await listProviderModels(connection, { modelType })
-    ).map((model) => {
+    const discovery = await discoverProviderModels(connection, { modelType });
+    const models = discovery.models.map((model) => {
       const catalogContextWindow = catalogContextWindowFor(
         parsed.data.providerId,
         model.id,
@@ -60,7 +59,10 @@ export async function POST(req: Request) {
         ...(catalogPricing === undefined ? {} : { catalogPricing }),
       };
     });
-    return Response.json({ models });
+    return Response.json({
+      models,
+      ...(discovery.baseUrl ? { baseUrl: discovery.baseUrl } : {}),
+    });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     return Response.json(

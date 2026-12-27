@@ -198,6 +198,116 @@ describe("admin model configs", () => {
   });
 });
 
+describe("routers in the model lists", () => {
+  const chat = (id: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    label: id,
+    modelType: "chat",
+    providerId: "custom",
+    apiFormat: "openai-chat",
+    baseUrl: "http://localhost:8000/v1",
+    apiKey: null,
+    model: id,
+    pricing: null,
+    contextWindow: null,
+    discoveredContextWindow: null,
+    discoveredCapabilities: null,
+    systemPrompt: null,
+    providerOptions: null,
+    toolCallingEnabled: true,
+    enabled: true,
+    ...extra,
+  });
+  const router = (id: string, extra: Record<string, unknown> = {}) =>
+    chat(id, {
+      label: "Auto",
+      baseUrl: "",
+      model: "router",
+      router: {
+        patterns: [{ pattern: "^/code", modelConfigId: "tools" }],
+        conditions: [],
+        defaultModelConfigId: "text-only",
+        scoring: null,
+      },
+      ...extra,
+    });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.resolveModelContextWindow.mockReturnValue(128_000);
+    mocks.resolveModelCapabilities.mockReturnValue({
+      inputModalities: ["text"],
+    });
+    mocks.listModelConfigs.mockResolvedValue([
+      chat("text-only", { toolCallingEnabled: false }),
+      router("router"),
+      chat("tools", { enabled: false }),
+      router("plain", {
+        router: {
+          patterns: [],
+          conditions: [],
+          defaultModelConfigId: "text-only",
+          scoring: null,
+        },
+      }),
+      router("off", { enabled: false }),
+    ]);
+  });
+
+  it("lists an enabled router to everyone as an entry like a model", async () => {
+    mocks.getSession.mockResolvedValue({ user: { id: "user", role: "user" } });
+
+    const { modelConfigs } = await (
+      await GET(new Request("http://server.test/api/model-configs"))
+    ).json();
+
+    expect(
+      modelConfigs.map((model: { id: string }) => model.id),
+    ).toEqual(["text-only", "router", "plain"]);
+    // It offers tools when a model behind it does, hidden or not.
+    expect(modelConfigs[1]).toEqual({
+      id: "router",
+      label: "Auto",
+      displayProvider: "Router",
+      model: "router",
+      hasProviderOptions: false,
+      toolCallingEnabled: true,
+      isRouter: true,
+    });
+    expect(modelConfigs[2]).toMatchObject({
+      id: "plain",
+      toolCallingEnabled: false,
+      isRouter: true,
+    });
+    expect(modelConfigs[0]).not.toHaveProperty("isRouter");
+  });
+
+  it("keeps routers from a settings screen that does not ask for them", async () => {
+    mocks.getSession.mockResolvedValue({
+      user: { id: "admin", role: "admin" },
+    });
+    const ids = async (query: string) =>
+      (
+        await (
+          await GET(
+            new Request(`http://server.test/api/model-configs?${query}`, {
+              headers: { "X-OvertChat-Client": "mobile/1.32.0" },
+            }),
+          )
+        ).json()
+      ).modelConfigs.map((model: { id: string }) => model.id);
+
+    expect(await ids("admin=1")).toEqual(["text-only", "tools"]);
+    expect(await ids("admin=1&routers=1")).toEqual([
+      "text-only",
+      "router",
+      "tools",
+      "plain",
+      "off",
+    ]);
+  });
+});
+
 describe("public model configs", () => {
   beforeEach(() => {
     vi.clearAllMocks();

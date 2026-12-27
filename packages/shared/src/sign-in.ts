@@ -116,6 +116,21 @@ export interface NativeSignInExchange {
   codeVerifier: string;
 }
 
+/**
+ * Why a password sign-in was refused. The server's sign-in always says why. A
+ * refusal without a message came from somewhere else, such as a reverse
+ * proxy's own error page, and its status is all there is to go on.
+ */
+export function passwordSignInErrorMessage(
+  error: { message?: string; status: number },
+  t: TFunction,
+): string {
+  return (
+    error.message ||
+    t("auth.login.failedWithStatus", { status: error.status })
+  );
+}
+
 /** The sign-in was abandoned at the provider, so there is nothing to explain. */
 export function signInCancelled(code: string): boolean {
   return code === "access_denied";

@@ -53,6 +53,35 @@ remain available on Macs, including Intel Macs. Setup can install NVIDIA Contain
 Toolkit on supported Linux systems. Kokoro needs roughly 3–4 GB VRAM, so choose CPU
 if GPU memory is limited.
 
+### Verify the download
+
+The installers are short scripts. To read one before it runs, download it first:
+
+```sh
+curl -fsSLo overtchat-install.sh https://overtchat.com/install
+less overtchat-install.sh
+sh overtchat-install.sh
+```
+
+The script downloads the CLI from the GitHub release it names and checks the
+release's SHA-256 checksum. Releases cannot be changed once published, and the
+release workflows sign build provenance for every CLI binary, connector package
+and server image. To check that a file was built by OvertChat's release workflow
+from this repository, use the [GitHub CLI](https://cli.github.com/), with
+`X.Y.Z` from `cliVersion` or `appVersion` in the
+[release manifest](https://overtchat.com/install-manifest.json):
+
+```sh
+gh release download cli-vX.Y.Z --repo yoloyash/overtchat --pattern overtchat-linux-amd64
+gh attestation verify overtchat-linux-amd64 --repo yoloyash/overtchat
+gh attestation verify oci://ghcr.io/yoloyash/overtchat-app:X.Y.Z --repo yoloyash/overtchat
+```
+
+To install that binary without the script, run
+`install -m 0755 overtchat-linux-amd64 ~/.local/bin/overtchat`, then
+`~/.local/bin/overtchat setup`. Older releases are neither locked nor signed;
+they have checksums only.
+
 ### macOS
 
 Install and start [Docker Desktop for Mac](https://docs.docker.com/desktop/setup/install/mac-install/),
@@ -143,8 +172,10 @@ only named volumes, so no SELinux relabeling or host path ownership is needed.
 
 1. Download it into an empty directory and rename it `compose.yml`.
 2. Set `BETTER_AUTH_URL` and `HOST_CONNECTOR_URL` to the address you open in
-   your browser. Keep the published port on `127.0.0.1` behind a reverse proxy,
-   or change it to `"4718:4717"` to listen on every interface.
+   your browser. Keep the published port on `127.0.0.1` behind a reverse proxy
+   (to add one for a certificate you already have, see
+   [Use your own certificate](#use-your-own-certificate)), or change it to
+   `"4718:4717"` to listen on every interface.
 3. Create the session secret beside the file. Compose refuses to start without it:
 
    ```sh
@@ -223,6 +254,60 @@ test session rather than a permanent install.
 
 For password recovery, see
 [manual installations without the management CLI](#manual-installations-without-the-management-cli).
+
+### Use your own certificate
+
+To serve HTTPS with a certificate and key you already have for your domain, add
+a [Caddy](https://caddyserver.com/) service to the Minimal Compose file. It
+passes everything to the app, including WebSocket upgrades and streamed replies.
+
+1. Create `Caddyfile` beside `compose.yml`, with your domain:
+
+   ```
+   chat.example.com {
+   	tls /certs/fullchain.pem /certs/privkey.pem
+   	reverse_proxy app:4717
+   }
+   ```
+
+2. Add the service under `services:` in `compose.yml`, mounting the directory
+   that holds the two files:
+
+   ```yaml
+     caddy:
+       image: docker.io/library/caddy:2
+       restart: always
+       ports:
+         - "443:443"
+         # Optional: sends http:// visits to https://.
+         - "80:80"
+       volumes:
+         - ./Caddyfile:/etc/caddy/Caddyfile:ro
+         - /path/to/certificates:/certs:ro
+       depends_on:
+         - app
+   ```
+
+3. Set `BETTER_AUTH_URL` and `HOST_CONNECTOR_URL` to `https://chat.example.com`
+   and run `docker compose up -d`.
+
+Use the full-chain file as the certificate. The paths after `tls` are paths
+inside the container. certbot's `live` directory holds links into `archive`, so
+mount all of `/etc/letsencrypt` and use
+`/certs/live/chat.example.com/fullchain.pem` and `privkey.pem`.
+
+Caddy reads the files when it starts. After each renewal, load the new ones:
+
+```sh
+docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile --force
+```
+
+To use another port, publish it instead, for example `"8443:443"`, and include
+it in both addresses (`https://chat.example.com:8443`). Rootless Podman cannot
+publish ports below 1024 by default, so it needs another port, and the key file
+must be readable by your user. If the certificate comes from your own CA, see
+[Connector address and transport](#connector-address-and-transport) for the
+Host Connector.
 
 ### Minimal Compose updates
 
@@ -620,6 +705,12 @@ the service destination above. Manage your tunnel, domain, and credentials in
 Cloudflare; OvertChat does not install `cloudflared` or collect tunnel tokens.
 See [Cloudflare Tunnel setup](https://developers.cloudflare.com/tunnel/setup/).
 Other reverse proxies must terminate HTTPS and support WebSocket upgrades.
+Pass request headers through unchanged, and do not require an `Origin` header
+on writes: the mobile apps and the CLI are not browsers and send none, and the
+desktop app sends `Origin: overtchat://app`. OvertChat refuses cross-site
+browser writes itself. A proxy that refuses a request answers with its own
+error page, which the apps can only show as a status, such as
+"Login failed (403)".
 
 Choose **Check connection** after configuring the route. Setup verifies that
 the address reaches this particular installation without sending management

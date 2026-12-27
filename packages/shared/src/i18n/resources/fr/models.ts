@@ -48,6 +48,8 @@ export const models: Translation["models"] = {
       "<name>{{name}}</name> sera retiré des chats. Les chats existants conservent leurs messages.",
     descriptionTaskModel:
       "<name>{{name}}</name> sera retiré des chats. Les chats existants conservent leurs messages. Les tâches en arrière-plan réutiliseront le modèle de chat actif.",
+    usedByRouters:
+      "Les routeurs ne lui envoient plus de messages. Un routeur qui évalue ses conditions avec ce modèle ne les évalue plus, et un routeur dont c’est le modèle par défaut est désactivé.",
   },
   toast: {
     reorderFailed: "Impossible d’enregistrer l’ordre des modèles",
@@ -66,6 +68,55 @@ export const models: Translation["models"] = {
     severalNeedServerUpdate:
       "Mettez à jour le serveur pour ajouter plusieurs modèles à la fois.",
     saveFailed: "Impossible d’enregistrer le modèle",
+  },
+  router: {
+    badge: "Routeur",
+    addRouter: "Ajouter un routeur",
+    editTitle: "Modifier le routeur",
+    description:
+      "Un routeur apparaît dans le sélecteur de modèle du chat comme un modèle et envoie chaque message à l’un des modèles que vous choisissez ici.",
+    namePlaceholder: "Auto",
+    availableInChatDescription:
+      "Désactivez cette option pour conserver ce routeur sans l’afficher dans les chats.",
+    patternsTitle: "Motifs",
+    patternsDescription:
+      "Expressions régulières, vérifiées en premier sur toute la conversation. La première correspondance l’emporte et rien n’est évalué.",
+    patternPlaceholder: "Expression régulière",
+    patternLabel: "Motif {{number}}",
+    addPattern: "Ajouter un motif",
+    conditionsTitle: "Conditions",
+    conditionsDescription:
+      "Conditions en langage courant, toutes évaluées en un seul appel. La plus probable l’emporte si elle atteint le seuil.",
+    conditionPlaceholder:
+      "par exemple : la demande exige un raisonnement soigné en plusieurs étapes",
+    conditionLabel: "Condition {{number}}",
+    addCondition: "Ajouter une condition",
+    defaultTitle: "Modèle par défaut",
+    defaultDescription:
+      "Répond lorsqu’aucun motif ni aucune condition ne correspond, ou lorsque l’évaluation échoue.",
+    scoringTitle: "Évaluation des conditions",
+    scoringModelTitle: "Modèle d’évaluation",
+    scoringModelDescription:
+      "Évalue les conditions, au plus une fois par message et jamais lorsqu’un motif correspond. Un modèle rapide et peu coûteux convient le mieux.",
+    thresholdTitle: "Seuil",
+    thresholdDescription:
+      "Probabilité qu’une condition doit atteindre pour l’emporter, de 0 à 1.",
+    selectModel: "Sélectionner un modèle",
+    modelLabel: "Modèle pour {{rule}}",
+    removeLabel: "Supprimer {{rule}}",
+    deletedModel: "Modèle supprimé",
+    errors: {
+      incompleteRule: "Donnez un texte et un modèle à chaque motif et à chaque condition.",
+      invalidPattern: "{{pattern}} n’est pas une expression régulière valide.",
+      defaultModel: "Choisissez un modèle par défaut.",
+      scoringModel: "Choisissez un modèle d’évaluation pour les conditions.",
+      threshold: "Saisissez un seuil compris entre 0 et 1.",
+    },
+    saved: "Routeur enregistré",
+    created: "Routeur créé",
+    saveFailed: "Impossible d’enregistrer le routeur",
+    deleted: "Routeur supprimé",
+    deleteTitle: "Supprimer le routeur ?",
   },
   health: {
     check: "Vérifier",

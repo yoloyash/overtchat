@@ -31,6 +31,10 @@ import {
   agentProviderMetadata,
   isAgentProviderId,
   isAgentProviderNotice,
+  limitRuntimeEventRows,
+  limitTranscriptRows,
+  omitRuntimeEventImageData,
+  omitTranscriptImageData,
   reconcileSubmittedUserMessages,
 } from "@overtchat/agent-bridge";
 import { agentProviderAdapter } from "@overtchat/agent-runtime/providers/registry";
@@ -227,6 +231,11 @@ function wait(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
+/** A provider's rows as the transcript keeps them. */
+function transcriptRows(messages: unknown[]): unknown[] {
+  return limitTranscriptRows(omitTranscriptImageData(messages));
+}
+
 function messageRole(message: unknown): string | null {
   return message && typeof message === "object" &&
     typeof Reflect.get(message, "role") === "string"
@@ -317,6 +326,8 @@ export class AgentSessionRuntime {
   private queuePersistenceTail: Promise<void> = Promise.resolve();
   private steerPromise: Promise<unknown> | null = null;
   private settlePromise: Promise<void> | null = null;
+  /** The rows were replaced and no snapshot has carried them yet. */
+  private rowsReplaced = false;
   private abortPromise: Promise<unknown> | null = null;
   private readonly compactionStartWaiters = new Set<() => void>();
   private terminalDuringAbort = false;
@@ -413,6 +424,8 @@ export class AgentSessionRuntime {
 
     client.onEvent((event) => {
       if (this.adapter.sessionMoveEvent?.(event)) void this.checkMovedSession();
+      // Before the event reaches the transcript, a client or the timeline.
+      event = limitRuntimeEventRows(omitRuntimeEventImageData(event));
       // Provider-native reset/branch commands explicitly replace history. This
       // adapter signal stays internal; clients receive an ordinary full snapshot.
       if (event.type === "overtchat_history_replace" && Array.isArray(event.messages)) {
@@ -528,7 +541,7 @@ export class AgentSessionRuntime {
             if (this.pendingInteraction?.id !== requestId) return;
             this.pendingInteraction = undefined;
             this.pendingInteractionTimer = undefined;
-            this.publishSnapshot();
+            this.publishState();
           }, event.timeout + 100);
         }
       }
@@ -581,7 +594,7 @@ export class AgentSessionRuntime {
         const commands = this.adapter.commandsFromEvent(event);
         if (commands) {
           this.commands = runtimeCommands(this.adapter, commands);
-          this.publishSnapshot();
+          this.publishState();
         }
       } catch {
         // A later refresh can recover if a newer provider adds metadata.
@@ -620,7 +633,7 @@ export class AgentSessionRuntime {
             : {}),
           ...("goal" in event ? { goal: event.goal } : {}),
         };
-        this.publishSnapshot();
+        this.publishState();
       }
       if (
         event.type === "session_info_update" &&
@@ -630,7 +643,7 @@ export class AgentSessionRuntime {
         void this.updateSessionMetadata(this.dbSessionId, {
           name: event.title.trim() || null,
         });
-        this.publishSnapshot();
+        this.publishState();
       }
       if (classification.terminal) {
         if (this.abortPromise) this.terminalDuringAbort = true;
@@ -962,7 +975,7 @@ export class AgentSessionRuntime {
             this.pendingInteraction === pendingInteraction
           ) {
             this.clearPendingInteraction();
-            this.publishSnapshot();
+            this.publishState();
           }
         });
       }
@@ -1063,6 +1076,7 @@ export class AgentSessionRuntime {
       if (mode !== "files") {
         this.pendingSubmissions.clear();
         this.messages = [];
+        this.rowsReplaced = true;
         this.clearPendingInteraction();
         this.eventClassifier.reset();
       }
@@ -1192,7 +1206,7 @@ export class AgentSessionRuntime {
         firstMessage: firstUserMessage(this.messages),
         messageCount: this.messages.length,
       });
-      this.publishSnapshot();
+      this.publishState();
     })().finally(() => {
       this.refreshPromise = null;
     });
@@ -1247,7 +1261,11 @@ export class AgentSessionRuntime {
   private async hydrateHistory(): Promise<void> {
     if (this.refreshPromise) await this.refreshPromise;
     const { messages } = await this.client.getMessages();
-    this.messages = reconcileSubmittedUserMessages(this.messages, messages);
+    this.messages = reconcileSubmittedUserMessages(
+      this.messages,
+      transcriptRows(messages),
+    );
+    this.rowsReplaced = true;
     await this.refreshState();
   }
 
@@ -2146,7 +2164,21 @@ export class AgentSessionRuntime {
   }
 
   private publishSnapshot(): void {
+    this.rowsReplaced = false;
     this.publish({ type: "snapshot", data: this.snapshot() });
+  }
+
+  /**
+   * Publish the session's state after a change that left the rows alone:
+   * every change to them went out as its own event. Rows replaced since the
+   * last snapshot still have to be published whole.
+   */
+  private publishState(): void {
+    if (this.rowsReplaced) {
+      this.publishSnapshot();
+      return;
+    }
+    this.publish({ type: "snapshot", data: this.snapshot(), rows: "unchanged" });
   }
 
   private publish(
@@ -2160,10 +2192,11 @@ export class AgentSessionRuntime {
           "epoch" | "sequence"
         >,
   ): void {
-    const sequenced =
-      envelope.type === "snapshot"
-        ? this.envelope("snapshot", envelope.data)
-        : this.envelope("runtime_event", envelope.data);
+    const sequenced = {
+      ...envelope,
+      epoch: this.epoch,
+      sequence: ++this.sequence,
+    } as AgentRuntimeEnvelope;
     const turnEnded = this.turns.observe(
       {
         status: this.status,
@@ -2179,23 +2212,6 @@ export class AgentSessionRuntime {
     for (const observer of this.observers) observer(sequenced);
   }
 
-  private envelope(
-    type: "snapshot",
-    data: AgentRuntimeSnapshot,
-  ): AgentRuntimeEnvelope;
-  private envelope(
-    type: "runtime_event",
-    data: AgentRuntimeEvent,
-  ): AgentRuntimeEnvelope;
-  private envelope(
-    type: AgentRuntimeEnvelope["type"],
-    data: AgentRuntimeSnapshot | AgentRuntimeEvent,
-  ): AgentRuntimeEnvelope {
-    const sequence = ++this.sequence;
-    return type === "snapshot"
-      ? { epoch: this.epoch, sequence, type, data: data as AgentRuntimeSnapshot }
-      : { epoch: this.epoch, sequence, type, data: data as AgentRuntimeEvent };
-  }
 }
 
 export class AgentRuntimeRegistry {
@@ -2427,12 +2443,13 @@ export class AgentRuntimeRegistry {
           .then((commands) => runtimeCommands(adapter, commands))
           .catch(() => runtimeCommands(adapter, [])),
       ]);
+    const provided = transcriptRows(messageData.messages);
     return {
       state,
       messages: transcript && !hydrateHistory
-        ? transcript
-        : reconcileSubmittedUserMessages(transcript ?? [], messageData.messages),
-      submissionHistory: messageData.messages,
+        ? transcriptRows(transcript)
+        : reconcileSubmittedUserMessages(transcript ?? [], provided),
+      submissionHistory: provided,
       models,
       stats,
       commands,

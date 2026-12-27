@@ -1277,6 +1277,64 @@ describe("host connector daemon broker", () => {
     );
   });
 
+  it("asks for state events on the subscription and again when it is restored", async () => {
+    const commands: HostConnectorCommand[] = [];
+    const broker = new HostConnectorBroker(1_000);
+    const subscriptions = () =>
+      commands.flatMap((command) =>
+        command.type === "request" && command.request.type === "subscribe_session"
+          ? [command]
+          : [],
+      );
+    const unregister = broker.register(
+      "connector",
+      ["session"],
+      (command) => commands.push(command),
+      ["session-sync-v1"],
+    );
+    const sync = {
+      reset: true,
+      cursor: { epoch: "runtime", sequence: 1 },
+      snapshot: { sessionId: "session", status: "idle" },
+    };
+    const subscribe = async (stateEvents?: boolean) => {
+      const subscribed = broker.subscribeSession(
+        "connector",
+        session,
+        undefined,
+        vi.fn(),
+        vi.fn(),
+        vi.fn(),
+        stateEvents,
+      );
+      const request = subscriptions().at(-1)!;
+      await broker.acceptBatch("connector", "transport", [
+        response(subscriptions().length, request.requestId, { subscribed: true, sync }),
+      ]);
+      await subscribed;
+      return request.request;
+    };
+
+    // An older client's subscription carries no flag, so it is sent snapshots.
+    expect(await subscribe()).not.toHaveProperty("stateEvents");
+    expect(await subscribe(true)).toMatchObject({ stateEvents: true });
+
+    unregister();
+    broker.register(
+      "connector",
+      ["session"],
+      (command) => commands.push(command),
+      ["session-sync-v1"],
+    );
+    await vi.waitFor(() => expect(subscriptions()).toHaveLength(4));
+    expect(
+      subscriptions()
+        .slice(2)
+        .map((command) => Reflect.get(command.request, "stateEvents"))
+        .sort(),
+    ).toEqual([true, undefined]);
+  });
+
   it("disconnects a browser stream when connector resubscription fails", async () => {
     const commands: HostConnectorCommand[] = [];
     const disconnect = vi.fn();

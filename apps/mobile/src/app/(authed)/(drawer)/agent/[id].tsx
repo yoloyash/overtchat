@@ -59,6 +59,7 @@ import {
   useSetAgentSessionPin,
 } from "@/lib/queries/agents";
 import { ErrorNotice } from "@/components/ErrorNotice";
+import { composerColumn } from "@/lib/layout";
 import { useTheme } from "@/lib/theme";
 import { toastError, toastSuccess } from "@/lib/toast";
 import { useSpeech } from "@/lib/useSpeech";
@@ -466,6 +467,7 @@ function AgentSession({
       />
       <View
         style={{
+          ...composerColumn,
           paddingHorizontal: 12,
           paddingTop: 8,
           paddingBottom: keyboard ? 8 : 12 + insets.bottom,

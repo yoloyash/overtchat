@@ -44,7 +44,7 @@ function read() {
 function persist(): boolean {
   try {
     directory.create({ intermediates: true, idempotent: true });
-    file.write(JSON.stringify(read()));
+    file.writeSync(JSON.stringify(read()));
     return true;
   } catch {
     return false;

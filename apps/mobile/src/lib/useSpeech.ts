@@ -111,7 +111,7 @@ export function useSpeech() {
         } catch {
           // file may already exist after a prior leak; overwrite via write below
         }
-        file.write(new Uint8Array(buf));
+        file.writeSync(new Uint8Array(buf));
         if (ac.signal.aborted) {
           try {
             file.delete();

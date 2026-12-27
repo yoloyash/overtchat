@@ -153,6 +153,16 @@ URLs. Adding a provider requires its catalog definition, one adapter under
 `lib/providers/server/adapters`, registry wiring, discovery behavior, and
 contract tests. Chat routes must remain provider-neutral.
 
+A router is a `model_configs` row whose `router` column holds its routes
+(`lib/model-config/router.ts`, `lib/db/modelRouters.ts`). It has no connection:
+its connection columns are placeholders, so nothing may build a model from a
+router row. `lib/chat/run.ts` asks `lib/chat/routing` once per turn for the row
+that answers, and the reply's `routing` metadata names it. The chat keeps the
+router's ID, so its next turn is routed again. A router never names another
+router. Clients select a router by its ordinary model ID, and the admin list
+leaves routers out unless asked with `routers=1`; keep both, since the mobile
+app has no API-level gate.
+
 `lib/providers/server/model-catalog.json` and its manifest are generated,
 committed inputs for offline capability and pricing defaults. Update and
 validate them through the catalog scripts; commit both artifacts.
@@ -169,7 +179,8 @@ immutable uploads, never document text, and are rehydrated during replay. See
 Model-created documents are the saved results of their tool calls in
 `lib/documents/tools.ts`: each result is a complete version. Keep them in
 message parts rather than a separate table so history operations stay
-consistent. See [documents](../../docs/development.md#model-created-documents-validation).
+consistent. A `read_document` result stores the version and character range it
+read, never the text, and is rehydrated from that version during replay. See [documents](../../docs/development.md#model-created-documents-validation).
 
 `lib/sandbox` calls the optional code sandbox over HTTP; the app never runs
 model code itself. Files a run returns become the user's uploads, and run
@@ -199,6 +210,11 @@ helpers for connector snapshots and ordered events. It is not an independent
 runtime or persistence layer.
 Preserve cursor, epoch, and sequence reconciliation when changing the
 agent-session APIs or SSE client.
+
+A client that opens or subscribes with `state=1` receives a change that left
+the transcript rows alone as an `overtchat_session_state` event with the
+changed fields. A client that does not is sent a snapshot in its place; keep
+that path working, since the mobile app has no API-level gate.
 
 A command can have an unknown outcome when the connector disconnects. Do not
 automatically replay it unless the connector command journal makes that

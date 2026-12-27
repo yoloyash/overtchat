@@ -13,11 +13,14 @@ import { customAdapter } from "@/lib/providers/server/adapters/custom";
 import { deepSeekAdapter } from "@/lib/providers/server/adapters/deepseek";
 import { googleAdapter } from "@/lib/providers/server/adapters/google";
 import { llamaCppAdapter } from "@/lib/providers/server/adapters/llamacpp";
+import { ollamaCloudAdapter } from "@/lib/providers/server/adapters/ollama-cloud";
 import { openAIAdapter } from "@/lib/providers/server/adapters/openai";
 import { openRouterAdapter } from "@/lib/providers/server/adapters/openrouter";
 import { sglangAdapter } from "@/lib/providers/server/adapters/sglang";
+import { syntheticAdapter } from "@/lib/providers/server/adapters/synthetic";
 import { vllmAdapter } from "@/lib/providers/server/adapters/vllm";
 import { ProviderConfigurationError } from "@/lib/providers/server/errors";
+import { appendPath } from "@/lib/providers/server/http";
 import { requiredOutputLimitMiddleware } from "@/lib/providers/server/output-budget";
 import { connectionHeaders } from "@/lib/providers/server/request-headers";
 import type {
@@ -37,9 +40,11 @@ const PROVIDER_REGISTRY: Record<ProviderId, ProviderAdapter> = {
   deepseek: deepSeekAdapter,
   bedrock: bedrockAdapter,
   openrouter: openRouterAdapter,
+  synthetic: syntheticAdapter,
   vllm: vllmAdapter,
   llamacpp: llamaCppAdapter,
   sglang: sglangAdapter,
+  ollamacloud: ollamaCloudAdapter,
   custom: customAdapter,
 };
 
@@ -159,6 +164,61 @@ export function listProviderModels(
   return getProviderAdapter(connection.providerId).listModels(
     { ...connection, headers: connectionHeaders(connection) },
     options,
+  );
+}
+
+export interface ProviderModelDiscovery {
+  models: DiscoveredModel[];
+  /** The endpoint the models were found at, when it is not the one given. */
+  baseUrl?: string;
+}
+
+/**
+ * Lists a connection's models for the settings form. An endpoint entered as a
+ * bare server address is tried under `/v1` first: some servers list models at
+ * both paths but serve chat only under `/v1`, and others answer only there.
+ * The endpoint that answered is returned so the form saves it.
+ */
+export async function discoverProviderModels(
+  connection: ProviderConnection,
+  options?: ModelDiscoveryOptions,
+): Promise<ProviderModelDiscovery> {
+  validateProviderConnection(connection);
+  const versioned = versionedBaseUrl(connection);
+  if (versioned) {
+    try {
+      const models = await listProviderModels(
+        { ...connection, baseUrl: versioned },
+        options,
+      );
+      if (models.length > 0) return { models, baseUrl: versioned };
+    } catch (error) {
+      // A server that cannot be reached fails the same way at either path.
+      if (isNetworkFailure(error)) throw error;
+    }
+  }
+  return { models: await listProviderModels(connection, options) };
+}
+
+/** The endpoint with `/v1` added, for one entered as a bare server address. */
+function versionedBaseUrl(connection: ProviderConnection): string | undefined {
+  // Hosted providers have one known endpoint; only self-entered ones vary.
+  if (
+    !getProvider(connection.providerId).localRuntime &&
+    connection.providerId !== "custom"
+  ) {
+    return undefined;
+  }
+  // A path was chosen by whoever entered it and is used as it stands.
+  const url = new URL(connection.baseUrl);
+  if (url.pathname !== "/" || url.search || url.hash) return undefined;
+  return appendPath(connection.baseUrl, "v1");
+}
+
+function isNetworkFailure(error: unknown): boolean {
+  return (
+    error instanceof TypeError ||
+    (error instanceof Error && error.name === "TimeoutError")
   );
 }
 

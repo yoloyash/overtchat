@@ -125,7 +125,7 @@ it("shows images small in a run and large in a reply, and other files as cards",
 
 it("saves a returned file to a chosen folder under its own name", async () => {
   const write = vi.fn();
-  const createFile = vi.fn(() => ({ write }));
+  const createFile = vi.fn(() => ({ writeSync: write }));
   mocks.pickDirectory.mockResolvedValue({ createFile });
   mocks.authFetch.mockResolvedValue({ ok: true, arrayBuffer: async () => new TextEncoder().encode("a,b\n").buffer });
   await act(async () => root.render(<CodeExecutionFiles files={files} />));

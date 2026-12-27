@@ -10,6 +10,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # @openuidev/lang-core reports every install to its vendor from a
+  # postinstall script unless this is set.
+  OPENUI_TELEMETRY_DISABLED: "1"
+
 jobs:
   e2e:
     runs-on: ubuntu-24.04

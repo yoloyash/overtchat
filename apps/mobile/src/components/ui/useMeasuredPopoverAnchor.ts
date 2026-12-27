@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { View } from "react-native";
+import type { ViewInstance } from "react-native";
 import { Rect } from "react-native-popover-view";
 
 export function useMeasuredPopoverAnchor() {
-  const anchorRef = useRef<View>(null);
+  const anchorRef = useRef<ViewInstance>(null);
   const mountedRef = useRef(false);
   const [anchorRect, setAnchorRect] = useState<Rect | null>(null);
   const [visible, setVisible] = useState(false);

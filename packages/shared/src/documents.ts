@@ -5,6 +5,7 @@ import type { ToolState } from "./tools";
 
 export const CREATE_DOCUMENT_TOOL_NAME = "create_document" as const;
 export const UPDATE_DOCUMENT_TOOL_NAME = "update_document" as const;
+export const READ_DOCUMENT_TOOL_NAME = "read_document" as const;
 
 export const DOCUMENT_TYPES = [
   "markdown",
@@ -69,6 +70,36 @@ export type DocumentToolPart = {
   output?: DocumentOutput;
   errorText?: string;
 };
+
+/**
+ * A read of one saved version. The text is not stored again in the message:
+ * replay takes the same character range from that version.
+ */
+export interface ReadDocumentOutput {
+  id: string;
+  title: string;
+  version: number;
+  offset: number;
+  end: number;
+  totalCharacters: number;
+  /** Present when more text follows `end`. */
+  nextOffset?: number;
+}
+
+export type ReadDocumentPart = {
+  type: "tool-read_document";
+  toolCallId: string;
+  state: ToolState;
+  input?: { id?: string; offset?: number };
+  output?: ReadDocumentOutput;
+  errorText?: string;
+};
+
+export function isReadDocumentPart(part: {
+  type: string;
+}): part is ReadDocumentPart {
+  return part.type === "tool-read_document";
+}
 
 export interface DocumentVersion extends DocumentOutput {
   messageId: string;

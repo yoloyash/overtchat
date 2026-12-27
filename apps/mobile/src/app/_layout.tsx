@@ -43,6 +43,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Platform } from "react-native";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
@@ -228,6 +229,7 @@ function RootStack({
   hasSession: boolean;
   backgroundColor: string;
 }) {
+  const { scheme } = useTheme();
   useEffect(() => {
     if (!authReady) return;
     SplashScreen.hideAsync();
@@ -241,6 +243,11 @@ function RootStack({
       screenOptions={{
         headerShown: false,
         contentStyle: { backgroundColor },
+        // On iOS the front screen picks the status bar style, and left alone
+        // it follows the phone's light or dark setting, not the app's theme.
+        ...(Platform.OS === "ios" && {
+          statusBarStyle: scheme === "dark" ? "light" : "dark",
+        }),
       }}
     >
       <Stack.Protected guard={!hasServer && !hasSession}>

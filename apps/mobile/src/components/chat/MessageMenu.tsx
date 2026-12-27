@@ -8,21 +8,11 @@ import Popover, {
 } from "react-native-popover-view";
 import { useTheme } from "@/lib/theme";
 
-export type MessageAction =
-  | "copy"
-  | "edit"
-  | "regenerate"
-  | "continue"
-  | "fork"
-  | "handOff";
+export type MessageAction = "copy" | "edit";
 
 const ACTION_META = {
   copy: { labelKey: "common.actions.copy", icon: "copy" },
   edit: { labelKey: "common.actions.edit", icon: "edit-3" },
-  regenerate: { labelKey: "chat.messages.regenerate", icon: "rotate-ccw" },
-  continue: { labelKey: "chat.messages.continueResponse", icon: "play" },
-  fork: { labelKey: "chat.messages.forkFromResponse", icon: "git-branch" },
-  handOff: { labelKey: "chat.messages.handOffToAgent", icon: "terminal" },
 } as const satisfies Record<
   MessageAction,
   { labelKey: string; icon: React.ComponentProps<typeof Feather>["name"] }
@@ -32,14 +22,12 @@ export function MessageMenu({
   from,
   visible,
   actions,
-  placement,
   onSelect,
   onClose,
 }: {
   from: Rect | null;
   visible: boolean;
   actions: MessageAction[];
-  placement: "top" | "bottom";
   onSelect: (action: MessageAction) => void;
   onClose: () => void;
 }) {
@@ -51,9 +39,7 @@ export function MessageMenu({
       from={from ?? undefined}
       isVisible={visible}
       onRequestClose={onClose}
-      placement={
-        placement === "top" ? PopoverPlacement.TOP : PopoverPlacement.BOTTOM
-      }
+      placement={PopoverPlacement.TOP}
       arrowSize={{ width: 0, height: 0 }}
       popoverStyle={{
         backgroundColor: colors.popover,

@@ -43,6 +43,8 @@ export const models = {
       "<name>{{name}}</name> will be removed from chat. Existing chats keep their messages.",
     descriptionTaskModel:
       "<name>{{name}}</name> will be removed from chat. Existing chats keep their messages. Background tasks will return to using the active chat model.",
+    usedByRouters:
+      "Routers stop sending messages to it. A router that scores its conditions with it stops scoring them, and one that has it as its default model is switched off.",
   },
   toast: {
     reorderFailed: "Couldn't save model order",
@@ -59,6 +61,53 @@ export const models = {
     createdSeveral_other: "{{count}} models added",
     severalNeedServerUpdate: "Update the server to add several models at once.",
     saveFailed: "Failed to save model",
+  },
+  router: {
+    badge: "Router",
+    addRouter: "Add router",
+    editTitle: "Edit router",
+    description:
+      "A router appears in the chat model picker like a model and sends each message to one of the models you choose here.",
+    namePlaceholder: "Auto",
+    availableInChatDescription:
+      "Turn off to keep this router saved without showing it in chat.",
+    patternsTitle: "Patterns",
+    patternsDescription:
+      "Regular expressions, checked first against the whole conversation. The first match wins and nothing is scored.",
+    patternPlaceholder: "Regular expression",
+    patternLabel: "Pattern {{number}}",
+    addPattern: "Add pattern",
+    conditionsTitle: "Conditions",
+    conditionsDescription:
+      "Plain-language conditions, all scored in one call. The likeliest one wins if it reaches the threshold.",
+    conditionPlaceholder: "e.g. the request needs careful, multi-step reasoning",
+    conditionLabel: "Condition {{number}}",
+    addCondition: "Add condition",
+    defaultTitle: "Default model",
+    defaultDescription:
+      "Answers when no pattern or condition matches, or when scoring fails.",
+    scoringTitle: "Condition scoring",
+    scoringModelTitle: "Scoring model",
+    scoringModelDescription:
+      "Scores the conditions, at most once per message and never when a pattern matches. A fast, inexpensive model works best.",
+    thresholdTitle: "Threshold",
+    thresholdDescription: "How likely a condition must be to win, from 0 to 1.",
+    selectModel: "Select a model",
+    modelLabel: "Model for {{rule}}",
+    removeLabel: "Remove {{rule}}",
+    deletedModel: "Deleted model",
+    errors: {
+      incompleteRule: "Give every pattern and condition its text and a model.",
+      invalidPattern: "{{pattern}} is not a valid regular expression.",
+      defaultModel: "Choose a default model.",
+      scoringModel: "Choose a scoring model for the conditions.",
+      threshold: "Enter a threshold from 0 to 1.",
+    },
+    saved: "Router saved",
+    created: "Router created",
+    saveFailed: "Failed to save router",
+    deleted: "Router deleted",
+    deleteTitle: "Delete router?",
   },
   health: {
     check: "Check",

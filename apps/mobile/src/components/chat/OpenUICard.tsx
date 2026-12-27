@@ -8,7 +8,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { WebView } from "react-native-webview";
+import { WebView } from "./WebView";
 import {
   normalizeOpenUILang,
   openUIFallbackText,

@@ -116,7 +116,13 @@ export function SidebarClient({ isAdmin }: { isAdmin: boolean }) {
   }, [chats, pinFocusRef]);
 
   const projectOptions = useMemo(
-    () => projects.map((p) => ({ id: p.id, name: p.name })),
+    () =>
+      projects.map((p) => ({
+        id: p.id,
+        name: p.name,
+        icon: p.icon,
+        color: p.color,
+      })),
     [projects],
   );
 

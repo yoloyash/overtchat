@@ -1,0 +1,9 @@
+{
+  "name": "@overtchat/window-controls",
+  "version": "0.1.0",
+  "private": true,
+  "description": "How far the iPad's window controls reach into the app's window",
+  "license": "MIT",
+  "author": "OvertChat contributors",
+  "homepage": "https://github.com/yoloyash/overtchat"
+}

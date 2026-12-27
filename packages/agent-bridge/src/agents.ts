@@ -978,6 +978,13 @@ export type AgentRuntimeEnvelope =
       sequence: number;
       type: "snapshot";
       data: AgentRuntimeSnapshot;
+      /**
+       * Set by a runtime when its rows are the ones its earlier envelopes
+       * already produced, so only the session's state can differ. The
+       * connector timeline then records and delivers the changed state in
+       * place of the snapshot; the mark itself never reaches a client.
+       */
+      rows?: "unchanged";
     }
   | {
       epoch: string;

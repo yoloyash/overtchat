@@ -51,35 +51,37 @@ describe("model discovery client", () => {
       ),
     );
 
-    await expect(fetchModelsForProvider(connection)).resolves.toEqual([
-      {
-        id: "known",
-        contextWindow: 131_072,
-        capabilities: {
-          toolCalling: true,
-          inputModalities: ["text", "image"],
-          maxOutputTokens: 8192,
-          reasoningControls: {
-            toggle: true,
-            defaultLevel: "xhigh",
-            efforts: ["low", "medium", "xhigh"],
+    await expect(fetchModelsForProvider(connection)).resolves.toEqual({
+      models: [
+        {
+          id: "known",
+          contextWindow: 131_072,
+          capabilities: {
+            toolCalling: true,
+            inputModalities: ["text", "image"],
+            maxOutputTokens: 8192,
+            reasoningControls: {
+              toggle: true,
+              defaultLevel: "xhigh",
+              efforts: ["low", "medium", "xhigh"],
+            },
           },
         },
-      },
-      {
-        id: "catalog-only",
-        catalogContextWindow: 128_000,
-        catalogCapabilities: { reasoning: true },
-        catalogPricing: {
-          input: 2,
-          output: 8,
-          cacheRead: 0.2,
-          cacheWrite: 2.5,
-          tiered: true,
+        {
+          id: "catalog-only",
+          catalogContextWindow: 128_000,
+          catalogCapabilities: { reasoning: true },
+          catalogPricing: {
+            input: 2,
+            output: 8,
+            cacheRead: 0.2,
+            cacheWrite: 2.5,
+            tiered: true,
+          },
         },
-      },
-      { id: "unknown" },
-    ]);
+        { id: "unknown" },
+      ],
+    });
   });
 
   it("ignores malformed discovery entries and invalid limits", async () => {
@@ -108,10 +110,27 @@ describe("model discovery client", () => {
       ),
     );
 
-    await expect(fetchModelsForProvider(connection)).resolves.toEqual([
-      { id: "negative" },
-      { id: "fractional" },
-      { id: "bad-pricing" },
-    ]);
+    await expect(fetchModelsForProvider(connection)).resolves.toEqual({
+      models: [{ id: "negative" }, { id: "fractional" }, { id: "bad-pricing" }],
+    });
+  });
+
+  it("passes on the endpoint the server corrected", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        Response.json({
+          models: [{ id: "known" }],
+          baseUrl: "http://localhost:8000/v1",
+        }),
+      ),
+    );
+
+    await expect(
+      fetchModelsForProvider({ ...connection, baseUrl: "http://localhost:8000" }),
+    ).resolves.toEqual({
+      models: [{ id: "known" }],
+      baseUrl: "http://localhost:8000/v1",
+    });
   });
 });

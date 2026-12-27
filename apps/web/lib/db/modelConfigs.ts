@@ -16,6 +16,7 @@ import type {
   ModelUserCredentialInput,
 } from "@/lib/model-config/schema";
 import { readReasoningOverride } from "@/lib/model-config/reasoning-override";
+import { removeModelFromRouters } from "@/lib/db/modelRouters";
 
 export type { ModelConfigInput };
 export type ModelConfigRow = typeof modelConfigs.$inferSelect;
@@ -60,6 +61,7 @@ export function toAdminModelConfig(row: ModelConfigRow): AdminModelConfig {
     enabled: row.enabled,
     taskModel: row.taskModel,
     credentialScope: row.credentialScope,
+    ...(row.router ? { router: row.router } : {}),
     sortOrder: row.sortOrder,
   };
 }
@@ -71,17 +73,29 @@ export async function listModelConfigs(): Promise<ModelConfigRow[]> {
     .orderBy(asc(modelConfigs.sortOrder), asc(modelConfigs.label));
 }
 
-/** Save a complete order atomically, rejecting lists from an outdated catalog. */
+/**
+ * Save a complete order atomically, rejecting lists from an outdated catalog.
+ * A client that is not shown routers orders the models alone; each router
+ * then keeps its place in the list.
+ */
 export function reorderModelConfigs(modelIds: string[]): boolean {
   return db.transaction((tx) => {
-    const current = tx.select({ id: modelConfigs.id }).from(modelConfigs).all();
+    const current = tx
+      .select({ id: modelConfigs.id, router: modelConfigs.router })
+      .from(modelConfigs)
+      .orderBy(asc(modelConfigs.sortOrder), asc(modelConfigs.label))
+      .all();
     const ids = new Set(modelIds);
-    if (
-      ids.size !== modelIds.length ||
-      current.length !== ids.size ||
-      current.some((model) => !ids.has(model.id))
-    )
+    if (ids.size !== modelIds.length) return false;
+    const listed = current.some((row) => row.router && ids.has(row.id))
+      ? current
+      : current.filter((row) => !row.router);
+    if (listed.length !== ids.size || listed.some((row) => !ids.has(row.id)))
       return false;
+    if (listed.length !== current.length) {
+      const models = [...modelIds];
+      modelIds = current.map((row) => (row.router ? row.id : models.shift()!));
+    }
     modelIds.forEach((id, sortOrder) => {
       tx.update(modelConfigs)
         .set({ sortOrder })
@@ -134,7 +148,7 @@ export function setTaskModelConfig(id: string | null): SetTaskModelResult {
           .limit(1)
           .get()
       : null;
-    if (id && (!target || target.modelType === "image"))
+    if (id && (!target || target.modelType === "image" || target.router))
       return { status: "not_found" };
     // Task work (titles) has no single user to bill, so it needs a shared connection.
     if (target?.credentialScope === "user") return { status: "per_user" };
@@ -217,14 +231,16 @@ export async function updateModelConfig(
   input: ModelConfigInput,
 ): Promise<ModelConfigRow | null> {
   return db.transaction((tx) => {
-    if (
-      !tx
-        .select({ id: modelConfigs.id })
-        .from(modelConfigs)
-        .where(eq(modelConfigs.id, id))
-        .get()
-    )
-      return null;
+    const existing = tx
+      .select({ router: modelConfigs.router })
+      .from(modelConfigs)
+      .where(eq(modelConfigs.id, id))
+      .get();
+    // A router is saved through `updateModelRouter`, never as a model.
+    if (!existing || existing.router) return null;
+    // A router sends turns to chat models, so one that becomes an image model
+    // leaves its routers as a deleted model would.
+    if (input.modelType === "image") removeModelFromRouters(tx, id);
     if (input.modelType === "image" && input.enabled) {
       tx.update(modelConfigs)
         .set({ enabled: false, updatedAt: new Date() })
@@ -270,7 +286,10 @@ export function getImageModelConfig(): ModelConfigRow | null {
 }
 
 export async function deleteModelConfig(id: string): Promise<void> {
-  await db.delete(modelConfigs).where(eq(modelConfigs.id, id));
+  db.transaction((tx) => {
+    removeModelFromRouters(tx, id);
+    tx.delete(modelConfigs).where(eq(modelConfigs.id, id)).run();
+  });
 }
 
 // --- per-user credentials --------------------------------------------------

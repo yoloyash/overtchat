@@ -24,7 +24,7 @@ vi.mock("expo-file-system", () => ({
     textSync() {
       return native.disk;
     }
-    write(value: string) {
+    writeSync(value: string) {
       native.disk = value;
       native.write(value);
     }

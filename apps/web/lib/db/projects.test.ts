@@ -13,8 +13,15 @@ fixture.db = drizzle(raw);
 migrate(fixture.db as ReturnType<typeof drizzle>, {
   migrationsFolder: path.resolve("drizzle"),
 });
-const { deleteProject, getProject, PROJECT_DELETED_PAUSE, toProjectListItem, updateProject } =
-  await import("./projects");
+const {
+  createProject,
+  deleteProject,
+  getProject,
+  invalidProjectAppearance,
+  PROJECT_DELETED_PAUSE,
+  toProjectListItem,
+  updateProject,
+} = await import("./projects");
 
 beforeEach(() => {
   raw.exec(`DELETE FROM projects; DELETE FROM user; DELETE FROM model_configs;
@@ -93,4 +100,38 @@ it("pauses the scheduled tasks that ran in a deleted project, and says why", asy
     project_id: null,
   });
   expect(task("outside")).toMatchObject({ enabled: 1, paused_reason: null });
+});
+
+it("saves, reports, and clears a project's icon and color", async () => {
+  const created = await createProject("a", { name: "Homeserver", icon: "server", color: "blue" });
+  expect(toProjectListItem(created)).toMatchObject({ icon: "server", color: "blue" });
+
+  await updateProject(created.id, "a", { name: "Renamed" });
+  expect(await getProject(created.id, "a")).toMatchObject({ icon: "server", color: "blue" });
+
+  await updateProject(created.id, "a", { icon: "👨‍👩‍👧", color: "rose" });
+  expect(toProjectListItem((await getProject(created.id, "a"))!)).toMatchObject({
+    icon: "👨‍👩‍👧",
+    color: "rose",
+  });
+
+  await updateProject(created.id, "a", { icon: null });
+  expect(await getProject(created.id, "a")).toMatchObject({ icon: null, color: "rose" });
+});
+
+it("reports a project without choices, or with an unknown one, as having none", async () => {
+  expect(toProjectListItem((await getProject("p", "a"))!)).toMatchObject({ icon: null, color: null });
+  raw.exec(`UPDATE projects SET icon = 'unicorn', color = '#fff' WHERE id = 'p'`);
+  expect(toProjectListItem((await getProject("p", "a"))!)).toMatchObject({ icon: null, color: null });
+});
+
+it("accepts only known icons and colors", () => {
+  expect(invalidProjectAppearance({})).toBeNull();
+  expect(invalidProjectAppearance({ icon: null, color: null })).toBeNull();
+  expect(invalidProjectAppearance({ icon: "travel", color: "amber" })).toBeNull();
+  expect(invalidProjectAppearance({ icon: "🐷" })).toBeNull();
+  expect(invalidProjectAppearance({ icon: "🐷🐶" })).toBe("Invalid icon");
+  expect(invalidProjectAppearance({ icon: "airplane-outline" })).toBe("Invalid icon");
+  expect(invalidProjectAppearance({ icon: 3 })).toBe("Invalid icon");
+  expect(invalidProjectAppearance({ color: "#4081d2" })).toBe("Invalid color");
 });

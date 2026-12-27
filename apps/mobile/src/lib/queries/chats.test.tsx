@@ -5,6 +5,7 @@ import { CHAT_TITLE_POLL_MS } from "@overtchat/shared";
 import { parseHTML } from "linkedom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
+  useChatReplyWatch,
   useChats,
   useForkChat,
   useReadChatReplies,
@@ -201,4 +202,63 @@ it("reports a look at an unread chat only while it is on screen, and drops its d
   await act(async () => client.invalidateQueries());
   await advance(10);
   expect(looks()).toHaveLength(1);
+});
+
+it("reads the list again when a reply ends in a chat left behind", async () => {
+  let writing = ["left"];
+  let listRequests = 0;
+  const activeRequests = () =>
+    request.mock.calls.filter(([url]) => String(url).endsWith("/api/chats/active"))
+      .length;
+  request.mockImplementation(async (input) => {
+    if (String(input).endsWith("/api/chats/active")) {
+      return Response.json({ activeChatIds: writing });
+    }
+    listRequests += 1;
+    return Response.json({
+      chats: [{ ...chat("Left"), id: "left", unread: writing.length === 0 }],
+    });
+  });
+  function Watch({ watching, open }: { watching: boolean; open: string | null }) {
+    useChatReplyWatch(watching, open);
+    return <Probe />;
+  }
+  const show = (watching: boolean, open: string | null) =>
+    act(async () =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <Watch watching={watching} open={open} />
+        </QueryClientProvider>,
+      ),
+    );
+
+  // A sidebar that is not permanent asks nothing.
+  await show(false, "left");
+  await advance(5_000);
+  expect(activeRequests()).toBe(0);
+
+  await show(true, "left");
+  await advance(10);
+  expect(activeRequests()).toBe(1);
+  expect(chats?.[0]?.unread).toBe(false);
+  expect(listRequests).toBe(1);
+
+  // Still writing: asked again, the list left alone.
+  await advance(2_000);
+  expect(activeRequests()).toBe(2);
+  expect(listRequests).toBe(1);
+
+  writing = [];
+  await advance(2_000);
+  await advance(10);
+  expect(listRequests).toBe(2);
+  expect(chats?.[0]?.unread).toBe(true);
+
+  // Nothing is writing, so nothing more is asked until a chat is left.
+  const settled = activeRequests();
+  await advance(10_000);
+  expect(activeRequests()).toBe(settled);
+  await show(true, "other");
+  await advance(10);
+  expect(activeRequests()).toBe(settled + 1);
 });

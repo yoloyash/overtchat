@@ -91,6 +91,7 @@ test("English strings do not nest other keys", () => {
 test("the saved language is validated", () => {
   assert.equal(parseAppLanguage("de"), "de");
   assert.equal(parseAppLanguage("fr"), "fr");
+  assert.equal(parseAppLanguage("ja"), "ja");
   assert.equal(parseAppLanguage("zh-CN"), "zh-CN");
   assert.equal(parseAppLanguage("system"), "system");
   assert.equal(parseAppLanguage("xx"), "system");
@@ -107,6 +108,9 @@ test("dates and numbers use the active language, in the device's regional form",
   assert.equal(resolveFormatLocale("fr", ["fr_CA"]), "fr-CA");
   assert.equal(resolveFormatLocale("fr", ["en-US"]), "fr");
   assert.equal(resolveFormatLocale("fr", []), "fr");
+  assert.equal(resolveFormatLocale("ja", ["ja-JP", "en-US"]), "ja-JP");
+  assert.equal(resolveFormatLocale("ja", ["ja_JP"]), "ja-JP");
+  assert.equal(resolveFormatLocale("ja", ["en-US"]), "ja");
   // Chinese always names its script: Android formats a bare "zh-CN" in English.
   assert.equal(resolveFormatLocale("zh-CN", ["en-US"]), "zh-Hans-CN");
   assert.equal(resolveFormatLocale("zh-CN", ["en-US", "zh-Hans-SG"]), "zh-Hans-SG");
@@ -135,6 +139,10 @@ test("the system language resolves to a supported locale", () => {
   assert.equal(resolveSupportedLocale("system", ["fr-CA", "en"]), "fr");
   assert.equal(resolveSupportedLocale("system", ["fr-BE"]), "fr");
   assert.equal(resolveSupportedLocale("system", ["fr_CA"]), "fr");
+  assert.equal(resolveSupportedLocale("ja", ["en-US"]), "ja");
+  assert.equal(resolveSupportedLocale("system", ["ja-JP", "en"]), "ja");
+  assert.equal(resolveSupportedLocale("system", ["ja"]), "ja");
+  assert.equal(resolveSupportedLocale("system", ["ja_JP"]), "ja");
   assert.equal(resolveSupportedLocale("system", []), "en");
 });
 

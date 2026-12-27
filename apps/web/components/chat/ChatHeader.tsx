@@ -1,11 +1,13 @@
 "use client";
 
 import { Link } from "@tanstack/react-router";
-import { CalendarClock, ChevronRight, Folder, Ghost } from "lucide-react";
+import { CalendarClock, ChevronRight, Ghost } from "lucide-react";
+import type { ProjectColorId } from "@overtchat/shared";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { SidebarToggle } from "@/components/SidebarToggle";
+import { ProjectIcon } from "@/components/projects/ProjectIcon";
 import type { UsageTotals } from "@/lib/usage/types";
 import { UsageIndicator } from "./UsageIndicator";
 import { ChatFilesButton } from "./ChatFiles";
@@ -27,7 +29,12 @@ export function ChatHeader({
 }: {
   title: string | null;
   /** Shown as a breadcrumb before the title for chats in a project. */
-  project?: { id: string; name: string };
+  project?: {
+    id: string;
+    name: string;
+    icon: string | null;
+    color: ProjectColorId | null;
+  };
   /** The scheduled task whose run started the chat: a way back to its page. */
   scheduledTaskName?: string;
   contextUsage?: { usedTokens: number; contextWindow?: number };
@@ -54,7 +61,7 @@ export function ChatHeader({
               title={project.name}
               className="flex min-w-0 max-w-[40%] shrink-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-sm text-muted-foreground motion-colors hover:bg-accent hover:text-foreground"
             >
-              <Folder className="size-3.5 shrink-0" />
+              <ProjectIcon project={project} />
               <span className="truncate">{project.name}</span>
             </Link>
             {title && (

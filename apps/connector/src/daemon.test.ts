@@ -1610,6 +1610,80 @@ describe("connector daemon command identity", () => {
     await journal.close();
   });
 
+  it("sends a state change as an event to a subscriber that asked for them and as a snapshot otherwise", async () => {
+    const { journal, timelines } = await openJournal();
+    let observer: ((event: AgentRuntimeEnvelope) => void) | undefined;
+    mocks.observe.mockImplementation((value) => {
+      observer = value;
+      return () => {};
+    });
+    mocks.acquireLease.mockReturnValue(vi.fn());
+    const events: HostConnectorEventPayload[] = [];
+    const daemon = new ConnectorDaemon((event) => events.push(event), async () => [], journal, timelines);
+    await daemon.handle({
+      type: "sync",
+      connectionEpoch: "connection-1",
+      activeSessionIds: ["session"],
+      serverInfo: {
+        protocolVersion: HOST_CONNECTOR_PROTOCOL_VERSION,
+        capabilities: ["session-sync-v1"],
+      },
+    });
+    await daemon.handle({
+      type: "request",
+      requestId: "current",
+      request: { type: "subscribe_session", subscriptionId: "current", session, stateEvents: true },
+    });
+    await daemon.handle({
+      type: "request",
+      requestId: "older",
+      request: { type: "subscribe_session", subscriptionId: "older", session },
+    });
+    const settled = {
+      ...mocks.snapshot(),
+      status: "idle",
+      activeTurn: null,
+      state: { isStreaming: false },
+    };
+
+    observer?.({
+      epoch: "runtime-ephemeral",
+      sequence: 1,
+      type: "snapshot",
+      data: settled,
+      rows: "unchanged",
+    });
+
+    const delivered = (subscriptionId: string) =>
+      events.flatMap((event) =>
+        event.type === "session_event" && event.subscriptionId === subscriptionId
+          ? [event.envelope]
+          : [],
+      );
+    await vi.waitFor(() => expect(delivered("older")).toHaveLength(1));
+    expect(delivered("current")).toEqual([
+      expect.objectContaining({
+        sequence: 1,
+        type: "runtime_event",
+        data: {
+          type: "overtchat_session_state",
+          session: {
+            status: "idle",
+            activeTurn: null,
+            queuedMessages: settled.queuedMessages,
+          },
+          state: { isStreaming: false },
+        },
+      }),
+    ]);
+    expect(delivered("older")).toEqual([
+      expect.objectContaining({ sequence: 1, type: "snapshot", data: settled }),
+    ]);
+    await daemon.stop();
+    await timelines.close();
+    await journal.close();
+  });
+
   it("does not retain a replaced subscription when resubscribe fails", async () => {
     const { journal, timelines } = await openJournal();
     const releaseRuntime = vi.fn();
