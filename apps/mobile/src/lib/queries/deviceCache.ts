@@ -104,6 +104,9 @@ export function attachDeviceCache(
   const unanswered = new Set<string>();
   // Queries whose request to the server has returned and is about to land.
   const answered = new Set<string>();
+  // Entries removed for good. A request that was already on its way back
+  // must not write one again.
+  const removed = new Set<string>();
   const listeners = new Set<() => void>();
   const changed = () => listeners.forEach((listener) => listener());
 
@@ -116,7 +119,7 @@ export function attachDeviceCache(
   /** Writes an entry unless the device already holds this data. */
   const write = async (key: string, saved: PersistedQuery): Promise<void> => {
     // A request that outlives the account must not write after it is gone.
-    if (!attached || held.get(key) === saved.state.data) return;
+    if (!attached || removed.has(key) || held.get(key) === saved.state.data) return;
     held.set(key, saved.state.data);
     const text = JSON.stringify(saved);
     // Too large to keep: the copy saved before it would show in its place.
@@ -229,8 +232,10 @@ export function attachDeviceCache(
       attached = false;
     },
     remove: async (queryKey) => {
-      if (attached && savedOnDevice(queryKey))
-        await forget(entryKey(hashKey(queryKey)));
+      if (!attached || !savedOnDevice(queryKey)) return;
+      const key = entryKey(hashKey(queryKey));
+      removed.add(key);
+      await forget(key);
     },
     awaitingServer: (queryKey) => unanswered.has(entryKey(hashKey(queryKey))),
     subscribe: (listener) => {

@@ -293,6 +293,11 @@ it("removes the copy of a query on request", async () => {
   expect(entries.size).toBe(1);
   await cache.remove(key);
   expect(entries.size).toBe(0);
+
+  // An answer that was already on its way does not bring it back.
+  await client.fetchQuery({ queryKey: key, queryFn: async () => ({ messages: ["late"] }) });
+  await settle();
+  expect(entries.size).toBe(0);
 });
 
 it("drops the saved copy of an answer that has grown too large", async () => {
