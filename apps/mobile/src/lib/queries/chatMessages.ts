@@ -17,6 +17,16 @@ export type ChatMessagesResponse = {
   mcpServerIds?: string[];
 };
 
+/** The server refused to give a chat's messages; 404 means it has no such chat. */
+export class ChatLoadError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
 export function useChatMessages(chatId: string | null) {
   const [refreshing, setRefreshing] = useState(false);
   const refreshLock = useRef(false);
@@ -28,7 +38,12 @@ export function useChatMessages(chatId: string | null) {
       const res = await authFetch(
         `${getApiBase()}/api/chat/${chatId}/messages?openui=1&tracksSeen=1`,
       );
-      if (!res.ok) throw new Error(i18n.t("common.mobile.errors.loadChat", { status: res.status }));
+      if (!res.ok) {
+        throw new ChatLoadError(
+          i18n.t("common.mobile.errors.loadChat", { status: res.status }),
+          res.status,
+        );
+      }
       return (await res.json()) as ChatMessagesResponse;
     },
   });
