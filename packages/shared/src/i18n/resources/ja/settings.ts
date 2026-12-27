@@ -139,6 +139,7 @@ export const settings: Translation["settings"] = {
       build: "ビルド",
       development: "開発版",
       serverVersion: "サーバーバージョン",
+      rate: "OvertChatを評価",
     },
     server: {
       connectedServer: "接続中のサーバー",

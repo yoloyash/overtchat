@@ -141,6 +141,7 @@ export const settings = {
       build: "Build",
       development: "Entwicklung",
       serverVersion: "Serverversion",
+      rate: "OvertChat bewerten",
     },
     server: {
       connectedServer: "Verbundener Server",

@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import Constants from "expo-constants";
+import { Linking } from "react-native";
 import {
   SettingsPage,
   Section,
@@ -7,6 +8,7 @@ import {
   QueryState,
 } from "@/components/settings/SettingsUI";
 import { useSettingsQuery } from "@/lib/queries/settings";
+import { STORE_REVIEW_URL } from "@/lib/storeReview";
 export default function About() {
   const { t } = useTranslation();
   const query = useSettingsQuery<{ version: string; apiLevel: number }>(
@@ -35,6 +37,14 @@ export default function About() {
             value={query.data.version}
           />
         )}
+      </Section>
+      <Section>
+        <Row
+          title={t("settings.mobile.about.rate")}
+          icon="star-outline"
+          external
+          onPress={() => void Linking.openURL(STORE_REVIEW_URL).catch(() => {})}
+        />
       </Section>
     </SettingsPage>
   );
