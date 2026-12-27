@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   locked: false,
   appState: { currentState: "active" },
   expoConfig: { version: "1.34.0" },
+  installedAt: vi.fn(),
   isAvailable: vi.fn(async () => true),
   requestReview: vi.fn(async () => {}),
 }));
@@ -15,6 +16,7 @@ vi.mock("react-native", () => ({
   AppState: mocks.appState,
   Platform: { OS: "ios" },
 }));
+vi.mock("expo-application", () => ({ getInstallationTimeAsync: mocks.installedAt }));
 vi.mock("expo-constants", () => ({ default: { expoConfig: mocks.expoConfig } }));
 vi.mock("expo-secure-store", () => ({
   getItem: (key: string) => mocks.storage.get(key) ?? null,
@@ -55,18 +57,18 @@ beforeEach(() => {
   mocks.locked = false;
   mocks.appState.currentState = "active";
   mocks.expoConfig.version = "1.34.0";
+  mocks.installedAt.mockReset().mockResolvedValue(new Date(START));
   mocks.isAvailable.mockReset().mockResolvedValue(true);
   mocks.requestReview.mockReset().mockResolvedValue(undefined);
 });
 afterEach(() => vi.useRealTimers());
 
 describe("isReviewDue", () => {
-  const ready: ReviewHistory = { firstReplyAt: START - 7 * DAY, replies: 10, activeDays: 3 };
+  const ready: ReviewHistory = { replies: 10, activeDays: 3 };
+  const lastWeek = START - 7 * DAY;
 
   it.each<[string, Partial<ReviewHistory>, boolean]>([
     ["enough use", {}, true],
-    ["no reply yet", { firstReplyAt: undefined }, false],
-    ["less than a week", { firstReplyAt: START - 7 * DAY + 1 }, false],
     ["too few replies", { replies: 9 }, false],
     ["too few days of use", { activeDays: 2 }, false],
     ["a reply failed today", { failedAt: START - DAY + 1 }, false],
@@ -75,7 +77,11 @@ describe("isReviewDue", () => {
     ["asked long ago", { askedAt: START - 120 * DAY, askedVersion: "1.33.0" }, true],
     ["asked about this version", { askedAt: START - 400 * DAY, askedVersion: "1.34.0" }, false],
   ])("%s", (_name, change, due) => {
-    expect(isReviewDue({ ...ready, ...change }, "1.34.0", START)).toBe(due);
+    expect(isReviewDue({ ...ready, ...change }, lastWeek, "1.34.0", START)).toBe(due);
+  });
+
+  it("waits a week after installing", () => {
+    expect(isReviewDue(ready, lastWeek + 1, "1.34.0", START)).toBe(false);
   });
 });
 
@@ -97,6 +103,27 @@ describe("requestReviewIfDue", () => {
     mocks.expoConfig.version = "1.40.0";
     await requestReviewIfDue();
     expect(mocks.requestReview).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks someone who had the app long before this was counted after three days", async () => {
+    mocks.installedAt.mockResolvedValue(new Date(START - 200 * DAY));
+    for (let i = 0; i < 9; i += 1) recordReply(true);
+    vi.setSystemTime(START + DAY);
+    recordReply(true);
+    await requestReviewIfDue();
+    expect(mocks.requestReview).not.toHaveBeenCalled();
+    vi.setSystemTime(START + 2 * DAY);
+    recordReply(true);
+    await requestReviewIfDue();
+    expect(mocks.requestReview).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not ask when the install date is unknown", async () => {
+    useForAWeek();
+    mocks.installedAt.mockResolvedValueOnce(null).mockRejectedValueOnce(new Error("unreadable"));
+    await requestReviewIfDue();
+    await requestReviewIfDue();
+    expect(mocks.requestReview).not.toHaveBeenCalled();
   });
 
   it("does not use up the ask where the system has no prompt", async () => {
