@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { AppState, Platform } from "react-native";
+import * as Application from "expo-application";
 import Constants from "expo-constants";
 import * as SecureStore from "expo-secure-store";
 import * as StoreReview from "expo-store-review";
@@ -14,6 +15,7 @@ export const STORE_REVIEW_URL =
 
 const KEY = "overtchat.storeReview";
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** Since the app was installed; an update does not start it again. */
 const MIN_AGE_MS = 7 * DAY_MS;
 const MIN_REPLIES = 10;
 const MIN_ACTIVE_DAYS = 3;
@@ -29,7 +31,6 @@ const SETTLE_MS = 2_000;
  * stays on the device.
  */
 export type ReviewHistory = {
-  firstReplyAt?: number;
   replies: number;
   activeDays: number;
   lastActiveDay?: string;
@@ -58,7 +59,6 @@ function withReply(
   const day = new Date(endedAt).toDateString();
   return {
     ...history,
-    firstReplyAt: history.firstReplyAt ?? endedAt,
     replies: history.replies + 1,
     activeDays: history.activeDays + (day === history.lastActiveDay ? 0 : 1),
     lastActiveDay: day,
@@ -67,11 +67,12 @@ function withReply(
 
 export function isReviewDue(
   history: ReviewHistory,
+  installedAt: number,
   version: string | undefined,
   now: number,
 ): boolean {
-  const { firstReplyAt, failedAt, askedAt, askedVersion } = history;
-  if (firstReplyAt === undefined || now - firstReplyAt < MIN_AGE_MS) return false;
+  const { failedAt, askedAt, askedVersion } = history;
+  if (now - installedAt < MIN_AGE_MS) return false;
   if (history.replies < MIN_REPLIES || history.activeDays < MIN_ACTIVE_DAYS) return false;
   if (failedAt !== undefined && now - failedAt < AFTER_FAILURE_MS) return false;
   if (askedAt === undefined) return true;
@@ -113,10 +114,12 @@ export function recordAgentTurn(turn: AgentTurnSummary): boolean {
  */
 export async function requestReviewIfDue() {
   try {
+    const installedAt = (await Application.getInstallationTimeAsync())?.getTime();
+    if (installedAt === undefined) return;
     const history = read();
     const version = Constants.expoConfig?.version;
     const now = Date.now();
-    if (!isReviewDue(history, version, now)) return;
+    if (!isReviewDue(history, installedAt, version, now)) return;
     // False on TestFlight and on Android without the Play Store.
     if (!(await StoreReview.isAvailableAsync())) return;
     save({ ...history, askedAt: now, askedVersion: version });
