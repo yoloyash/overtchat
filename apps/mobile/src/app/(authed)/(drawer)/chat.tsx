@@ -105,6 +105,7 @@ import {
   useReasoningLevels,
 } from "@/lib/reasoningPreferences";
 import { useOpenUIEnabled, useWebSearchEnabled } from "@/lib/toolPreferences";
+import { recordReply, useStoreReviewPrompt } from "@/lib/storeReview";
 import { useSpeech } from "@/lib/useSpeech";
 import { useStableEvent } from "@/lib/useStableEvent";
 import { useTheme } from "@/lib/theme";
@@ -238,6 +239,7 @@ function ChatSurface({
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
   const keyboardVisible = useKeyboardState((state) => state.isVisible);
+  const focused = useIsFocused();
   const { startNewChat, openChat } = useChatSession();
   const forkChat = useForkChat();
   const handingOff = useRef(false);
@@ -398,6 +400,7 @@ function ChatSurface({
         void qc.invalidateQueries({ queryKey: queryKeys.personalization() });
       }
       if (isAbort) return;
+      recordReply(!isError);
       if (!isError && !isDisconnect) {
         setHasSavedHistory(true);
         setFinishedTimes((times) => ({ ...times, [message.id]: Date.now() }));
@@ -511,6 +514,16 @@ function ChatSurface({
   const voiceCapability = capabilitiesData?.capabilities.voice;
   const voiceInstalled = Boolean(voiceCapability?.installed);
   const [editingId, setEditingId] = useState<string | null>(null);
+  useStoreReviewPrompt(
+    Math.max(0, ...Object.values(finishedTimes)),
+    focused &&
+      !keyboardVisible &&
+      !streaming &&
+      !voice.busy &&
+      !editingId &&
+      !documentTarget &&
+      chatQueue.messages.length === 0,
+  );
   const voiceEligible = Boolean(
     !editingId &&
       !imageOptions &&

@@ -147,6 +147,7 @@ export const settings: Translation["settings"] = {
       build: "Compilation",
       development: "Développement",
       serverVersion: "Version du serveur",
+      rate: "Évaluer OvertChat",
     },
     server: {
       connectedServer: "Serveur connecté",

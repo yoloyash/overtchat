@@ -134,6 +134,7 @@ export const settings: Translation["settings"] = {
       build: "构建号",
       development: "开发版",
       serverVersion: "服务器版本",
+      rate: "为 OvertChat 评分",
     },
     server: {
       connectedServer: "已连接的服务器",
