@@ -2,7 +2,8 @@
 
 # Two published tiers share this file:
 #   slim (default): Python data, chart, image and document libraries,
-#                   poppler with its CJK CMaps, and Noto CJK fonts.
+#                   poppler with its CJK CMaps, Noto CJK fonts, and the
+#                   Carlito and Caladea fonts the deck kit measures slides with.
 #   full:           slim plus pandoc, LibreOffice, Tesseract OCR, ffmpeg and
 #                   scientific libraries.
 ARG PYTHON_IMAGE=python:3.12-slim-bookworm
@@ -14,6 +15,42 @@ RUN apt-get update \
 COPY runner.c /src/runner.c
 RUN gcc -O2 -Wall -Wextra -Werror -o /src/runner /src/runner.c -lseccomp
 
+# The icon catalog does not depend on the CPU, so build it once on the build host
+# instead of under emulation, and keep the SVG renderer out of the runtime image.
+FROM --platform=$BUILDPLATFORM ${PYTHON_IMAGE} AS tabler-assets
+RUN apt-get update && apt-get install -y --no-install-recommends librsvg2-bin
+ADD --checksum=sha256:571b5d11a6bf6b592708536f30664269c9d8f68ba9d8b1197582b9aeeee7cc6f https://registry.npmjs.org/@tabler/icons/-/icons-3.56.0.tgz /tmp/tabler.tgz
+RUN python - <<'PY'
+import re
+import subprocess
+import tarfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
+
+def render(icon):
+    name, svg = icon
+    result = subprocess.run(
+        ["rsvg-convert", "--width", "128", "--height", "128"],
+        input=svg, capture_output=True, check=True, timeout=5,
+    )
+    return name, svg, result.stdout
+
+output = Path("/tabler")
+output.mkdir()
+with tarfile.open("/tmp/tabler.tgz") as source:
+    icons = [
+        (member.name.removeprefix("package/icons/"), source.extractfile(member).read())
+        for member in source
+        if member.isfile() and re.fullmatch(r"package/icons/(outline|filled)/[^/]+\.svg", member.name)
+    ]
+    (output / "LICENSE").write_bytes(source.extractfile("package/LICENSE").read())
+with ThreadPoolExecutor(max_workers=4) as pool, ZipFile(output / "icons.zip", "w", ZIP_DEFLATED) as catalog:
+    for name, svg, png in pool.map(render, icons):
+        catalog.writestr(name, svg)
+        catalog.writestr(name.removesuffix(".svg") + ".png", png)
+PY
+
 FROM ${PYTHON_IMAGE} AS slim
 
 ENV DEBIAN_FRONTEND=noninteractive \
@@ -23,6 +60,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       libseccomp2 poppler-utils poppler-data fonts-noto-cjk \
+      fonts-crosextra-carlito fonts-crosextra-caladea \
  && rm -rf /var/lib/apt/lists/*
 
 RUN python -m venv /opt/overtchat/venv
@@ -36,6 +74,7 @@ RUN /opt/overtchat/venv/bin/pip install -r /tmp/requirements-slim.txt \
 
 COPY --from=runner-build /src/runner /opt/overtchat/bin/runner
 COPY lib/ /opt/overtchat/lib/
+COPY --from=tabler-assets /tabler/ /opt/overtchat/lib/deckkit/tabler/
 COPY skills/ /opt/overtchat/skills/
 COPY server.py /opt/overtchat/server.py
 COPY THIRD_PARTY_NOTICES.md /opt/overtchat/THIRD_PARTY_NOTICES.md
@@ -71,7 +110,7 @@ RUN apt-get update \
       pandoc \
       libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui \
       tesseract-ocr tesseract-ocr-eng ffmpeg \
-      fonts-liberation fonts-dejavu-core \
+      fonts-liberation fonts-dejavu-core fonts-noto-color-emoji \
  && rm -rf /var/lib/apt/lists/*
 
 COPY requirements-full.txt /tmp/requirements-full.txt
