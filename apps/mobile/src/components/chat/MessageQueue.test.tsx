@@ -78,9 +78,15 @@ afterEach(async () => {
   await act(async () => root.unmount());
   vi.unstubAllGlobals();
 });
-function Surface({ queue }: { queue: ChatMessageQueue }) {
+function Surface({
+  queue,
+  sendNowDisabled,
+}: {
+  queue: ChatMessageQueue;
+  sendNowDisabled?: boolean;
+}) {
   const snapshot = useSyncExternalStore(queue.subscribe, queue.getSnapshot);
-  return <MessageQueue queue={queue} {...snapshot} />;
+  return <MessageQueue queue={queue} {...snapshot} sendNowDisabled={sendNowDisabled} />;
 }
 function button(label: string) {
   return container.querySelector<HTMLButtonElement>(
@@ -124,4 +130,30 @@ it("edits and deletes pending messages and invokes cancellation before sending o
   expect(queue.getSnapshot().messages).toHaveLength(1);
   await act(async () => button("Send now").click());
   expect(calls).toEqual(["cancel", "Edited"]);
+});
+
+it("does not send a queued message now while nothing can be sent", async () => {
+  const queue = new ChatMessageQueue();
+  const calls: string[] = [];
+  queue.attach({
+    prepare: async () => {},
+    cancel: async () => {
+      calls.push("cancel");
+    },
+    send: async (message) => {
+      calls.push(message.text);
+    },
+  });
+  queue.setBusy(true);
+  queue.enqueue({ id: "one", text: "Waiting", files: [], body: {} });
+  await act(async () =>
+    root.render(
+      <I18nextProvider i18n={i18n}>
+        <Surface queue={queue} sendNowDisabled />
+      </I18nextProvider>,
+    ),
+  );
+  await act(async () => button("Send now").click());
+  expect(calls).toEqual([]);
+  expect(queue.getSnapshot().messages).toHaveLength(1);
 });

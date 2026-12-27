@@ -88,8 +88,13 @@ import { useChatSession } from "@/lib/chat/session";
 import { heldSharedContent, releaseSharedContent } from "@/lib/chat/sharedContent";
 import { useChatQueue } from "@/lib/chat/useChatQueue";
 import { replyLifecycle } from "@/lib/chat/replyLifecycle";
+import { nextChatSeed, type ChatSeed } from "@/lib/chat/chatSeed";
 import { useChatGeneration } from "@/lib/chat/useChatGeneration";
-import { useChatMessages } from "@/lib/queries/chatMessages";
+import {
+  isChatGone,
+  useChatMessages,
+  type ChatMessagesResponse,
+} from "@/lib/queries/chatMessages";
 import { fetchAgentConnections } from "@/lib/queries/agents";
 import { hasSeveralAgentFolders, recentAgentSetups } from "@/lib/agents/setups";
 import { writeAgentDraft } from "@/lib/agents/drafts";
@@ -97,7 +102,9 @@ import { composerColumn } from "@/lib/layout";
 import { useModelConfigs } from "@/lib/queries/modelConfigs";
 import { useOptionalProject } from "@/lib/queries/projects";
 import type { ChatListItem } from "@/lib/queries/chats";
+import { deviceCacheOf } from "@/lib/queries/deviceCache";
 import { queryKeys } from "@/lib/queries/keys";
+import { useAwaitingServer } from "@/lib/queries/useAwaitingServer";
 import { useReadScheduledResults } from "@/lib/queries/scheduledTasks";
 import { useSelectedModel } from "@/lib/modelPreferences";
 import {
@@ -140,6 +147,9 @@ export default function ChatScreen() {
   );
 }
 
+/** How long a chat may take to load before the wait is shown. */
+const GATE_SPINNER_DELAY_MS = 200;
+
 function ChatGate({
   chatId,
   isNew,
@@ -157,16 +167,39 @@ function ChatGate({
     error,
     refetch,
   } = useChatMessages(isNew ? null : chatId);
+  const qc = useQueryClient();
+  const messagesKey = queryKeys.chatMessages(chatId);
+  // The device's copy of the chat shows at once, but it may be behind the
+  // server, so nothing can be sent or changed until the server has answered.
+  const awaitingServer = useAwaitingServer(messagesKey);
+  const [seeded, setSeeded] = useState<ChatSeed<ChatMessagesResponse>>();
+  const seed = nextChatSeed(seeded, hydration, awaitingServer);
+  if (seed !== seeded) setSeeded(seed);
+  // A chat the server no longer has is not shown from its copy, and the copy
+  // goes with it.
+  const gone = isChatGone(error);
+  useEffect(() => {
+    if (gone) void deviceCacheOf(qc)?.remove(queryKeys.chatMessages(chatId));
+  }, [gone, qc, chatId]);
+  // The device's copy of a chat arrives within a few frames. A spinner shown
+  // for that long is only a flicker, so it waits for a load that is slow.
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), GATE_SPINNER_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, []);
 
   if (!isNew && isPending) {
     return (
       <View style={[styles.gate, { backgroundColor: colors.background }]}>
-        <ActivityIndicator color={colors.mutedForeground} />
+        {slow && <ActivityIndicator color={colors.mutedForeground} />}
       </View>
     );
   }
 
-  if (!isNew && error) {
+  // A copy that could not be refreshed is still shown, to read: only a chat
+  // with nothing to show, or one that is gone, is an error.
+  if (!isNew && error && (!hydration || gone)) {
     return (
       <View style={[styles.gate, { backgroundColor: colors.background }]}>
         <Text
@@ -212,6 +245,10 @@ function ChatGate({
       initialModelId={hydration?.modelConfigId}
       initialMcpServerIds={hydration?.mcpServerIds}
       projectId={isNew ? newChatProjectId : (hydration?.projectId ?? null)}
+      seedRound={seed?.round ?? 0}
+      awaitingServer={!isNew && awaitingServer}
+      refreshError={!isNew && awaitingServer ? error : null}
+      onRetryRefresh={refetch}
     />
   );
 }
@@ -223,6 +260,10 @@ function ChatSurface({
   isNew,
   initialMessages,
   projectId,
+  seedRound,
+  awaitingServer,
+  refreshError,
+  onRetryRefresh,
 }: {
   chatId: string;
   isNew: boolean;
@@ -231,6 +272,19 @@ function ChatSurface({
   /** The MCP servers the user chose for this chat, once they have. */
   initialMcpServerIds?: string[];
   projectId: string | null;
+  /**
+   * Goes up when the chat opened from the device's copy and the server's
+   * answer, now in the `initial` values, differs from it.
+   */
+  seedRound: number;
+  /**
+   * The messages are the device's copy and the server has not answered yet.
+   * They can be read; sending, editing and joining a reply wait.
+   */
+  awaitingServer: boolean;
+  /** Why the server's answer did not come, while the copy is still shown. */
+  refreshError: Error | null;
+  onRetryRefresh: () => void;
 }) {
   const { colors, fonts } = useTheme();
   const { t } = useTranslation();
@@ -252,8 +306,10 @@ function ChatSurface({
   const {
     data: models,
     isPending: modelsPending,
-    error: modelsError,
+    error: modelsRefreshError,
   } = useModelConfigs();
+  // A refresh that fails leaves the models it was refreshing in use.
+  const modelsError = models ? null : modelsRefreshError;
   const [hasSavedHistory, setHasSavedHistory] = useState(!isNew);
   const {
     data: savedHistory,
@@ -430,6 +486,28 @@ function ChatSurface({
   useEffect(() => {
     voiceBusyRef.current = voice.busy;
   });
+  // What the chat was seeded with came from the device's copy and the server
+  // answered with something else: its answer is taken. Nothing could be sent
+  // or edited in between. A model or MCP server picked meanwhile stays.
+  const [taken, setTaken] = useState(seedRound);
+  const [picked, setPicked] = useState({ model: false, mcp: false });
+  const held = awaitingServer || taken !== seedRound;
+  useEffect(() => {
+    if (taken === seedRound) return;
+    setMessages(initialMessages ?? []);
+    if (!picked.model) setSelectedId(initialModelId ?? "");
+    if (!picked.mcp) setMcpChoice(initialMcpServerIds ?? null);
+    setTaken(seedRound);
+  }, [
+    taken,
+    seedRound,
+    setMessages,
+    initialMessages,
+    picked,
+    setSelectedId,
+    initialModelId,
+    initialMcpServerIds,
+  ]);
   const {
     generation,
     reconnecting,
@@ -438,7 +516,8 @@ function ChatSurface({
     baseURL,
     chatId,
     transport,
-    enabled: chatPersisted && !voice.busy,
+    // A reply is looked for once the history it belongs to is on screen.
+    enabled: chatPersisted && !voice.busy && !held,
     suspended: voice.busy,
     status,
     resumeOnMount: !isNew,
@@ -452,7 +531,8 @@ function ChatSurface({
   const chatQueue = useChatQueue({
     chatId,
     userId: session.data?.user.id,
-    status: voice.busy ? "submitted" : status,
+    // A queued message waits like a typed one while the chat is held.
+    status: voice.busy || held ? "submitted" : status,
     sendMessage: (message, options) => {
       setLocalAnchorRequestKey((key) => key + 1);
       return sendMessage(message, options);
@@ -512,7 +592,8 @@ function ChatSurface({
   const voiceInstalled = Boolean(voiceCapability?.installed);
   const [editingId, setEditingId] = useState<string | null>(null);
   const voiceEligible = Boolean(
-    !editingId &&
+    !held &&
+      !editingId &&
       !imageOptions &&
       !searchRequested &&
       !openuiRequested &&
@@ -809,6 +890,7 @@ function ChatSurface({
   }
 
   function handleSubmit(text: string, files: FileUIPart[], openuiAction?: OpenUIAction) {
+    if (held) return false;
     if (voice.busy) return files.length ? false : voice.sendMessage(text);
     Keyboard.dismiss();
     if (!openuiAction && text.trim().toLowerCase() === "/compact" && files.length === 0) {
@@ -859,7 +941,7 @@ function ChatSurface({
   }
 
   function handleContinue(messageId: string) {
-    if (voice.busy || streaming || !configured || messages.at(-1)?.id !== messageId) return;
+    if (held || voice.busy || streaming || !configured || messages.at(-1)?.id !== messageId) return;
     setContextStatus(null);
     setLocalAnchorRequestKey((key) => key + 1);
     void sendMessage(undefined, {
@@ -868,7 +950,7 @@ function ChatSurface({
   }
 
   function handleRegenerate(messageId: string) {
-    if (voice.busy || streaming || !configured) return;
+    if (held || voice.busy || streaming || !configured) return;
     setLocalAnchorRequestKey((key) => key + 1);
     regenerate({
       messageId,
@@ -886,7 +968,7 @@ function ChatSurface({
   }
 
   function handleFork(messageId: string) {
-    if (voice.busy || streaming || !chatPersisted || forkChat.isPending) return;
+    if (held || voice.busy || streaming || !chatPersisted || forkChat.isPending) return;
     forkChat.mutate(
       { id: chatId, messageId },
       {
@@ -910,7 +992,7 @@ function ChatSurface({
   });
 
   function handleHandOff(messageId: string) {
-    if (voice.busy || streaming || !chatPersisted || handingOff.current) return;
+    if (held || voice.busy || streaming || !chatPersisted || handingOff.current) return;
     handingOff.current = true;
     void startHandOff(messageId)
       .catch(() =>
@@ -995,7 +1077,7 @@ function ChatSurface({
     files: FileUIPart[],
   ) {
     setEditingId(null);
-    if (voice.busy || streaming || !configured) return;
+    if (held || voice.busy || streaming || !configured) return;
     const trimmed = text.trim();
     if (!trimmed && files.length === 0) return;
     Keyboard.dismiss();
@@ -1034,7 +1116,7 @@ function ChatSurface({
   );
   const refreshNow = useStableEvent(onRefreshMessages);
   const startEdit = useStableEvent((id: string) => {
-    if (!voice.busy && !streaming) setEditingId(id);
+    if (!held && !voice.busy && !streaming) setEditingId(id);
   });
   const cancelEdit = useStableEvent(() => setEditingId(null));
   const saveEdit = useStableEvent(handleSaveEdit);
@@ -1056,6 +1138,7 @@ function ChatSurface({
         setSearchRequested(false);
         setImageOptions(undefined);
         setSelectedId(modelId);
+        setPicked((current) => ({ ...current, model: true }));
       });
       return;
     }
@@ -1063,6 +1146,7 @@ function ChatSurface({
     setOpenuiRequested(false);
     setImageOptions(undefined);
     setSelectedId(modelId);
+    setPicked((current) => ({ ...current, model: true }));
   });
   const selectReasoningLevel = useStableEvent((level: Parameters<typeof setReasoningLevel>[1]) => {
     if (!selectedId) return;
@@ -1081,6 +1165,7 @@ function ChatSurface({
   });
   const startVoice = useStableEvent(() => {
     if (
+      held ||
       !selectedId ||
       streaming ||
       voice.busy ||
@@ -1173,7 +1258,7 @@ function ChatSurface({
           onCancelEdit={cancelEdit}
           onSaveEdit={saveEdit}
           onOpenUIAction={
-            !voice.busy && !streaming && configured && chatQueue.messages.length === 0
+            !held && !voice.busy && !streaming && configured && chatQueue.messages.length === 0
               ? submitOpenUIAction
               : undefined
           }
@@ -1198,6 +1283,15 @@ function ChatSurface({
           { paddingBottom: keyboardVisible ? 8 : 12 + insets.bottom },
         ]}
       >
+          {refreshError && (
+            <ErrorNotice
+              message={t("chat.mobile.loadChatFailed")}
+              action={{
+                label: t("common.actions.tryAgain"),
+                onPress: onRetryRefresh,
+              }}
+            />
+          )}
           {!voice.busy && voice.error && (
             <ErrorNotice
               message={voice.error}
@@ -1224,6 +1318,7 @@ function ChatSurface({
             voiceActive={voice.busy}
             voiceUnavailableReason={voiceUnavailableReason}
             textInputDisabled={voice.status === "ending"}
+            sendDisabled={held}
             endVoiceDisabled={voice.cleanupPending}
             onStartVoice={startVoice}
             onEndVoice={endVoice}
@@ -1280,7 +1375,11 @@ function ChatSurface({
                       },
                     }
                   : undefined,
-              compactUnavailableReason: streaming
+              compactUnavailableReason: held
+                ? refreshError
+                  ? t("chat.mobile.loadChatFailed")
+                  : t("chat.messages.loadingMore")
+                : streaming
                 ? t("chat.composer.unavailable.waitForResponse")
                 : messages.length === 0
                   ? t("chat.composer.unavailable.startConversationFirst")
@@ -1361,7 +1460,10 @@ function ChatSurface({
       <McpServersSheet
         ref={mcpSheetRef}
         servers={mcpServers}
-        onToggle={(id) => setMcpChoice(toggleChatMcpServer(mcpServers, id))}
+        onToggle={(id) => {
+          setMcpChoice(toggleChatMcpServer(mcpServers, id));
+          setPicked((current) => ({ ...current, mcp: true }));
+        }}
       />
 
       <ChatUsageSheet ref={usageSheetRef} usage={usage} />

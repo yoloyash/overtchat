@@ -42,7 +42,7 @@ import { Stack, useNavigationContainerRef } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Platform } from "react-native";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -51,6 +51,10 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { I18nProvider } from "@/components/I18nProvider";
 import { getAuthClient } from "@/lib/auth/client";
 import { LAUNCH_SESSION_WAIT_MS, sessionKnown } from "@/lib/auth/launch";
+import { clearCachedImages } from "@/lib/imageCache";
+import { retryFailedQuery } from "@/lib/queries/chatMessages";
+import { attachDeviceCache } from "@/lib/queries/deviceCache";
+import { clearDeviceCache, trimDeviceCache } from "@/lib/queries/deviceCacheStore";
 import { useServerUrl } from "@/lib/server-url";
 import { useTheme } from "@/lib/theme";
 
@@ -168,6 +172,7 @@ function AuthRoutes({ backgroundColor }: { backgroundColor: string }) {
   return (
     <SessionRoutes
       key={serverUrl}
+      serverUrl={serverUrl}
       launched={launched}
       onReady={markLaunched}
       backgroundColor={backgroundColor}
@@ -176,18 +181,35 @@ function AuthRoutes({ backgroundColor }: { backgroundColor: string }) {
 }
 
 function SessionRoutes({
+  serverUrl,
   launched,
   onReady,
   backgroundColor,
 }: {
+  serverUrl: string;
   launched: boolean;
   onReady: () => void;
   backgroundColor: string;
 }) {
   const session = getAuthClient().useSession();
   const userId = session.data?.user.id ?? "signed-out";
+  const signedIn = Boolean(session.data?.user);
+  // Signing out leaves none of the account's conversations on the device,
+  // nor the images in them. A session check that fails keeps the last
+  // session, so only the server's own "signed out" gets here.
+  const wasSignedIn = useRef(false);
+  useEffect(() => {
+    if (wasSignedIn.current && !signedIn) {
+      void clearDeviceCache();
+      clearCachedImages();
+    }
+    wasSignedIn.current = signedIn;
+  }, [signedIn]);
   return (
-    <QueryClientScope key={userId}>
+    <QueryClientScope
+      key={userId}
+      cacheScope={signedIn ? `${serverUrl}\n${userId}` : undefined}
+    >
       <RootStack
         // The launch waits behind the splash screen until the session is
         // known. After it, a check in flight leaves the screens up: a
@@ -208,11 +230,32 @@ function SessionRoutes({
   );
 }
 
-function QueryClientScope({ children }: { children: ReactNode }) {
+function QueryClientScope({
+  cacheScope,
+  children,
+}: {
+  /** The signed-in account and its server, whose lists and chats the device keeps a copy of. */
+  cacheScope?: string;
+  children: ReactNode;
+}) {
   // This component is remounted when the selected server or authenticated user
   // changes, so server state can never bleed across either identity boundary.
-  const [client] = useState(() => new QueryClient());
+  const [{ client, cache }] = useState(() => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: retryFailedQuery } },
+    });
+    return {
+      client,
+      cache: cacheScope ? attachDeviceCache(client, cacheScope) : undefined,
+    };
+  });
   useEffect(() => () => getChatQueueStore(client).clear(), [client]);
+  useEffect(() => {
+    if (!cache || !cacheScope) return;
+    cache.open();
+    void trimDeviceCache(cacheScope);
+    return cache.close;
+  }, [cache, cacheScope]);
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
 

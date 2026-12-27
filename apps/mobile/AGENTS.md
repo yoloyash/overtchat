@@ -49,6 +49,23 @@ Advanced MCP and agent workspace setup can open the matching web settings page.
   Chat completion invalidates the shared chat and message query keys.
 - Server-state hooks live under `src/lib/queries`; reusable keys are defined
   only in `src/lib/queries/keys.ts`.
+- The chat list, the project list, the model list and each opened chat's
+  messages are also kept on the device (`src/lib/queries/deviceCache.ts`), in
+  an `expo-sqlite` file scoped to the server and account, so a screen draws
+  the last answer while the server is asked again. Only the query keys
+  `savedOnDevice` names are kept: add one only when its answer holds no
+  credential, and raise `CACHE_VERSION` when a saved answer changes shape. An
+  answer equal to the copy is not written again. Signing out deletes the
+  file, since rows deleted from it would stay in its log, and empties the
+  image library's cache (`src/lib/imageCache.ts`), which holds the images of
+  the account's chats and agent sessions. A
+  chat's copy goes when the chat is deleted here, when the server answers 404
+  for it, or when the chat list no longer names it. A copy may be behind the
+  server, so a chat opened from one can be read but not acted on until the
+  server has answered (`useAwaitingServer`): sending, editing, regenerating,
+  voice and joining a running reply wait. If the answer differs, the screen
+  takes it in place (`src/lib/chat/chatSeed.ts`). Gate any new action that
+  builds on a chat's messages the same way.
 - Chat rendering and input behavior live under `src/components/chat`; the
   drawer and its project/chat mutations live under `src/components/drawer`.
 - `MarkdownBody` draws replies, reasoning, documents and agent messages with
