@@ -148,6 +148,12 @@ at that corner (the drawer header's button, the drawer's first row) takes its
 offset from `useWindowControlsInset` in `src/lib/windowControls.ts`, which
 reads the local module in `modules/window-controls`.
 
+On iOS the shared URL cache would write the server's responses, chat text
+included, to `Library/Caches`, where signing out does not reach. The local
+module in `modules/http-cache` replaces it at launch with a cache that stores
+nothing, and deletes what earlier versions wrote. Do not give a session that
+talks to the server a cache on disk.
+
 Navigation headers and safe-area behavior are owned by Expo Router. Android
 drawer behavior currently relies on `predictiveBackGestureEnabled: false` in
 `app.json`; test gestures and system-bar insets before changing navigation.
