@@ -531,7 +531,8 @@ function ChatSurface({
   const chatQueue = useChatQueue({
     chatId,
     userId: session.data?.user.id,
-    status: voice.busy ? "submitted" : status,
+    // A queued message waits like a typed one while the chat is held.
+    status: voice.busy || held ? "submitted" : status,
     sendMessage: (message, options) => {
       setLocalAnchorRequestKey((key) => key + 1);
       return sendMessage(message, options);
@@ -967,7 +968,7 @@ function ChatSurface({
   }
 
   function handleFork(messageId: string) {
-    if (voice.busy || streaming || !chatPersisted || forkChat.isPending) return;
+    if (held || voice.busy || streaming || !chatPersisted || forkChat.isPending) return;
     forkChat.mutate(
       { id: chatId, messageId },
       {
@@ -991,7 +992,7 @@ function ChatSurface({
   });
 
   function handleHandOff(messageId: string) {
-    if (voice.busy || streaming || !chatPersisted || handingOff.current) return;
+    if (held || voice.busy || streaming || !chatPersisted || handingOff.current) return;
     handingOff.current = true;
     void startHandOff(messageId)
       .catch(() =>
@@ -1374,7 +1375,11 @@ function ChatSurface({
                       },
                     }
                   : undefined,
-              compactUnavailableReason: streaming
+              compactUnavailableReason: held
+                ? refreshError
+                  ? t("chat.mobile.loadChatFailed")
+                  : t("chat.messages.loadingMore")
+                : streaming
                 ? t("chat.composer.unavailable.waitForResponse")
                 : messages.length === 0
                   ? t("chat.composer.unavailable.startConversationFirst")

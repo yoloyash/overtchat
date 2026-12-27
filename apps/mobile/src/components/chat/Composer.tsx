@@ -310,7 +310,7 @@ function ComposerView({
 
   return (
     <View style={styles.wrapper}>
-      <MessageQueue {...chatQueue} />
+      <MessageQueue {...chatQueue} sendNowDisabled={sendDisabled} />
       {dictation.error && (
         <ErrorNotice
           message={dictationErrorMessage(dictation.error, isAdmin, t)}

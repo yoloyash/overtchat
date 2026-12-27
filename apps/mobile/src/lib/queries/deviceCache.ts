@@ -123,6 +123,9 @@ export function attachDeviceCache(
   const answered = new Set<string>();
   // Entries whose held data was too large to write.
   const tooLarge = new Set<string>();
+  // Entries removed for good. A request that was already on its way back
+  // must not write one again.
+  const removed = new Set<string>();
   const listeners = new Set<() => void>();
   const changed = () => listeners.forEach((listener) => listener());
 
@@ -136,7 +139,7 @@ export function attachDeviceCache(
   /** Writes an entry unless the device already holds this data. */
   const write = async (key: string, saved: PersistedQuery): Promise<boolean> => {
     // A request that outlives the account must not write after it is gone.
-    if (!attached) return true;
+    if (!attached || removed.has(key)) return true;
     if (held.get(key) === saved.state.data) return !tooLarge.has(key);
     held.set(key, saved.state.data);
     const text = JSON.stringify(saved);
@@ -275,8 +278,10 @@ export function attachDeviceCache(
       });
     },
     remove: async (queryKey) => {
-      if (attached && savedOnDevice(queryKey))
-        await forget(entryKey(hashKey(queryKey)));
+      if (!attached || !savedOnDevice(queryKey)) return;
+      const key = entryKey(hashKey(queryKey));
+      removed.add(key);
+      await forget(key);
     },
     awaitingServer: (queryKey) => unanswered.has(entryKey(hashKey(queryKey))),
     subscribe: (listener) => {
