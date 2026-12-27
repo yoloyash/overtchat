@@ -17,11 +17,15 @@ const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as {
 };
 let db: Database;
 const deleted = vi.hoisted(() => vi.fn());
+const setup = vi.hoisted(() => ({ fails: false, closed: 0 }));
 vi.mock("expo-sqlite", () => ({
   openDatabaseAsync: async () => {
     const open = db;
     return {
-      execAsync: async (sql: string) => open.exec(sql),
+      execAsync: async (sql: string) => {
+        if (setup.fails) throw new Error("malformed");
+        open.exec(sql);
+      },
       runAsync: async (sql: string, ...params: Value[]) => {
         open.prepare(sql).run(...params);
       },
@@ -29,7 +33,10 @@ vi.mock("expo-sqlite", () => ({
         open.prepare(sql).get(...params) ?? null,
       getAllAsync: async (sql: string, ...params: Value[]) =>
         open.prepare(sql).all(...params),
-      closeAsync: async () => open.close(),
+      closeAsync: async () => {
+        setup.closed += 1;
+        open.close();
+      },
     };
   },
   // Deleting the file leaves a new, empty one to be opened next.
@@ -51,6 +58,8 @@ beforeEach(async () => {
 afterEach(() => {
   vi.useRealTimers();
   deleted.mockClear();
+  setup.fails = false;
+  setup.closed = 0;
   try {
     db.close();
   } catch {
@@ -136,6 +145,23 @@ it("waits for a clear before opening the file again", async () => {
   const read = cache.getItem("chats");
   await cleared;
   expect(await read).toBeNull();
+});
+
+it("lists the keys of the account's entries, and no other account's", async () => {
+  const mine = store.deviceCacheStorage("mine");
+  await mine.setItem("chats", "list");
+  await mine.setItem("chat-1", "messages");
+  await store.deviceCacheStorage("theirs").setItem("chat-2", "messages");
+  expect((await mine.keys()).sort()).toEqual(["chat-1", "chats"]);
+});
+
+it("closes a file whose table could not be set up", async () => {
+  setup.fails = true;
+  const cache = store.deviceCacheStorage("scope");
+  await expect(cache.getItem("chats")).resolves.toBeNull();
+  await expect(cache.keys()).resolves.toEqual([]);
+  // Left open, it could not be deleted when the account signs out.
+  expect(setup.closed).toBe(1);
 });
 
 it("behaves as an empty cache when the file cannot be opened", async () => {

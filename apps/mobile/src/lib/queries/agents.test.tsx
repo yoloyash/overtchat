@@ -7,7 +7,7 @@ import type { AgentSessionStream } from "@/lib/agents/stream";
 import type { NetworkState } from "expo-network";
 import { snapshot } from "@/lib/agents/test-fixtures";
 import { attachDeviceCache } from "./deviceCache";
-import type { DeviceCacheStorage } from "./deviceCacheStore";
+import { MAX_ENTRY_CHARS, type DeviceCacheStorage } from "./deviceCacheStore";
 import { queryKeys } from "./keys";
 import {
   useAgentSession,
@@ -149,6 +149,7 @@ function memoryStorage() {
       entries.set(key, value);
     },
     removeItem: async (key) => void entries.delete(key),
+    keys: async () => [...entries.keys()],
   };
   return { writes, storage };
 }
@@ -236,12 +237,55 @@ it("saves the session at most once a second while rows arrive, and when it is le
   vi.useRealTimers();
 });
 
+it("stops saving a session that has grown too large to keep", async () => {
+  const { writes, storage } = memoryStorage();
+  const saves = vi.spyOn(JSON, "stringify");
+  attachDeviceCache(client, "server\nuser", storage);
+  await mount();
+  await flushNotifications();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const pass = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  const large = (sequence: number) => ({
+    snapshot: { ...snapshot("running"), title: "x".repeat(MAX_ENTRY_CHARS) },
+    cursor: { epoch: "epoch", sequence },
+  });
+  await act(async () => mocks.options!.onReplica(large(1)));
+  await pass(1_000);
+  expect(writes).toHaveLength(0);
+  // Written out once, to find it too large.
+  const writtenOut = () =>
+    saves.mock.results.filter(
+      (result) => typeof result.value === "string" && result.value.length > MAX_ENTRY_CHARS,
+    ).length;
+  expect(writtenOut()).toBe(1);
+
+  // More rows, and leaving: nothing is written out again.
+  await act(async () => mocks.options!.onReplica(large(2)));
+  await pass(5_000);
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <div />
+      </QueryClientProvider>,
+    ),
+  );
+  await pass(0);
+  const after = writtenOut();
+  saves.mockRestore();
+  vi.useRealTimers();
+  expect(after).toBe(1);
+});
+
 it("does not start a stream for a session left while its copy was being read", async () => {
   let release!: () => void;
   const storage: DeviceCacheStorage = {
     getItem: () => new Promise((resolve) => (release = () => resolve(null))),
     setItem: async () => {},
     removeItem: async () => {},
+    keys: async () => [],
   };
   attachDeviceCache(client, "server\nuser", storage);
   await mount();

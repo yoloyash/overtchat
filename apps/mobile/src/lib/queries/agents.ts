@@ -258,6 +258,7 @@ export function useAgentSession(id: string) {
     let stopped = false;
     let client: AgentSessionStream | undefined;
     let saving: ReturnType<typeof setTimeout> | undefined;
+    let tooLarge = false;
     const start = () => {
       if (stopped) return;
       client = new AgentSessionStream({
@@ -269,10 +270,14 @@ export function useAgentSession(id: string) {
           queryClient.setQueryData(sessionKey, replica);
           // Rows arrive many times a second; the device's copy follows them
           // at most once in each SAVE_DELAY_MS, and when the session is left.
-          if (cache && saving === undefined) {
+          if (cache && !tooLarge && saving === undefined) {
             saving = setTimeout(() => {
               saving = undefined;
-              void cache.save(sessionKey);
+              // A session too large to keep is not written out again and
+              // again while it grows.
+              void cache.save(sessionKey).then((kept) => {
+                tooLarge = !kept;
+              });
             }, SAVE_DELAY_MS);
           }
         },
@@ -322,7 +327,7 @@ export function useAgentSession(id: string) {
       client?.stop();
       stream.current = null;
       clearTimeout(saving);
-      void cache?.save(sessionKey);
+      if (!tooLarge) void cache?.save(sessionKey);
     };
   }, [id, server, active, queryClient]);
   const history = useMutation({

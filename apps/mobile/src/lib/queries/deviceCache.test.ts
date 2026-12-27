@@ -1,7 +1,7 @@
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { attachDeviceCache, deviceCacheOf, savedOnDevice } from "./deviceCache";
-import type { DeviceCacheStorage } from "./deviceCacheStore";
+import { MAX_ENTRY_CHARS, type DeviceCacheStorage } from "./deviceCacheStore";
 import { queryKeys } from "./keys";
 
 vi.mock("expo-sqlite", () => ({ openDatabaseAsync: vi.fn() }));
@@ -17,6 +17,7 @@ function memoryStorage() {
       entries.set(key, value);
     },
     removeItem: async (key) => void entries.delete(key),
+    keys: async () => [...entries.keys()],
   };
   return { entries, writes, storage };
 }
@@ -218,4 +219,158 @@ it("reads and saves only the queries it keeps", async () => {
   expect(entries.size).toBe(0);
   expect(await cache.read(key)).toBeUndefined();
   expect(deviceCacheOf(new QueryClient())).toBeUndefined();
+});
+
+/** A later launch over the same storage, with one saved answer for `key`. */
+async function relaunchWith(
+  storage: DeviceCacheStorage,
+  key: readonly unknown[],
+  saved: unknown,
+) {
+  attachDeviceCache(client, "server\nuser", storage);
+  await client.fetchQuery({ queryKey: key, queryFn: async () => saved });
+  await settle();
+  const next = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return { next, cache: attachDeviceCache(next, "server\nuser", storage) };
+}
+
+it("says a copy awaits the server until the server has answered", async () => {
+  const { storage } = memoryStorage();
+  const key = queryKeys.chatMessages("c1");
+  const { next, cache } = await relaunchWith(storage, key, { messages: ["saved"] });
+  const told = vi.fn();
+  cache.subscribe(told);
+  let answer!: (value: unknown) => void;
+  const observer = new QueryObserver(next, {
+    queryKey: key,
+    queryFn: () => new Promise((resolve) => (answer = resolve)),
+  });
+  const stop = observer.subscribe(() => {});
+  await settle();
+  const copy = observer.getCurrentResult().data;
+  expect(copy).toEqual({ messages: ["saved"] });
+  expect(cache.awaitingServer(key)).toBe(true);
+  expect(told).not.toHaveBeenCalled();
+
+  // The same messages again: the data stays the object it was.
+  answer({ messages: ["saved"] });
+  await settle();
+  expect(observer.getCurrentResult().data).toBe(copy);
+  expect(cache.awaitingServer(key)).toBe(false);
+  expect(told).toHaveBeenCalledTimes(1);
+  stop();
+  next.clear();
+});
+
+it("does not take data from the server for a copy", async () => {
+  const { storage } = memoryStorage();
+  const cache = attachDeviceCache(client, "server\nuser", storage);
+  const key = queryKeys.chatMessages("c1");
+  await client.fetchQuery({ queryKey: key, queryFn: async () => ({ messages: [] }) });
+  expect(cache.awaitingServer(key)).toBe(false);
+});
+
+it("keeps a copy awaiting the server when the request fails, and leaves no rejection behind", async () => {
+  const { storage } = memoryStorage();
+  const key = queryKeys.chatMessages("c1");
+  const { next, cache } = await relaunchWith(storage, key, { messages: ["saved"] });
+  const unhandled = vi.fn();
+  process.on("unhandledRejection", unhandled);
+  let fail = true;
+  const observer = new QueryObserver(next, {
+    queryKey: key,
+    queryFn: async () => {
+      if (fail) throw new Error("offline");
+      return { messages: ["saved", "newer"] };
+    },
+  });
+  const stop = observer.subscribe(() => {});
+  await settle();
+  const copy = observer.getCurrentResult().data;
+  expect(copy).toEqual({ messages: ["saved"] });
+  expect(observer.getCurrentResult().error?.message).toBe("offline");
+  expect(cache.awaitingServer(key)).toBe(true);
+  // Data put there by hand is not the server's answer either.
+  next.setQueryData(key, { messages: ["by hand"] });
+  expect(cache.awaitingServer(key)).toBe(true);
+
+  fail = false;
+  await observer.refetch();
+  await settle();
+  expect(observer.getCurrentResult().data).toEqual({ messages: ["saved", "newer"] });
+  expect(cache.awaitingServer(key)).toBe(false);
+  process.off("unhandledRejection", unhandled);
+  expect(unhandled).not.toHaveBeenCalled();
+  stop();
+  next.clear();
+});
+
+it("drops the saved messages of a chat the server no longer lists", async () => {
+  const { entries, storage } = memoryStorage();
+  attachDeviceCache(client, "server\nuser", storage);
+  const save = (key: readonly unknown[], data: unknown) =>
+    client.fetchQuery({ queryKey: key, queryFn: async () => data });
+  await save(queryKeys.chatMessages("kept"), { messages: ["kept"] });
+  await save(queryKeys.chatMessages("deleted"), { messages: ["deleted"] });
+  await save(queryKeys.projects(), [{ id: "p1" }]);
+  await settle();
+  expect(entries.size).toBe(3);
+
+  await save(queryKeys.chats(), [{ id: "kept" }]);
+  await settle();
+  const saved = [...entries.values()].join();
+  expect(entries.size).toBe(3);
+  expect(saved).toContain('"kept"');
+  expect(saved).toContain("p1");
+  expect(saved).not.toContain("deleted");
+});
+
+it("removes the copy of a query on request", async () => {
+  const { entries, storage } = memoryStorage();
+  const cache = attachDeviceCache(client, "server\nuser", storage);
+  const key = queryKeys.chatMessages("c1");
+  await client.fetchQuery({ queryKey: key, queryFn: async () => ({ messages: ["text"] }) });
+  await settle();
+  expect(entries.size).toBe(1);
+  await cache.remove(key);
+  expect(entries.size).toBe(0);
+});
+
+it("drops the saved copy of data that has grown too large, and says so", async () => {
+  const { entries, writes, storage } = memoryStorage();
+  const cache = attachDeviceCache(client, "server\nuser", storage);
+  const key = queryKeys.agentSession("https://chat.example", "a1");
+  client.setQueryData(key, { rows: ["small"] });
+  expect(await cache.save(key)).toBe(true);
+  expect(entries.size).toBe(1);
+
+  client.setQueryData(key, { rows: ["x".repeat(MAX_ENTRY_CHARS)] });
+  expect(await cache.save(key)).toBe(false);
+  expect(entries.size).toBe(0);
+  // Asked again with nothing new: still too large, and not written out again.
+  expect(await cache.save(key)).toBe(false);
+  expect(writes).toHaveLength(1);
+});
+
+it("does not leave a copy it would not use awaiting the server", async () => {
+  const { entries, storage } = memoryStorage();
+  const key = queryKeys.chatMessages("c1");
+  attachDeviceCache(client, "server\nuser", storage);
+  await client.fetchQuery({ queryKey: key, queryFn: async () => ({ messages: ["old"] }) });
+  await settle();
+  const [storageKey, value] = [...entries][0];
+  entries.set(storageKey, JSON.stringify({ ...JSON.parse(value), buster: "0" }));
+
+  const next = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const cache = attachDeviceCache(next, "server\nuser", storage);
+  await expect(
+    next.fetchQuery({
+      queryKey: key,
+      queryFn: async () => {
+        throw new Error("offline");
+      },
+    }),
+  ).rejects.toThrow("offline");
+  expect(cache.awaitingServer(key)).toBe(false);
+  next.clear();
 });

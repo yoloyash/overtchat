@@ -22,14 +22,20 @@ function database(): Promise<SQLiteDatabase | null> {
   opened ??= clearing
     .then(() => openDatabaseAsync(DATABASE))
     .then(async (db) => {
-      await db.execAsync(
-        // A deleted entry is overwritten, not left in the file's free pages.
-        "PRAGMA journal_mode = WAL; PRAGMA secure_delete = ON;" +
-          "CREATE TABLE IF NOT EXISTS entries (" +
-          "scope TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL," +
-          " size INTEGER NOT NULL, saved_at INTEGER NOT NULL," +
-          " PRIMARY KEY (scope, key)) WITHOUT ROWID;",
-      );
+      try {
+        await db.execAsync(
+          // A deleted entry is overwritten, not left in the file's free pages.
+          "PRAGMA journal_mode = WAL; PRAGMA secure_delete = ON;" +
+            "CREATE TABLE IF NOT EXISTS entries (" +
+            "scope TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL," +
+            " size INTEGER NOT NULL, saved_at INTEGER NOT NULL," +
+            " PRIMARY KEY (scope, key)) WITHOUT ROWID;",
+        );
+      } catch (error) {
+        // A file left open could not be deleted when the account signs out.
+        await db.closeAsync().catch(() => {});
+        throw error;
+      }
       return db;
     })
     .catch(() => null);
@@ -56,6 +62,8 @@ export type DeviceCacheStorage = {
   getItem: (key: string) => Promise<string | null>;
   setItem: (key: string, value: string) => Promise<void>;
   removeItem: (key: string) => Promise<void>;
+  /** The key of every entry saved. */
+  keys: () => Promise<string[]>;
 };
 
 /** The saved values of one account on one server. */
@@ -88,6 +96,14 @@ export function deviceCacheStorage(scope: string): DeviceCacheStorage {
             );
           }, undefined),
     removeItem,
+    keys: () =>
+      run(async (db) => {
+        const rows = await db.getAllAsync<{ key: string }>(
+          "SELECT key FROM entries WHERE scope = ?",
+          scope,
+        );
+        return rows.map((row) => row.key);
+      }, []),
   };
 }
 

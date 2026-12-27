@@ -104,7 +104,12 @@ function AgentSession({
     "admin";
   useFocusEffect(useCallback(() => () => stopSpeech(), [stopSpeech]));
   const snapshot = session.snapshot;
-  useMarkAgentSessionSeen(id, snapshot?.status);
+  // The device's copy of a session shows before the stream connects, and what
+  // it says of the session may be old: only the live session counts as seen.
+  useMarkAgentSessionSeen(
+    id,
+    session.status === "connected" ? snapshot?.status : undefined,
+  );
   const setPin = useSetAgentSessionPin();
   const mutation = useAgentCommand(id);
   const { draft, setDraft, storageError, saveDraftToSession } =

@@ -101,6 +101,7 @@ function ComposerView({
   voiceActive = false,
   voiceUnavailableReason,
   textInputDisabled = false,
+  sendDisabled = false,
   endVoiceDisabled = false,
   onStartVoice,
   onEndVoice,
@@ -140,6 +141,8 @@ function ComposerView({
   voiceActive?: boolean;
   voiceUnavailableReason?: string;
   textInputDisabled?: boolean;
+  /** Typing stays possible, but nothing can be sent yet. */
+  sendDisabled?: boolean;
   endVoiceDisabled?: boolean;
   onStartVoice?: () => void;
   onEndVoice?: () => void;
@@ -273,7 +276,7 @@ function ComposerView({
 
   async function submit() {
     const text = input.trim();
-    if (uploading || !configured || submitting || textInputDisabled) return;
+    if (uploading || !configured || submitting || textInputDisabled || sendDisabled) return;
     // Sending a command typed in full runs it, as its row would. One that
     // cannot run now stays in the box, where the list says why.
     const command = exactChatSlashCommand(slashCommands, text);
@@ -292,6 +295,7 @@ function ComposerView({
     !uploading &&
     !submitting &&
     !textInputDisabled &&
+    !sendDisabled &&
     configured;
   const showVoiceButton =
     !voiceActive &&

@@ -17,6 +17,7 @@ import {
 vi.hoisted(() => {
   (globalThis as { window?: unknown }).window ??= globalThis;
 });
+vi.mock("expo-sqlite", () => ({ openDatabaseAsync: vi.fn() }));
 const request = vi.hoisted(() => vi.fn<typeof fetch>());
 vi.mock("@/lib/api", () => ({
   getApiBase: () => "https://chat.example",

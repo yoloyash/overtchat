@@ -12,6 +12,7 @@ import {
   type ChatKind,
 } from "@overtchat/shared";
 import { authFetch, getApiBase } from "@/lib/api";
+import { deviceCacheOf } from "@/lib/queries/deviceCache";
 import { queryKeys } from "@/lib/queries/keys";
 
 export type ChatListItem = {
@@ -158,6 +159,8 @@ export function useDeleteChat() {
     },
     onSuccess: (_, id) => {
       getChatQueueStore(qc).deleteChat(id);
+      // The device keeps nothing of a deleted chat.
+      void deviceCacheOf(qc)?.remove(queryKeys.chatMessages(id));
       return qc.invalidateQueries({ queryKey: queryKeys.chats() });
     },
   });
