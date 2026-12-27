@@ -51,6 +51,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { I18nProvider } from "@/components/I18nProvider";
 import { getAuthClient } from "@/lib/auth/client";
 import { LAUNCH_SESSION_WAIT_MS, sessionKnown } from "@/lib/auth/launch";
+import { clearCachedImages } from "@/lib/imageCache";
 import { retryFailedQuery } from "@/lib/queries/chatMessages";
 import { attachDeviceCache } from "@/lib/queries/deviceCache";
 import { clearDeviceCache, trimDeviceCache } from "@/lib/queries/deviceCacheStore";
@@ -193,12 +194,15 @@ function SessionRoutes({
   const session = getAuthClient().useSession();
   const userId = session.data?.user.id ?? "signed-out";
   const signedIn = Boolean(session.data?.user);
-  // Signing out leaves none of the account's conversations on the device. A
-  // session check that fails keeps the last session, so only the server's own
-  // "signed out" gets here.
+  // Signing out leaves none of the account's conversations on the device,
+  // nor the images in them. A session check that fails keeps the last
+  // session, so only the server's own "signed out" gets here.
   const wasSignedIn = useRef(false);
   useEffect(() => {
-    if (wasSignedIn.current && !signedIn) void clearDeviceCache();
+    if (wasSignedIn.current && !signedIn) {
+      void clearDeviceCache();
+      clearCachedImages();
+    }
     wasSignedIn.current = signedIn;
   }, [signedIn]);
   return (
