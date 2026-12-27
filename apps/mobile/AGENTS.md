@@ -58,7 +58,7 @@ Advanced MCP and agent workspace setup can open the matching web settings page.
   answer equal to the copy is not written again. Signing out deletes the
   file, since rows deleted from it would stay in its log, and empties the
   image library's cache (`src/lib/imageCache.ts`), which holds the images of
-  the account's chats. A
+  the account's chats and agent sessions. A
   chat's copy goes when the chat is deleted here, when the server answers 404
   for it, or when the chat list no longer names it. A copy may be behind the
   server, so a chat opened from one can be read but not acted on until the
