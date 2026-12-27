@@ -53,7 +53,11 @@ function imageConnection(
     providerId: config.providerId,
     baseUrl: config.baseUrl,
     apiKey: config.apiKey,
-    headers: connectionHeaders({ headers: config.headers, chatId }),
+    headers: connectionHeaders({
+      baseUrl: config.baseUrl,
+      headers: config.headers,
+      chatId,
+    }),
     model: config.model,
     ...(config.providerId === "custom"
       ? { providerOptions: config.providerOptions }

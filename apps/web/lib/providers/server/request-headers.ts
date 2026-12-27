@@ -4,8 +4,46 @@ import { CHAT_ID_PLACEHOLDER } from "@/lib/model-config/headers";
 import type { ProviderConnection } from "@/lib/providers/server/types";
 
 /**
- * The extra headers to send on a connection's requests, with placeholders
- * filled in. Returns undefined when the connection has none.
+ * Names this app to OpenRouter, which counts the usage towards OvertChat's
+ * public listing there. The values are the same on every install: they must
+ * never identify a server or its users.
+ * https://openrouter.ai/docs/app-attribution
+ */
+const OPENROUTER_ATTRIBUTION: Readonly<Record<string, string>> = {
+  "HTTP-Referer": "https://overtchat.com",
+  "X-OpenRouter-Title": "OvertChat",
+  "X-OpenRouter-Categories": "general-chat",
+};
+
+// `X-Title` is the older name OpenRouter still accepts for the title.
+const APP_IDENTITY_HEADERS = new Set([
+  "http-referer",
+  "x-openrouter-title",
+  "x-title",
+]);
+
+/**
+ * The attribution for requests that go to OpenRouter itself, whichever provider
+ * the connection was saved as. An administrator who names their own app gets
+ * none of it, so the two identities never mix.
+ */
+function attributionHeaders(
+  baseUrl: string,
+  customHeaderNames: string[],
+): Readonly<Record<string, string>> {
+  const isOpenRouter =
+    URL.canParse(baseUrl) &&
+    /^(.+\.)?openrouter\.ai$/.test(new URL(baseUrl).hostname);
+  const namesOwnApp = customHeaderNames.some((name) =>
+    APP_IDENTITY_HEADERS.has(name.toLowerCase()),
+  );
+  return isOpenRouter && !namesOwnApp ? OPENROUTER_ATTRIBUTION : {};
+}
+
+/**
+ * The extra headers to send on a connection's requests: the app's attribution
+ * where it applies, then the administrator's headers with placeholders filled
+ * in. Returns undefined when there are none.
  *
  * `{{CHAT_ID}}` becomes the chat's ID, so gateways that route or cache by
  * conversation get a stable value. Chat IDs come from clients, so one that a
@@ -14,9 +52,16 @@ import type { ProviderConnection } from "@/lib/providers/server/types";
  * require the header reject an empty value.
  */
 export function connectionHeaders(
-  connection: Pick<ProviderConnection, "headers" | "chatId">,
+  connection: Pick<ProviderConnection, "baseUrl" | "headers" | "chatId">,
 ): Record<string, string> | undefined {
-  const entries = Object.entries(connection.headers ?? {});
+  const custom = connection.headers ?? {};
+  // Custom headers come last: `applyHeaders` keeps the last of a name.
+  const entries = [
+    ...Object.entries(
+      attributionHeaders(connection.baseUrl, Object.keys(custom)),
+    ),
+    ...Object.entries(custom),
+  ];
   if (entries.length === 0) return undefined;
   let conversationId: string | undefined;
   return Object.fromEntries(

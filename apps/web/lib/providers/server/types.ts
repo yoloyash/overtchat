@@ -10,7 +10,8 @@ export interface ProviderConnection {
   apiKey: string | null | undefined;
   /**
    * Administrator-configured request headers. The registry fills placeholders
-   * before adapters see them; other callers use `connectionHeaders()`.
+   * and adds any app attribution before adapters see them; other callers use
+   * `connectionHeaders()`.
    */
   headers?: Record<string, string> | null;
   /** The chat a request belongs to, for the `{{CHAT_ID}}` header placeholder. */

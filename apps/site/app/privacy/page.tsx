@@ -20,7 +20,7 @@ export default function PrivacyPage() {
         <header className="legal-header">
           <p className="eyebrow">Legal</p>
           <h1 className="page-title">Privacy Policy</h1>
-          <p className="legal-updated">Last updated 18 October 2026</p>
+          <p className="legal-updated">Last updated 27 December 2026</p>
           <p className="page-lede">
             OvertChat is open-source software that runs on a server you choose.
             The short version: we do not operate a hosted chat service, and the
@@ -71,6 +71,15 @@ export default function PrivacyPage() {
               processing on infrastructure the administrator controls; hosted
               providers receive the requests routed to them under their own
               policies.
+            </p>
+            <p>
+              When a server uses OpenRouter, its requests there also carry
+              OvertChat&apos;s name and website address, the same on every
+              server. OpenRouter uses them to publish how much OvertChat is used
+              across all servers combined, such as total tokens and popular
+              models. They do not identify your server or its users. An
+              administrator can replace them by setting their own{" "}
+              <code>HTTP-Referer</code> header on the model.
             </p>
           </section>
 
