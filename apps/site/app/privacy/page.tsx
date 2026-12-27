@@ -87,6 +87,10 @@ export default function PrivacyPage() {
                 identifier and token.
               </li>
               <li>
+                How many replies have finished and when, used only on the
+                device to decide when to ask for a store rating.
+              </li>
+              <li>
                 Cached image previews and temporary copies of files you select,
                 which the operating system may retain in the app cache until
                 cleanup or uninstall.
