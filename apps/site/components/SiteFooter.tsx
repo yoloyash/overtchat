@@ -22,7 +22,7 @@ export function SiteFooter() {
       </div>
       <div className="site-container footer-meta">
         <span>MIT licensed.</span>
-        <span>No usage analytics.</span>
+        <span>No usage analytics in the app.</span>
       </div>
     </footer>
   );
