@@ -231,6 +231,9 @@ export function useAgentConnections({
   return { ...query, refreshing, refresh };
 }
 
+/** How long a changed session waits before the device's copy is rewritten. */
+const SAVE_DELAY_MS = 1_000;
+
 export function useAgentSession(id: string) {
   const active = useAgentForeground();
   const queryClient = useQueryClient();
@@ -254,7 +257,7 @@ export function useAgentSession(id: string) {
     const cache = deviceCacheOf(queryClient);
     let stopped = false;
     let client: AgentSessionStream | undefined;
-    let running = false;
+    let saving: ReturnType<typeof setTimeout> | undefined;
     const start = () => {
       if (stopped) return;
       client = new AgentSessionStream({
@@ -264,11 +267,14 @@ export function useAgentSession(id: string) {
           agentFetch(path, { signal, cache: "no-store" }),
         onReplica: (replica) => {
           queryClient.setQueryData(sessionKey, replica);
-          // The device's copy is written when a turn ends and when the
-          // session is left, not for each row that arrives.
-          const wasRunning = running;
-          running = replica.snapshot.status === "running";
-          if (wasRunning && !running) void cache?.save(sessionKey);
+          // Rows arrive many times a second; the device's copy follows them
+          // at most once in each SAVE_DELAY_MS, and when the session is left.
+          if (cache && saving === undefined) {
+            saving = setTimeout(() => {
+              saving = undefined;
+              void cache.save(sessionKey);
+            }, SAVE_DELAY_MS);
+          }
         },
         onStatus: (next, message) => {
           setStatus(next);
@@ -315,6 +321,7 @@ export function useAgentSession(id: string) {
       listener.remove();
       client?.stop();
       stream.current = null;
+      clearTimeout(saving);
       void cache?.save(sessionKey);
     };
   }, [id, server, active, queryClient]);

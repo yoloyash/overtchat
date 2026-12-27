@@ -191,7 +191,7 @@ it("starts the stream with nothing when the device has no usable copy", async ()
   expect(mocks.options!.initial).toBeUndefined();
 });
 
-it("saves the session when a turn ends and when it is left, not for each row", async () => {
+it("saves the session at most once a second while rows arrive, and when it is left", async () => {
   const { writes, storage } = memoryStorage();
   attachDeviceCache(client, "server\nuser", storage);
   await mount();
@@ -200,16 +200,27 @@ it("saves the session when a turn ends and when it is left, not for each row", a
     snapshot: snapshot(status),
     cursor: { epoch: "epoch", sequence },
   });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const pass = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
   await act(async () => mocks.options!.onReplica(replica("running", 1)));
+  await pass(400);
   await act(async () => mocks.options!.onReplica(replica("running", 2)));
-  await flushNotifications();
+  await pass(400);
   expect(writes).toHaveLength(0);
+  // One write a second after the first row, holding the newest.
+  await pass(200);
+  expect(writes).toHaveLength(1);
+  expect(JSON.stringify(await storage.getItem(writes[0]))).toContain("sequence\\\":2");
 
-  await act(async () => mocks.options!.onReplica(replica("idle", 3)));
-  await flushNotifications();
+  // A quiet session writes nothing more.
+  await pass(5_000);
   expect(writes).toHaveLength(1);
 
-  await act(async () => mocks.options!.onReplica(replica("running", 4)));
+  // Left with a row the timer had not yet saved.
+  await act(async () => mocks.options!.onReplica(replica("idle", 3)));
   await act(async () =>
     root.render(
       <QueryClientProvider client={client}>
@@ -217,9 +228,12 @@ it("saves the session when a turn ends and when it is left, not for each row", a
       </QueryClientProvider>,
     ),
   );
-  await flushNotifications();
+  await pass(0);
   expect(mocks.stop).toHaveBeenCalledTimes(1);
   expect(writes).toHaveLength(2);
+  await pass(5_000);
+  expect(writes).toHaveLength(2);
+  vi.useRealTimers();
 });
 
 it("does not start a stream for a session left while its copy was being read", async () => {

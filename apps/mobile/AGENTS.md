@@ -62,8 +62,8 @@ Advanced MCP and agent workspace setup can open the matching web settings page.
   nothing has happened on the screen since (`src/lib/chat/savedHistory.ts`);
   joining a running reply waits for that. An agent session has no request to
   restore it, so `useAgentSession` reads its copy before starting the stream,
-  which resumes from the saved cursor, and saves it when a turn ends and when
-  the session is left.
+  which resumes from the saved cursor, and saves it at most once a second
+  while rows arrive and when the session is left.
 - Chat rendering and input behavior live under `src/components/chat`; the
   drawer and its project/chat mutations live under `src/components/drawer`.
 - `MarkdownBody` draws replies, reasoning, documents and agent messages with
