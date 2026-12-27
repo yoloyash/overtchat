@@ -9,10 +9,11 @@ const voiceOrigin = (process.env.VOICE_URL ?? "http://voice:8765").replace(
 const nextConfig: NextConfig = {
   output: "standalone",
   experimental: {
-    // The proxy buffers a request body before the route can read it. Cover the
-    // 20 MB image limit and its multipart framing; the upload route enforces
-    // the per-type limits.
-    proxyClientMaxBodySize: "25mb",
+    // The proxy buffers a request body before the route can read it, and cuts
+    // off anything past this limit. Stay above the largest body a route
+    // accepts, the 50 MB chat import, plus its multipart framing; each route
+    // enforces its own limit.
+    proxyClientMaxBodySize: "51mb",
   },
   serverExternalPackages: ["ws"],
   env: { OVERTCHAT_TERMINAL_RELAY_PORT: process.env.OVERTCHAT_TERMINAL_RELAY_PORT ?? "14717" },
