@@ -51,6 +51,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { I18nProvider } from "@/components/I18nProvider";
 import { getAuthClient } from "@/lib/auth/client";
 import { LAUNCH_SESSION_WAIT_MS, sessionKnown } from "@/lib/auth/launch";
+import { retryFailedQuery } from "@/lib/queries/chatMessages";
 import { attachDeviceCache } from "@/lib/queries/deviceCache";
 import { clearDeviceCache, trimDeviceCache } from "@/lib/queries/deviceCacheStore";
 import { useServerUrl } from "@/lib/server-url";
@@ -236,7 +237,9 @@ function QueryClientScope({
   // This component is remounted when the selected server or authenticated user
   // changes, so server state can never bleed across either identity boundary.
   const [{ client, cache }] = useState(() => {
-    const client = new QueryClient();
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: retryFailedQuery } },
+    });
     return {
       client,
       cache: cacheScope ? attachDeviceCache(client, cacheScope) : undefined,

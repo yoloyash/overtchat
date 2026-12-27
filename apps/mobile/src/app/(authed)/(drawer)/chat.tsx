@@ -91,7 +91,7 @@ import { replyLifecycle } from "@/lib/chat/replyLifecycle";
 import { nextChatSeed, type ChatSeed } from "@/lib/chat/chatSeed";
 import { useChatGeneration } from "@/lib/chat/useChatGeneration";
 import {
-  ChatLoadError,
+  isChatGone,
   useChatMessages,
   type ChatMessagesResponse,
 } from "@/lib/queries/chatMessages";
@@ -177,7 +177,7 @@ function ChatGate({
   if (seed !== seeded) setSeeded(seed);
   // A chat the server no longer has is not shown from its copy, and the copy
   // goes with it.
-  const gone = error instanceof ChatLoadError && error.status === 404;
+  const gone = isChatGone(error);
   useEffect(() => {
     if (gone) void deviceCacheOf(qc)?.remove(queryKeys.chatMessages(chatId));
   }, [gone, qc, chatId]);
