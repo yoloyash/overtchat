@@ -283,12 +283,25 @@ Web E2E runs in the official Playwright image
 `package-lock.json`; update both together. The job's browser check fails with
 the expected tag when they differ.
 
-The `playwright-report` artifact holds `playwright-report/` and
-`test-results/`, including failure traces. Open it with:
+The job splits the spec files over four machines, `e2e (1/4)` to `e2e (4/4)`,
+each with its own server and database. To run what one of them ran:
+
+```sh
+E2E_PORT=4791 npm run test:e2e -w apps/web -- --shard=2/4
+```
+
+Each machine uploads a `playwright-report-<shard>` artifact holding
+`playwright-report/` and `test-results/`, including failure traces. Open it
+with:
 
 ```sh
 npx playwright show-report <artifact-directory>/playwright-report
 ```
+
+A pull request that changes only documentation, the mobile, desktop, site or
+CLI apps, or the speech, voice, sandbox and search images skips Web E2E; the
+list is `paths-ignore` in `.github/workflows/web-e2e.yml`. Pushes to `main`
+run it in full.
 
 ### Opt-in integration and live tests
 
