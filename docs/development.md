@@ -271,6 +271,46 @@ listening there, so they would run against the dev stack and its database. The
 workspace terminal relay has
 its own port; see [Workspace terminal validation](#workspace-terminal-validation).
 
+### What earns a test
+
+Every fix and feature needs proof that it works, written in the pull request:
+the command that reproduced the bug, a temporary test, a run on a real machine,
+or before and after captures. Proof is not automatically a test to keep. A pull
+request that adds no test is a normal outcome for a narrow fix.
+
+Commit a test only when both are true:
+
+1. It would catch a regression that could plausibly happen and that type
+   checking, schemas, lint and the existing tests would all miss.
+2. People would run into that regression, or it sits where a mistake is costly:
+   sign-in and permissions, secrets, stored data with its migrations, import
+   and export, the contracts between the web app, the connector and the mobile
+   app, agent turns and replies that could be lost or stuck, installs and
+   updates, and sandbox isolation.
+
+Leave out tests of what types or schemas already guarantee, of how a mock was
+called, of how components are wired together, of static markup, of wording,
+order or spacing, and of one-off null guards.
+
+When a test clears that bar:
+
+- **Extend before adding.** If a test file or a table of cases already covers
+  the behaviour, add a case there. A new test file for one bug fix is rarely
+  right.
+- **Test at one layer.** Pick the lowest layer that fails without the change,
+  and do not repeat the case in a route test, a browser spec and a mobile test.
+  Code that web and mobile share is tested once, where it lives.
+- **Browser specs are the expensive layer.** Each one drives pages against the
+  built server and takes seconds where a unit test takes milliseconds. Add one
+  only for a journey that needs the real server and a real browser together;
+  logic that a component calls gets a unit test beside it.
+- **Remove what a change makes redundant.** A test that only restates the code
+  it covers, or that another test now covers, is deleted in the same pull
+  request.
+
+In review, asking for a test means naming the regression it would catch and why
+the existing checks would miss it.
+
 ### CI failures
 
 Inspect the failed step first. A dependency-installation failure means the
