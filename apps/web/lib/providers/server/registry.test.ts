@@ -881,6 +881,91 @@ describe("provider registry", () => {
     expect(models).toEqual([expect.objectContaining({ id: "gpt-oss:120b" })]);
   });
 
+  it("sends AI API chats with its key and configured thinking request", async () => {
+    const requests: { url: string; auth: string | null; body: Record<string, unknown> }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        requests.push({
+          url: String(input),
+          auth: new Headers(init?.headers).get("authorization"),
+          body: JSON.parse(String(init?.body)) as Record<string, unknown>,
+        });
+        return Response.json(
+          { error: { message: "intentional test response" } },
+          { status: 400 },
+        );
+      }),
+    );
+    for (const [reasoningLevel, reasoningRequest] of [
+      ["off", { reasoning_effort: "none" }],
+      ["default", undefined],
+    ] as const) {
+      const configured = createConfiguredLanguageModel({
+        ...baseConfig,
+        providerId: "aiapinetwork",
+        baseUrl: "https://api.aiapi.network/v1",
+        apiKey: "aiapi-key",
+        model: "deepseek-v4.1-flash",
+        reasoningLevel,
+        reasoningRequest,
+      });
+      expect(configured.providerOptionsKey).toBe("aiapinetwork");
+      await expect(
+        generateText({ model: configured.model, prompt: "Hello" }),
+      ).rejects.toThrow("intentional test response");
+    }
+
+    expect(requests.map(({ url, auth }) => [url, auth])).toEqual([
+      ["https://api.aiapi.network/v1/chat/completions", "Bearer aiapi-key"],
+      ["https://api.aiapi.network/v1/chat/completions", "Bearer aiapi-key"],
+    ]);
+    expect(requests[0]?.body).toMatchObject({
+      model: "deepseek-v4.1-flash",
+      reasoning_effort: "none",
+    });
+    expect(requests[0]?.body).not.toHaveProperty("chat_template_kwargs");
+    expect(requests[1]?.body).not.toHaveProperty("reasoning_effort");
+  });
+
+  it("lists AI API models with their context window and output limit", async () => {
+    const fetchMock = vi.fn<typeof fetch>(() =>
+      Promise.resolve(
+        Response.json({
+          object: "list",
+          data: [
+            {
+              id: "deepseek-v4.1-flash",
+              object: "model",
+              type: "text",
+              context_length: 131072,
+              max_output_tokens: 8192,
+            },
+          ],
+        }),
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const models = await getProviderAdapter("aiapinetwork").listModels({
+      providerId: "aiapinetwork",
+      apiFormat: "auto",
+      baseUrl: "https://api.aiapi.network/v1",
+      apiKey: "aiapi-key",
+    });
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      "https://api.aiapi.network/v1/models",
+    );
+    expect(models).toEqual([
+      expect.objectContaining({
+        id: "deepseek-v4.1-flash",
+        contextWindow: 131072,
+        capabilities: expect.objectContaining({ maxOutputTokens: 8192 }),
+      }),
+    ]);
+  });
+
   it("rejects malformed endpoints and missing registered-provider credentials", () => {
     expect(() =>
       validateProviderConnection({
@@ -917,6 +1002,13 @@ describe("provider registry", () => {
         apiKey: "",
       }),
     ).toThrow("Ollama Cloud requires an API key");
+    expect(() =>
+      validateProviderConnection({
+        ...baseConfig,
+        providerId: "aiapinetwork",
+        apiKey: "",
+      }),
+    ).toThrow("AI API (aiapi.network) requires an API key");
   });
 
   it("runs Bedrock endpoint and model-family validation before construction", () => {

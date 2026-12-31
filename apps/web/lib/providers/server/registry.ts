@@ -7,6 +7,7 @@ import {
   PROVIDER_IDS,
   type ProviderId,
 } from "@/lib/providers/catalog";
+import { aiApiNetworkAdapter } from "@/lib/providers/server/adapters/aiapi-network";
 import { anthropicAdapter } from "@/lib/providers/server/adapters/anthropic";
 import { bedrockAdapter } from "@/lib/providers/server/adapters/bedrock";
 import { customAdapter } from "@/lib/providers/server/adapters/custom";
@@ -45,6 +46,7 @@ const PROVIDER_REGISTRY: Record<ProviderId, ProviderAdapter> = {
   llamacpp: llamaCppAdapter,
   sglang: sglangAdapter,
   ollamacloud: ollamaCloudAdapter,
+  aiapinetwork: aiApiNetworkAdapter,
   custom: customAdapter,
 };
 
