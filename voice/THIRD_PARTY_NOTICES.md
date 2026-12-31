@@ -11,7 +11,10 @@ image labels record the exact source or model revisions used by the build.
 - License in image: `/opt/overtchat/licenses/speech-to-speech.LICENSE`
 
 OvertChat packages the pinned source with a separately curated dependency set
-and runtime configuration. It does not modify the copied upstream source.
+and runtime configuration. The build applies the patches in `voice/patches` to
+the copied source; each changed line carries an `OvertChat:` comment.
+`tts-24khz-output.patch` keeps synthesized speech at 24 kHz between the speech
+endpoint and the client instead of passing it through the 16 kHz pipeline rate.
 `overtchat_runtime.py` binds connection authorization to server-owned session
 state and selects the model per invocation without mutating pooled handlers.
 

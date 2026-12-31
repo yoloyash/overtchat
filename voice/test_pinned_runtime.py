@@ -1,4 +1,5 @@
 """Contract regressions run inside the voice image against the pinned engine."""
+import base64
 from importlib.util import find_spec
 import unittest
 from types import SimpleNamespace
@@ -13,6 +14,8 @@ if ENGINE_AVAILABLE:
     from openai.types.realtime import SessionUpdateEvent
     from speech_to_speech.pipeline.speculative_turns import SpeculativeTurnTracker
     from speech_to_speech.pipeline.messages import EndOfResponse
+    from speech_to_speech.TTS.openai_compatible_handler import OpenAICompatibleTTSHandler
+    import numpy as np
 
 
 @unittest.skipUnless(ENGINE_AVAILABLE, "run in the voice image for the pinned engine")
@@ -74,6 +77,30 @@ class PinnedRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(config.session.model, "first-ticket")
         with self.assertRaisesRegex(RuntimeError, "authenticated connection"):
             RealtimeService().register()
+
+    def test_speech_reaches_a_24_khz_client_sample_for_sample(self):
+        # 10 kHz only survives if nothing on the way narrows speech to 16 kHz.
+        seconds = np.arange(2400) / 24000
+        speech = (8000 * np.sin(2 * np.pi * 3000 * seconds)
+                  + 8000 * np.sin(2 * np.pi * 10000 * seconds)).astype("<i2")
+        handler = OpenAICompatibleTTSHandler.__new__(OpenAICompatibleTTSHandler)
+        handler.sample_rate, handler.blocksize = 24000, 512
+        encoded = speech.tobytes()
+        blocks = list(handler._decode_pcm_stream(iter([encoded[:1001], encoded[1001:]])))
+        self.assertEqual({block.size for block in blocks}, {512})
+        emitted = np.concatenate(blocks)
+        np.testing.assert_array_equal(emitted[:speech.size], speech)
+        self.assertFalse(emitted[speech.size:].any())
+
+        _, service, conn_id, _ = self.connection("ticket")
+        update = SessionUpdateEvent(type="session.update", session={
+            "type": "realtime",
+            "audio": {"output": {"format": {"type": "audio/pcm", "rate": 24000}}},
+        })
+        self.assertIsNone(service.handle_session_update(conn_id, update))
+        events = service.encode_audio_chunk(conn_id, emitted.tobytes())
+        delta = next(event for event in events if event.type == "response.output_audio.delta")
+        self.assertEqual(base64.b64decode(delta.delta), emitted.tobytes())
 
 
 if __name__ == "__main__":
