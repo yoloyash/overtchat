@@ -271,6 +271,48 @@ listening there, so they would run against the dev stack and its database. The
 workspace terminal relay has
 its own port; see [Workspace terminal validation](#workspace-terminal-validation).
 
+### Which changes need a test
+
+Every fix and feature needs proof that it works, written in the pull request:
+the command that reproduced the bug, a temporary test, a run on a real machine,
+or before and after captures. Whether a test is committed as well depends on
+the change:
+
+- **Always** where a mistake is costly: sign-in and permissions, secrets,
+  stored data with its migrations, import and export, the contracts between the
+  web app, the connector and the mobile app, agent turns and replies that could
+  be lost or stuck, installs and updates, and sandbox isolation.
+- **Always** for a bug someone reported: a test that fails without the fix.
+- **Not needed** for wording, order, spacing and other appearance. The proof in
+  the pull request is enough.
+- **Otherwise** commit a test when it would catch a regression people could
+  plausibly run into and that type checking, schemas, lint and the existing
+  tests would miss. When unsure, commit it.
+
+A test checks behaviour someone could observe. Leave out tests of what types or
+schemas already guarantee, of how a mock was called, of how components are
+wired together, and of static markup.
+
+Where a test goes:
+
+- **Extend before adding.** If a test file or a table of cases already covers
+  the behaviour, add a case there. A new test file for one bug fix is rarely
+  right.
+- **Test at one layer.** Pick the lowest layer that fails without the change,
+  and do not repeat the case in a route test, a browser spec and a mobile test.
+  Code that web and mobile share is tested once, where it lives.
+- **Browser specs are the expensive layer.** Each one drives pages against the
+  built server and takes seconds where a unit test takes milliseconds. Add one
+  only for a journey that needs the real server and a real browser together;
+  logic that a component calls gets a unit test beside it.
+
+Removing a test is allowed when a change makes it redundant, but the pull
+request description names each removed test and says why. That a test fails is
+not a reason.
+
+In review, asking for a test means naming the regression it would catch and why
+the existing checks would miss it.
+
 ### CI failures
 
 Inspect the failed step first. A dependency-installation failure means the
