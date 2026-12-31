@@ -71,7 +71,8 @@ cross-workspace or release-sensitive changes.
 - Interface text in the web, desktop and mobile clients goes through the shared
   translation catalog; see `docs/development.md#translations`. Text for models
   and text the server authors stays English.
-- A change needs proof that it works, not a new test by default;
-  `docs/development.md#what-earns-a-test` sets the bar for committing one.
+- Every change needs proof that it works in its pull request;
+  `docs/development.md#which-changes-need-a-test` says which also need a test
+  and where it goes.
 - Add a scoped `AGENTS.md` only when a subtree has distinct ownership,
   invariants, or validation.
