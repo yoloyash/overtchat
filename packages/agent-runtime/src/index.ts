@@ -13,10 +13,8 @@ export * from "./runtime/provider-catalogs";
 export * from "./runtime/provider-snapshots";
 export * from "./runtime/registry";
 export {
-  createAgentTurnChangeTracker,
   deleteAgentTurnSnapshots,
-  type AgentTurnChangeTracker,
-} from "./runtime/turn-changes";
+} from "./runtime/turn-snapshot-cleanup";
 export {
   workspaceFilesService,
   type WorkspaceFilesService,

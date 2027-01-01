@@ -14,6 +14,21 @@ const actions = (messages: unknown[], unsettled = false) =>
   [...agentResponseActions(projectAgentTranscript(messages, i18n.t, "en-US"), unsettled).values()];
 
 describe("agent response actions", () => {
+  it("keeps the actions on the answer when an earlier connector recorded a turn-changes row", () => {
+    const row = {
+      role: "custom", customType: "overtchat_turn_changes", display: false, timestamp: 5,
+      changes: {
+        base: "a".repeat(40), head: "b".repeat(40),
+        files: [{ path: "src/app.ts", additions: 3, deletions: 1 }],
+        total: { files: 1, additions: 3, deletions: 1 },
+      },
+    };
+    const projected = projectAgentTranscript([user("u"), text("answer"), row], i18n.t, "en-US");
+    // The row is hidden, so the answer is the turn's last item.
+    expect(projected.map((item) => item.type)).toEqual(["message", "assistant_text"]);
+    expect([...agentResponseActions(projected, false).keys()]).toEqual([projected[1].key]);
+  });
+
   it("assigns actions only to the completed response, not progress updates", () => {
     const messages = [user("u"), text("progress"), tool, text("answer")];
     expect(actions(messages)).toEqual([{ text: "answer", messageId: "answer" }]);
