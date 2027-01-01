@@ -3,7 +3,21 @@ name: Web E2E Smoke
 on:
   push:
     branches: [main, dev]
+  # The specs run the web app, the workspace packages and the connector. A pull
+  # request that changes only the paths below cannot change their result, so it
+  # skips them. Pushes to main and dev still run everything.
   pull_request:
+    paths-ignore:
+      - "**/*.md"
+      - docs/**
+      - apps/cli/**
+      - apps/desktop/**
+      - apps/mobile/**
+      - apps/site/**
+      - sandbox/**
+      - searxng/**
+      - speech/**
+      - voice/**
   workflow_dispatch:
 
 concurrency:
@@ -16,9 +30,19 @@ env:
   OPENUI_TELEMETRY_DISABLED: "1"
 
 jobs:
+  # The specs run one at a time against one server and database, so the suite is
+  # split by file over several machines, each with its own. Every spec file
+  # resets the database it uses, so the files do not depend on their order.
+  # Installing and building take about four minutes on each machine; more
+  # shards than this shorten the run by little.
   e2e:
+    name: e2e (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     # Chromium and its system libraries come preinstalled, so the job installs
     # only the tools the tests add, as the image's default root user. Keep the
     # tag on the lockfile's Playwright version.
@@ -64,12 +88,12 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           CI: true
           REDIS_URL: redis://redis:6379
-        run: npm run test:e2e -w apps/web --
+        run: npm run test:e2e -w apps/web -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         if: always()
         timeout-minutes: 2
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: |
             apps/web/playwright-report/
             apps/web/test-results/
