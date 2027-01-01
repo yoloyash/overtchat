@@ -1,3 +1,4 @@
+import { isAgentWorkspaceChangesCompare } from "@overtchat/agent-bridge";
 import { auth } from "@/lib/auth/server";
 import { storedConnectionAccessError } from "@/lib/agents/access";
 import { hostConnectorBroker } from "@/lib/agents/connector/broker";
@@ -6,7 +7,10 @@ import { getOwnedAgentWorkspace } from "@/lib/db/agentConnections";
 
 export const maxDuration = 30;
 
-/** One workspace file's uncommitted changes against the last commit. */
+/**
+ * One workspace file's changes: uncommitted ones against the last commit, or
+ * those of another comparison named by `compare`.
+ */
 export async function GET(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -37,6 +41,22 @@ export async function GET(
     return Response.json({ error: "File path is required." }, { status: 400 });
   }
   const originalPath = query.get("originalPath");
+  const compare = query.get("compare") ?? "uncommitted";
+  if (!isAgentWorkspaceChangesCompare(compare)) {
+    return Response.json({ error: "Unknown comparison." }, { status: 400 });
+  }
+  // An older connector would ignore the comparison and answer with the
+  // uncommitted changes.
+  if (
+    compare !== "uncommitted" &&
+    hostConnectorBroker.isOnline(owned.host.connectorId) &&
+    !hostConnectorBroker.supports(owned.host.connectorId, "workspace-changes-v1")
+  ) {
+    return Response.json(
+      { error: "Update the OvertChat Host Connector to compare changes." },
+      { status: 426 },
+    );
+  }
   try {
     const diff = await hostConnectorBroker.request(owned.host.connectorId, {
       type: "read_workspace_file_diff",
@@ -44,6 +64,7 @@ export async function GET(
       root: owned.workspace.path,
       path: filePath,
       ...(originalPath ? { originalPath } : {}),
+      ...(compare === "uncommitted" ? {} : { compare }),
     });
     return Response.json(
       { diff },

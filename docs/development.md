@@ -933,7 +933,12 @@ A workspace's changes can be compared against its base branch
 npm run test -w packages/agent-runtime -- src/runtime/git-base.test.ts src/runtime/git.test.ts src/runtime/git-worktrees.test.ts
 npm run test -w packages/agent-bridge -- src/protocol.test.ts
 npm run test -w apps/connector -- src/daemon.test.ts
+npm run test -w apps/web -- changes/route file-diff/route lib/agents/workspaceChangeTotals
+npm run test:e2e -w apps/web -- agent-runtime.spec.ts -g "compares a workspace"
 ```
+
+The web client compares only where the status names a base; with an earlier
+connector its Changes list, header and sidebar count uncommitted work as before.
 
 `git-base.test.ts` runs the real host scripts against temporary repositories:
 a branch ahead of a base that has moved on, a workspace below its repository's

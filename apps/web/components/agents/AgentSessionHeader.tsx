@@ -30,6 +30,7 @@ import { AGENT_PROVIDER_VISUALS } from "@/lib/agents/providerVisuals";
 import { motionClasses } from "@/lib/motion";
 import { useAgentWorkspaceGitStatus } from "@/lib/queries/agentWorkspaces";
 import { cn } from "@/lib/utils";
+import { agentWorkspaceChangeTotals } from "@/lib/agents/workspaceChangeTotals";
 import { toast } from "@/components/ui/toast";
 
 const PANE_TOGGLE_CLASS =
@@ -337,6 +338,10 @@ function WorkspaceGitSummary({
   const { t } = useTranslation();
   if (!status?.isGit) return null;
   const branch = status.branch ?? t("agents.branch.detachedHead");
+  // Against the base branch where the connector reports one, so the count
+  // survives a commit.
+  const totals = agentWorkspaceChangeTotals(status);
+  const changed = totals.changedFiles > 0;
   const tracking = [
     status.ahead ? t("agents.branch.ahead", { count: status.ahead }) : null,
     status.behind ? t("agents.branch.behind", { count: status.behind }) : null,
@@ -344,8 +349,8 @@ function WorkspaceGitSummary({
   const title = [
     branch,
     ...tracking,
-    status.dirty
-      ? t("agents.branch.changedFiles", { count: status.changedFiles })
+    changed
+      ? t("agents.branch.changedFiles", { count: totals.changedFiles })
       : t("agents.branch.cleanWorkingTree"),
   ].join(" · ");
 
@@ -362,11 +367,11 @@ function WorkspaceGitSummary({
         branch={status.branch}
         running={running}
       />
-      {status.dirty && (
+      {changed && (
         <button
           type="button"
           aria-label={t("agents.branch.viewChangedFiles", {
-            count: status.changedFiles,
+            count: totals.changedFiles,
           })}
           title={t("agents.branch.viewWorkspaceChanges")}
           onClick={onShowChanges}
@@ -374,15 +379,15 @@ function WorkspaceGitSummary({
         >
           <FileDiff className="size-3.5" />
           <span>
-            {t("agents.branch.fileCount", { count: status.changedFiles })}
+            {t("agents.branch.fileCount", { count: totals.changedFiles })}
           </span>
-          {status.lineStatsComplete && (
+          {totals.lineStatsComplete && (
             <>
               <span className="text-emerald-700 dark:text-emerald-300">
-                +{status.additions}
+                +{totals.additions}
               </span>
               <span className="text-red-700 dark:text-red-300">
-                -{status.deletions}
+                -{totals.deletions}
               </span>
             </>
           )}
