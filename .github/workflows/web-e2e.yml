@@ -53,9 +53,10 @@ jobs:
   # split by file over several machines, each with its own. Every spec file
   # resets the database it uses, so the files do not depend on their order.
   # Installing and building take about four minutes on each machine; more
-  # shards than this shorten the run by little.
+  # shards than this shorten the run by little. The job has no `name` of its
+  # own: one written with the matrix values shows unfilled when `changes` skips
+  # the job.
   e2e:
-    name: e2e (${{ matrix.shard }}/${{ strategy.job-total }})
     needs: changes
     if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-24.04
