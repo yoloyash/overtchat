@@ -583,6 +583,15 @@ export class ConnectorDaemon {
           request.root,
           request.path,
           request.originalPath,
+          ...(request.compare && request.compare !== "uncommitted"
+            ? [request.compare]
+            : []),
+        );
+      case "list_workspace_changes":
+        return workspaceFilesService.listChanges(
+          hostTarget(request.target),
+          request.root,
+          request.compare,
         );
       case "create_session": {
         const workspace = workspaceDescriptor(request.workspace);

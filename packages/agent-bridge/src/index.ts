@@ -17,6 +17,9 @@ import type {
   AgentSessionLaunchConfig,
   AgentSessionListItem,
   AgentTurnSummary,
+  AgentWorkspaceChanges,
+  AgentWorkspaceChangesCompare,
+  AgentWorkspaceGitBase,
   AgentWorkspaceGitBaseRef,
   AgentWorkspaceGitBranches,
   AgentWorkspaceGitStatus,
@@ -30,6 +33,8 @@ import type {
 import {
   CONNECTOR_SHELL_MODES,
   AGENT_PROVIDER_IDS,
+  AGENT_WORKSPACE_CHANGES_COMPARES,
+  AGENT_WORKSPACE_CHANGES_MAX_FILES,
   agentConnectionDraftSchema,
   agentUsageUpdateSchema,
   agentDiscoveryTargetSchema,
@@ -64,6 +69,11 @@ export const HOST_CONNECTOR_CAPABILITIES = [
   "workspace-git-watch-v1",
   "workspace-git-branch-v1",
   "workspace-git-worktree-v1",
+  /**
+   * Git status carries `base`, `list_workspace_changes` lists what a workspace
+   * changed, and a file diff takes `compare`.
+   */
+  "workspace-changes-v1",
   /** `session_metadata` may name the provider session a live session moved to. */
   "session-move-v1",
   /** `session_search` finds a query in the transcript a client has not loaded. */
@@ -259,6 +269,15 @@ export type AgentDaemonRequest =
       path: string;
       /** The path a renamed file had in the last commit. */
       originalPath?: string;
+      /** Defaults to `uncommitted`. Requires `workspace-changes-v1`. */
+      compare?: AgentWorkspaceChangesCompare;
+    }
+  /** Responds with an `AgentWorkspaceChanges`. Requires `workspace-changes-v1`. */
+  | {
+      type: "list_workspace_changes";
+      target: AgentDaemonTarget;
+      root: string;
+      compare: AgentWorkspaceChangesCompare;
     }
   | {
       type: "create_session";
@@ -716,7 +735,14 @@ function isAgentDaemonRequest(value: unknown): value is AgentDaemonRequest {
         isAgentDaemonTarget(value.target) &&
         isNonEmptyString(value.root) &&
         isNonEmptyString(value.path) &&
-        (value.originalPath === undefined || isNonEmptyString(value.originalPath))
+        (value.originalPath === undefined || isNonEmptyString(value.originalPath)) &&
+        (value.compare === undefined || isAgentWorkspaceChangesCompare(value.compare))
+      );
+    case "list_workspace_changes":
+      return (
+        isAgentDaemonTarget(value.target) &&
+        isNonEmptyString(value.root) &&
+        isAgentWorkspaceChangesCompare(value.compare)
       );
     case "create_session":
       return (
@@ -1071,7 +1097,62 @@ export function isAgentWorkspaceGitStatus(
             isNullableGitString(file.originalPath) &&
             isNullableGitString(file.indexStatus) &&
             isNullableGitString(file.worktreeStatus),
-        )))
+        ))) &&
+    (value.base === undefined ||
+      value.base === null ||
+      isAgentWorkspaceGitBase(value.base))
+  );
+}
+
+export function isAgentWorkspaceGitBase(
+  value: unknown,
+): value is AgentWorkspaceGitBase {
+  return (
+    isRecord(value) &&
+    isNonEmptyString(value.ref) &&
+    isNonEmptyString(value.name) &&
+    isGitCount(value.changedFiles) &&
+    isGitCount(value.additions) &&
+    isGitCount(value.deletions) &&
+    typeof value.lineStatsComplete === "boolean"
+  );
+}
+
+export function isAgentWorkspaceChangesCompare(
+  value: unknown,
+): value is AgentWorkspaceChangesCompare {
+  return AGENT_WORKSPACE_CHANGES_COMPARES.some((compare) => compare === value);
+}
+
+export function isAgentWorkspaceChanges(
+  value: unknown,
+): value is AgentWorkspaceChanges {
+  return (
+    isRecord(value) &&
+    isAgentWorkspaceChangesCompare(value.compare) &&
+    (value.base === null ||
+      (isRecord(value.base) &&
+        isNonEmptyString(value.base.ref) &&
+        isNonEmptyString(value.base.name))) &&
+    Array.isArray(value.files) &&
+    value.files.length <= AGENT_WORKSPACE_CHANGES_MAX_FILES &&
+    value.files.every(
+      (file) =>
+        isRecord(file) &&
+        isNonEmptyString(file.path) &&
+        (file.originalPath === null || isNonEmptyString(file.originalPath)) &&
+        ["added", "modified", "deleted", "renamed"].includes(
+          file.change as string,
+        ) &&
+        isGitCount(file.additions) &&
+        isGitCount(file.deletions) &&
+        typeof file.binary === "boolean",
+    ) &&
+    isRecord(value.total) &&
+    isGitCount(value.total.files) &&
+    isGitCount(value.total.additions) &&
+    isGitCount(value.total.deletions) &&
+    typeof value.truncated === "boolean"
   );
 }
 

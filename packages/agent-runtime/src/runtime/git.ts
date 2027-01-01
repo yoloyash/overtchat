@@ -1,9 +1,13 @@
-import type { AgentWorkspaceGitStatus } from "@overtchat/agent-bridge";
+import {
+  isAgentWorkspaceGitBase,
+  type AgentWorkspaceGitStatus,
+} from "@overtchat/agent-bridge";
 import {
   executeOnHost,
   spawnOnHost,
   type HostTarget,
 } from "@overtchat/agent-runtime/runtime/process";
+import { AGENT_WORKSPACE_GIT_BASE } from "./git-base";
 
 // Shared by the one-shot probe and the long-lived watcher. Both run under the
 // host's own Node so local, SSH, and Windows targets execute identical code.
@@ -21,6 +25,7 @@ const MAX_GIT_PROCESSES = 8;
 
 let runningGitProcesses = 0;
 const waitingGitProcesses = [];
+${AGENT_WORKSPACE_GIT_BASE}
 
 function runGit(args, cwd) {
   return new Promise((resolve, reject) => {
@@ -186,11 +191,13 @@ function parseNumstat(value) {
   let additions = 0;
   let deletions = 0;
   let complete = true;
+  let files = 0;
 
   for (const record of value.split("\\0")) {
     const firstTab = record.indexOf("\\t");
     const secondTab = firstTab < 0 ? -1 : record.indexOf("\\t", firstTab + 1);
     if (firstTab < 0 || secondTab < 0) continue;
+    files += 1;
     const added = record.slice(0, firstTab);
     const deleted = record.slice(firstTab + 1, secondTab);
     if (added === "-" || deleted === "-") {
@@ -201,7 +208,7 @@ function parseNumstat(value) {
     deletions += Number.parseInt(deleted, 10) || 0;
   }
 
-  return { additions, deletions, complete };
+  return { additions, deletions, complete, files };
 }
 
 async function countAddedLines(repositoryRoot, relativePaths) {
@@ -317,6 +324,37 @@ async function inspectWorkspace(cwd) {
         .filter(Boolean)
     : status.untrackedPaths;
   const supplemental = await countAddedLines(repositoryRoot, supplementalPaths);
+  const uncommitted = {
+    changedFiles: status.changedFiles,
+    additions: numstat.additions + supplemental.additions,
+    deletions: numstat.deletions,
+    lineStatsComplete: numstat.complete && supplemental.complete,
+  };
+
+  // Everything the branch holds that its base does not: its commits plus the
+  // uncommitted work. A failure here leaves the rest of the status intact.
+  let base = null;
+  try {
+    const resolved = await resolveComparisonBase((args) =>
+      runGit(args, repositoryRoot).then((output) => output.trim(), () => null),
+    );
+    if (resolved && resolved.mergeBase === resolved.head) {
+      base = { ref: resolved.ref, name: resolved.name, ...uncommitted };
+    } else if (resolved) {
+      const sinceBase = parseNumstat(await runGit(
+        ["diff", "--numstat", "-z", "-M", resolved.mergeBase, "--", workspacePathspec],
+        repositoryRoot,
+      ));
+      base = {
+        ref: resolved.ref,
+        name: resolved.name,
+        changedFiles: sinceBase.files + status.untrackedPaths.length,
+        additions: sinceBase.additions + supplemental.additions,
+        deletions: sinceBase.deletions,
+        lineStatsComplete: sinceBase.complete && supplemental.complete,
+      };
+    }
+  } catch {}
 
   return {
     isGit: true,
@@ -325,11 +363,9 @@ async function inspectWorkspace(cwd) {
     upstream: status.upstream,
     ahead: status.ahead,
     behind: status.behind,
-    changedFiles: status.changedFiles,
-    additions: numstat.additions + supplemental.additions,
-    deletions: numstat.deletions,
-    lineStatsComplete: numstat.complete && supplemental.complete,
+    ...uncommitted,
     files: status.files,
+    base,
   };
 }
 `;
@@ -882,6 +918,7 @@ function parseGitProbe(value: unknown): AgentWorkspaceGitStatus {
       deletions: 0,
       lineStatsComplete: true,
       files: [],
+      base: null,
     };
   }
 
@@ -895,8 +932,10 @@ function parseGitProbe(value: unknown): AgentWorkspaceGitStatus {
   const deletions = Reflect.get(value, "deletions");
   const lineStatsComplete = Reflect.get(value, "lineStatsComplete");
   const files = Reflect.get(value, "files");
+  const base = Reflect.get(value, "base") ?? null;
   if (
     Reflect.get(value, "isGit") !== true ||
+    !(base === null || isAgentWorkspaceGitBase(base)) ||
     typeof repositoryRoot !== "string" ||
     !repositoryRoot ||
     !isNullableString(branch) ||
@@ -939,6 +978,17 @@ function parseGitProbe(value: unknown): AgentWorkspaceGitStatus {
       indexStatus: Reflect.get(file, "indexStatus") as string | null,
       worktreeStatus: Reflect.get(file, "worktreeStatus") as string | null,
     })),
+    base:
+      base === null
+        ? null
+        : {
+            ref: base.ref,
+            name: base.name,
+            changedFiles: base.changedFiles,
+            additions: base.additions,
+            deletions: base.deletions,
+            lineStatsComplete: base.lineStatsComplete,
+          },
   };
 }
 
