@@ -67,7 +67,6 @@ import {
   type AgentRunActivity,
 } from "./AgentActivity";
 import { AgentTaskProgressCard } from "./AgentTaskList";
-import { AgentTurnChangesCard } from "./AgentTurnChanges";
 import { AgentForkMenu } from "./AgentForkMenu";
 import { AgentRewindMenu } from "./AgentRewindMenu";
 import {
@@ -275,18 +274,13 @@ export function AgentMessageList({
     transcript.forEach((item, index) => {
       const previousGroup = groups.at(-1);
       const previousItem = previousGroup?.at(-1)?.item;
-      // An answer moves as one with what closes it: its changes, its footer.
-      const answer = previousItem?.type === "turn_changes"
-        ? previousGroup?.at(-2)?.item
-        : previousItem;
+      // An answer moves as one with the footer that closes it.
       if (
         previousGroup &&
-        answer?.type === "assistant_text" &&
-        (item.type === "turn_changes"
-          ? previousItem === answer
-          : item.type === "turn_footer" &&
-            item.messageId !== null &&
-            answer.messageId === item.messageId)
+        item.type === "turn_footer" &&
+        item.messageId !== null &&
+        previousItem?.type === "assistant_text" &&
+        previousItem.messageId === item.messageId
       ) {
         previousGroup.push({ item, index });
       } else {
@@ -365,7 +359,6 @@ export function AgentMessageList({
                       previous &&
                       (item.type === "activity" ||
                         previous.type === "activity" ||
-                        item.type === "turn_changes" ||
                         item.type === "turn_footer");
                     return (
                       <div
@@ -562,14 +555,6 @@ function AgentTranscriptRow({
         <div data-chat-find-text="">
           <Markdown math streaming={active}>{item.text}</Markdown>
         </div>
-        {actionBar}
-      </div>
-    );
-  }
-  if (item.type === "turn_changes") {
-    return (
-      <div>
-        <AgentTurnChangesCard changes={item.changes} />
         {actionBar}
       </div>
     );

@@ -485,13 +485,6 @@ export const agents: Translation["agents"] = {
     details: "详情",
     attachedImage: "附加图片",
     branchSummarized: "分支已总结",
-    changedFilesLabel: "已更改的文件",
-    lineCounts: "新增 {{additions}} 行，删除 {{deletions}} 行",
-    renamedFrom: "{{path}}（原路径 {{previousPath}}）",
-    collapseAllFolders: "折叠所有文件夹",
-    expandAllFolders: "展开所有文件夹",
-    andMoreFiles_other: "以及另外 {{formattedCount}} 个文件",
-    changedFilesCount_other: "{{formattedCount}} 个已更改文件",
   },
   age: {
     now: "刚刚",
