@@ -20,8 +20,21 @@ export class OvertChatVoiceClient extends VoiceClient {
   }
 }
 
-class BrowserVoiceAudio implements VoiceAudio {
+// Speech arrives at 24 kHz. A context at that rate plays it as it came and
+// leaves the conversion to the device rate to the browser, as for any other
+// audio on the page. A browser that cannot open one gets null, and the
+// playback worklet converts on the microphone's context instead.
+function createPlaybackContext(): AudioContext | null {
+  try {
+    return new AudioContext({ latencyHint: "interactive", sampleRate: AUDIO_SAMPLE_RATE });
+  } catch {
+    return null;
+  }
+}
+
+export class BrowserVoiceAudio implements VoiceAudio {
   private audioContext: AudioContext | null = null;
+  private playbackContext: AudioContext | null = null;
   private mediaStream: MediaStream | null = null;
   private source: MediaStreamAudioSourceNode | null = null;
   private capture: AudioWorkletNode | null = null;
@@ -80,16 +93,24 @@ class BrowserVoiceAudio implements VoiceAudio {
     }
     for (const track of this.mediaStream?.getTracks() ?? []) track.stop();
     this.mediaStream = null;
-    await this.audioContext?.close().catch(() => undefined);
+    const contexts = new Set([this.audioContext, this.playbackContext]);
     this.audioContext = null;
+    this.playbackContext = null;
+    await Promise.all([...contexts].map((context) => context?.close().catch(() => undefined)));
   }
   private async setupAudio(): Promise<void> {
+    // The microphone stays on a device-rate context: not every browser
+    // accepts a microphone stream on a context at another rate.
     const context = new AudioContext({ latencyHint: "interactive" });
     this.audioContext = context;
-    if (context.state === "suspended") await context.resume();
+    const playbackContext = createPlaybackContext() ?? context;
+    this.playbackContext = playbackContext;
+    for (const each of new Set([context, playbackContext])) {
+      if (each.state === "suspended") await each.resume();
+    }
     await Promise.all([
       context.audioWorklet.addModule("/voice/mic-capture.js"),
-      context.audioWorklet.addModule("/voice/audio-playback.js"),
+      playbackContext.audioWorklet.addModule("/voice/audio-playback.js"),
     ]);
     this.source = context.createMediaStreamSource(this.mediaStream!);
     this.capture = new AudioWorkletNode(context, "overtchat-mic-capture", {
@@ -111,17 +132,17 @@ class BrowserVoiceAudio implements VoiceAudio {
     };
     this.source.connect(this.capture);
 
-    this.playback = new AudioWorkletNode(context, "overtchat-audio-playback", {
+    this.playback = new AudioWorkletNode(playbackContext, "overtchat-audio-playback", {
       numberOfInputs: 0,
       numberOfOutputs: 1,
       outputChannelCount: [1],
     });
     this.playback.port.postMessage({ kind: "config", inputRate: AUDIO_SAMPLE_RATE });
-    this.outputAnalyser = context.createAnalyser();
+    this.outputAnalyser = playbackContext.createAnalyser();
     this.outputAnalyser.fftSize = 256;
     this.outputAnalyser.smoothingTimeConstant = 0.72;
     this.playback.connect(this.outputAnalyser);
-    this.outputAnalyser.connect(context.destination);
+    this.outputAnalyser.connect(playbackContext.destination);
     this.startOutputMeter();
   }
 
