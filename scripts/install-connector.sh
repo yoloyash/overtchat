@@ -2,7 +2,7 @@
 set -eu
 
 repository="yoloyash/overtchat"
-connector_version="0.26.1"
+connector_version="0.27.0"
 server=""
 pair_code=""
 connector_name=""
