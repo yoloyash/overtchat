@@ -325,7 +325,7 @@ Web E2E runs in the official Playwright image
 `package-lock.json`; update both together. The job's browser check fails with
 the expected tag when they differ.
 
-The job splits the spec files over four machines, `e2e (1/4)` to `e2e (4/4)`,
+The job splits the spec files over four machines, `e2e (1)` to `e2e (4)`,
 each with its own server and database. To run what one of them ran:
 
 ```sh
