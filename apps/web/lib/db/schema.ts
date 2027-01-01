@@ -945,6 +945,14 @@ export const modelConfigs = sqliteTable(
       .default(false)
       .notNull(),
     /**
+     * The image model chats use when nothing else names one. With none
+     * marked, or the marked one switched off, it is the first enabled image
+     * model in the list.
+     */
+    imageDefault: integer("image_default", { mode: "boolean" })
+      .default(false)
+      .notNull(),
+    /**
      * `shared`: every user calls this model with its own base URL and key.
      * `user`: each user calls it with their own credential from
      * `model_config_user_credentials`; users without one cannot see or use it.
@@ -968,9 +976,9 @@ export const modelConfigs = sqliteTable(
       .notNull(),
   },
   (table) => [
-    uniqueIndex("model_configs_activeImage_idx")
-      .on(table.enabled)
-      .where(sql`${table.modelType} = 'image' AND ${table.enabled} = true`),
+    uniqueIndex("model_configs_imageDefault_idx")
+      .on(table.imageDefault)
+      .where(sql`${table.imageDefault} = true`),
     uniqueIndex("model_configs_taskModel_idx")
       .on(table.taskModel)
       .where(sql`${table.taskModel} = true`),

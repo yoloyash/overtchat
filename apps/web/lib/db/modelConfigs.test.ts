@@ -45,13 +45,16 @@ raw.exec(`
     tool_calling_enabled INTEGER DEFAULT true NOT NULL,
     enabled INTEGER DEFAULT true NOT NULL,
     task_model INTEGER DEFAULT false NOT NULL,
+    image_default INTEGER DEFAULT false NOT NULL,
     credential_scope TEXT DEFAULT 'shared' NOT NULL,
     router TEXT,
     sort_order INTEGER DEFAULT 0 NOT NULL,
     created_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)),
     updated_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer))
   );
-  CREATE UNIQUE INDEX model_configs_activeImage_idx ON model_configs (enabled) WHERE model_type = 'image' AND enabled = true;
+  CREATE UNIQUE INDEX model_configs_imageDefault_idx
+    ON model_configs (image_default)
+    WHERE image_default = true;
   CREATE UNIQUE INDEX model_configs_taskModel_idx
     ON model_configs (task_model)
     WHERE task_model = true;
@@ -266,29 +269,85 @@ describe("image model selection", () => {
     model: "gpt-image-1",
   });
 
-  it("switches a single enabled image model while preserving chat and task models", async () => {
+  const imageIds = () =>
+    modelConfigDb.listImageModelConfigs().map((row) => row.id);
+
+  it("keeps several image models enabled beside the chat and task models", async () => {
     modelConfigDb.setTaskModelConfig("chat-model");
     const first = await modelConfigDb.createModelConfig(input);
     const second = await modelConfigDb.createModelConfig({
       ...input,
       model: "gpt-image-1.5",
     });
-    expect((await modelConfigDb.getModelConfig(first.id))?.enabled).toBe(false);
-    expect(modelConfigDb.getImageModelConfig()?.id).toBe(second.id);
+    // With none marked, the default is the first enabled one in list order.
+    expect(imageIds()).toEqual([first.id, second.id]);
+    await modelConfigDb.updateModelConfig(first.id, input);
+    expect(imageIds()).toEqual([first.id, second.id]);
     expect((await modelConfigDb.getModelConfig("chat-model"))?.enabled).toBe(
       true,
     );
     expect(modelConfigDb.getTaskModelConfig()?.id).toBe("chat-model");
-    await modelConfigDb.updateModelConfig(first.id, input);
-    expect((await modelConfigDb.getModelConfig(second.id))?.enabled).toBe(
+  });
+
+  it("puts the marked default first and falls back to list order while it is off", async () => {
+    const first = await modelConfigDb.createModelConfig(input);
+    const second = await modelConfigDb.createModelConfig({
+      ...input,
+      model: "gpt-image-1.5",
+    });
+    expect(modelConfigDb.setDefaultImageModelConfig(second.id)).toMatchObject({
+      status: "updated",
+      modelConfig: { id: second.id, imageDefault: true },
+    });
+    expect(imageIds()).toEqual([second.id, first.id]);
+
+    await modelConfigDb.updateModelConfig(second.id, {
+      ...input,
+      model: "gpt-image-1.5",
+      enabled: false,
+    });
+    expect(imageIds()).toEqual([first.id]);
+    expect(modelConfigDb.setDefaultImageModelConfig(second.id)).toEqual({
+      status: "disabled",
+    });
+    // Switching it back on restores it as the default.
+    await modelConfigDb.updateModelConfig(second.id, {
+      ...input,
+      model: "gpt-image-1.5",
+    });
+    expect(imageIds()).toEqual([second.id, first.id]);
+
+    modelConfigDb.setDefaultImageModelConfig(first.id);
+    expect(imageIds()).toEqual([first.id, second.id]);
+    expect(
+      raw
+        .prepare("SELECT id FROM model_configs WHERE image_default = true")
+        .all(),
+    ).toEqual([{ id: first.id }]);
+  });
+
+  it("marks only image models as the default, and unmarks one that becomes a chat model", async () => {
+    expect(modelConfigDb.setDefaultImageModelConfig("chat-model")).toEqual({
+      status: "not_found",
+    });
+    expect(modelConfigDb.setDefaultImageModelConfig("missing")).toEqual({
+      status: "not_found",
+    });
+    const image = await modelConfigDb.createModelConfig(input);
+    modelConfigDb.setDefaultImageModelConfig(image.id);
+    const chat = ModelConfigSchema.parse({
+      label: "Now a chat model",
+      providerId: "openai",
+      apiFormat: "auto",
+      baseUrl: "https://api.openai.com/v1",
+      apiKey: "test-key",
+      model: "gpt-5",
+    });
+    await modelConfigDb.updateModelConfig(image.id, chat);
+    expect((await modelConfigDb.getModelConfig(image.id))?.imageDefault).toBe(
       false,
     );
-    expect(modelConfigDb.getImageModelConfig()?.id).toBe(first.id);
-    expect(() =>
-      raw
-        .prepare("UPDATE model_configs SET enabled = true WHERE id = ?")
-        .run(second.id),
-    ).toThrow(/UNIQUE/);
+    expect(imageIds()).toEqual([]);
   });
 
   it("allows disabling or deleting the last image model, and rejects image task assignment", async () => {
@@ -300,29 +359,17 @@ describe("image model selection", () => {
       ...input,
       enabled: false,
     });
-    expect(modelConfigDb.getImageModelConfig()).toBeNull();
+    expect(imageIds()).toEqual([]);
     await modelConfigDb.updateModelConfig(image.id, input);
     await modelConfigDb.deleteModelConfig(image.id);
-    expect(modelConfigDb.getImageModelConfig()).toBeNull();
-  });
-
-  it("does not disable the active image on a failed update and rolls back a failed insert", async () => {
-    const image = await modelConfigDb.createModelConfig(input);
-    expect(await modelConfigDb.updateModelConfig("missing", input)).toBeNull();
-    await expect(
-      modelConfigDb.createModelConfig({
-        ...input,
-        label: null as unknown as string,
-      }),
-    ).rejects.toThrow();
-    expect(modelConfigDb.getImageModelConfig()?.id).toBe(image.id);
+    expect(imageIds()).toEqual([]);
   });
 
   it("clears a task assignment when a chat model becomes an image model", async () => {
     modelConfigDb.setTaskModelConfig("chat-model");
     await modelConfigDb.updateModelConfig("chat-model", input);
     expect(modelConfigDb.getTaskModelConfig()).toBeNull();
-    expect(modelConfigDb.getImageModelConfig()?.id).toBe("chat-model");
+    expect(imageIds()).toEqual(["chat-model"]);
   });
 });
 

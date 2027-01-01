@@ -37,6 +37,16 @@ function imageModelId(): string {
   }
 }
 
+/** Leaves a test about one backend with only the image model it adds. */
+function removeImageModels() {
+  const db = openE2eDatabase();
+  try {
+    db.prepare("DELETE FROM model_configs WHERE model_type = 'image'").run();
+  } finally {
+    db.close();
+  }
+}
+
 function imageUsageRows() {
   const db = openE2eDatabase();
   try {
@@ -435,6 +445,15 @@ test("creates, persists, downloads and edits images with a text-only chat model"
     available: true,
     model: "gpt-image-1",
     supportsQuality: true,
+    models: [
+      {
+        id: imageModelId(),
+        label: "OpenAI pictures",
+        model: "gpt-image-1",
+        supportsQuality: true,
+        supportsEditing: true,
+      },
+    ],
   });
   expect(JSON.stringify(publicConfig)).not.toContain("private-image-key");
   await page
@@ -733,7 +752,7 @@ test("deduplicates a repeated chat start and keeps temporary images out of saved
   }
 });
 
-test("switches OpenAI to Gemini in Models, edits images, and removes tools when disabled", async ({
+test("picks between OpenAI and Gemini in a chat, follows the default elsewhere, and removes tools when none is enabled", async ({
   page,
 }) => {
   const publicModels = (
@@ -782,6 +801,8 @@ test("switches OpenAI to Gemini in Models, edits images, and removes tools when 
   const adminModels = (
     await (await page.request.get("/api/model-configs?admin=1")).json()
   ).modelConfigs;
+  // Adding an image model leaves the one already enabled switched on.
+  const openai = imageModelId();
   expect(
     adminModels
       .filter(
@@ -789,7 +810,7 @@ test("switches OpenAI to Gemini in Models, edits images, and removes tools when 
           model.modelType === "image" && model.enabled,
       )
       .map((model: { id: string }) => model.id),
-  ).toEqual([google.id]);
+  ).toEqual([openai, google.id]);
   expect(
     (
       await page.request.put("/api/model-configs/task-model", {
@@ -823,18 +844,30 @@ test("switches OpenAI to Gemini in Models, edits images, and removes tools when 
   ).toBe(404);
   await page.goto("/settings/models");
   await expect(
-    page.getByRole("switch", { name: "Enable OpenAI pictures", exact: true }),
-  ).not.toBeChecked();
+    page.getByRole("switch", { name: "Disable OpenAI pictures", exact: true }),
+  ).toBeChecked();
   await page.getByRole("combobox", { name: "Task model" }).click();
   await expect(
     page.getByRole("option", { name: "Gemini pictures" }),
   ).toHaveCount(0);
   await page.keyboard.press("Escape");
+  // The first enabled image model is the default until another is chosen.
+  await expect(
+    page.getByRole("combobox", { name: "Default image model" }),
+  ).toContainText("OpenAI pictures");
   await page.goto("/");
   await page
     .getByRole("button", { name: "Add to message", exact: true })
     .click();
+  await expect(page.getByRole("menuitem", { name: /Create image/ })).toContainText(
+    "OpenAI pictures",
+  );
   await page.getByRole("menuitem", { name: /Create image/ }).click();
+  // Size and quality follow the model the chat creates with.
+  await expect(page.getByLabel("Image quality", { exact: true })).toBeVisible();
+  await page
+    .getByLabel("Image model", { exact: true })
+    .selectOption({ label: "Gemini pictures" });
   await expect(page.getByLabel("Image quality", { exact: true })).toHaveCount(
     0,
   );
@@ -858,9 +891,12 @@ test("switches OpenAI to Gemini in Models, edits images, and removes tools when 
   await expect(
     page.getByRole("button", { name: "Stop generating", exact: true }),
   ).toHaveCount(0);
+  // A later message in the chat stays on the picked model without Create
+  // image being opened again.
   await page.locator("textarea").fill("Make it blue");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   await expect(page.locator("[data-image-generation] img")).toHaveCount(2);
+  expect(requests[1].url).toBe("/v1/models/studio-art:generateContent");
   expect(JSON.parse(requests[1].body).contents[0].parts).toContainEqual({
     inlineData: { mimeType: "image/png", data: png },
   });
@@ -868,18 +904,72 @@ test("switches OpenAI to Gemini in Models, edits images, and removes tools when 
     page.getByRole("button", { name: "Stop generating", exact: true }),
   ).toHaveCount(0);
   const chatUrl = page.url();
+
+  // Another chat has no pick, so it creates with the default.
+  await page.goto("/");
+  await page.locator("textarea").fill("A red kite");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.locator("[data-image-generation] img")).toBeVisible();
+  expect(requests[2].url).toBe("/v1/images/generations");
   await page.goto("/settings/models");
-  const disabled = page.waitForResponse(
-    (response) =>
-      response.url().endsWith(`/api/model-configs/${google.id}`) &&
-      response.request().method() === "PATCH",
+  const defaulted = page.waitForResponse((response) =>
+    response.url().endsWith("/api/model-configs/image-default"),
   );
+  await page.getByRole("combobox", { name: "Default image model" }).click();
+  await page.getByRole("option", { name: "Gemini pictures" }).click();
+  expect((await defaulted).ok()).toBe(true);
+  await expect(
+    page.getByRole("combobox", { name: "Default image model" }),
+  ).toContainText("Gemini pictures");
+  await page.goto("/");
+  await page.locator("textarea").fill("A red kite");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.locator("[data-image-generation] img")).toBeVisible();
+  expect(requests[3].url).toBe("/v1/models/studio-art:generateContent");
+
+  // Switching the picked model off sends its chat back to what is left.
+  const toggled = (id: string) =>
+    page.waitForResponse(
+      (response) =>
+        response.url().endsWith(`/api/model-configs/${id}`) &&
+        response.request().method() === "PATCH",
+    );
+  await page.goto("/settings/models");
+  const googleOff = toggled(google.id);
   await page
     .getByRole("switch", { name: "Disable Gemini pictures", exact: true })
     .click();
-  expect((await disabled).ok()).toBe(true);
+  expect((await googleOff).ok()).toBe(true);
+  // One enabled image model leaves no default to choose.
+  await expect(
+    page.getByRole("combobox", { name: "Default image model" }),
+  ).toHaveCount(0);
   await page.goto(chatUrl);
   await expect(page.locator("[data-image-generation] img")).toHaveCount(2);
+  await page
+    .getByRole("button", { name: "Add to message", exact: true })
+    .click();
+  await expect(page.getByRole("menuitem", { name: /Create image/ })).toContainText(
+    "OpenAI pictures",
+  );
+  await page.getByRole("menuitem", { name: /Create image/ }).click();
+  await expect(page.getByLabel("Image model", { exact: true })).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Remove image request", exact: true })
+    .click();
+  await page.locator("textarea").fill("Make it blue");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.locator("[data-image-generation] img")).toHaveCount(3);
+  expect(requests[4].url).toBe("/v1/images/edits");
+
+  await page.goto("/settings/models");
+  const openaiOff = toggled(openai);
+  await page
+    .getByRole("switch", { name: "Disable OpenAI pictures", exact: true })
+    .click();
+  expect((await openaiOff).ok()).toBe(true);
+  await page.goto(chatUrl);
+  await expect(page.locator("[data-image-generation] img")).toHaveCount(3);
   await page
     .getByRole("button", { name: "Add to message", exact: true })
     .click();
@@ -904,7 +994,7 @@ test("switches OpenAI to Gemini in Models, edits images, and removes tools when 
         function: expect.objectContaining({ name: "generate_image" }),
       }),
     );
-  expect(requests).toHaveLength(2);
+  expect(requests).toHaveLength(5);
 });
 
 for (const responseFormat of ["b64_json", "url"] as const) {
@@ -912,6 +1002,7 @@ for (const responseFormat of ["b64_json", "url"] as const) {
     page,
   }) => {
     customImages = true;
+    removeImageModels();
     if (responseFormat === "url")
       await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/settings/models/new");
@@ -986,7 +1077,7 @@ for (const responseFormat of ["b64_json", "url"] as const) {
     const capabilities = await (
       await page.request.get("/api/capabilities")
     ).json();
-    expect(capabilities.capabilities.images).toEqual({
+    expect(capabilities.capabilities.images).toMatchObject({
       available: true,
       model: "flux2-klein-4b",
       supportsQuality: false,
@@ -1078,6 +1169,7 @@ for (const responseFormat of ["b64_json", "url"] as const) {
 test("OpenRouter image models are discovered, billed at the reported charge, and edited inline", async ({
   page,
 }) => {
+  removeImageModels();
   await test.step("add an OpenRouter image model from its image listing", async () => {
     await page.goto("/settings/models/new");
     await page.locator("#p-model-type").click();
@@ -1120,7 +1212,7 @@ test("OpenRouter image models are discovered, billed at the reported charge, and
     const capabilities = await (
       await page.request.get("/api/capabilities")
     ).json();
-    expect(capabilities.capabilities.images).toEqual({
+    expect(capabilities.capabilities.images).toMatchObject({
       available: true,
       model: "qwen/qwen-image-2.1-turbo",
       supportsQuality: true,
@@ -1186,6 +1278,7 @@ test("custom editing size persists and routes generation and edits at different 
   page,
 }) => {
   customEditSizes = true;
+  removeImageModels();
   await page.goto("/settings/models/new");
   await page.locator("#p-model-type").click();
   await page.getByRole("option", { name: "Image", exact: true }).click();

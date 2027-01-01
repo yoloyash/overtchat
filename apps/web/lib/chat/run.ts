@@ -215,6 +215,7 @@ export async function runChat(
     gmailEnabled = false,
     calendarEnabled = false,
     imageGeneration,
+    imageModelId,
     timeZone,
     chatId,
     projectId,
@@ -489,6 +490,7 @@ export async function runChat(
     messages,
     supportsImageInput,
     options: imageGeneration,
+    modelId: imageModelId,
     onUsage: (usage) => { imageUsage.push(usage); },
   });
   const imageToolsEnabled =

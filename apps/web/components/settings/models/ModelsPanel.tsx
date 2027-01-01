@@ -30,6 +30,7 @@ import { toast } from "@/components/ui/toast";
 import { ModelBrandIcon } from "@/components/ModelBrandIcon";
 import type { ModelRouterConfig } from "@/lib/model-config/router";
 import type { AdminModelConfig } from "@/lib/model-config/schema";
+import { defaultImageModel } from "@overtchat/shared/admin-settings";
 import { getErrorMessage } from "@/lib/errors";
 import {
   findProvider,
@@ -40,6 +41,7 @@ import {
 import {
   useAdminModelConfigs,
   useDeleteModelConfig,
+  useSetDefaultImageModel,
   useSetTaskModel,
   useUpdateModelConfig,
   useUpdateModelRouter,
@@ -74,6 +76,13 @@ export function ModelsPanel() {
   const [deleteError, setDeleteError] = useState("");
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const taskModel = models.find((model) => model.taskModel) ?? null;
+  const imageDefaultMut = useSetDefaultImageModel();
+  // A default is a choice only between several enabled image models.
+  const enabledImageModels = models.filter(
+    (model) => model.modelType === "image" && model.enabled,
+  );
+  const imageDefault =
+    enabledImageModels.length > 1 ? defaultImageModel(models) : undefined;
 
   async function moveModel(id: string, direction: -1 | 1) {
     const modelIds = models.map((model) => model.id);
@@ -193,6 +202,21 @@ export function ModelsPanel() {
     }
   }
 
+  async function selectImageDefault(value: string | null) {
+    if (!value || value === imageDefault?.id) return;
+    try {
+      await imageDefaultMut.mutateAsync(value);
+    } catch (err) {
+      toast.error({
+        title: t("models.toast.imageDefaultUpdateFailed"),
+        description: getErrorMessage(
+          err,
+          t("models.toast.imageDefaultUnchanged"),
+        ),
+      });
+    }
+  }
+
   return (
     <SettingsPage>
       <SettingsPageHeader
@@ -267,6 +291,47 @@ export function ModelsPanel() {
                       </SelectItem>
                     );
                   })}
+              </SelectContent>
+            </Select>
+          </SettingsRow>
+        </SettingsSection>
+      )}
+
+      {imageDefault && (
+        <SettingsSection
+          title={t("models.images.title")}
+          description={t("models.images.description")}
+        >
+          <SettingsRow
+            title={t("models.images.defaultTitle")}
+            description={t("models.images.defaultDescription")}
+            align="center"
+            controlAlign="end"
+          >
+            <Select
+              value={imageDefault.id}
+              onValueChange={(value) => void selectImageDefault(value)}
+              disabled={imageDefaultMut.isPending}
+            >
+              <SelectTrigger
+                aria-label={t("models.images.defaultTitle")}
+                className="w-full"
+              >
+                <SelectValue>{imageDefault.label}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {enabledImageModels.map((model) => (
+                  <SelectItem key={model.id} value={model.id}>
+                    <ModelBrandIcon
+                      iconId={
+                        modelIconForModel(model.model) ??
+                        findProvider(model.providerId)?.iconId
+                      }
+                      className="size-4"
+                    />
+                    <span>{model.label}</span>
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </SettingsRow>
@@ -356,6 +421,11 @@ export function ModelsPanel() {
                         {m.modelType === "image" && (
                           <span className="rounded-full border px-1.5 py-0.5 text-[10px] text-muted-foreground">
                             {t("models.item.imageBadge")}
+                          </span>
+                        )}
+                        {m.id === imageDefault?.id && (
+                          <span className="rounded-full border bg-accent/50 px-1.5 py-0.5 text-[10px] font-medium leading-none text-muted-foreground">
+                            {t("models.item.imageDefaultBadge")}
                           </span>
                         )}
                         {m.router && (

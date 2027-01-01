@@ -8,8 +8,9 @@ const mocks = vi.hoisted(() => ({
   generate: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
+// A test names one model, or the enabled list with the default first.
 vi.mock("@/lib/db/modelConfigs", () => ({
-  getImageModelConfig: mocks.config,
+  listImageModelConfigs: () => [mocks.config() ?? []].flat(),
 }));
 vi.mock("@/lib/db/uploads", () => ({
   readFetchedImage: mocks.read,
@@ -318,6 +319,71 @@ it("keeps custom provider settings authoritative and omits unsupported editing",
   expect(mocks.store).toHaveBeenCalledWith(
     expect.objectContaining({ userId: "alice" }),
   );
+});
+
+describe("several image models", () => {
+  const openai = {
+    id: "openai-images",
+    providerId: "openai",
+    baseUrl: "http://openai/v1",
+    apiKey: null,
+    model: "gpt-image",
+  };
+  const local = {
+    id: "local-images",
+    providerId: "custom",
+    baseUrl: "http://local/v1",
+    apiKey: null,
+    model: "flux",
+    providerOptions: { size: "512x512" },
+    pricing: { input: 1, output: 2, cacheRead: 0, cacheWrite: 0 },
+  };
+  const tools = (modelId?: string, onUsage = vi.fn()) =>
+    createImageTools({
+      userId: "alice",
+      messages: attached,
+      supportsImageInput: false,
+      modelId,
+      onUsage,
+    });
+  const calledModels = () =>
+    mocks.generate.mock.calls.map(([connection]) => connection.model);
+
+  it("creates with the model picked for the chat, and with the default otherwise", async () => {
+    mocks.config.mockReturnValue([openai, local]);
+    const onUsage = vi.fn();
+    const result = await tools("local-images", onUsage).generate_image.execute!(
+      { prompt: "A kite" },
+      execution,
+    );
+    // The picked model's own settings and rates apply, not the default's.
+    expect(result).toMatchObject({ model: "flux", providerSize: "512x512" });
+    expect(onUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ providerId: "custom", model: "flux" }),
+    );
+
+    await tools().generate_image.execute!({ prompt: "A kite" }, execution);
+    // A pick that is no longer offered is not an error.
+    await tools("deleted-model").generate_image.execute!(
+      { prompt: "A kite" },
+      execution,
+    );
+    expect(calledModels()).toEqual(["flux", "gpt-image", "gpt-image"]);
+  });
+
+  it("edits with the first model that can when the chosen one cannot", async () => {
+    mocks.config.mockReturnValue([local, openai]);
+    const chosen = tools();
+    await chosen.edit_image!.execute!(
+      { prompt: "Blue sky", image_ids: ["reference"] },
+      execution,
+    );
+    await chosen.generate_image.execute!({ prompt: "A kite" }, execution);
+    expect(calledModels()).toEqual(["gpt-image", "flux"]);
+
+    mocks.config.mockReturnValue([local]);
+    expect(tools()).not.toHaveProperty("edit_image");
+  });
 });
 
 it("prices custom backend usage at administrator rates", async () => {

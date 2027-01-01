@@ -71,6 +71,9 @@ const ChatRequestEnvelopeSchema = z.object({
     size: z.enum(IMAGE_SIZES).default("auto"),
     quality: z.enum(IMAGE_QUALITIES).default("auto"),
   }).optional(),
+  // The image model picked for this chat. Absent, or naming a model that is
+  // no longer offered, means the default.
+  imageModelId: z.string().trim().min(1).max(100).optional(),
   // Accepted during the mobile rollout. `true` maps cleanly to the new
   // one-message action; `false` now means the normal automatic policy.
   searchEnabled: z.boolean().optional(),
@@ -112,6 +115,7 @@ export interface ParsedChatRequest {
   gmailComposeSupported?: boolean;
   scheduledTasksSupported?: boolean;
   imageGeneration?: ImageGenerationOptions;
+  imageModelId?: string;
   timeZone?: string;
   projectId?: string | null;
   action: ChatRequestAction;
@@ -148,6 +152,7 @@ export function chatRequestFingerprint({
   gmailComposeSupported = false,
   scheduledTasksSupported = false,
   imageGeneration,
+  imageModelId,
   timeZone,
   projectId,
   action,
@@ -176,6 +181,8 @@ export function chatRequestFingerprint({
         ...(scheduledTasksSupported ? { scheduledTasksSupported } : {}),
         ...(mcpServerIds ? { mcpServerIds } : {}),
         imageGeneration,
+        // Left out when absent, so requests from before it existed hash the same.
+        ...(imageModelId ? { imageModelId } : {}),
         timeZone: timeZone ?? null,
         projectId: projectId ?? null,
         action,
@@ -270,6 +277,9 @@ export async function parseChatRequest(
     gmailComposeSupported: envelope.data.gmailComposeSupported,
     scheduledTasksSupported: envelope.data.scheduledTasksSupported,
     imageGeneration: envelope.data.imageGeneration,
+    ...(envelope.data.imageModelId
+      ? { imageModelId: envelope.data.imageModelId }
+      : {}),
     timeZone: envelope.data.timeZone,
     projectId: envelope.data.projectId,
     action,

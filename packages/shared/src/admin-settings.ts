@@ -114,6 +114,11 @@ export interface AdminModelConfig {
   toolCallingEnabled: boolean;
   enabled: boolean;
   taskModel: boolean;
+  /**
+   * Marked as the default image model. Absent on servers that allow one
+   * enabled image model; read the default through `defaultImageModel`.
+   */
+  imageDefault?: boolean;
   /** Absent on servers that predate per-user credentials; treat as `shared`. */
   credentialScope?: ModelCredentialScope;
   /**
@@ -122,6 +127,19 @@ export interface AdminModelConfig {
    */
   router?: ModelRouterConfig;
   sortOrder: number;
+}
+
+/**
+ * The image model chats use when nothing else names one: the marked model
+ * while it is enabled, else the first enabled image model in list order.
+ */
+export function defaultImageModel<
+  T extends Pick<AdminModelConfig, "modelType" | "enabled" | "imageDefault">,
+>(models: readonly T[]): T | undefined {
+  const enabled = models.filter(
+    (model) => model.modelType === "image" && model.enabled,
+  );
+  return enabled.find((model) => model.imageDefault) ?? enabled[0];
 }
 
 export interface SettingsUser {

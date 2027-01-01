@@ -438,6 +438,7 @@ export const chat: Translation["chat"] = {
   },
   image: {
     createTitleWithModel: "画像を生成 · {{model}}",
+    modelAria: "画像モデル",
     sizeLabel: "サイズ",
     sizeConfigured: "サイズ: {{size}}",
     backendDefault: "バックエンドのデフォルト",

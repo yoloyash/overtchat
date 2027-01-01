@@ -3,8 +3,7 @@ import type { Translation } from "../../catalog";
 export const models: Translation["models"] = {
   page: {
     title: "モデル",
-    description:
-      "チャット、画像、バックグラウンドタスク用のモデルを設定します。画像モデルは一度に1つだけ有効にできます。",
+    description: "チャット、画像、バックグラウンドタスク用のモデルを設定します。",
     addModel: "モデルを追加",
     searchPlaceholder: "モデルを検索",
     configuredCount: "{{count}} 件設定済み",
@@ -24,9 +23,16 @@ export const models: Translation["models"] = {
     sameAsChatModel: "チャットモデルと同じ",
     notInChat: "チャットに表示しない",
   },
+  images: {
+    title: "画像",
+    description: "チャットは有効な画像モデルで画像を生成・編集します。",
+    defaultTitle: "デフォルトの画像モデル",
+    defaultDescription: "チャットで別の画像モデルを選択しない限り使用されます。",
+  },
   item: {
     taskBadge: "タスク",
     imageBadge: "画像",
+    imageDefaultBadge: "デフォルト",
     moveUpTitle: "上へ移動",
     moveUpLabel: "{{label}} を上へ移動",
     moveDownTitle: "下へ移動",
@@ -57,6 +63,8 @@ export const models: Translation["models"] = {
     deleteFailed: "モデルの削除に失敗しました",
     taskModelUpdateFailed: "タスクモデルの更新に失敗しました",
     taskModelUnchanged: "タスクモデルは変更されませんでした。",
+    imageDefaultUpdateFailed: "デフォルトの画像モデルの更新に失敗しました",
+    imageDefaultUnchanged: "デフォルトの画像モデルは変更されませんでした。",
     saved: "モデルを保存しました",
     created: "モデルを作成しました",
     createdSeveral_other: "{{count}} 件のモデルを追加しました",
@@ -158,12 +166,11 @@ export const models: Translation["models"] = {
       "現在の接続設定で短いリクエストを送信し、ツール呼び出しを検証します。",
     testConnectionTextOnly: "現在の接続設定で短いテキストリクエストを送信します。",
     imageAvailabilityTitle: "画像の利用設定",
-    imageAvailabilityDescription:
-      "画像モデルは一度に1つだけ有効にできます。このモデルを有効にすると前の画像モデルは無効になります。",
+    imageAvailabilityDescription: "有効な画像モデルは、どれでもチャットで選択できます。",
     chatAvailabilityTitle: "チャットの利用設定",
     chatAvailabilityDescription: "チャットを利用するユーザーへのこのモデルの表示方法。",
     displayNameTitle: "表示名",
-    displayNameImageDescription: "モデル設定に表示されます。",
+    displayNameImageDescription: "モデル設定と画像モデルの選択に表示されます。",
     displayNameChatDescription: "チャット画面のモデル選択欄に表示されます。",
     displayNamePlaceholder: "選択欄に表示される名前",
     credentialsTitle: "認証情報",

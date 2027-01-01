@@ -221,6 +221,34 @@ export function useSetTaskModel() {
   });
 }
 
+export function useSetDefaultImageModel() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (modelConfigId: string) => {
+      const r = await fetch(apiUrl("/api/model-configs/image-default"), {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", ...adminHeaders() },
+        body: JSON.stringify({ modelConfigId }),
+      });
+      if (!r.ok) {
+        const j = (await r.json().catch(() => ({}))) as { error?: string };
+        throw new Error(j.error ?? `HTTP ${r.status}`);
+      }
+    },
+    onSuccess: (_data, modelConfigId) => {
+      qc.setQueryData<AdminModelConfig[]>(
+        modelConfigKeys.adminList(),
+        (current) =>
+          current?.map((model) => ({
+            ...model,
+            imageDefault: model.id === modelConfigId,
+          })),
+      );
+      invalidateAll(qc);
+    },
+  });
+}
+
 export type ModelHealth =
   | { ok: true; elapsedMs: number }
   | { ok: false; error: string; elapsedMs: number };

@@ -163,6 +163,16 @@ router. Clients select a router by its ordinary model ID, and the admin list
 leaves routers out unless asked with `routers=1`; keep both, since the mobile
 app has no API-level gate.
 
+Several image models can be enabled at once. `listImageModelConfigs()` in
+`lib/db/modelConfigs.ts` returns them with the default first: the one an
+administrator marked (`image_default`) while it is enabled, else the first in
+list order. A chat request may name one as `imageModelId`;
+`createImageTools()` uses the default when it names none or one that is no
+longer offered, and sends an edit to the first model that can edit when the
+chosen one cannot. `/api/capabilities` lists them as `images.models`, and the
+fields beside the list keep describing the default: keep them, since the
+mobile app has no API-level gate.
+
 `lib/providers/server/model-catalog.json` and its manifest are generated,
 committed inputs for offline capability and pricing defaults. Update and
 validate them through the catalog scripts; commit both artifacts.

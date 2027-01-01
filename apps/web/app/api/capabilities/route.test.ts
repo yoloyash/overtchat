@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   getSession: vi.fn(),
   listCapabilities: vi.fn(),
-  imageModel: vi.fn(),
+  imageModels: vi.fn(),
   getVoiceCapability: vi.fn(),
   getCodeExecutionCapability: vi.fn(),
 }));
@@ -15,7 +15,9 @@ vi.mock("@/lib/auth/server", () => ({
 vi.mock("@/lib/db/serverCapabilities", () => ({
   listServerCapabilities: mocks.listCapabilities,
 }));
-vi.mock("@/lib/db/modelConfigs", () => ({ getImageModelConfig: mocks.imageModel }));
+vi.mock("@/lib/db/modelConfigs", () => ({
+  listImageModelConfigs: () => mocks.imageModels() ?? [],
+}));
 vi.mock("@/lib/voice/capability", () => ({
   getVoiceCapability: mocks.getVoiceCapability,
 }));
@@ -51,11 +53,64 @@ describe("public capabilities", () => {
     expect((await GET(request)).status).toBe(401);
   });
 
-  it("exposes only image availability and model, never connection details", async () => {
-    mocks.imageModel.mockReturnValue({ providerId: "openai", baseUrl: "https://private.example/v1", apiKey: "private-key", model: "image-model" });
+  it("lists the enabled image models, the default first, without connection details", async () => {
+    mocks.imageModels.mockReturnValue([
+      {
+        id: "local",
+        label: "Local",
+        providerId: "custom",
+        baseUrl: "https://private.example/v1",
+        apiKey: "private-key",
+        model: "flux",
+        providerOptions: { size: "768x768" },
+      },
+      {
+        id: "hosted",
+        label: "Hosted",
+        providerId: "openai",
+        baseUrl: "https://private.example/v1",
+        apiKey: "private-key",
+        model: "image-model",
+      },
+    ]);
     const body = await (await GET(request)).json();
-    expect(body.capabilities.images).toEqual({ available: true, model: "image-model", supportsQuality: true });
+    // The fields beside the list are the default model, for clients that
+    // predate the list. Editing is on because another model can edit.
+    expect(body.capabilities.images).toEqual({
+      available: true,
+      model: "flux",
+      supportsQuality: false,
+      configuredSize: "768x768",
+      supportsEditing: true,
+      models: [
+        {
+          id: "local",
+          label: "Local",
+          model: "flux",
+          supportsQuality: false,
+          configuredSize: "768x768",
+          supportsEditing: false,
+        },
+        {
+          id: "hosted",
+          label: "Hosted",
+          model: "image-model",
+          supportsQuality: true,
+          supportsEditing: true,
+        },
+      ],
+    });
     expect(JSON.stringify(body)).not.toContain("private");
+  });
+
+  it("reports images as unavailable with no enabled image model", async () => {
+    const body = await (await GET(request)).json();
+    expect(body.capabilities.images).toEqual({
+      available: false,
+      model: null,
+      supportsQuality: false,
+      models: [],
+    });
   });
 
   it("reports code execution without describing the sandbox", async () => {

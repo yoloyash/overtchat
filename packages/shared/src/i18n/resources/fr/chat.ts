@@ -476,6 +476,7 @@ export const chat: Translation["chat"] = {
   },
   image: {
     createTitleWithModel: "Créer une image · {{model}}",
+    modelAria: "Modèle d’image",
     sizeLabel: "Taille",
     sizeConfigured: "Taille : {{size}}",
     backendDefault: "Valeur par défaut du backend",

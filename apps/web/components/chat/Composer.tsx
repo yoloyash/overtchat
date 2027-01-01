@@ -15,6 +15,7 @@ import type { FileUIPart } from "ai";
 import type {
   ChatMcpServer,
   ImageGenerationOptions,
+  ImageModelOption,
   ChatReasoningLevel,
   ModelReasoningControls,
 } from "@overtchat/shared";
@@ -135,9 +136,11 @@ interface ComposerProps {
   mcpUnavailableReason?: string;
   onToggleMcpServer?: (id: string) => void;
   imageAvailable?: boolean;
-  imageModel?: string | null;
-  imageSupportsQuality?: boolean;
-  imageConfiguredSize?: string;
+  /** The image models this chat can create with, the default first. */
+  imageModels?: readonly ImageModelOption[];
+  /** The one it creates with now. */
+  imageModel?: ImageModelOption;
+  onImageModel?: (modelId: string) => void;
   imageOptions?: ImageGenerationOptions;
   onImageOptions?: (options: ImageGenerationOptions | undefined) => void;
   dropActive: boolean;
@@ -186,7 +189,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   mcpServers = NO_MCP_SERVERS,
   mcpUnavailableReason,
   onToggleMcpServer,
-  imageAvailable, imageModel, imageSupportsQuality, imageConfiguredSize, imageOptions, onImageOptions,
+  imageAvailable, imageModels, imageModel, onImageModel, imageOptions, onImageOptions,
   dropActive,
   models,
   selectedModelId,
@@ -782,7 +785,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
             dropActive && "border-ring bg-accent/20 ring-2 ring-ring/30",
           )}
         >
-          {imageOptions && onImageOptions && <ImageOptions value={imageOptions} model={imageModel} supportsQuality={imageSupportsQuality} configuredSize={imageConfiguredSize} onChange={onImageOptions} onClose={() => onImageOptions(undefined)} />}
+          {imageOptions && onImageOptions && <ImageOptions value={imageOptions} models={imageModels} model={imageModel} onModel={onImageModel} onChange={onImageOptions} onClose={() => onImageOptions(undefined)} />}
           {quotes.length > 0 && (
             <ul
               aria-label={t("chat.composer.quotedText")}
@@ -930,7 +933,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
                         className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 outline-none data-[disabled]:opacity-50 data-[highlighted]:bg-accent"
                       >
                         <ImageIcon className="size-4 text-muted-foreground" />
-                        <span><span className="block font-medium">{t("chat.composer.createImage")}</span><span className="block text-xs text-muted-foreground">{imageModel}</span></span>
+                        <span><span className="block font-medium">{t("chat.composer.createImage")}</span><span className="block text-xs text-muted-foreground">{imageModel?.label}</span></span>
                       </Menu.Item>}
                       <Menu.CheckboxItem
                         checked={searchRequested}
