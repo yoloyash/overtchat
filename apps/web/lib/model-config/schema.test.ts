@@ -102,6 +102,26 @@ describe("provider configuration", () => {
     ).toBe(false);
   });
 
+  it("lets TrustedRouter models carry configured thinking levels and needs a key", () => {
+    const config = {
+      label: "GPT",
+      providerId: "trustedrouter",
+      apiFormat: "auto",
+      baseUrl: "https://api.trustedrouter.com/v1",
+      apiKey: "secret",
+      model: "openai/gpt-5-mini",
+      reasoningOverride: {
+        defaultLevel: "high",
+        requests: { high: { reasoning_effort: "high" } },
+      },
+    };
+
+    expect(ModelConfigSchema.safeParse(config).success).toBe(true);
+    expect(ModelConfigSchema.safeParse({ ...config, apiKey: "" }).success).toBe(
+      false,
+    );
+  });
+
   it("lets Ollama Cloud models carry configured thinking levels and needs a key", () => {
     const config = {
       label: "gpt-oss",

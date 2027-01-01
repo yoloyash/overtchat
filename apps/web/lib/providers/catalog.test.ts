@@ -26,6 +26,13 @@ describe("provider catalog", () => {
       modelPlaceholder: "deepseek-v4-flash",
       requiresApiKey: true,
     });
+    expect(PROVIDERS.trustedrouter).toMatchObject({
+      label: "TrustedRouter",
+      iconId: null,
+      defaultApiFormat: "auto",
+      defaultBaseUrl: "https://api.trustedrouter.com/v1",
+      requiresApiKey: true,
+    });
     expect(PROVIDERS.synthetic).toMatchObject({
       iconId: null,
       defaultApiFormat: "auto",

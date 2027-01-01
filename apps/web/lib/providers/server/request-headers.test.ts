@@ -173,6 +173,62 @@ describe("OpenRouter attribution", () => {
   );
 });
 
+describe("TrustedRouter attribution", () => {
+  const trustedRouter = "https://api.trustedrouter.com/v1";
+
+  it("names the app and nothing else", () => {
+    expect(connectionHeaders({ baseUrl: trustedRouter })).toEqual({
+      "X-Title": "OvertChat",
+    });
+  });
+
+  it.each([
+    "https://api.trustedrouter.com.example/v1",
+    "https://nottrustedrouter.com/v1",
+    "https://gateway.example/api.trustedrouter.com/v1",
+  ])("sends nothing to another server: %s", (url) => {
+    expect(connectionHeaders({ baseUrl: url })).toBeUndefined();
+  });
+
+  it("stands aside when the administrator names their own app", () => {
+    const headers = { "x-title": "Our chat" };
+    expect(connectionHeaders({ baseUrl: trustedRouter, headers })).toEqual(
+      headers,
+    );
+  });
+
+  it("goes out with the saved key on chat and discovery", async () => {
+    const requests = captureRequests();
+    const connection = {
+      providerId: "trustedrouter",
+      apiFormat: "auto",
+      baseUrl: trustedRouter,
+      apiKey: "saved-key",
+    } as const;
+    const { model } = createConfiguredLanguageModel({
+      ...connection,
+      model: "vendor/model",
+      providerOptions: null,
+    });
+    await generateText({ model, prompt: "hi", maxRetries: 0 }).catch(
+      () => undefined,
+    );
+    await listProviderModels(connection);
+
+    expect(requests.map(({ url }) => url)).toEqual(
+      expect.arrayContaining([
+        `${trustedRouter}/chat/completions`,
+        `${trustedRouter}/models`,
+      ]),
+    );
+    for (const { headers } of requests) {
+      expect(headers.get("authorization")).toBe("Bearer saved-key");
+      expect(headers.get("x-title")).toBe("OvertChat");
+      expect(headers.has("http-referer")).toBe(false);
+    }
+  });
+});
+
 describe("applying headers", () => {
   it("replaces a header of the same name in any case", () => {
     const merged = applyHeaders(

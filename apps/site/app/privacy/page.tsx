@@ -74,6 +74,8 @@ export default function PrivacyPage() {
               website, the same on every server, which OpenRouter uses to publish
               OvertChat&apos;s combined usage; an administrator can replace this
               by setting their own <code>HTTP-Referer</code> header on the model.
+              Requests to TrustedRouter name OvertChat alone, replaced the same
+              way with an <code>X-Title</code> header.
             </p>
           </section>
 
