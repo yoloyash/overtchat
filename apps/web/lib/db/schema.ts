@@ -953,6 +953,11 @@ export const modelConfigs = sqliteTable(
       .default(false)
       .notNull(),
     /**
+     * On a chat model: the image model its chats create with unless one is
+     * picked in the chat. Null follows the default image model.
+     */
+    imageModelId: text("image_model_id"),
+    /**
      * `shared`: every user calls this model with its own base URL and key.
      * `user`: each user calls it with their own credential from
      * `model_config_user_credentials`; users without one cannot see or use it.

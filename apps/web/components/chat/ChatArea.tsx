@@ -243,7 +243,11 @@ export function ChatArea({
   const forkingSupported = capabilitiesData?.capabilities.chatForking === true;
   const imageAvailable = Boolean(imageCapability?.available && modelSupportsSearch);
   const [imageOptions, setImageOptions] = useState<ImageGenerationOptions>();
-  const chatImageModel = useChatImageModel(chatId, imageCapability);
+  const chatImageModel = useChatImageModel(
+    chatId,
+    imageCapability,
+    selectedModel?.imageModelId,
+  );
   const voiceCapability = capabilitiesData?.capabilities.voice;
   const [voiceActive, setVoiceActive] = useState(false);
   const [messageStatsEnabled] = useLocalStorage<boolean>(

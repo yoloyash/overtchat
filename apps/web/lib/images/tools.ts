@@ -5,6 +5,7 @@ import {
   IMAGE_SIZES,
   IMAGE_QUALITIES,
   DEFAULT_IMAGE_OPTIONS,
+  chosenImageModel,
   isGeneratedImage,
   isImageToolPart,
   type ImageGenerationOptions,
@@ -153,6 +154,7 @@ export function createImageTools({
   supportsImageInput,
   options,
   modelId,
+  preferredModelId,
   onUsage,
 }: {
   userId: string;
@@ -163,15 +165,15 @@ export function createImageTools({
   options?: ImageGenerationOptions;
   /** The image model picked for the chat. One no longer offered is ignored. */
   modelId?: string;
+  /** The image model the chat's model prefers, used when the chat picked none. */
+  preferredModelId?: string | null;
   /** Reported once the provider returns, so a later failure cannot hide the charge. */
   onUsage?: (usage: CompletedImageUsage) => void;
 }) {
   // Snapshot the models for this turn so configuration changes cannot expose
   // editing for one backend and execute against another.
   const configs = listImageModelConfigs();
-  const chosen =
-    (modelId ? configs.find((config) => config.id === modelId) : undefined) ??
-    configs[0];
+  const chosen = chosenImageModel(configs, modelId, preferredModelId);
   // An edit runs on the chosen model when it can edit, else on the first
   // enabled one that can, the default before the rest.
   const editor =

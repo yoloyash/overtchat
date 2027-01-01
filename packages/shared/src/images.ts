@@ -85,17 +85,18 @@ export function imageModelOptions(
 }
 
 /**
- * The image model a chat creates with: the one picked for it while it is
- * still offered, else the default.
+ * The image model a chat creates with: the one picked for it, else the one
+ * its chat model prefers, else the default. A choice that is no longer
+ * offered is passed over.
  */
-export function chosenImageModel(
-  options: ImageModelOption[],
+export function chosenImageModel<T extends { id: string }>(
+  options: readonly T[],
   pickedId?: string | null,
-): ImageModelOption | undefined {
-  return (
-    (pickedId ? options.find((option) => option.id === pickedId) : undefined) ??
-    options[0]
-  );
+  preferredId?: string | null,
+): T | undefined {
+  const offered = (id?: string | null) =>
+    id ? options.find((option) => option.id === id) : undefined;
+  return offered(pickedId) ?? offered(preferredId) ?? options[0];
 }
 
 export interface GeneratedImage {

@@ -119,6 +119,11 @@ export interface AdminModelConfig {
    * enabled image model; read the default through `defaultImageModel`.
    */
   imageDefault?: boolean;
+  /**
+   * On a chat model: the image model its chats create with, or null for the
+   * default. Absent on servers that predate it; omit on save to keep it.
+   */
+  imageModelId?: string | null;
   /** Absent on servers that predate per-user credentials; treat as `shared`. */
   credentialScope?: ModelCredentialScope;
   /**

@@ -46,6 +46,7 @@ raw.exec(`
     enabled INTEGER DEFAULT true NOT NULL,
     task_model INTEGER DEFAULT false NOT NULL,
     image_default INTEGER DEFAULT false NOT NULL,
+    image_model_id TEXT,
     credential_scope TEXT DEFAULT 'shared' NOT NULL,
     router TEXT,
     sort_order INTEGER DEFAULT 0 NOT NULL,
@@ -368,6 +369,56 @@ describe("image model selection", () => {
       false,
     );
     expect(imageIds()).toEqual([]);
+  });
+
+  it("saves a chat model's image model, and drops it when that stops being an image model", async () => {
+    const chat = ModelConfigSchema.parse({
+      label: "Chat model",
+      providerId: "custom",
+      apiFormat: "openai-chat",
+      baseUrl: "https://example.test/v1",
+      model: "chat",
+    });
+    const preferred = async (id = "chat-model") =>
+      (await modelConfigDb.getModelConfig(id))?.imageModelId;
+    const image = await modelConfigDb.createModelConfig(input);
+    await modelConfigDb.updateModelConfig("chat-model", {
+      ...chat,
+      imageModelId: image.id,
+    });
+    expect(await preferred()).toBe(image.id);
+    // A save from a client that does not send the field leaves it alone.
+    await modelConfigDb.updateModelConfig("chat-model", chat);
+    expect(await preferred()).toBe(image.id);
+    // Only an image model can be named.
+    await modelConfigDb.updateModelConfig("chat-model", {
+      ...chat,
+      imageModelId: "hidden-model",
+    });
+    expect(await preferred()).toBeNull();
+    const added = await modelConfigDb.createModelConfig({
+      ...chat,
+      imageModelId: "missing",
+    });
+    expect(await preferred(added.id)).toBeNull();
+
+    await modelConfigDb.updateModelConfig("chat-model", {
+      ...chat,
+      imageModelId: image.id,
+    });
+    await modelConfigDb.updateModelConfig(added.id, {
+      ...chat,
+      imageModelId: image.id,
+    });
+    await modelConfigDb.updateModelConfig(image.id, chat);
+    expect(await preferred()).toBeNull();
+    const second = await modelConfigDb.createModelConfig(input);
+    await modelConfigDb.updateModelConfig(added.id, {
+      ...chat,
+      imageModelId: second.id,
+    });
+    await modelConfigDb.deleteModelConfig(second.id);
+    expect(await preferred(added.id)).toBeNull();
   });
 
   it("allows disabling or deleting the last image model, and rejects image task assignment", async () => {

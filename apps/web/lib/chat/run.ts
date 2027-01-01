@@ -491,6 +491,8 @@ export async function runChat(
     supportsImageInput,
     options: imageGeneration,
     modelId: imageModelId,
+    // The preference is the model the chat is on, which a router stays.
+    preferredModelId: storedModelConfig.imageModelId,
     onUsage: (usage) => { imageUsage.push(usage); },
   });
   const imageToolsEnabled =

@@ -185,6 +185,10 @@ export const models = {
     availableInChatDescription: "Turn off to keep this model saved without showing it in chat.",
     disableModelLabel: "Disable model",
     enableModelLabel: "Enable model",
+    imageModelTitle: "Image model",
+    imageModelDescription:
+      "Chats on this model create and edit images with it unless another one is picked in the chat.",
+    imageModelDefault: "Default image model",
     usageCostTitle: "Usage cost",
     usageCostOpenRouter: "Chat usage records each image at the charge OpenRouter reports with it.",
     usageCostCustom:

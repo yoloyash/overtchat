@@ -44,6 +44,7 @@ function toPublic(row: ModelConfigRow): PublicModelConfig {
     hasProviderOptions:
       !!row.providerOptions && Object.keys(row.providerOptions).length > 0,
     toolCallingEnabled: row.toolCallingEnabled,
+    ...(row.imageModelId ? { imageModelId: row.imageModelId } : {}),
   };
 }
 

@@ -338,12 +338,17 @@ describe("several image models", () => {
     providerOptions: { size: "512x512" },
     pricing: { input: 1, output: 2, cacheRead: 0, cacheWrite: 0 },
   };
-  const tools = (modelId?: string, onUsage = vi.fn()) =>
+  const tools = (
+    modelId?: string,
+    onUsage = vi.fn(),
+    preferredModelId?: string,
+  ) =>
     createImageTools({
       userId: "alice",
       messages: attached,
       supportsImageInput: false,
       modelId,
+      preferredModelId,
       onUsage,
     });
   const calledModels = () =>
@@ -369,6 +374,21 @@ describe("several image models", () => {
       execution,
     );
     expect(calledModels()).toEqual(["flux", "gpt-image", "gpt-image"]);
+  });
+
+  it("creates with the chat model's image model until the chat picks another", async () => {
+    mocks.config.mockReturnValue([openai, local]);
+    const create = (picked?: string, preferred?: string) =>
+      tools(picked, undefined, preferred).generate_image.execute!(
+        { prompt: "A kite" },
+        execution,
+      );
+    await create(undefined, "local-images");
+    await create("openai-images", "local-images");
+    // A pick that is gone falls to the preference before the default.
+    await create("deleted-model", "local-images");
+    await create(undefined, "deleted-model");
+    expect(calledModels()).toEqual(["flux", "gpt-image", "flux", "gpt-image"]);
   });
 
   it("edits with the first model that can when the chosen one cannot", async () => {

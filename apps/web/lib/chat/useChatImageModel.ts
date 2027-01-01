@@ -30,6 +30,8 @@ export function clearChatImageModels(): void {
 export function useChatImageModel(
   chatId: string,
   capability: ImageCapability | undefined,
+  /** The image model the chat's model prefers, used until one is picked. */
+  preferredId?: string,
 ): {
   models: ImageModelOption[];
   model: ImageModelOption | undefined;
@@ -43,7 +45,7 @@ export function useChatImageModel(
   );
   const models = useMemo(() => imageModelOptions(capability), [capability]);
   const picked = picks[chatId];
-  const model = chosenImageModel(models, picked);
+  const model = chosenImageModel(models, picked, preferredId);
   const pick = useCallback(
     (modelId: string) => {
       const rest = Object.entries(picks).filter(([id]) => id !== chatId);

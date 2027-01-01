@@ -201,6 +201,10 @@ export const models: Translation["models"] = {
       "Désactivez cette option pour conserver ce modèle sans l’afficher dans les chats.",
     disableModelLabel: "Désactiver le modèle",
     enableModelLabel: "Activer le modèle",
+    imageModelTitle: "Modèle d’image",
+    imageModelDescription:
+      "Les chats sur ce modèle créent et modifient leurs images avec lui tant qu’aucun autre n’est choisi dans le chat.",
+    imageModelDefault: "Modèle d’image par défaut",
     usageCostTitle: "Coût d’utilisation",
     usageCostOpenRouter:
       "L’utilisation du chat enregistre chaque image au tarif indiqué par OpenRouter.",

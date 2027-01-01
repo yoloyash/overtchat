@@ -60,6 +60,8 @@ import {
 } from "../SettingsRows";
 import { RepeatablePairs, pairs, type Pair } from "../RepeatablePairs";
 
+const DEFAULT_IMAGE_MODEL = "__default-image-model__";
+
 export interface ModelEditorProps {
   /** When provided, editor loads the existing config from cache; otherwise a new one is being created. */
   modelId?: string;
@@ -104,6 +106,7 @@ export function ModelEditor({ modelId, duplicateOf }: ModelEditorProps) {
         toolCallingEnabled: existing.toolCallingEnabled !== false,
         enabled: existing.enabled,
         credentialScope: existing.credentialScope,
+        imageModelId: existing.imageModelId ?? null,
       };
     }
     return {
@@ -124,8 +127,24 @@ export function ModelEditor({ modelId, duplicateOf }: ModelEditorProps) {
       toolCallingEnabled: true,
       enabled: true,
       credentialScope: "shared",
+      imageModelId: null,
     };
   });
+
+  // A chat model can name the image model its chats create with. That is a
+  // choice only between several, or while one is already named.
+  const imageModelChoices = useMemo(
+    () =>
+      list.filter(
+        (model) =>
+          model.modelType === "image" &&
+          (model.enabled || model.id === draft.imageModelId),
+      ),
+    [list, draft.imageModelId],
+  );
+  const chosenImageModel = imageModelChoices.find(
+    (model) => model.id === draft.imageModelId,
+  );
 
   // The models this provider and endpoint already serve.
   const sameEndpointModels = useMemo(() => {
@@ -787,6 +806,49 @@ export function ModelEditor({ modelId, duplicateOf }: ModelEditorProps) {
               }
             />
           </SettingsRow>
+
+          {!isImage && (imageModelChoices.length > 1 || chosenImageModel) && (
+            <SettingsRow
+              title={t("models.editor.imageModelTitle")}
+              description={t("models.editor.imageModelDescription")}
+              htmlFor="p-image-model"
+              align="center"
+              controlAlign="end"
+            >
+              <Select
+                value={chosenImageModel?.id ?? DEFAULT_IMAGE_MODEL}
+                onValueChange={(value) => {
+                  if (!value) return;
+                  setDraft((d) => ({
+                    ...d,
+                    imageModelId: value === DEFAULT_IMAGE_MODEL ? null : value,
+                  }));
+                }}
+              >
+                <SelectTrigger id="p-image-model" className="w-full">
+                  <SelectValue>
+                    {chosenImageModel?.label ??
+                      t("models.editor.imageModelDefault")}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={DEFAULT_IMAGE_MODEL}>
+                    {t("models.editor.imageModelDefault")}
+                  </SelectItem>
+                  {imageModelChoices.map((model) => (
+                    <SelectItem key={model.id} value={model.id}>
+                      <span>{model.label}</span>
+                      {!model.enabled && (
+                        <span className="text-xs text-muted-foreground">
+                          {t("models.item.off")}
+                        </span>
+                      )}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </SettingsRow>
+          )}
         </SettingsSection>
 
         {isImage && (
