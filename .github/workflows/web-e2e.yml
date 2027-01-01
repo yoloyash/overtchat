@@ -3,21 +3,10 @@ name: Web E2E Smoke
 on:
   push:
     branches: [main, dev]
-  # The specs run the web app, the workspace packages and the connector. A pull
-  # request that changes only the paths below cannot change their result, so it
-  # skips them. Pushes to main and dev still run everything.
+  # No path filter here: the merge rule on main requires `e2e-required`, and a
+  # workflow that a filter keeps from starting never reports it. The `changes`
+  # job decides whether the specs run.
   pull_request:
-    paths-ignore:
-      - "**/*.md"
-      - docs/**
-      - apps/cli/**
-      - apps/desktop/**
-      - apps/mobile/**
-      - apps/site/**
-      - sandbox/**
-      - searxng/**
-      - speech/**
-      - voice/**
   workflow_dispatch:
 
 concurrency:
@@ -30,13 +19,46 @@ env:
   OPENUI_TELEMETRY_DISABLED: "1"
 
 jobs:
+  # The specs run the web app, the workspace packages and the connector. A pull
+  # request that changes only the paths in SKIP cannot change their result, so
+  # it skips them. Pushes to main and dev run everything, and so does a pull
+  # request whose files cannot be listed.
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      run: ${{ steps.detect.outputs.run }}
+    steps:
+      - id: detect
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+          SKIP: '\.md$|^docs/|^apps/(cli|desktop|mobile|site)/|^(sandbox|searxng|speech|voice)/'
+        run: |
+          run=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            # A renamed file counts under both its names.
+            if files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PULL_REQUEST/files" \
+              --jq '.[] | .filename, (.previous_filename // empty)'); then
+              if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -qvE "$SKIP"; then
+                run=false
+              fi
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
   # The specs run one at a time against one server and database, so the suite is
   # split by file over several machines, each with its own. Every spec file
   # resets the database it uses, so the files do not depend on their order.
   # Installing and building take about four minutes on each machine; more
-  # shards than this shorten the run by little.
+  # shards than this shorten the run by little. The job has no `name` of its
+  # own: one written with the matrix values shows unfilled when `changes` skips
+  # the job.
   e2e:
-    name: e2e (${{ matrix.shard }}/${{ strategy.job-total }})
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
@@ -99,3 +121,24 @@ jobs:
             apps/web/test-results/
           if-no-files-found: ignore
           retention-days: 30
+
+  # The one check from this workflow that the merge rule on main requires. It
+  # passes when every machine passed or `changes` skipped them, so the rule does
+  # not name the machines and survives a change in their number.
+  e2e-required:
+    if: always()
+    needs: [changes, e2e]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          for result in $RESULTS; do
+            case "$result" in
+              success | skipped) ;;
+              *) echo "::error::A job this check stands for ended as $result."; exit 1 ;;
+            esac
+          done
