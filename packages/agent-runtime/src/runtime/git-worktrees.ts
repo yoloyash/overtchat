@@ -9,6 +9,7 @@ import {
   executeOnHost,
   type HostTarget,
 } from "@overtchat/agent-runtime/runtime/process";
+import { AGENT_WORKSPACE_BASE_FILE } from "./git-base";
 import { AGENT_WORKSPACE_GIT_COMMON } from "./git-branches";
 
 // Worktrees OvertChat creates live under ~/.overtchat/worktrees on the
@@ -96,6 +97,11 @@ async function createWorktree(cwd, input) {
   }
   // --no-track keeps a remote base from becoming the new branch's upstream.
   await git(["worktree", "add", "--no-track", "-b", branch, worktreePath, baseRef], root);
+  // The worktree's changes are compared against the ref it started from.
+  try {
+    const gitDir = (await git(["rev-parse", "--absolute-git-dir"], worktreePath, { readOnly: true })).trim();
+    fs.writeFileSync(path.join(gitDir, ${JSON.stringify(AGENT_WORKSPACE_BASE_FILE)}), JSON.stringify({ baseRef }));
+  } catch {}
 
   // Open the same directory of the repository the source workspace had open.
   const relative = path.relative(fs.realpathSync(root), fs.realpathSync(cwd));

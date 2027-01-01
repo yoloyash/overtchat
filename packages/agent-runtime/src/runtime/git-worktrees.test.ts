@@ -87,6 +87,13 @@ describe("agent workspace Git worktrees", () => {
     const created = create(repository, { kind: "local", name: "main" }, "topic/one");
 
     const worktreePath = created.worktreePath as string;
+    // The worktree remembers the ref it started from, for later comparisons.
+    expect(
+      JSON.parse(readFileSync(
+        path.join(git(worktreePath, "rev-parse", "--absolute-git-dir"), "overtchat-worktree.json"),
+        "utf8",
+      )),
+    ).toEqual({ baseRef: "refs/heads/main" });
     expect(path.dirname(path.dirname(worktreePath))).toBe(
       path.join(home, ".overtchat", "worktrees"),
     );

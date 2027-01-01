@@ -407,6 +407,34 @@ describe("workspace-confined file service", () => {
     );
   });
 
+  it("asks the host for a comparison's diff and its list of changes", async () => {
+    const diff = { path: "src/index.ts", patch: "", truncated: false, binary: false };
+    const changes = {
+      compare: "committed", base: { ref: "refs/heads/main", name: "main" }, files: [],
+      total: { files: 0, additions: 0, deletions: 0 }, truncated: false,
+    };
+    mocks.executeOnHost
+      .mockResolvedValueOnce({ stdout: JSON.stringify(diff), stderr: "" })
+      .mockResolvedValueOnce({ stdout: JSON.stringify(diff), stderr: "" })
+      .mockResolvedValueOnce({ stdout: JSON.stringify(changes), stderr: "" })
+      .mockResolvedValueOnce({ stdout: JSON.stringify(changes), stderr: "" });
+    const target = { transport: "local" } as const;
+    const action = (call: number) => mocks.executeOnHost.mock.calls[call][1].args[2];
+
+    await workspaceFilesService.readFileDiff(target, "/srv/project", "src/index.ts", undefined, "all");
+    await workspaceFilesService.readFileDiff(target, "/srv/project", "src/index.ts", undefined, "uncommitted");
+    await expect(
+      workspaceFilesService.listChanges(target, "/srv/project", "committed"),
+    ).resolves.toEqual(changes);
+    // An answer for another comparison is not the one that was asked for.
+    await expect(
+      workspaceFilesService.listChanges(target, "/srv/project", "all"),
+    ).rejects.toThrow("The remote machine returned an invalid list of workspace changes.");
+
+    expect([action(0), action(1), action(2)]).toEqual(["diff:all", "diff", "changes:committed"]);
+    expect(mocks.executeOnHost.mock.calls[2][1].args.slice(3)).toEqual(["/srv/project", "."]);
+  });
+
   it("asks the host for images and diffs through the same boundary", async () => {
     const image = {
       kind: "image",

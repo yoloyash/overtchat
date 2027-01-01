@@ -923,6 +923,24 @@ changed file and a deleted file on a real SSH host and a Windows target, and
 open a changed file against a connector without `workspace-files-v2`: the pane
 must offer the file's contents instead.
 
+### Workspace comparison validation
+
+A workspace's changes can be compared against its base branch
+(`workspace-changes-v1`): Git status carries the base and its totals,
+`list_workspace_changes` lists the files, and a file diff takes `compare`.
+
+```sh
+npm run test -w packages/agent-runtime -- src/runtime/git-base.test.ts src/runtime/git.test.ts src/runtime/git-worktrees.test.ts
+npm run test -w packages/agent-bridge -- src/protocol.test.ts
+npm run test -w apps/connector -- src/daemon.test.ts
+```
+
+`git-base.test.ts` runs the real host scripts against temporary repositories:
+a branch ahead of a base that has moved on, a workspace below its repository's
+root, a repository with no remote, one with no commit, and each way the base is
+chosen. Before release, compare the totals against `git diff --shortstat
+$(git merge-base <base> HEAD)` in a real worktree on Linux, macOS and Windows.
+
 ### Windows SSH validation
 
 The Windows suite runs through a real SSH alias and creates isolated temporary
