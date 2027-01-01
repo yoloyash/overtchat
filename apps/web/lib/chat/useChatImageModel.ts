@@ -13,6 +13,15 @@ const STORAGE_KEY = "overtchat_chat_image_models";
 /** Picks are kept for this many chats, the ones picked in longest ago going first. */
 const MAX_REMEMBERED_CHATS = 200;
 
+/** Signing out leaves no record on the device of which chats picked what. */
+export function clearChatImageModels(): void {
+  try {
+    window.localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // Storage that cannot be reached holds nothing to clear.
+  }
+}
+
 /**
  * The image model a chat creates with. A pick is remembered for the chat on
  * this device and sent with each of its messages, so a later edit runs on the

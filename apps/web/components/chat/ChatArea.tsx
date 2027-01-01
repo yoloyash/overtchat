@@ -1331,6 +1331,9 @@ export function ChatArea({
                   modelLabel={selectedModel.label}
                   webSearchEnabled={searchAvailable}
                   reasoningLevel={reasoningLevel}
+                  imageModelId={
+                    imageAvailable ? chatImageModel.pickedId : undefined
+                  }
                   onMessages={mergeVoiceMessages}
                   onPersisted={handleVoicePersisted}
                 />

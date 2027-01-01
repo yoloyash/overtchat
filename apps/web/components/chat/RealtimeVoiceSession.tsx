@@ -41,6 +41,8 @@ interface Props {
   modelLabel: string;
   webSearchEnabled: boolean;
   reasoningLevel: ChatReasoningLevel;
+  /** The image model picked for this chat, so spoken turns create with it too. */
+  imageModelId?: string;
   onMessages: (messages: UIMessage[]) => void;
   onPersisted: () => void;
 }
@@ -75,6 +77,7 @@ export const RealtimeVoiceSession = forwardRef<
     modelLabel,
     webSearchEnabled,
     reasoningLevel,
+    imageModelId,
     onMessages,
     onPersisted,
   },
@@ -178,7 +181,8 @@ export const RealtimeVoiceSession = forwardRef<
         const response = await fetch(apiUrl("/api/voice/session"), {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ chatId, projectId, modelConfigId, webSearchEnabled, reasoningLevel,
-            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+            ...(imageModelId ? { imageModelId } : {}) }),
         });
         const body = await response.json();
         if (!response.ok || !body.token) throw apiError(response.status, body, i18n.t("chat.voice.startRequestFailed"));
@@ -267,7 +271,7 @@ export const RealtimeVoiceSession = forwardRef<
         await release();
       }).catch(() => {});
     };
-  }, [chatId, modelConfigId, projectId, webSearchEnabled, reasoningLevel]);
+  }, [chatId, modelConfigId, projectId, webSearchEnabled, reasoningLevel, imageModelId]);
 
   const connected = status !== "connecting" && status !== "closed" && !error;
   const label = t(VOICE_STATUS_KEYS[status] ?? "chat.voice.status.listening");

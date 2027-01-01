@@ -279,7 +279,9 @@ describe("image model selection", () => {
       ...input,
       model: "gpt-image-1.5",
     });
-    // With none marked, the default is the first enabled one in list order.
+    // The first one enabled is the default; a later one leaves it alone.
+    expect(first.imageDefault).toBe(true);
+    expect(second.imageDefault).toBe(false);
     expect(imageIds()).toEqual([first.id, second.id]);
     await modelConfigDb.updateModelConfig(first.id, input);
     expect(imageIds()).toEqual([first.id, second.id]);
@@ -287,6 +289,24 @@ describe("image model selection", () => {
       true,
     );
     expect(modelConfigDb.getTaskModelConfig()?.id).toBe("chat-model");
+  });
+
+  it("keeps the default where it is when the list is reordered, and marks the first one switched on", async () => {
+    const off = await modelConfigDb.createModelConfig({
+      ...input,
+      enabled: false,
+    });
+    expect(off.imageDefault).toBe(false);
+    const first = await modelConfigDb.createModelConfig({
+      ...input,
+      model: "gpt-image-1.5",
+    });
+    expect(first.imageDefault).toBe(true);
+    const on = await modelConfigDb.updateModelConfig(off.id, input);
+    expect(on?.imageDefault).toBe(false);
+    // The one switched on later sits first in the list, and is still not
+    // the default.
+    expect(imageIds()).toEqual([first.id, off.id]);
   });
 
   it("puts the marked default first and falls back to list order while it is off", async () => {

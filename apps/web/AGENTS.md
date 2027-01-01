@@ -164,9 +164,10 @@ leaves routers out unless asked with `routers=1`; keep both, since the mobile
 app has no API-level gate.
 
 Several image models can be enabled at once. `listImageModelConfigs()` in
-`lib/db/modelConfigs.ts` returns them with the default first: the one an
-administrator marked (`image_default`) while it is enabled, else the first in
-list order. A chat request may name one as `imageModelId`;
+`lib/db/modelConfigs.ts` returns them with the default first: the marked one
+(`image_default`) while it is enabled, else the first in list order. The first
+image model enabled is marked, and an administrator can mark another. A chat
+request and a voice session may name one as `imageModelId`;
 `createImageTools()` uses the default when it names none or one that is no
 longer offered, and sends an edit to the first model that can edit when the
 chosen one cannot. `/api/capabilities` lists them as `images.models`, and the

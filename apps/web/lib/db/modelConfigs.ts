@@ -174,23 +174,48 @@ export function setTaskModelConfig(id: string | null): SetTaskModelResult {
   });
 }
 
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * An enabled image model saved while none is marked becomes the default, so
+ * the default stays put when the list is reordered or another one is enabled.
+ */
+function markFirstImageDefault(tx: Tx, row: ModelConfigRow): ModelConfigRow {
+  if (row.modelType !== "image" || !row.enabled) return row;
+  const marked = tx
+    .select({ id: modelConfigs.id })
+    .from(modelConfigs)
+    .where(eq(modelConfigs.imageDefault, true))
+    .get();
+  if (marked) return row;
+  return tx
+    .update(modelConfigs)
+    .set({ imageDefault: true })
+    .where(eq(modelConfigs.id, row.id))
+    .returning()
+    .get();
+}
+
 export async function createModelConfig(
   input: ModelConfigInput,
 ): Promise<ModelConfigRow> {
   return db.transaction((tx) =>
-    tx
-      .insert(modelConfigs)
-      .values({
-        id: crypto.randomUUID(),
-        ...input,
-        sortOrder:
-          (tx
-            .select({ last: max(modelConfigs.sortOrder) })
-            .from(modelConfigs)
-            .get()?.last ?? -1) + 1,
-      })
-      .returning()
-      .get(),
+    markFirstImageDefault(
+      tx,
+      tx
+        .insert(modelConfigs)
+        .values({
+          id: crypto.randomUUID(),
+          ...input,
+          sortOrder:
+            (tx
+              .select({ last: max(modelConfigs.sortOrder) })
+              .from(modelConfigs)
+              .get()?.last ?? -1) + 1,
+        })
+        .returning()
+        .get(),
+    ),
   );
 }
 
@@ -232,21 +257,20 @@ export async function updateModelConfig(
     // A router sends turns to chat models, so one that becomes an image model
     // leaves its routers as a deleted model would.
     if (input.modelType === "image") removeModelFromRouters(tx, id);
-    return (
-      tx
-        .update(modelConfigs)
-        .set({
-          ...input,
-          ...(input.modelType === "image" || input.credentialScope === "user"
-            ? { taskModel: false }
-            : {}),
-          ...(input.modelType === "image" ? {} : { imageDefault: false }),
-          updatedAt: new Date(),
-        })
-        .where(eq(modelConfigs.id, id))
-        .returning()
-        .get() ?? null
-    );
+    const updated = tx
+      .update(modelConfigs)
+      .set({
+        ...input,
+        ...(input.modelType === "image" || input.credentialScope === "user"
+          ? { taskModel: false }
+          : {}),
+        ...(input.modelType === "image" ? {} : { imageDefault: false }),
+        updatedAt: new Date(),
+      })
+      .where(eq(modelConfigs.id, id))
+      .returning()
+      .get();
+    return updated ? markFirstImageDefault(tx, updated) : null;
   });
 }
 
