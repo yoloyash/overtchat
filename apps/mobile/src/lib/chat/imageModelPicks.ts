@@ -48,6 +48,17 @@ export function useChatImageModelPick(chatId: string): string | undefined {
   return useSyncExternalStore(subscribe, pick, pick);
 }
 
+/** Signing out leaves no record on the device of which chats picked what. */
+export function clearChatImageModelPicks() {
+  picks = {};
+  try {
+    if (file.exists) file.delete();
+  } catch {
+    // The picks are gone from memory, and the next one saved replaces the file.
+  }
+  listeners.forEach((listener) => listener());
+}
+
 export function setChatImageModelPick(chatId: string, modelId: string) {
   const rest = Object.entries(read()).filter(([id]) => id !== chatId);
   picks = Object.fromEntries(

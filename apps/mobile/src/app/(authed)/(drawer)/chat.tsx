@@ -1224,6 +1224,7 @@ function ChatSurface({
       webSearchEnabled: searchAvailable,
       reasoningLevel,
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      imageModelId: imageAvailable ? pickedImageModelId : undefined,
     });
   });
 

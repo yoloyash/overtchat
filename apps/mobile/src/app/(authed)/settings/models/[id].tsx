@@ -99,7 +99,9 @@ function Editor({
   // is enabled, or the one it already names.
   const imageModels = models.filter(
     (m) =>
-      m.modelType === "image" && (m.enabled || m.id === model?.imageModelId),
+      m.modelType === "image" &&
+      m.id !== model?.id &&
+      (m.enabled || m.id === model?.imageModelId),
   );
   const locale = useFormatLocale();
   const [draft, setDraft] = useState(() => modelDraft(model));
@@ -157,7 +159,7 @@ function Editor({
           onChange={(enabled) => patch({ enabled })}
         />
         {draft.modelType === "chat" &&
-          (imageModels.length > 1 || !!draft.imageModelId) && (
+          (imageModels.length > 1 || !!model?.imageModelId) && (
             <Choice
               disabled={busy}
               title={t("models.editor.imageModelTitle")}

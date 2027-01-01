@@ -52,6 +52,7 @@ import { I18nProvider } from "@/components/I18nProvider";
 import { getAuthClient } from "@/lib/auth/client";
 import { LAUNCH_SESSION_WAIT_MS, sessionKnown } from "@/lib/auth/launch";
 import { clearCachedImages } from "@/lib/imageCache";
+import { clearChatImageModelPicks } from "@/lib/chat/imageModelPicks";
 import { retryFailedQuery } from "@/lib/queries/chatMessages";
 import { attachDeviceCache } from "@/lib/queries/deviceCache";
 import { clearDeviceCache, trimDeviceCache } from "@/lib/queries/deviceCacheStore";
@@ -202,6 +203,7 @@ function SessionRoutes({
     if (wasSignedIn.current && !signedIn) {
       void clearDeviceCache();
       clearCachedImages();
+      clearChatImageModelPicks();
     }
     wasSignedIn.current = signedIn;
   }, [signedIn]);
