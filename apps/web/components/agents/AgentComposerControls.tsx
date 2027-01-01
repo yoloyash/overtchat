@@ -342,7 +342,7 @@ function ModelEffortControl(props: AgentComposerControlsProps) {
           <Menu.Popup
             aria-label={t("agents.composer.modelAndEffort")}
             className={cn(
-              "z-50 max-h-[min(28rem,calc(100vh-2rem))] max-w-[calc(100vw-1rem)] overflow-y-auto rounded-lg border bg-popover p-1 text-sm text-popover-foreground shadow-md outline-none",
+              "z-50 max-h-[min(28rem,var(--available-height))] max-w-[calc(100vw-1rem)] overflow-y-auto rounded-lg border bg-popover p-1 text-sm text-popover-foreground shadow-md outline-none",
               panel === "model" ? "w-80" : panel === "effort" ? "w-56" : "w-72",
               motionClasses.popup,
             )}
