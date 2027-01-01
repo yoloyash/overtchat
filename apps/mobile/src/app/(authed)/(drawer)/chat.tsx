@@ -82,7 +82,12 @@ import { useCapabilities } from "@/lib/queries/capabilities";
 import { useSettingsQuery } from "@/lib/queries/settings";
 import type { AvailableMcpServer } from "@overtchat/shared/admin-settings";
 import { useChatUsageSummary } from "@/lib/chat/useChatUsageSummary";
-import { imageOptionsFromMetadata, type ImageGenerationOptions } from "@overtchat/shared";
+import {
+  chosenImageModel,
+  imageModelOptions,
+  imageOptionsFromMetadata,
+  type ImageGenerationOptions,
+} from "@overtchat/shared";
 import { useAttachments, type PickedFile } from "@/lib/chat/useAttachments";
 import { useChatSession } from "@/lib/chat/session";
 import { heldSharedContent, releaseSharedContent } from "@/lib/chat/sharedContent";
@@ -111,6 +116,10 @@ import {
   setReasoningLevel,
   useReasoningLevels,
 } from "@/lib/reasoningPreferences";
+import {
+  setChatImageModelPick,
+  useChatImageModelPick,
+} from "@/lib/chat/imageModelPicks";
 import { useOpenUIEnabled, useWebSearchEnabled } from "@/lib/toolPreferences";
 import { recordReply, useStoreReviewPrompt } from "@/lib/storeReview";
 import { useSpeech } from "@/lib/useSpeech";
@@ -584,6 +593,19 @@ function ChatSurface({
       ? reasoningLabel(reasoningLevel, t)
       : undefined;
   const imageAvailable = Boolean(imageCapability?.available && modelSupportsToolCalling(selectedModel));
+  // The chat creates with the image model picked for it here, else the one
+  // its chat model names, else the default.
+  const imageModels = imageModelOptions(imageCapability);
+  const imageModelPick = useChatImageModelPick(chatId);
+  const imageModel = chosenImageModel(
+    imageModels,
+    imageModelPick,
+    selectedModel?.imageModelId,
+  );
+  const pickedImageModelId =
+    imageModelPick && imageModel?.id === imageModelPick
+      ? imageModelPick
+      : undefined;
   const searchAvailable =
     webSearchEnabled && modelSupportsToolCalling(selectedModel);
   const searchUnavailableReason = !webSearchEnabled
@@ -867,6 +889,11 @@ function ChatSurface({
       // Sent once the user has chosen for this chat, which then keeps it.
       ...(mcpChoice ? { mcpServerIds: mcpChoice } : {}),
       ...(imageAvailable && imageRequest ? { imageGeneration: imageRequest } : {}),
+      // Sent once a model was picked for this chat, whether or not this
+      // message asks for an image: the model may still create or edit one.
+      ...(imageAvailable && pickedImageModelId
+        ? { imageModelId: pickedImageModelId }
+        : {}),
       // Older self-hosted servers only understand the persisted-toggle name.
       // New servers give `forceSearch` precedence and discard this alias.
       searchEnabled: requested,
@@ -1197,6 +1224,7 @@ function ChatSurface({
       webSearchEnabled: searchAvailable,
       reasoningLevel,
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      imageModelId: imageAvailable ? pickedImageModelId : undefined,
     });
   });
 
@@ -1282,7 +1310,7 @@ function ChatSurface({
             hasAgentSetups && chatPersisted ? handOffMessage : undefined
           }
           onImageReference={
-            !voice.busy && imageAvailable && imageCapability?.supportsEditing !== false
+            !voice.busy && imageAvailable && imageModels.some((model) => model.supportsEditing)
               ? referenceImage
               : undefined
           }
@@ -1340,9 +1368,9 @@ function ChatSurface({
             modelLoading={modelLoading}
             streaming={streaming}
             imageOptions={imageAvailable ? imageOptions : undefined}
-            imageModel={imageCapability?.model}
-            imageSupportsQuality={imageCapability?.supportsQuality}
-            imageConfiguredSize={imageCapability?.configuredSize}
+            imageModels={imageModels}
+            imageModel={imageModel}
+            onImageModel={(modelId) => setChatImageModelPick(chatId, modelId)}
             onImageOptions={setImageOptions}
             searchAvailable={searchAvailable && !voice.busy}
             searchRequested={searchAvailable && !voice.busy && searchRequested}

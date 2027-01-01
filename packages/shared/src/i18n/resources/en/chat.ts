@@ -875,6 +875,7 @@ export const chat = {
       saveFailed: "Could not save image",
       sizeOption: "Image size: {{size}}",
       qualityOption: "Image quality: {{quality}}",
+      modelOption: "Image model: {{model}}",
     },
     memory: {
       manageMemories: "Manage memories",

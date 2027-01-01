@@ -860,6 +860,7 @@ export const chat: Translation["chat"] = {
       saveFailed: "画像を保存できませんでした",
       sizeOption: "画像サイズ: {{size}}",
       qualityOption: "画質: {{quality}}",
+      modelOption: "画像モデル: {{model}}",
     },
     memory: {
       manageMemories: "メモリを管理",

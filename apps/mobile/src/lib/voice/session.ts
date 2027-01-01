@@ -20,6 +20,8 @@ export type VoiceOptions = {
   webSearchEnabled: boolean;
   reasoningLevel: ChatReasoningLevel;
   timeZone: string;
+  /** The image model picked for the chat, so spoken turns create with it too. */
+  imageModelId?: string;
 };
 type Client = Pick<OvertChatVoiceClient, "connect" | "close" | "setMuted" | "sendMessage" | "setActiveTurn" | "interrupt">;
 export type VoiceDependencies = {

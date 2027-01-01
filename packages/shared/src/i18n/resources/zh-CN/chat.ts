@@ -848,6 +848,7 @@ export const chat: Translation["chat"] = {
       saveFailed: "无法保存图片",
       sizeOption: "图片尺寸：{{size}}",
       qualityOption: "图片画质：{{quality}}",
+      modelOption: "图像模型：{{model}}",
     },
     memory: {
       manageMemories: "管理记忆",

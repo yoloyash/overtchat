@@ -531,8 +531,6 @@ export const models: Translation["models"] = {
     editor: {
       notFound: "Ce modèle n’existe plus.",
       availabilityTitle: "Disponibilité",
-      imageAvailabilityDescription:
-        "Activer ce modèle d’image désactive l’autre modèle d’image.",
       connectionDescription:
         "Les modèles configurés sont partagés par tout le monde sur ce serveur.",
       endpointHint: "Adresse joignable depuis votre serveur OvertChat.",

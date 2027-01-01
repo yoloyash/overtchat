@@ -929,6 +929,7 @@ export const chat = {
       saveFailed: "Bild konnte nicht gespeichert werden",
       sizeOption: "Bildgröße: {{size}}",
       qualityOption: "Bildqualität: {{quality}}",
+      modelOption: "Bildmodell: {{model}}",
     },
     memory: {
       manageMemories: "Erinnerungen verwalten",

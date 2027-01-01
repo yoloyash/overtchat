@@ -462,7 +462,6 @@ export const models = {
     editor: {
       notFound: "Model no longer exists.",
       availabilityTitle: "Availability",
-      imageAvailabilityDescription: "Enabling this image model disables the other image model.",
       connectionDescription: "Configured models are shared by everyone on this server.",
       endpointHint: "Address reachable from your OvertChat server.",
       discoverModels: "Discover models",
