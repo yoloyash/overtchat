@@ -535,6 +535,10 @@ function WorkspaceNode({
               <span className="min-w-0 flex-1 truncate leading-5">
                 {group.name}
               </span>
+              <WorkspaceChangeCount
+                status={gitStatus}
+                workspaceId={representativeWorkspace.id}
+              />
               {/* A closed workspace shows the most urgent state among its sessions. */}
               {!open && urgentState !== "idle" && (
                 <span
@@ -715,7 +719,7 @@ function WorkspaceGitMeta({
   status: AgentWorkspaceGitStatus | undefined;
   workspaceId: string;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   if (!status?.isGit) return null;
   // Against the base branch where the connector reports one, so the count
   // survives a commit.
@@ -738,31 +742,49 @@ function WorkspaceGitMeta({
       className="flex min-w-0 flex-1 items-center gap-1"
       title={detail}
     >
-      <span className="flex min-w-0 flex-1 items-center gap-1">
-        <GitBranch aria-hidden="true" className="size-3 shrink-0" />
-        <span className="truncate">{status.branch ?? t("sidebar.agents.git.detachedHead")}</span>
+      <GitBranch aria-hidden="true" className="size-3 shrink-0" />
+      <span className="truncate">{status.branch ?? t("sidebar.agents.git.detachedHead")}</span>
+    </span>
+  );
+}
+
+/**
+ * How much the workspace has changed, at the end of its name's line: its
+ * added and removed lines, or its count of files when some lines are unknown.
+ */
+function WorkspaceChangeCount({
+  status,
+  workspaceId,
+}: {
+  status: AgentWorkspaceGitStatus | undefined;
+  workspaceId: string;
+}) {
+  const { t, i18n } = useTranslation();
+  if (!status?.isGit) return null;
+  const totals = agentWorkspaceChangeTotals(status);
+  if (totals.changedFiles === 0) return null;
+  const label = t("sidebar.agents.git.changedFiles", { count: totals.changedFiles });
+  return totals.lineStatsComplete ? (
+    <span
+      data-testid={`sidebar-workspace-changes-${workspaceId}`}
+      className="flex shrink-0 items-center gap-1 text-xs tabular-nums"
+      aria-label={label}
+    >
+      <span className="text-emerald-700 dark:text-emerald-300">
+        +{formatAgentWorkspaceLineCount(totals.additions, i18n.language)}
       </span>
-      {changed && totals.lineStatsComplete ? (
-        <span
-          className="flex shrink-0 items-center gap-1 tabular-nums"
-          aria-label={t("sidebar.agents.git.changedFiles", { count: totals.changedFiles })}
-        >
-          <span className="text-emerald-700 dark:text-emerald-300">
-            +{formatAgentWorkspaceLineCount(totals.additions, i18n.language)}
-          </span>
-          <span className="text-red-700 dark:text-red-300">
-            -{formatAgentWorkspaceLineCount(totals.deletions, i18n.language)}
-          </span>
-        </span>
-      ) : changed ? (
-        <span
-          className="flex shrink-0 items-center gap-0.5 tabular-nums text-amber-500"
-          aria-label={t("sidebar.agents.git.changedFiles", { count: totals.changedFiles })}
-        >
-          <FileDiff aria-hidden="true" className="size-3" />
-          {totals.changedFiles}
-        </span>
-      ) : null}
+      <span className="text-red-700 dark:text-red-300">
+        -{formatAgentWorkspaceLineCount(totals.deletions, i18n.language)}
+      </span>
+    </span>
+  ) : (
+    <span
+      data-testid={`sidebar-workspace-changes-${workspaceId}`}
+      className="flex shrink-0 items-center gap-0.5 text-xs tabular-nums text-amber-500"
+      aria-label={label}
+    >
+      <FileDiff aria-hidden="true" className="size-3" />
+      {totals.changedFiles}
     </span>
   );
 }

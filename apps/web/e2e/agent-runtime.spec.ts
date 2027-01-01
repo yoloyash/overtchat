@@ -4347,8 +4347,9 @@ test("compares a workspace with its base branch in the changes list, header and 
   const sidebarGitStatus = page.locator(
     '[data-testid="sidebar-workspace-git-status-workspace"]:visible',
   );
-  await expect(sidebarGitStatus).toContainText("+1.2k");
-  await expect(sidebarGitStatus).toContainText("-4");
+  await expect(
+    page.locator('[data-testid="sidebar-workspace-changes-workspace"]:visible'),
+  ).toHaveText("+1.2k-4");
   await expect(sidebarGitStatus).toHaveAttribute(
     "title",
     "feature/compare · 2 changed files · +1247 −4",
