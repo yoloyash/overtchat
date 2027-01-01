@@ -82,8 +82,10 @@ export class ConnectorStateJournal {
   eventBatch(): HostConnectorEvent[] {
     this.assertOpen();
     // Select only small size/sequence rows first. Never materialize LIMIT 256
-    // large payloads before applying the byte limit.
-    const sizes = this.db.prepare("SELECT sequence, bytes FROM events ORDER BY sequence LIMIT ?").all(HOST_CONNECTOR_EVENT_BATCH_LIMIT);
+    // large payloads before applying the byte limit. The stored bytes column
+    // has the same value, but it sits after payload_json, so reading it walks
+    // every payload in the backlog. octet_length needs only the row header.
+    const sizes = this.db.prepare("SELECT sequence, octet_length(payload_json) + 64 AS bytes FROM events ORDER BY sequence LIMIT ?").all(HOST_CONNECTOR_EVENT_BATCH_LIMIT);
     let bytes = 4096;
     let last: number | undefined;
     for (const row of sizes) {
