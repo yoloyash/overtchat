@@ -2,7 +2,7 @@
   "expo": {
     "name": "OvertChat",
     "slug": "overtchat",
-    "version": "1.33.0",
+    "version": "1.34.0",
     "orientation": "portrait",
     "scheme": "overtchat",
     "userInterfaceStyle": "automatic",
@@ -10,7 +10,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.overtchat.mobile",
-      "buildNumber": "45",
+      "buildNumber": "46",
       "config": {
         "usesNonExemptEncryption": false
       },
@@ -20,7 +20,7 @@
     },
     "android": {
       "package": "com.overtchat.mobile",
-      "versionCode": 45,
+      "versionCode": 46,
       "predictiveBackGestureEnabled": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",

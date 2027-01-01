@@ -47,7 +47,7 @@ import {
 /** Increment only for a breaking web-to-connector wire contract change. */
 export const HOST_CONNECTOR_PROTOCOL_VERSION = 6;
 /** Published connector artifact version; independent of wire compatibility. */
-export const HOST_CONNECTOR_RELEASE_VERSION = "0.26.1";
+export const HOST_CONNECTOR_RELEASE_VERSION = "0.27.0";
 /**
  * The name stored for the computer of the connector setup installs. Clients
  * show their own words for it in its place.
