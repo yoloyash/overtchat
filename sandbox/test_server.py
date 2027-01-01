@@ -11,6 +11,7 @@ import base64
 import io
 import json
 import os
+import socket
 import sys
 import threading
 import time
@@ -272,6 +273,18 @@ class SandboxTests(unittest.TestCase):
         self.assertEqual(result["signal"], "SIGKILL")
         self.assertLess(time.monotonic() - started, 10)
 
+    def test_stops_a_run_nobody_is_waiting_for(self):
+        started = time.monotonic()
+        with self.assertRaises(server.Abandoned):
+            server.run(
+                {"code": "while True: pass", "timeout_seconds": 60},
+                lambda: time.monotonic() - started > 1,
+            )
+        self.assertLess(time.monotonic() - started, 10)
+        self.assertEqual(server.processes_of(server.FIRST_UID), [])
+        self.assertEqual(os.listdir(server.RUNS_DIR), [])
+        self.assertEqual(run("print('next')")["stdout"], "next\n")
+
     def test_limits_memory(self):
         result = run("x = bytearray(8 * 1024 ** 3)")
         self.assertEqual(result["exit_code"], 1)
@@ -378,6 +391,36 @@ class HttpTests(unittest.TestCase):
         self.assertEqual((status, body["stdout"]), (200, "42\n"))
         self.assertEqual(self.request("/run", {"code": ""})[0], 400)
         self.assertEqual(self.request("/missing", {"code": "1"})[0], 404)
+
+    def test_stops_a_run_when_the_caller_disconnects(self):
+        def running():
+            return [
+                pid
+                for uid in range(server.FIRST_UID, server.FIRST_UID + server.MAX_RUNS)
+                for pid in server.processes_of(uid)
+            ]
+
+        def wait_for(condition):
+            deadline = time.monotonic() + 10
+            while not condition() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            return condition()
+
+        # A caller that stays connected gets its result, however long it waits.
+        status, body = self.request("/run", {"code": "import time; time.sleep(1); print('done')"})
+        self.assertEqual((status, body["stdout"]), (200, "done\n"))
+
+        body = json.dumps({"code": "while True: pass", "timeout_seconds": 60}).encode()
+        caller = socket.create_connection(("127.0.0.1", self.port))
+        caller.sendall(
+            b"POST /run HTTP/1.1\r\nHost: sandbox\r\nAuthorization: Bearer test-token\r\n"
+            b"Content-Type: application/json\r\nContent-Length: %d\r\n\r\n" % len(body)
+            + body
+        )
+        self.assertTrue(wait_for(running), "the run never started")
+        caller.close()
+        self.assertTrue(wait_for(lambda: not running()), "the run outlived its caller")
+        self.assertTrue(wait_for(lambda: os.listdir(server.RUNS_DIR) == []))
 
 
 if __name__ == "__main__":
