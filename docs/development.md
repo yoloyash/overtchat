@@ -363,6 +363,9 @@ or splitting a job does not change it.
 - The desktop, connector, CLI, site and mobile-dependency workflows run only
   for the paths they name and are not part of the rule. Read their results
   before merging a change that touches those paths.
+- Nobody can merge past the rule, and a direct push to `main` is refused for
+  the same reason. If CI itself is broken, an administrator switches the rule
+  off under the repository's Settings, Rules, and back on afterwards.
 
 ### Opt-in integration and live tests
 
