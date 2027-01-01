@@ -4845,8 +4845,8 @@
       "temperature": false
     },
     "eu.mistral.pixtral-large-2502-v1:0": {
-      "context": 128000,
-      "output": 8192,
+      "context": 131072,
+      "output": 131072,
       "cost": {
         "input": 2,
         "output": 6
@@ -6037,7 +6037,7 @@
       "attachment": true,
       "tool_call": true,
       "reasoning": true,
-      "structured_output": false,
+      "structured_output": true,
       "temperature": true
     },
     "in.anthropic.claude-haiku-5-5": {
@@ -6095,7 +6095,7 @@
       "attachment": true,
       "tool_call": true,
       "reasoning": true,
-      "structured_output": false,
+      "structured_output": true,
       "temperature": false
     },
     "in.anthropic.claude-sonnet-5": {
@@ -6118,7 +6118,7 @@
       "attachment": true,
       "tool_call": true,
       "reasoning": true,
-      "structured_output": false,
+      "structured_output": true,
       "temperature": false
     },
     "in.anthropic.claude-sonnet-5-6": {
@@ -6764,8 +6764,8 @@
       "temperature": true
     },
     "mistral.pixtral-large-2502-v1:0": {
-      "context": 128000,
-      "output": 8192,
+      "context": 131072,
+      "output": 131072,
       "cost": {
         "input": 2,
         "output": 6
@@ -8384,8 +8384,8 @@
       "temperature": true
     },
     "us.mistral.pixtral-large-2502-v1:0": {
-      "context": 128000,
-      "output": 8192,
+      "context": 131072,
+      "output": 131072,
       "cost": {
         "input": 2,
         "output": 6

@@ -17,7 +17,12 @@ import type {
   HostTarget,
   ProcessSpawner,
 } from "@overtchat/agent-runtime";
-import { buildSshRemoteCommand, shellQuote, sshCommandArgs } from "./ssh.js";
+import {
+  buildLaunchScript,
+  buildSshRemoteCommand,
+  shellQuote,
+  sshCommandArgs,
+} from "./ssh.js";
 import {
   windowsProcessTable,
   stopWindowsProcesses,
@@ -287,14 +292,18 @@ export class ManagedProcesses {
     const identity = `overtchat-managed-${id}`;
     // Do not let the helper start until its PID and start time are on disk.
     // EOF before the acknowledgement exits the gate without launching it.
-    const gate = `printf '${marker}%s\\n' "$$" >&2; IFS= read -r ticket || exit 1; [ "$ticket" = '${id}' ] || exit 1; ${buildSshRemoteCommand(launch, identity)}`;
+    // A local gate already runs with the environment of the launch's shell
+    // mode, so it becomes the helper directly. Over SSH the helper still
+    // starts through the remote login shell.
+    const local = target.transport === "local";
+    const gate = `printf '${marker}%s\\n' "$$" >&2; IFS= read -r ticket || exit 1; [ "$ticket" = '${id}' ] || exit 1; ${local ? buildLaunchScript(launch) : buildSshRemoteCommand(launch, identity)}`;
     const windows = await this.windows?.isWindows(target);
     const child = windows
       ? await this.windows!.spawnGate(target, launch, id)
       : spawn(target, {
           command: "/bin/sh",
           args: ["-c", gate, identity],
-          shellMode: "login",
+          shellMode: local ? launch.shellMode : "login",
         });
     // A failed SSH session can close stdin between inspection and the gate
     // acknowledgement. The write callback below reports that startup failure.

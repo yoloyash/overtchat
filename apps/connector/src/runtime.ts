@@ -7,9 +7,10 @@ import type {
   AgentTcpTunnel,
   HostTarget,
 } from "@overtchat/agent-runtime";
-import { buildSshRemoteCommand, sshSpawnArgs, sshTunnelArgs } from "./ssh.js";
+import { buildLaunchScript, sshSpawnArgs, sshTunnelArgs } from "./ssh.js";
 import { ManagedProcesses } from "./managed-processes.js";
 import { HostEnvironments } from "./host-environment.js";
+import { LoginShellEnvironments } from "./login-shell-env.js";
 import { deferredProcess } from "./deferred-process.js";
 import {
   windowsHelperCommand,
@@ -117,8 +118,11 @@ export class ConnectorProcessHost {
   private readonly managed: ManagedProcesses;
   private readonly environments = new HostEnvironments();
   inspectEnvironment = this.environments.inspect;
-  refreshEnvironment = (target: HostTarget): void =>
+  private readonly loginEnvironments = new LoginShellEnvironments();
+  refreshEnvironment = (target: HostTarget): void => {
     this.environments.invalidate(target);
+    if (target.transport === "local") this.loginEnvironments.invalidate();
+  };
   private stopped = false;
   private stopPromise?: Promise<void>;
 
@@ -162,8 +166,14 @@ export class ConnectorProcessHost {
   ): Promise<AgentProcess> => {
     if (this.stopped)
       return Promise.reject(new Error("The process host is stopped."));
-    const start = this.managed
-      .spawn(target, launch, this.spawn)
+    // Read first: the managed startup deadline covers the gate, not the
+    // user's startup files.
+    const environment =
+      target.transport === "local" && process.platform !== "win32"
+        ? this.loginEnvironments.read(launch.shellMode)
+        : Promise.resolve();
+    const start = environment
+      .then(() => this.managed.spawn(target, launch, this.spawn))
       .then(async (child) => {
         if (this.stopped) {
           await child.terminate?.();
@@ -205,17 +215,24 @@ export class ConnectorProcessHost {
     launch: AgentProcessHostLaunch,
   ): AgentProcess => {
     if (this.stopped) throw new Error("The process host is stopped.");
-    if (target.transport === "local" && process.platform !== "win32")
-      return this.spawnChild(target, launch);
+    const local = target.transport === "local" && process.platform !== "win32";
     return deferredProcess((signal) => {
-      const start = this.inspectEnvironment(target, signal).then(
-        (environment) => {
-          signal.throwIfAborted();
-          if (this.stopped) throw new Error("The process host is stopped.");
-          return environment.platform === "win32"
-            ? this.managed.spawn(target, launch, this.spawn)
-            : this.spawnChild(target, launch);
-        },
+      const start = (
+        local
+          ? // The user's shell is only asked for its environment. sh starts
+            // the command, so a shell that is not a POSIX one works too.
+            this.loginEnvironments.read(launch.shellMode).then((env) => {
+              signal.throwIfAborted();
+              if (this.stopped) throw new Error("The process host is stopped.");
+              return this.spawnChild(target, launch, undefined, env);
+            })
+          : this.inspectEnvironment(target, signal).then((environment) => {
+              signal.throwIfAborted();
+              if (this.stopped) throw new Error("The process host is stopped.");
+              return environment.platform === "win32"
+                ? this.managed.spawn(target, launch, this.spawn)
+                : this.spawnChild(target, launch);
+            })
       );
       this.starts.add(start);
       void start.then(
@@ -230,6 +247,7 @@ export class ConnectorProcessHost {
     target: HostTarget,
     launch: AgentProcessHostLaunch,
     windows?: { command: string; input: string; gate: string },
+    loginEnvironment?: NodeJS.ProcessEnv,
   ): AgentProcess {
     if (this.stopped) throw new Error("The process host is stopped.");
     const connectorTarget = targetForSpawn(target);
@@ -239,9 +257,9 @@ export class ConnectorProcessHost {
             windows ? "cmd.exe" : "/bin/sh",
             windows
               ? ["/d", "/s", "/c", windows.command]
-              : ["-c", buildSshRemoteCommand(launch)],
+              : ["-c", buildLaunchScript(launch)],
             {
-              env: process.env,
+              env: loginEnvironment ?? process.env,
               windowsHide: true,
               detached: process.platform !== "win32",
               stdio: ["pipe", "pipe", "pipe"],
@@ -335,6 +353,7 @@ export class ConnectorProcessHost {
   stop(): Promise<void> {
     if (this.stopPromise) return this.stopPromise;
     this.stopped = true;
+    this.loginEnvironments.stop();
     this.stopPromise = (async () => {
       await Promise.allSettled([...this.starts]);
       await this.managed.stop();

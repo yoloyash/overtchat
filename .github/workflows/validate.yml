@@ -170,3 +170,24 @@ jobs:
           docker run --rm --entrypoint python
           -v "$GITHUB_WORKSPACE/voice:/tests:ro" -w /tests
           overtchat-voice-test -B -m unittest discover -s /tests -p 'test_*.py'
+
+  # The one check from this workflow that the merge rule on main requires. It
+  # passes only when every job above passed, so a new job must be added to
+  # `needs`; `.github/scripts/required-checks.test.mjs` fails when one is not.
+  validate-required:
+    if: always()
+    needs: [workspaces, windows-agent-launcher, container, sandbox, voice]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          for result in $RESULTS; do
+            if [ "$result" != success ]; then
+              echo "::error::A job this check stands for ended as $result."
+              exit 1
+            fi
+          done

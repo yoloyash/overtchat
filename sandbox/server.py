@@ -19,8 +19,10 @@ import mimetypes
 import os
 import re
 import secrets
+import select
 import shutil
 import signal
+import socket
 import stat
 import subprocess
 import sys
@@ -54,6 +56,8 @@ MAX_OUTPUT_FILES = 20
 MAX_OUTPUT_BYTES = 50 * 1024 * 1024
 MAX_STREAM_BYTES = 64 * 1024
 FIRST_UID = 20_000
+# How often a run in progress checks that its caller is still connected.
+POLL_SECONDS = 0.2
 
 SAFE_NAME = re.compile(r"[\x00-\x1f\x7f/\\]")
 TOOLS = ("pandoc", "pdftoppm", "pdftotext", "soffice", "tesseract", "ffmpeg")
@@ -82,6 +86,10 @@ class RequestError(Exception):
     def __init__(self, status: HTTPStatus, message: str):
         super().__init__(message)
         self.status = status
+
+
+class Abandoned(Exception):
+    """The caller closed the connection, so nobody is waiting for this run."""
 
 
 class UserPool:
@@ -249,7 +257,9 @@ def collect_outputs(outputs: Path, uid: int) -> tuple[list[dict], list[dict]]:
     return files, skipped
 
 
-def run(payload: dict) -> dict:
+def run(payload: dict, abandoned=lambda: False) -> dict:
+    """Run once and return the result. `abandoned` says whether the caller has
+    gone away; the run is then killed and `Abandoned` raised."""
     code = payload.get("code")
     if not isinstance(code, str) or not code.strip():
         raise RequestError(HTTPStatus.BAD_REQUEST, "Provide code to run.")
@@ -287,6 +297,8 @@ def run(payload: dict) -> dict:
     uid = POOL.acquire(timeout=30)
     root = RUNS_DIR / secrets.token_hex(12)
     try:
+        if abandoned():
+            raise Abandoned
         os.mkdir(root, 0o700)
         os.chown(root, uid, uid)
         uploads = root / "uploads"
@@ -348,20 +360,30 @@ def run(payload: dict) -> dict:
         stdout.start()
         stderr.start()
         timed_out = False
-        try:
-            process.wait(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            timed_out = True
+        gone = False
+        deadline = started + timeout
+        while True:
             try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            process.wait()
+                process.wait(timeout=min(POLL_SECONDS, max(deadline - time.monotonic(), 0)))
+                break
+            except subprocess.TimeoutExpired:
+                timed_out = time.monotonic() >= deadline
+                gone = not timed_out and abandoned()
+                if not timed_out and not gone:
+                    continue
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                process.wait()
+                break
         kill_user(uid)
         stdout.join(timeout=5)
         stderr.join(timeout=5)
         process.stdout.close()
         process.stderr.close()
+        if gone:
+            raise Abandoned
         duration_ms = round((time.monotonic() - started) * 1000)
         files, skipped = collect_outputs(root / "outputs", uid)
         status = process.returncode
@@ -454,6 +476,20 @@ class Handler(BaseHTTPRequestHandler):
         header = self.headers.get("Authorization", "")
         return hmac.compare_digest(header, f"Bearer {TOKEN}")
 
+    def abandoned(self) -> bool:
+        """Whether the caller closed the connection. The request has been read
+        in full and nothing more is expected, so a readable socket with no
+        bytes to read is a closed one."""
+        try:
+            readable, _, _ = select.select([self.connection], [], [], 0)
+            if not readable:
+                return False
+            return self.connection.recv(1, socket.MSG_PEEK | socket.MSG_DONTWAIT) == b""
+        except BlockingIOError:
+            return False
+        except OSError:
+            return True
+
     def do_GET(self):  # noqa: N802 - stdlib naming
         if self.path != "/healthz":
             self.respond(HTTPStatus.NOT_FOUND, {"error": "Not found"})
@@ -496,7 +532,12 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(HTTPStatus.BAD_REQUEST, {"error": "Invalid JSON body."})
             return
         try:
-            self.respond(HTTPStatus.OK, run(payload))
+            self.respond(HTTPStatus.OK, run(payload, self.abandoned))
+        except Abandoned:
+            # Nobody is left to answer. The caller stopped, as when a person
+            # presses Stop in the chat.
+            sys.stderr.write("run stopped: the caller disconnected\n")
+            self.close_connection = True
         except RequestError as error:
             self.respond(error.status, {"error": str(error)})
         except Exception as error:  # noqa: BLE001 - report, never drop the request
