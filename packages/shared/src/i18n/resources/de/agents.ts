@@ -683,6 +683,18 @@ export const agents = {
       "Diese Datei wurde umbenannt oder ihr Modus geändert; ihre Zeilen sind unverändert.",
     noUncommittedChanges:
       "Diese Datei hat keine nicht committeten Änderungen.",
+    compareLabel: "Vergleich: {{comparison}}",
+    compareAll: "Alle Änderungen",
+    compareUncommitted: "Nicht committet",
+    compareCommitted: "Committet",
+    comparedWith: "ggü. {{base}}",
+    lineCounts: "{{additions}} hinzugefügt, {{deletions}} entfernt",
+    noChangesToDisplay: "Keine Änderungen vorhanden",
+    seeUncommittedChanges: "Nicht committete Änderungen anzeigen",
+    seeCommittedChanges: "Committete Änderungen anzeigen",
+    noChangesInComparison: "Diese Datei hat in diesem Vergleich keine Änderungen.",
+    moreChangedFiles_one: "{{formattedCount}} weitere Datei ist nicht aufgeführt",
+    moreChangedFiles_other: "{{formattedCount}} weitere Dateien sind nicht aufgeführt",
     diffTruncated:
       "Dieser Diff ist lang; es werden nur die ersten 512 KB angezeigt.",
     svgRenderError:

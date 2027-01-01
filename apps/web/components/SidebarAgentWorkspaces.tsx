@@ -55,6 +55,10 @@ import {
   useAgentWorktreeInspection,
 } from "@/lib/queries/agentWorkspaces";
 import { cn } from "@/lib/utils";
+import {
+  agentWorkspaceChangeTotals,
+  formatAgentWorkspaceLineCount,
+} from "@/lib/agents/workspaceChangeTotals";
 import { NewAgentSessionDialog } from "@/components/agents/NewAgentSessionDialog";
 import { NewAgentWorktreeDialog } from "@/components/agents/NewAgentWorktreeDialog";
 import { AgentWorktreeRemovalDetails } from "@/components/agents/AgentWorktreeRemovalDetails";
@@ -711,15 +715,19 @@ function WorkspaceGitMeta({
   status: AgentWorkspaceGitStatus | undefined;
   workspaceId: string;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   if (!status?.isGit) return null;
+  // Against the base branch where the connector reports one, so the count
+  // survives a commit.
+  const totals = agentWorkspaceChangeTotals(status);
+  const changed = totals.changedFiles > 0;
   const detail = [
     status.branch ?? t("sidebar.agents.git.detachedHead"),
-    status.dirty
-      ? t("sidebar.agents.git.changedFiles", { count: status.changedFiles })
+    changed
+      ? t("sidebar.agents.git.changedFiles", { count: totals.changedFiles })
       : t("sidebar.agents.git.clean"),
-    status.lineStatsComplete && status.dirty
-      ? `+${status.additions} −${status.deletions}`
+    totals.lineStatsComplete && changed
+      ? `+${totals.additions} −${totals.deletions}`
       : null,
   ]
     .filter(Boolean)
@@ -734,15 +742,27 @@ function WorkspaceGitMeta({
         <GitBranch aria-hidden="true" className="size-3 shrink-0" />
         <span className="truncate">{status.branch ?? t("sidebar.agents.git.detachedHead")}</span>
       </span>
-      {status.dirty && (
+      {changed && totals.lineStatsComplete ? (
+        <span
+          className="flex shrink-0 items-center gap-1 tabular-nums"
+          aria-label={t("sidebar.agents.git.changedFiles", { count: totals.changedFiles })}
+        >
+          <span className="text-emerald-700 dark:text-emerald-300">
+            +{formatAgentWorkspaceLineCount(totals.additions, i18n.language)}
+          </span>
+          <span className="text-red-700 dark:text-red-300">
+            -{formatAgentWorkspaceLineCount(totals.deletions, i18n.language)}
+          </span>
+        </span>
+      ) : changed ? (
         <span
           className="flex shrink-0 items-center gap-0.5 tabular-nums text-amber-500"
-          aria-label={t("sidebar.agents.git.changedFiles", { count: status.changedFiles })}
+          aria-label={t("sidebar.agents.git.changedFiles", { count: totals.changedFiles })}
         >
           <FileDiff aria-hidden="true" className="size-3" />
-          {status.changedFiles}
+          {totals.changedFiles}
         </span>
-      )}
+      ) : null}
     </span>
   );
 }

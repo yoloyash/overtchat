@@ -13,6 +13,7 @@ import { code, type HighlightResult } from "@streamdown/code";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { writeText as clipboardWriteText } from "clipboard-polyfill";
 import {
+  Check,
   ChevronDown,
   ChevronRight,
   Code,
@@ -31,15 +32,22 @@ import {
 } from "lucide-react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import type {
-  AgentWorkspaceDirectoryEntry,
-  AgentWorkspaceFilePreview,
-  AgentWorkspaceGitFile,
-  AgentWorkspaceTextFilePreview,
+import {
+  AGENT_WORKSPACE_CHANGES_COMPARES,
+  type AgentWorkspaceChangedFile,
+  type AgentWorkspaceChanges,
+  type AgentWorkspaceChangesCompare,
+  type AgentWorkspaceDirectoryEntry,
+  type AgentWorkspaceFilePreview,
+  type AgentWorkspaceGitFile,
+  type AgentWorkspaceTextFilePreview,
 } from "@overtchat/agent-bridge";
 import { Button } from "@/components/ui/button";
+import { formatAgentWorkspaceLineCount } from "@/lib/agents/workspaceChangeTotals";
 import { toast } from "@/components/ui/toast";
 import {
+  agentWorkspaceChangesRevision,
+  useAgentWorkspaceChanges,
   useAgentWorkspaceDirectory,
   useAgentWorkspaceFile,
   useAgentWorkspaceFileDiff,
@@ -64,6 +72,33 @@ import {
 } from "./AgentWorkspaceRenderedFile";
 
 const EMPTY_CHANGED_FILES: AgentWorkspaceGitFile[] = [];
+
+/** A compared file in the shape the uncommitted list already draws. */
+function comparedGitFile(file: AgentWorkspaceChangedFile): AgentWorkspaceGitFile {
+  return {
+    path: file.path,
+    originalPath: file.originalPath,
+    indexStatus: null,
+    worktreeStatus:
+      file.change === "added" ? "A"
+      : file.change === "deleted" ? "D"
+      : file.change === "renamed" ? "R"
+      : "M",
+  };
+}
+
+/** The Changes list under a comparison against the workspace's base branch. */
+type ChangesComparison = {
+  compare: AgentWorkspaceChangesCompare;
+  onCompare: (compare: AgentWorkspaceChangesCompare) => void;
+  baseName: string;
+  /** The list for `compare`, once it has loaded. */
+  changes: AgentWorkspaceChanges | undefined;
+  failed: boolean;
+  /** Whether each of the other two comparisons has anything to show. */
+  hasUncommitted: boolean;
+  hasAny: boolean;
+};
 const WRAP_LINES_KEY = "overtchat:agent-workspace-wrap-lines";
 
 /**
@@ -105,11 +140,43 @@ export function AgentWorkspacePane({
     active: true,
     running,
   });
-  const changedFiles = gitStatus.data?.files ?? EMPTY_CHANGED_FILES;
+  const status = gitStatus.data;
+  const uncommittedFiles = status?.files ?? EMPTY_CHANGED_FILES;
+  // The file tree and the tabs mark uncommitted work, whatever the list compares.
   const gitDecorations = useMemo(
-    () => agentWorkspaceGitDecorationMap(changedFiles, t),
-    [changedFiles, t],
+    () => agentWorkspaceGitDecorationMap(uncommittedFiles, t),
+    [uncommittedFiles, t],
   );
+  // A connector that can compare reports the workspace's base branch. Without
+  // one the list is the uncommitted work, as it always was.
+  const base = status?.isGit ? (status.base ?? null) : null;
+  const [chosenCompare, setChosenCompare] =
+    useState<AgentWorkspaceChangesCompare>("all");
+  const compare = base ? chosenCompare : "uncommitted";
+  const compared = useAgentWorkspaceChanges(workspaceId, compare, {
+    enabled: base !== null,
+    running,
+    revision: agentWorkspaceChangesRevision(status),
+  });
+  // While another comparison loads, the previous one's list is still held.
+  const comparedChanges =
+    base && compared.data?.compare === compare ? compared.data : undefined;
+  const comparedFiles = useMemo(
+    () => comparedChanges?.files.map(comparedGitFile),
+    [comparedChanges],
+  );
+  const changedFiles = base ? (comparedFiles ?? EMPTY_CHANGED_FILES) : uncommittedFiles;
+  const comparison: ChangesComparison | null = base
+    ? {
+        compare,
+        onCompare: setChosenCompare,
+        baseName: base.name,
+        changes: comparedChanges,
+        failed: compared.isError,
+        hasUncommitted: (status?.changedFiles ?? 0) > 0,
+        hasAny: base.changedFiles > 0 || (status?.changedFiles ?? 0) > 0,
+      }
+    : null;
   const [viewChoices, setViewChoices] = useState<Record<string, FileViewChoice>>(
     {},
   );
@@ -123,7 +190,7 @@ export function AgentWorkspacePane({
       : undefined;
   const view: FileView =
     // A deleted file has nothing left to show but what was removed.
-    changedFile && gitDecorations.get(changedFile.path)?.kind === "deleted"
+    changedFile && agentWorkspaceGitFileDecoration(changedFile, t).kind === "deleted"
       ? "diff"
       : chosenView && (chosenView !== "diff" || changedFile)
         ? chosenView
@@ -163,6 +230,7 @@ export function AgentWorkspacePane({
           view={view}
           onView={(next) => chooseView(selection.path, next, selection.lineStart)}
           changedFile={changedFile}
+          compare={compare}
           decoration={
             gitDecorations.get(selection.path) ??
             (selection.gitIgnored ? ignoredGitDecoration(t) : undefined)
@@ -173,8 +241,9 @@ export function AgentWorkspacePane({
         <WorkspaceExplorer
           workspaceId={workspaceId}
           active={active}
-          isGit={gitStatus.data?.isGit === true}
+          isGit={status?.isGit === true}
           changedFiles={changedFiles}
+          comparison={comparison}
           gitDecorations={gitDecorations}
           onSelect={onSelect}
           onSelectChange={(file) => {
@@ -369,6 +438,7 @@ function WorkspaceExplorer({
   active,
   isGit,
   changedFiles,
+  comparison,
   gitDecorations,
   onSelect,
   onSelectChange,
@@ -377,6 +447,8 @@ function WorkspaceExplorer({
   active: boolean;
   isGit: boolean;
   changedFiles: AgentWorkspaceGitFile[];
+  /** Null when the connector cannot compare against a base branch. */
+  comparison: ChangesComparison | null;
   gitDecorations: Map<string, AgentWorkspaceGitDecoration>;
   onSelect: (selection: AgentWorkspaceFileSelection) => void;
   /** Opens a changed file on its changes instead of its contents. */
@@ -400,10 +472,10 @@ function WorkspaceExplorer({
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-2">
-      {isGit && changedFiles.length > 0 && (
+      {isGit && (comparison ? comparison.hasAny : changedFiles.length > 0) && (
         <section className="pb-3" aria-labelledby="workspace-changes-heading">
           <div className="flex h-8 items-center gap-2 px-3">
-            <FileDiff className="size-3.5 text-muted-foreground" />
+            <FileDiff className="size-3.5 shrink-0 text-muted-foreground" />
             <h2
               id="workspace-changes-heading"
               className="text-xs font-medium"
@@ -411,18 +483,25 @@ function WorkspaceExplorer({
               {t("agents.workspace.changes")}
             </h2>
             <span className="text-[11px] tabular-nums text-muted-foreground">
-              {changedFiles.length}
+              {comparison
+                ? (comparison.changes?.total.files ?? "")
+                : changedFiles.length}
             </span>
+            {comparison && (
+              <ChangesComparisonControls comparison={comparison} />
+            )}
           </div>
           <div className="px-1.5">
-            {changedFiles.map((file) => (
+            {changedFiles.map((file, index) => (
               <ChangedFileRow
                 key={`${file.originalPath ?? ""}:${file.path}`}
                 file={file}
+                counts={comparison?.changes?.files[index]}
                 onSelect={() => onSelectChange(file)}
               />
             ))}
           </div>
+          {comparison && <ChangesComparisonNote comparison={comparison} />}
         </section>
       )}
 
@@ -466,11 +545,168 @@ function WorkspaceExplorer({
   );
 }
 
+const COMPARE_LABELS = {
+  all: "agents.workspace.compareAll",
+  uncommitted: "agents.workspace.compareUncommitted",
+  committed: "agents.workspace.compareCommitted",
+} as const;
+
+function LineCounts({
+  additions,
+  deletions,
+}: {
+  additions: number;
+  deletions: number;
+}) {
+  const { t, i18n } = useTranslation();
+  return (
+    <span
+      role="group"
+      aria-label={t("agents.workspace.lineCounts", { additions, deletions })}
+      className="flex shrink-0 gap-1.5 font-mono text-[10px] tabular-nums"
+    >
+      <span className="text-emerald-700 dark:text-emerald-300">
+        +{formatAgentWorkspaceLineCount(additions, i18n.language)}
+      </span>
+      <span className="text-red-700 dark:text-red-300">
+        -{formatAgentWorkspaceLineCount(deletions, i18n.language)}
+      </span>
+    </span>
+  );
+}
+
+/** The comparison's totals, its base, and the menu that switches it. */
+function ChangesComparisonControls({
+  comparison,
+}: {
+  comparison: ChangesComparison;
+}) {
+  const { t } = useTranslation();
+  const total = comparison.changes?.total;
+  return (
+    <div className="ml-auto flex min-w-0 items-center gap-2">
+      {total && total.files > 0 && (
+        <LineCounts additions={total.additions} deletions={total.deletions} />
+      )}
+      {comparison.compare !== "uncommitted" && (
+        <span
+          className="min-w-0 truncate text-[11px] text-muted-foreground"
+          data-testid="workspace-changes-base"
+        >
+          {t("agents.workspace.comparedWith", { base: comparison.baseName })}
+        </span>
+      )}
+      <Menu.Root>
+        <Menu.Trigger
+          aria-label={t("agents.workspace.compareLabel", {
+            comparison: t(COMPARE_LABELS[comparison.compare]),
+          })}
+          className="flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 text-[11px] font-medium text-muted-foreground outline-none motion-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {t(COMPARE_LABELS[comparison.compare])}
+          <ChevronDown className="size-3" />
+        </Menu.Trigger>
+        <Menu.Portal>
+          <Menu.Positioner side="bottom" align="end" sideOffset={6}>
+            <Menu.Popup
+              className={cn(
+                "z-50 w-44 rounded-lg border bg-popover p-1 text-sm text-popover-foreground shadow-md outline-none",
+                motionClasses.popup,
+              )}
+            >
+              <Menu.RadioGroup
+                value={comparison.compare}
+                onValueChange={(value) =>
+                  comparison.onCompare(value as AgentWorkspaceChangesCompare)
+                }
+              >
+                {AGENT_WORKSPACE_CHANGES_COMPARES.map((compare) => (
+                  <Menu.RadioItem
+                    key={compare}
+                    value={compare}
+                    closeOnClick
+                    className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2.5 outline-none motion-colors data-[highlighted]:bg-accent"
+                  >
+                    <span className="flex-1">{t(COMPARE_LABELS[compare])}</span>
+                    <Menu.RadioItemIndicator>
+                      <Check className="size-3.5" />
+                    </Menu.RadioItemIndicator>
+                  </Menu.RadioItem>
+                ))}
+              </Menu.RadioGroup>
+            </Menu.Popup>
+          </Menu.Positioner>
+        </Menu.Portal>
+      </Menu.Root>
+    </div>
+  );
+}
+
+/** What stands under the list: why it is empty, or how much of it is missing. */
+function ChangesComparisonNote({
+  comparison,
+}: {
+  comparison: ChangesComparison;
+}) {
+  const { t, i18n } = useTranslation();
+  const { changes, compare } = comparison;
+  if (comparison.failed && !changes) {
+    return (
+      <p className="px-3.5 py-2 text-xs text-muted-foreground">
+        {t("agents.workspace.changesUnavailable")}
+      </p>
+    );
+  }
+  if (!changes) return null;
+  if (changes.truncated) {
+    const count = changes.total.files - changes.files.length;
+    return (
+      <p className="px-3.5 py-2 text-[11px] text-muted-foreground">
+        {t("agents.workspace.moreChangedFiles", {
+          count,
+          formattedCount: new Intl.NumberFormat(i18n.language).format(count),
+        })}
+      </p>
+    );
+  }
+  if (changes.files.length > 0) return null;
+  // The other comparison holds what this one does not.
+  const other =
+    compare === "committed" && comparison.hasUncommitted
+      ? ("uncommitted" as const)
+      : compare === "uncommitted"
+        ? ("committed" as const)
+        : null;
+  return (
+    <div className="flex flex-col items-start gap-1 px-3.5 py-2 text-xs text-muted-foreground">
+      <p>{t("agents.workspace.noChangesToDisplay")}</p>
+      {other && (
+        <Button
+          type="button"
+          variant="link"
+          size="xs"
+          className="h-auto p-0 text-xs"
+          onClick={() => comparison.onCompare(other)}
+        >
+          {t(
+            other === "uncommitted"
+              ? "agents.workspace.seeUncommittedChanges"
+              : "agents.workspace.seeCommittedChanges",
+          )}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 function ChangedFileRow({
   file,
+  counts,
   onSelect,
 }: {
   file: AgentWorkspaceGitFile;
+  /** The file's lines, when the list is a comparison. */
+  counts?: AgentWorkspaceChangedFile;
   onSelect: () => void;
 }) {
   const { t } = useTranslation();
@@ -495,6 +731,9 @@ function ChangedFileRow({
       >
         {file.path}
       </span>
+      {counts && !counts.binary && (
+        <LineCounts additions={counts.additions} deletions={counts.deletions} />
+      )}
       <span
         className={cn(
           "shrink-0 text-[10px] font-medium",
@@ -715,6 +954,7 @@ function WorkspaceFilePreview({
   view,
   onView,
   changedFile,
+  compare,
   decoration,
   running,
 }: {
@@ -724,8 +964,10 @@ function WorkspaceFilePreview({
   selection: AgentWorkspaceFileSelection;
   view: FileView;
   onView: (view: FileView) => void;
-  /** The file's Git change, when it has uncommitted ones to show. */
+  /** The file's Git change, when the Changes list names it. */
   changedFile?: AgentWorkspaceGitFile;
+  /** What the Changes list, and so this file's changes, compare. */
+  compare: AgentWorkspaceChangesCompare;
   decoration?: AgentWorkspaceGitDecoration;
   running: boolean;
 }) {
@@ -739,7 +981,7 @@ function WorkspaceFilePreview({
     workspaceId,
     selection.path,
     changedFile?.originalPath ?? null,
-    { enabled: active && showDiff, running },
+    { enabled: active && showDiff, running, compare },
   );
   const shown = showDiff ? diff : file;
   const displayPath = file.data?.path ?? selection.path;
@@ -956,7 +1198,11 @@ function WorkspaceFilePreview({
             />
           </div>
         ) : diff.data ? (
-          <WorkspaceFileDiff diff={diff.data} wrap={wrapLines} />
+          <WorkspaceFileDiff
+            diff={diff.data}
+            wrap={wrapLines}
+            uncommitted={compare === "uncommitted"}
+          />
         ) : null
       ) : file.isPending ? (
         <div className="flex flex-1 items-center justify-center gap-2 text-xs text-muted-foreground">
@@ -998,9 +1244,12 @@ function WorkspaceFilePreview({
 function WorkspaceFileDiff({
   diff,
   wrap,
+  uncommitted,
 }: {
   diff: { patch: string; truncated: boolean; binary: boolean };
   wrap: boolean;
+  /** Whether the diff is the file's uncommitted changes. */
+  uncommitted: boolean;
 }) {
   const { t } = useTranslation();
   // One file's patch: the lines before its first hunk only repeat its name.
@@ -1019,7 +1268,9 @@ function WorkspaceFileDiff({
           ? t("agents.workspace.binaryDiff")
           : diff.patch
             ? t("agents.workspace.modeOrRenameDiff")
-            : t("agents.workspace.noUncommittedChanges")}
+            : uncommitted
+              ? t("agents.workspace.noUncommittedChanges")
+              : t("agents.workspace.noChangesInComparison")}
       </p>
     );
   }

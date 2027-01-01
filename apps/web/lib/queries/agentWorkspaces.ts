@@ -2,10 +2,17 @@
 
 import { apiError } from "@overtchat/shared";
 import { i18n } from "@overtchat/shared/i18n";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useEffect, useSyncExternalStore } from "react";
 import {
   agentWorkspaceImageMediaType,
+  type AgentWorkspaceChanges,
+  type AgentWorkspaceChangesCompare,
   type AgentWorkspaceDirectoryListing,
   type AgentWorkspaceFileDiff,
   type AgentWorkspaceFilePreview,
@@ -211,10 +218,12 @@ async function fetchAgentWorkspaceFileDiff(
   id: string,
   path: string,
   originalPath: string | null,
+  compare: AgentWorkspaceChangesCompare,
 ): Promise<AgentWorkspaceFileDiff> {
   const params = new URLSearchParams({
     path,
     ...(originalPath ? { originalPath } : {}),
+    ...(compare === "uncommitted" ? {} : { compare }),
   });
   const response = await fetch(
     apiUrl(`/api/agent-workspaces/${encodeURIComponent(id)}/file-diff?${params}`),
@@ -223,16 +232,75 @@ async function fetchAgentWorkspaceFileDiff(
   return ((await response.json()) as { diff: AgentWorkspaceFileDiff }).diff;
 }
 
-/** One file's uncommitted changes, refreshed while the agent is working. */
+async function fetchAgentWorkspaceChanges(
+  id: string,
+  compare: AgentWorkspaceChangesCompare,
+): Promise<AgentWorkspaceChanges> {
+  const response = await fetch(
+    apiUrl(
+      `/api/agent-workspaces/${encodeURIComponent(id)}/changes?compare=${compare}`,
+    ),
+  );
+  if (!response.ok) throw await responseError(response);
+  return ((await response.json()) as { changes: AgentWorkspaceChanges }).changes;
+}
+
+/**
+ * What of a workspace's Git status a list of its changes depends on. The list
+ * is read again when this changes, so it follows the status the connector
+ * pushes instead of polling on its own.
+ */
+export function agentWorkspaceChangesRevision(
+  status: AgentWorkspaceGitStatus | undefined,
+): string {
+  if (!status) return "";
+  const base = status.base;
+  return [
+    status.branch,
+    status.ahead,
+    status.changedFiles,
+    status.additions,
+    status.deletions,
+    base?.ref,
+    base?.changedFiles,
+    base?.additions,
+    base?.deletions,
+  ].join(":");
+}
+
+/** The files a workspace changed under one comparison. */
+export function useAgentWorkspaceChanges(
+  id: string,
+  compare: AgentWorkspaceChangesCompare,
+  { enabled = true, running = false, revision = "" } = {},
+) {
+  return useQuery({
+    queryKey: agentWorkspaceKeys.changesOf(id, compare, revision),
+    queryFn: () => fetchAgentWorkspaceChanges(id, compare),
+    enabled: Boolean(id) && enabled,
+    retry: false,
+    // The previous list stays up while the next one loads.
+    placeholderData: keepPreviousData,
+    staleTime: running ? 1_000 : 4_000,
+    // An edit that leaves every total as it was changes no revision.
+    refetchInterval: enabled && running ? 5_000 : false,
+  });
+}
+
+/** One file's changes under a comparison, refreshed while the agent is working. */
 export function useAgentWorkspaceFileDiff(
   id: string,
   path: string,
   originalPath: string | null,
-  { enabled = true, running = false } = {},
+  {
+    enabled = true,
+    running = false,
+    compare = "uncommitted" as AgentWorkspaceChangesCompare,
+  } = {},
 ) {
   return useQuery({
-    queryKey: agentWorkspaceKeys.fileDiff(id, path),
-    queryFn: () => fetchAgentWorkspaceFileDiff(id, path, originalPath),
+    queryKey: agentWorkspaceKeys.fileDiff(id, path, compare),
+    queryFn: () => fetchAgentWorkspaceFileDiff(id, path, originalPath, compare),
     enabled: Boolean(id && path) && enabled,
     retry: false,
     staleTime: running ? 1_000 : 4_000,

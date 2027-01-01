@@ -4242,6 +4242,153 @@ test("header branch picker lists, creates, and switches branches with stash and 
   }
 });
 
+test("compares a workspace with its base branch in the changes list, header and sidebar", async ({ page }, testInfo) => {
+  await page.goto(await setupUrl());
+  await page.locator("#name").fill("Compare Tester");
+  await page.locator("#email").fill("compare@overtchat-test.local");
+  await page.locator("#password").fill("test-password-123");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await page.waitForURL("**/");
+  seedAgentSession();
+  const snapshot = runtimeSnapshot(Date.now());
+  snapshot.status = "idle";
+  snapshot.activeTurn = null;
+  snapshot.state.isStreaming = false;
+  await page.route(new RegExp(`/api/agent-sessions/${SESSION_ID}(?:\\?.*)?$`), (route) => route.fulfill({ json: { snapshot } }));
+  await page.addInitScript(() => {
+    class FakeEventSource extends EventTarget {
+      onopen: ((event: Event) => void) | null = null;
+      constructor() { super(); setTimeout(() => this.onopen?.(new Event("open")), 0); }
+      close() {}
+    }
+    Object.assign(window, { EventSource: FakeEventSource });
+  });
+  // Everything is committed: the working tree is clean, the branch is two
+  // files ahead of its base.
+  await page.route(new RegExp("/api/agent-workspaces/workspace/git-status$"), (route) =>
+    route.fulfill({
+      json: {
+        status: {
+          isGit: true,
+          repositoryRoot: "/tmp/runtime-test",
+          branch: "feature/compare",
+          upstream: null,
+          ahead: null,
+          behind: null,
+          dirty: false,
+          changedFiles: 0,
+          additions: 0,
+          deletions: 0,
+          lineStatsComplete: true,
+          files: [],
+          base: {
+            ref: "origin/main",
+            name: "main",
+            changedFiles: 2,
+            additions: 1247,
+            deletions: 4,
+            lineStatsComplete: true,
+          },
+        },
+      },
+    }),
+  );
+  const committed = [
+    { path: "src/index.ts", originalPath: null, change: "modified", additions: 40, deletions: 4, binary: false },
+    { path: "src/retry.ts", originalPath: null, change: "added", additions: 1207, deletions: 0, binary: false },
+  ];
+  const changesRequests: string[] = [];
+  await page.route(new RegExp("/api/agent-workspaces/workspace/changes(?:\\?.*)?$"), async (route) => {
+    const compare = new URL(route.request().url()).searchParams.get("compare") ?? "";
+    changesRequests.push(compare);
+    const files = compare === "uncommitted" ? [] : committed;
+    await route.fulfill({
+      json: {
+        changes: {
+          compare,
+          base: { ref: "origin/main", name: "main" },
+          files,
+          total: {
+            files: files.length,
+            additions: files.reduce((sum, file) => sum + file.additions, 0),
+            deletions: files.reduce((sum, file) => sum + file.deletions, 0),
+          },
+          truncated: false,
+        },
+      },
+    });
+  });
+  await page.route(new RegExp("/api/agent-workspaces/workspace/files(?:\\?.*)?$"), (route) =>
+    route.fulfill({ json: { listing: { path: ".", entries: [], truncated: false } } }),
+  );
+  const diffRequests: string[] = [];
+  await page.route(new RegExp("/api/agent-workspaces/workspace/file-diff(?:\\?.*)?$"), async (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    diffRequests.push(`${query.get("path")} ${query.get("compare") ?? "uncommitted"}`);
+    await route.fulfill({
+      json: {
+        diff: {
+          path: query.get("path"),
+          patch: "diff --git a/src/retry.ts b/src/retry.ts\nnew file mode 100644\n--- /dev/null\n+++ b/src/retry.ts\n@@ -0,0 +1 @@\n+export const retry = true;\n",
+          truncated: false,
+          binary: false,
+        },
+      },
+    });
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/agents/${SESSION_ID}`);
+
+  // The counts beside the branch are the branch's own work, commits included.
+  const headerGitStatus = page.getByTestId("agent-workspace-git-status");
+  await expect(headerGitStatus).toContainText("2 files");
+  await expect(headerGitStatus).toContainText("+1247");
+  await expect(headerGitStatus).toContainText("-4");
+  const sidebarGitStatus = page.locator(
+    '[data-testid="sidebar-workspace-git-status-workspace"]:visible',
+  );
+  await expect(sidebarGitStatus).toContainText("+1.2k");
+  await expect(sidebarGitStatus).toContainText("-4");
+  await expect(sidebarGitStatus).toHaveAttribute(
+    "title",
+    "feature/compare · 2 changed files · +1247 −4",
+  );
+
+  await headerGitStatus.getByRole("button", { name: "View 2 changed files" }).click();
+  const pane = page.getByTestId("agent-workspace-pane");
+  const changes = pane.getByRole("region", { name: "Changes" });
+  await expect(changes.getByTestId("workspace-changes-base")).toHaveText("vs main");
+  await expect(changes.getByRole("group", { name: "1247 added, 4 removed" })).toHaveText("+1.2k-4");
+  const rows = changes.locator("[data-git-status]");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("src/index.ts");
+  await expect(rows.first().getByRole("group", { name: "40 added, 4 removed" })).toBeVisible();
+  await expect(rows.last()).toHaveAttribute("data-git-status", "added");
+  expect(changesRequests).toEqual(["all"]);
+  await expect(pane.getByRole("button", { name: "Close workspace files" })).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: testInfo.outputPath("workspace-changes-compare.png") });
+
+  // A file opens on its changes under the same comparison as the list.
+  await rows.last().click();
+  await expect(pane.getByTestId("agent-workspace-diff")).toContainText("+export const retry = true;");
+  expect(diffRequests).toEqual(["src/retry.ts all"]);
+  await pane.getByRole("tab", { name: "Files" }).click();
+
+  // Nothing is uncommitted; the list says so and offers what was committed.
+  await changes.getByRole("button", { name: "Comparison: All changes" }).click();
+  await page.getByRole("menuitemradio", { name: "Uncommitted" }).click();
+  await expect(changes.getByText("No changes to display")).toBeVisible();
+  await expect(rows).toHaveCount(0);
+  await expect(changes.getByTestId("workspace-changes-base")).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("workspace-changes-empty.png") });
+  await changes.getByRole("button", { name: "See committed changes" }).click();
+  await expect(changes.getByRole("button", { name: "Comparison: Committed" })).toBeVisible();
+  await expect(rows).toHaveCount(2);
+  expect(changesRequests).toEqual(["all", "uncommitted", "committed"]);
+  await rows.first().click();
+  await expect.poll(() => diffRequests.at(-1)).toBe("src/index.ts committed");
+});
+
 test("worktrees nest under their workspace and are created and removed from the header and sidebar", async ({ page }) => {
   await page.goto(await setupUrl());
   await page.locator("#name").fill("Worktree Tester");
