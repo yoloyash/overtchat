@@ -47,6 +47,7 @@ export async function POST(request: Request) {
       clientRequestId: turnId, webSearchEnabled: ticket.webSearchEnabled, forceSearch: false,
       timeZone: ticket.timeZone, reasoningLevel: ticket.reasoningLevel ?? "default",
       action: { type: "submit" }, temporary: false, responseStyle: "voice",
+      ...(ticket.imageModelId ? { imageModelId: ticket.imageModelId } : {}),
     }, {
       voiceSessionId: ticket.sessionId,
       onUserMessage(message) { publishVoiceEvent(ticket.sessionId, { type: "message", message }); },

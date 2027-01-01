@@ -434,6 +434,7 @@ export const chat: Translation["chat"] = {
   },
   image: {
     createTitleWithModel: "生成图片 · {{model}}",
+    modelAria: "图像模型",
     sizeLabel: "尺寸",
     sizeConfigured: "尺寸：{{size}}",
     backendDefault: "后端默认",

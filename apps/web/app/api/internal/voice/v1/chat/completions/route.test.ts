@@ -28,6 +28,13 @@ describe("unified voice bridge", () => {
       messages: [{ id: "voice:voice:turn", role: "user", parts: [{ type: "text", text: "Speak now" }] }],
       clientRequestId: "voice:voice:turn", responseStyle: "voice", reasoningLevel: "high", webSearchEnabled: true,
     }), expect.objectContaining({ voiceSessionId: "voice" }));
+    expect(mocks.run.mock.calls[0][2]).not.toHaveProperty("imageModelId");
+  });
+  it("creates images with the model picked for the chat", async () => {
+    mocks.ticket.mockReturnValue({ ...mocks.ticket(), imageModelId: "image-2" });
+    await POST(request());
+    expect(mocks.run).toHaveBeenCalledWith(expect.any(Request), expect.anything(),
+      expect.objectContaining({ imageModelId: "image-2" }), expect.anything());
   });
   it("rejects expired leases and unauthenticated sidecars", async () => {
     mocks.principal.mockReturnValue(null);

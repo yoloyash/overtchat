@@ -77,6 +77,7 @@ import {
   messagesForChatRequest,
 } from "@/lib/chat/history";
 import { useMessageTimes } from "@/lib/chat/message-times";
+import { useChatImageModel } from "@/lib/chat/useChatImageModel";
 import { queuedUserMessage, useChatQueue } from "@/lib/chat/useChatQueue";
 import { replyLifecycle } from "@/lib/chat/replyLifecycle";
 import { useChatGeneration } from "@/lib/chat/useChatGeneration";
@@ -242,6 +243,7 @@ export function ChatArea({
   const forkingSupported = capabilitiesData?.capabilities.chatForking === true;
   const imageAvailable = Boolean(imageCapability?.available && modelSupportsSearch);
   const [imageOptions, setImageOptions] = useState<ImageGenerationOptions>();
+  const chatImageModel = useChatImageModel(chatId, imageCapability);
   const voiceCapability = capabilitiesData?.capabilities.voice;
   const [voiceActive, setVoiceActive] = useState(false);
   const [messageStatsEnabled] = useLocalStorage<boolean>(
@@ -607,6 +609,11 @@ export function ChatArea({
     forceOpenUI = false,
   ) => ({
     ...(imageAvailable && imageRequest ? { imageGeneration: imageRequest } : {}),
+    // Sent once a model was picked for this chat, whether or not this
+    // message asks for an image: the model may still create or edit one.
+    ...(imageAvailable && chatImageModel.pickedId
+      ? { imageModelId: chatImageModel.pickedId }
+      : {}),
     modelConfigId: selectedId,
     webSearchEnabled,
     forceSearch: searchAvailable && forceSearch,
@@ -1088,9 +1095,9 @@ export function ChatArea({
       }
       openuiRequested={openuiAvailable && !voiceActive && openuiRequested}
       imageAvailable={imageAvailable}
-      imageModel={imageCapability?.model}
-      imageSupportsQuality={imageCapability?.supportsQuality}
-      imageConfiguredSize={imageCapability?.configuredSize}
+      imageModels={chatImageModel.models}
+      imageModel={chatImageModel.model}
+      onImageModel={chatImageModel.pick}
       imageOptions={imageAvailable ? imageOptions : undefined}
       onImageOptions={setImageOptions}
       dropActive={fileDrop.active}
@@ -1295,7 +1302,7 @@ export function ChatArea({
                 : undefined
             }
             onHandOff={canHandOff ? handleHandOff : undefined}
-                onImageReference={imageAvailable && imageCapability?.supportsEditing !== false ? (file) => {
+                onImageReference={imageAvailable && chatImageModel.models.some((model) => model.supportsEditing) ? (file) => {
                   composerRef.current?.addReference(file);
                   setImageOptions({ size: "auto", quality: "auto" });
                 } : undefined}
@@ -1324,6 +1331,9 @@ export function ChatArea({
                   modelLabel={selectedModel.label}
                   webSearchEnabled={searchAvailable}
                   reasoningLevel={reasoningLevel}
+                  imageModelId={
+                    imageAvailable ? chatImageModel.pickedId : undefined
+                  }
                   onMessages={mergeVoiceMessages}
                   onPersisted={handleVoicePersisted}
                 />

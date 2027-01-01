@@ -272,8 +272,7 @@ export type ModelConfigInput = z.infer<typeof ModelConfigSchema>;
 export const MAX_MODELS_PER_ADD = 100;
 
 /**
- * Several chat models added together. Image models are added one at a time,
- * because only one can be enabled.
+ * Several chat models added together. Image models are added one at a time.
  */
 export const ModelConfigsSchema = z.object({
   modelConfigs: z

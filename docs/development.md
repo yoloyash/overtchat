@@ -650,9 +650,14 @@ set to `{{CHAT_ID}}`, and an invalid credential afterwards.
 ### Image models
 
 ```sh
-npm run test -w apps/web -- lib/images lib/model-config/schema.test.ts lib/providers/server/registry.test.ts
+npm run test -w apps/web -- lib/images lib/model-config/schema.test.ts lib/providers/server/registry.test.ts lib/db/modelConfigs.test.ts app/api/capabilities app/api/model-configs/image-default
 E2E_PORT=4791 npm run test:e2e -w apps/web -- image-generation.spec.ts
 ```
+
+Several image models can be enabled. The browser spec covers picking one in a
+chat, the default the other chats use, and what is left when one is switched
+off; after changing how a model is chosen, run it rather than the unit tests
+alone.
 
 The tests use local HTTP fixtures, including a strict request contract based on
 [Halogen's documented image API](https://github.com/peonist-ai/halogen-flash-server/blob/main/docs/NPU.md#images);

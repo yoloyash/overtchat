@@ -70,6 +70,20 @@ describe("chat request parsing", () => {
     await expect(parseChatRequest(request({ ...validBody, imageGeneration: { size: "unbounded" } }))).rejects.toBeInstanceOf(ChatRequestError);
   });
 
+  it("binds a chat's image model to the fingerprint without disturbing older requests", async () => {
+    const legacy = await parseChatRequest(request(validBody));
+    expect(legacy).not.toHaveProperty("imageModelId");
+    const picked = await parseChatRequest(request({ ...validBody, imageModelId: "image-model" }));
+    expect(picked.imageModelId).toBe("image-model");
+    expect(chatRequestFingerprint(picked)).not.toBe(chatRequestFingerprint(legacy));
+    expect(chatRequestFingerprint(legacy)).toBe(
+      chatRequestFingerprint({ ...legacy, imageModelId: undefined }),
+    );
+    await expect(
+      parseChatRequest(request({ ...validBody, imageModelId: 7 })),
+    ).rejects.toBeInstanceOf(ChatRequestError);
+  });
+
   it("accepts document rendering support only when advertised and fingerprints it", async () => {
     const legacy = await parseChatRequest(request(validBody));
     expect(legacy.documentsSupported).toBe(false);

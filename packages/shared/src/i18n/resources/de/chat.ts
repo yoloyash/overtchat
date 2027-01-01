@@ -464,6 +464,7 @@ export const chat = {
   },
   image: {
     createTitleWithModel: "Bild erstellen · {{model}}",
+    modelAria: "Bildmodell",
     sizeLabel: "Größe",
     sizeConfigured: "Größe: {{size}}",
     backendDefault: "Backend-Standard",

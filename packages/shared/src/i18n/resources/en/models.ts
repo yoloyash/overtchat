@@ -1,8 +1,7 @@
 export const models = {
   page: {
     title: "Models",
-    description:
-      "Manage chat, image, and background task models. One image model can be enabled at a time.",
+    description: "Manage chat, image, and background task models.",
     addModel: "Add model",
     searchPlaceholder: "Search models",
     configuredCount: "{{count}} configured",
@@ -22,9 +21,16 @@ export const models = {
     sameAsChatModel: "Same as chat model",
     notInChat: "Not in chat",
   },
+  images: {
+    title: "Images",
+    description: "Chats create and edit pictures with the enabled image models.",
+    defaultTitle: "Default image model",
+    defaultDescription: "Used unless another image model is picked in a chat.",
+  },
   item: {
     taskBadge: "Task",
     imageBadge: "Image",
+    imageDefaultBadge: "Default",
     moveUpTitle: "Move up",
     moveUpLabel: "Move {{label}} up",
     moveDownTitle: "Move down",
@@ -55,6 +61,8 @@ export const models = {
     deleteFailed: "Failed to delete model",
     taskModelUpdateFailed: "Failed to update task model",
     taskModelUnchanged: "The task model was not changed.",
+    imageDefaultUpdateFailed: "Failed to update default image model",
+    imageDefaultUnchanged: "The default image model was not changed.",
     saved: "Model saved",
     created: "Model created",
     createdSeveral_one: "{{count}} model added",
@@ -157,12 +165,11 @@ export const models = {
       "Send a short request and verify tool calling with the current connection settings.",
     testConnectionTextOnly: "Send a short text request with the current connection settings.",
     imageAvailabilityTitle: "Image availability",
-    imageAvailabilityDescription:
-      "One image model can be enabled at a time. Enabling this model switches off the previous image model.",
+    imageAvailabilityDescription: "People can pick any enabled image model in a chat.",
     chatAvailabilityTitle: "Chat availability",
     chatAvailabilityDescription: "How this model appears to people using chat.",
     displayNameTitle: "Display name",
-    displayNameImageDescription: "Shown in model settings.",
+    displayNameImageDescription: "Shown in model settings and the image model picker.",
     displayNameChatDescription: "Shown in the chat model picker.",
     displayNamePlaceholder: "Shown in the picker",
     credentialsTitle: "Credentials",

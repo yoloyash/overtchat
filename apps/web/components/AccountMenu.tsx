@@ -39,6 +39,7 @@ import { desktopBridge } from "@/lib/desktop";
 import { useDesktopUpdate } from "@/lib/useDesktopUpdate";
 import { useSidebar } from "@/components/sidebar-context";
 import { clearComposerDraftsForUser } from "@/lib/chat/composer-drafts";
+import { clearChatImageModels } from "@/lib/chat/useChatImageModel";
 
 const UPDATE_COMMANDS = {
   overtchat: "overtchat update",
@@ -82,6 +83,7 @@ export function AccountMenu() {
         return;
       }
       if (session?.user.id) clearComposerDraftsForUser(session.user.id);
+      clearChatImageModels();
       resetAuthState();
       rememberSignedOut();
       await navigate({ to: "/login", replace: true });

@@ -32,6 +32,23 @@ export function imageSizeLabel(size: ImageSize, t: TFunction): string {
   return t(key);
 }
 
+/** One enabled image model, as a client offers it for a chat. */
+export interface ImageModelOption {
+  /** The model's settings ID, which a chat request names as `imageModelId`. */
+  id: string;
+  label: string;
+  model: string;
+  supportsQuality: boolean;
+  /** Custom providers use the administrator-selected size, including auto. */
+  configuredSize?: string;
+  supportsEditing: boolean;
+}
+
+/**
+ * The fields beside `models` describe the default image model, which is what
+ * a client that predates the list offers. `supportsEditing` is false only
+ * when no enabled model can edit.
+ */
 export interface ImageCapability {
   supportsQuality?: boolean;
   /** Custom providers use the administrator-selected size, including auto. */
@@ -39,6 +56,46 @@ export interface ImageCapability {
   supportsEditing?: boolean;
   available: boolean;
   model: string | null;
+  /** Every enabled image model, the default first. Absent on older servers. */
+  models?: ImageModelOption[];
+}
+
+/**
+ * The image models a chat can use, the default first. A server that predates
+ * the list has one, described by the capability itself; it has no ID to send.
+ */
+export function imageModelOptions(
+  capability: ImageCapability | null | undefined,
+): ImageModelOption[] {
+  if (!capability?.available) return [];
+  if (capability.models) return capability.models;
+  const model = capability.model ?? "";
+  return [
+    {
+      id: "",
+      label: model,
+      model,
+      supportsQuality: capability.supportsQuality !== false,
+      ...(capability.configuredSize
+        ? { configuredSize: capability.configuredSize }
+        : {}),
+      supportsEditing: capability.supportsEditing !== false,
+    },
+  ];
+}
+
+/**
+ * The image model a chat creates with: the one picked for it while it is
+ * still offered, else the default.
+ */
+export function chosenImageModel(
+  options: ImageModelOption[],
+  pickedId?: string | null,
+): ImageModelOption | undefined {
+  return (
+    (pickedId ? options.find((option) => option.id === pickedId) : undefined) ??
+    options[0]
+  );
 }
 
 export interface GeneratedImage {
