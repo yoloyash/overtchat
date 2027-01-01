@@ -341,9 +341,28 @@ npx playwright show-report <artifact-directory>/playwright-report
 ```
 
 A pull request that changes only documentation, the mobile, desktop, site or
-CLI apps, or the speech, voice, sandbox and search images skips Web E2E; the
-list is `paths-ignore` in `.github/workflows/web-e2e.yml`. Pushes to `main`
-run it in full.
+CLI apps, or the speech, voice, sandbox and search images skips the specs; the
+list is `SKIP` in the `changes` job of `.github/workflows/web-e2e.yml`. Pushes
+to `main` run them in full.
+
+### Checks a merge needs
+
+`main` takes a pull request only when two checks have passed:
+`validate-required` and `e2e-required`. Each is the last job of its workflow
+and stands for the others: `validate-required` passes when every Validate job
+passed, and `e2e-required` when every Web E2E machine passed or the specs were
+skipped. The rule names these two rather than the jobs behind them, so adding
+or splitting a job does not change it.
+
+- A new job in either workflow goes in that job's `needs`;
+  `.github/scripts/required-checks.test.mjs` fails when one is missing.
+- Neither workflow may take a `paths` or `paths-ignore` filter on
+  `pull_request`. A filtered workflow does not start, its check never reports,
+  and the pull request stays blocked. Skip work inside the workflow instead, as
+  the `changes` job does.
+- The desktop, connector, CLI, site and mobile-dependency workflows run only
+  for the paths they name and are not part of the rule. Read their results
+  before merging a change that touches those paths.
 
 ### Opt-in integration and live tests
 
