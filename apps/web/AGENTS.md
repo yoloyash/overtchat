@@ -167,10 +167,13 @@ Several image models can be enabled at once. `listImageModelConfigs()` in
 `lib/db/modelConfigs.ts` returns them with the default first: the marked one
 (`image_default`) while it is enabled, else the first in list order. The first
 image model enabled is marked, and an administrator can mark another. A chat
-request and a voice session may name one as `imageModelId`;
-`createImageTools()` uses the default when it names none or one that is no
-longer offered, and sends an edit to the first model that can edit when the
-chosen one cannot. `/api/capabilities` lists them as `images.models`, and the
+request and a voice session may name one as `imageModelId`, and a chat model
+may name one as its own (`model_configs.image_model_id`);
+`createImageTools()` takes the request's, then the chat model's, then the
+default, passing over one that is no longer offered, and sends an edit to the
+first model that can edit when the chosen one cannot. Clients choose the
+model they show through `chosenImageModel` in `@overtchat/shared`, the same
+rule. A chat on a router follows the router's row, which names none. `/api/capabilities` lists them as `images.models`, and the
 fields beside the list keep describing the default: keep them, since the
 mobile app has no API-level gate.
 

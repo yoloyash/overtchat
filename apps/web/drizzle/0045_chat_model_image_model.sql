@@ -1,0 +1,1 @@
+ALTER TABLE `model_configs` ADD `image_model_id` text;

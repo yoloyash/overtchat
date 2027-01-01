@@ -189,6 +189,10 @@ export const models = {
       "Deaktivieren, um dieses Modell gespeichert zu lassen, ohne es im Chat anzuzeigen.",
     disableModelLabel: "Modell deaktivieren",
     enableModelLabel: "Modell aktivieren",
+    imageModelTitle: "Bildmodell",
+    imageModelDescription:
+      "Chats mit diesem Modell erstellen und bearbeiten Bilder damit, solange im Chat kein anderes ausgewählt ist.",
+    imageModelDefault: "Standard-Bildmodell",
     usageCostTitle: "Nutzungskosten",
     usageCostOpenRouter:
       "Die Chat-Nutzung erfasst jedes Bild mit der von OpenRouter gemeldeten Gebühr.",

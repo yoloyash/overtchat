@@ -168,6 +168,10 @@ export const models: Translation["models"] = {
     availableInChatDescription: "关闭后仍会保留此模型配置，但不会在对话中显示。",
     disableModelLabel: "禁用模型",
     enableModelLabel: "启用模型",
+    imageModelTitle: "图像模型",
+    imageModelDescription:
+      "使用此模型的对话会用它生成和编辑图片，除非在对话中选用了其他图像模型。",
+    imageModelDefault: "默认图像模型",
     usageCostTitle: "用量费用",
     usageCostOpenRouter: "对话用量会按 OpenRouter 返回的费用记录每张图片。",
     usageCostCustom: "根据后端随每张图片返回的 token 用量估算图像费用。如果后端未返回用量，图像将不计费。",

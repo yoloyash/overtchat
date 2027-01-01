@@ -927,6 +927,40 @@ test("picks between OpenAI and Gemini in a chat, follows the default elsewhere, 
   await expect(page.locator("[data-image-generation] img")).toBeVisible();
   expect(requests[3].url).toBe("/v1/models/studio-art:generateContent");
 
+  // A chat model can name its own image model, which its chats then create
+  // with in place of the default.
+  await page.goto(`/settings/models/${publicModels[0].id}`);
+  await page.locator("#p-image-model").click();
+  await page.getByRole("option", { name: "OpenAI pictures" }).click();
+  const preferred = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/api/model-configs/${publicModels[0].id}`) &&
+      response.request().method() === "PATCH",
+  );
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  expect((await preferred).ok()).toBe(true);
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Add to message", exact: true })
+    .click();
+  await expect(page.getByRole("menuitem", { name: /Create image/ })).toContainText(
+    "OpenAI pictures",
+  );
+  await page.keyboard.press("Escape");
+  await page.locator("textarea").fill("A red kite");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.locator("[data-image-generation] img")).toBeVisible();
+  expect(requests[4].url).toBe("/v1/images/generations");
+  // The chat that picked a model keeps it.
+  await page.goto(chatUrl);
+  await page
+    .getByRole("button", { name: "Add to message", exact: true })
+    .click();
+  await expect(page.getByRole("menuitem", { name: /Create image/ })).toContainText(
+    "Gemini pictures",
+  );
+  await page.keyboard.press("Escape");
+
   // Switching the picked model off sends its chat back to what is left.
   const toggled = (id: string) =>
     page.waitForResponse(
@@ -960,7 +994,7 @@ test("picks between OpenAI and Gemini in a chat, follows the default elsewhere, 
   await page.locator("textarea").fill("Make it blue");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   await expect(page.locator("[data-image-generation] img")).toHaveCount(3);
-  expect(requests[4].url).toBe("/v1/images/edits");
+  expect(requests[5].url).toBe("/v1/images/edits");
 
   await page.goto("/settings/models");
   const openaiOff = toggled(openai);
@@ -994,7 +1028,7 @@ test("picks between OpenAI and Gemini in a chat, follows the default elsewhere, 
         function: expect.objectContaining({ name: "generate_image" }),
       }),
     );
-  expect(requests).toHaveLength(5);
+  expect(requests).toHaveLength(6);
 });
 
 for (const responseFormat of ["b64_json", "url"] as const) {

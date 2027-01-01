@@ -62,6 +62,7 @@ export function toAdminModelConfig(row: ModelConfigRow): AdminModelConfig {
     enabled: row.enabled,
     taskModel: row.taskModel,
     imageDefault: row.imageDefault,
+    imageModelId: row.imageModelId,
     credentialScope: row.credentialScope,
     ...(row.router ? { router: row.router } : {}),
     sortOrder: row.sortOrder,
@@ -196,6 +197,31 @@ function markFirstImageDefault(tx: Tx, row: ModelConfigRow): ModelConfigRow {
     .get();
 }
 
+/**
+ * A chat model's image model as it is saved: one that is not an image model,
+ * or no longer exists, is saved as none. Undefined leaves the stored one.
+ */
+function savedImageModelId(
+  tx: Tx,
+  id: string | null | undefined,
+): string | null | undefined {
+  if (!id) return id;
+  const target = tx
+    .select({ modelType: modelConfigs.modelType })
+    .from(modelConfigs)
+    .where(eq(modelConfigs.id, id))
+    .get();
+  return target?.modelType === "image" ? id : null;
+}
+
+/** Chat models that preferred this image model follow the default again. */
+function clearImageModelChoices(tx: Tx, imageModelId: string): void {
+  tx.update(modelConfigs)
+    .set({ imageModelId: null })
+    .where(eq(modelConfigs.imageModelId, imageModelId))
+    .run();
+}
+
 export async function createModelConfig(
   input: ModelConfigInput,
 ): Promise<ModelConfigRow> {
@@ -207,6 +233,7 @@ export async function createModelConfig(
         .values({
           id: crypto.randomUUID(),
           ...input,
+          imageModelId: savedImageModelId(tx, input.imageModelId),
           sortOrder:
             (tx
               .select({ last: max(modelConfigs.sortOrder) })
@@ -234,6 +261,7 @@ export function createModelConfigs(inputs: ModelConfigInput[]): ModelConfigRow[]
         .values({
           id: crypto.randomUUID(),
           ...input,
+          imageModelId: savedImageModelId(tx, input.imageModelId),
           sortOrder: last + 1 + index,
         })
         .returning()
@@ -257,6 +285,8 @@ export async function updateModelConfig(
     // A router sends turns to chat models, so one that becomes an image model
     // leaves its routers as a deleted model would.
     if (input.modelType === "image") removeModelFromRouters(tx, id);
+    // A model that is no longer an image model cannot be one's image model.
+    else clearImageModelChoices(tx, id);
     const updated = tx
       .update(modelConfigs)
       .set({
@@ -265,6 +295,11 @@ export async function updateModelConfig(
           ? { taskModel: false }
           : {}),
         ...(input.modelType === "image" ? {} : { imageDefault: false }),
+        // An image model that becomes a chat model cannot name itself.
+        imageModelId: savedImageModelId(
+          tx,
+          input.imageModelId === id ? null : input.imageModelId,
+        ),
         updatedAt: new Date(),
       })
       .where(eq(modelConfigs.id, id))
@@ -326,6 +361,7 @@ export function setDefaultImageModelConfig(
 export async function deleteModelConfig(id: string): Promise<void> {
   db.transaction((tx) => {
     removeModelFromRouters(tx, id);
+    clearImageModelChoices(tx, id);
     tx.delete(modelConfigs).where(eq(modelConfigs.id, id)).run();
   });
 }

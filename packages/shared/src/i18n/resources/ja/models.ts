@@ -186,6 +186,10 @@ export const models: Translation["models"] = {
     availableInChatDescription: "オフにすると、チャットに表示せずにこのモデルを保存したまま保持できます。",
     disableModelLabel: "モデルを無効化",
     enableModelLabel: "モデルを有効化",
+    imageModelTitle: "画像モデル",
+    imageModelDescription:
+      "このモデルのチャットは、チャットで別のものを選択しない限り、この画像モデルで画像を生成・編集します。",
+    imageModelDefault: "デフォルトの画像モデル",
     usageCostTitle: "使用コスト",
     usageCostOpenRouter: "チャットの使用状況に、OpenRouterが報告する画像ごとの料金が記録されます。",
     usageCostCustom:
