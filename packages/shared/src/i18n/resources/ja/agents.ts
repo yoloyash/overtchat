@@ -483,13 +483,6 @@ export const agents: Translation["agents"] = {
     details: "詳細",
     attachedImage: "添付画像",
     branchSummarized: "ブランチを要約しました",
-    changedFilesLabel: "変更されたファイル",
-    lineCounts: "{{additions}}行追加、{{deletions}}行削除",
-    renamedFrom: "{{path}}（{{previousPath}} から名前変更）",
-    collapseAllFolders: "すべてのフォルダーを折りたたむ",
-    expandAllFolders: "すべてのフォルダーを展開",
-    andMoreFiles_other: "他{{formattedCount}}件のファイル",
-    changedFilesCount_other: "変更されたファイル {{formattedCount}}件",
   },
   age: {
     now: "たった今",

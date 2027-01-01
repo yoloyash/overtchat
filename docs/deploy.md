@@ -930,25 +930,14 @@ with the connector state.
 
 ### Turn change snapshots
 
-After each agent turn in a Git workspace, the Host Connector records which
-files the turn changed and how many lines it added and removed. It does this by
-snapshotting the working tree before the first prompt and after every turn, and
-comparing consecutive snapshots, so changes made by commands and formatters
-count like edits, and work that was already uncommitted before the turn does
-not.
+Host Connector 0.21.0 through 0.26.1 recorded what each agent turn changed by
+snapshotting the working tree of a Git workspace. Later connectors take no
+snapshots. The ones already taken remain until they are removed.
 
 A snapshot is a commit under `refs/overtchat/turns/<session>/<n>` in the
-workspace's repository (the parent repository, for a worktree). It is built in
-a scratch index: the working tree, the index, branches, `HEAD`, and stashes are
-never touched, and nothing is pushed. Snapshots do appear in views that list
-every ref, such as `git log --all`. Files matched by `.gitignore` are left out;
-other untracked files are stored in the repository's object database, so keep
-large generated files ignored.
-
-Snapshots run with Git and Node.js on the machine that holds the workspace. A
-folder that is not a repository, a sparse checkout, or an ignored workspace
-directory shows no changes. A snapshot that takes longer than 30 seconds stops
-snapshotting for that session until it is reopened.
+workspace's repository (the parent repository, for a worktree). Snapshots
+appear in views that list every ref, such as `git log --all`, and keep the
+untracked files they captured in the repository's object database.
 
 Removing a workspace or connection from OvertChat deletes its sessions'
 snapshots. To remove every snapshot from a repository by hand:

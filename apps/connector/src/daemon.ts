@@ -28,7 +28,6 @@ import {
   configureHostEnvironmentResolver,
   configureManagedProcessSpawner,
   configureTcpTunnelOpener,
-  createAgentTurnChangeTracker,
   deleteAgentTurnSnapshots,
   listAgentDirectories,
   createAgentWorkspaceGitWorktree,
@@ -238,12 +237,6 @@ export class ConnectorDaemon {
       },
       resolveCatalog: (descriptor) =>
         this.providerCatalogs.getCatalog(descriptor),
-      trackTurnChanges: (descriptor) =>
-        createAgentTurnChangeTracker(
-          descriptor.target,
-          descriptor.cwd,
-          descriptor.sessionId,
-        ),
     });
   }
 
@@ -415,7 +408,7 @@ export class ConnectorDaemon {
     this.publishSessionDirectory(active);
   }
 
-  /** Where each session's turn snapshots live, read before its record goes. */
+  /** Where earlier connectors left each session's turn snapshots, read before its record goes. */
   private turnSnapshotOwners(sessionIds: readonly string[]): TurnSnapshotOwner[] {
     const owners = new Map<string, TurnSnapshotOwner>();
     for (const sessionId of sessionIds) {
