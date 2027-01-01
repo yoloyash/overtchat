@@ -1,4 +1,5 @@
 import { randomUUID, type UUID } from "node:crypto";
+import { stripVTControlCharacters } from "node:util";
 import {
   query as createSdkQuery,
   type CanUseTool,
@@ -214,6 +215,24 @@ function interactionToolDetail(
     return { type: "edit", filePath };
   }
   return { type: "json", value: input };
+}
+
+/** What the command is for, then why Claude Code stopped to ask about it. */
+function permissionMessage(
+  modeId: PermissionMode,
+  options: Parameters<CanUseTool>[2],
+): string {
+  const reason = stripVTControlCharacters(options.decisionReason ?? "").trim();
+  const why = [
+    // Safety checks, ask rules and hooks still prompt in this mode.
+    modeId === "bypassPermissions"
+      ? "Claude Code asks about this even with Bypass Permissions on."
+      : "",
+    // Claude Code's generic reason says no more than the prompt itself.
+    reason === "This command requires approval" ? "" : reason,
+  ].filter(Boolean).join(" ");
+  return [options.description, why].filter(Boolean).join("\n\n") ||
+    "Claude needs permission to continue.";
 }
 
 function questionsFromInput(input: Record<string, unknown>): ClaudeQuestion[] {
@@ -836,18 +855,20 @@ export class ClaudeRuntimeClient implements AgentRuntimeClient {
       });
     } else {
       const title = options.title || `Allow ${options.displayName || toolName}?`;
+      // Without a suggested rule there is nothing to save, and Claude asks again next time.
+      const persistent = Boolean(options.suggestions?.length);
       this.emit({
         type: "interaction_request",
         id,
         method: "select",
         title,
-        message: options.description || options.decisionReason || "Claude needs permission to continue.",
-        options: ["Allow once", "Allow always", "Deny"],
+        message: permissionMessage(this.modeId, options),
+        options: persistent ? ["Allow once", "Allow always", "Deny"] : ["Allow once", "Deny"],
         approvalKind: "tool",
         toolName,
         toolDetail: interactionToolDetail(toolName, input),
         approveValue: "Allow once",
-        alwaysValue: "Allow always",
+        ...(persistent ? { alwaysValue: "Allow always" } : {}),
         denyValue: "Deny",
       });
     }

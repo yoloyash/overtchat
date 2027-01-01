@@ -135,7 +135,7 @@ export function ModelPicker({
         <Menu.Positioner side="top" align="start" sideOffset={8}>
           <Menu.Popup
             className={cn(
-              "z-50 max-h-[min(32rem,70vh)] w-[min(22rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border bg-popover text-sm text-popover-foreground shadow-md outline-none",
+              "z-50 max-h-[min(32rem,70vh,var(--available-height))] w-[min(22rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border bg-popover text-sm text-popover-foreground shadow-md outline-none",
               motionClasses.popup,
               "p-1.5",
             )}

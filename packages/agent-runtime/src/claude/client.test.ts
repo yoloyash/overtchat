@@ -899,6 +899,8 @@ describe("Claude runtime client", () => {
         signal: controller.signal,
         requestId: "permission-1",
         toolUseID: "tool-1",
+        description: "Run the tests",
+        decisionReason: "This command requires approval",
         suggestions: [
           {
             type: "addRules",
@@ -915,6 +917,9 @@ describe("Claude runtime client", () => {
         type: "interaction_request",
         id: "claude:permission:permission-1",
         approvalKind: "tool",
+        message: "Run the tests",
+        options: ["Allow once", "Allow always", "Deny"],
+        alwaysValue: "Allow always",
         toolDetail: { type: "shell", command: "npm test" },
       }),
     );
@@ -928,6 +933,76 @@ describe("Claude runtime client", () => {
     });
     await client.stop();
   });
+
+  it.each([
+    {
+      name: "a safety check in bypass mode",
+      modeId: "bypassPermissions",
+      why: {
+        description: "Clear old data",
+        decisionReason: "\u001b[33mDangerous rm operation on 'data/*'\u001b[39m",
+        suggestions: [],
+      },
+      message:
+        "Clear old data\n\nClaude Code asks about this even with Bypass Permissions on. Dangerous rm operation on 'data/*'",
+    },
+    {
+      name: "an ask rule in bypass mode, which comes without a reason",
+      modeId: "bypassPermissions",
+      why: { description: "Clear old data" },
+      message:
+        "Clear old data\n\nClaude Code asks about this even with Bypass Permissions on.",
+    },
+    {
+      name: "a safety check in default mode",
+      modeId: "default",
+      why: {
+        description: "Clear old data",
+        decisionReason: "Dangerous rm operation on 'data/*'",
+        suggestions: [],
+      },
+      message: "Clear old data\n\nDangerous rm operation on 'data/*'",
+    },
+    {
+      name: "a request that says nothing about itself",
+      modeId: "default",
+      why: {},
+      message: "Claude needs permission to continue.",
+    },
+  ])("explains $name and offers no lasting approval", async ({ modeId, why, message }) => {
+    let query!: FakeQuery;
+    queryMock.mockImplementation((params) => (query = new FakeQuery(params)));
+    const client = new ClaudeRuntimeClient(
+      { transport: "local" },
+      { executable: "claude", cwd: "/workspace", modeId },
+    );
+    await client.getState();
+    const events: Array<Record<string, unknown>> = [];
+    client.onEvent((event) => events.push(event));
+    const canUseTool = query.options.canUseTool as (
+      name: string, input: Record<string, unknown>, options: Record<string, unknown>,
+    ) => Promise<unknown>;
+    const decision = canUseTool(
+      "Bash",
+      { command: "cd app; rm -f data/*" },
+      { signal: new AbortController().signal, requestId: "rm", toolUseID: "rm", ...why },
+    );
+    expect(events.at(-1)).toMatchObject({
+      type: "interaction_request",
+      message,
+      options: ["Allow once", "Deny"],
+      approveValue: "Allow once",
+      denyValue: "Deny",
+    });
+    expect(events.at(-1)).not.toHaveProperty("alwaysValue");
+    client.respondToInteraction("claude:permission:rm", { value: "Allow once" });
+    await expect(decision).resolves.toMatchObject({
+      behavior: "allow",
+      decisionClassification: "user_temporary",
+    });
+    await client.stop();
+  });
+
   it("preserves question descriptions and returns custom and multiple answers", async () => {
     let query!: FakeQuery;
     queryMock.mockImplementation((params) => (query = new FakeQuery(params)));
