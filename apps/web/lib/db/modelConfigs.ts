@@ -295,7 +295,11 @@ export async function updateModelConfig(
           ? { taskModel: false }
           : {}),
         ...(input.modelType === "image" ? {} : { imageDefault: false }),
-        imageModelId: savedImageModelId(tx, input.imageModelId),
+        // An image model that becomes a chat model cannot name itself.
+        imageModelId: savedImageModelId(
+          tx,
+          input.imageModelId === id ? null : input.imageModelId,
+        ),
         updatedAt: new Date(),
       })
       .where(eq(modelConfigs.id, id))

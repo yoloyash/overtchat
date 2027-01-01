@@ -410,8 +410,13 @@ describe("image model selection", () => {
       ...chat,
       imageModelId: image.id,
     });
-    await modelConfigDb.updateModelConfig(image.id, chat);
+    await modelConfigDb.updateModelConfig(image.id, {
+      ...chat,
+      imageModelId: image.id,
+    });
     expect(await preferred()).toBeNull();
+    // Nor does the model that stopped being an image model name itself.
+    expect(await preferred(image.id)).toBeNull();
     const second = await modelConfigDb.createModelConfig(input);
     await modelConfigDb.updateModelConfig(added.id, {
       ...chat,

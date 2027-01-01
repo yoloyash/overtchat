@@ -132,15 +132,16 @@ export function ModelEditor({ modelId, duplicateOf }: ModelEditorProps) {
   });
 
   // A chat model can name the image model its chats create with. That is a
-  // choice only between several, or while one is already named.
+  // choice only between several, or for a model that already names one.
   const imageModelChoices = useMemo(
     () =>
       list.filter(
         (model) =>
           model.modelType === "image" &&
+          model.id !== modelId &&
           (model.enabled || model.id === draft.imageModelId),
       ),
-    [list, draft.imageModelId],
+    [list, modelId, draft.imageModelId],
   );
   const chosenImageModel = imageModelChoices.find(
     (model) => model.id === draft.imageModelId,
@@ -807,7 +808,10 @@ export function ModelEditor({ modelId, duplicateOf }: ModelEditorProps) {
             />
           </SettingsRow>
 
-          {!isImage && (imageModelChoices.length > 1 || chosenImageModel) && (
+          {!isImage &&
+            (imageModelChoices.length > 1 ||
+              chosenImageModel ||
+              existing?.imageModelId) && (
             <SettingsRow
               title={t("models.editor.imageModelTitle")}
               description={t("models.editor.imageModelDescription")}
