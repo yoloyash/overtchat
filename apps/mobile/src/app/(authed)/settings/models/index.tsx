@@ -26,6 +26,7 @@ import {
   useReorderSettingsModels,
 } from "@/lib/queries/settings";
 import { useTheme } from "@/lib/theme";
+import { defaultImageModel } from "@overtchat/shared/admin-settings";
 export default function Models() {
   return (
     <AdminGate>
@@ -52,6 +53,12 @@ function ModelList() {
       .toLowerCase()
       .includes(search.toLowerCase()),
   );
+  // A default is a choice only between several enabled image models.
+  const enabledImageModels = models.filter(
+    (m) => m.modelType === "image" && m.enabled,
+  );
+  const imageDefault =
+    enabledImageModels.length > 1 ? defaultImageModel(models) : undefined;
   const busy = mutation.isPending || reorder.isPending || query.isFetching;
   const modeDisabled = reordering
     ? reorder.isPending
@@ -239,6 +246,33 @@ function ModelList() {
               )}
             </Section>
           </View>
+          {imageDefault && (
+            <Section
+              title={t("models.images.title")}
+              description={t("models.images.description")}
+            >
+              <Choice
+                title={t("models.images.defaultTitle")}
+                value={imageDefault.id}
+                disabled={mutation.isPending || reorder.isPending}
+                options={enabledImageModels.map((m) => ({
+                  value: m.id,
+                  label: m.label,
+                  leading: (
+                    <SettingsModelIcon provider={m.providerId} model={m.model} />
+                  ),
+                }))}
+                onChange={(id) => {
+                  if (id !== imageDefault.id)
+                    mutation.mutate({
+                      path: "/model-configs/image-default",
+                      method: "PUT",
+                      body: { modelConfigId: id },
+                    });
+                }}
+              />
+            </Section>
+          )}
           <Section
             title={t("models.backgroundTasks.title")}
             description={t("models.mobile.list.backgroundTasksDescription")}

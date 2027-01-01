@@ -420,7 +420,6 @@ export const models: Translation["models"] = {
     editor: {
       notFound: "该模型已不存在。",
       availabilityTitle: "可用性",
-      imageAvailabilityDescription: "启用此图像模型会禁用另一个图像模型。",
       connectionDescription: "已配置的模型供此服务器上的所有人共享。",
       endpointHint: "你的 OvertChat 服务器可访问的地址。",
       discoverModels: "发现模型",

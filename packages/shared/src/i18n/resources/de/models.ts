@@ -484,8 +484,6 @@ export const models = {
     editor: {
       notFound: "Modell existiert nicht mehr.",
       availabilityTitle: "Verfügbarkeit",
-      imageAvailabilityDescription:
-        "Wenn du dieses Bildmodell aktivierst, wird das andere Bildmodell deaktiviert.",
       connectionDescription:
         "Konfigurierte Modelle werden von allen auf diesem Server gemeinsam verwendet.",
       endpointHint: "Adresse, die von deinem OvertChat-Server erreichbar ist.",

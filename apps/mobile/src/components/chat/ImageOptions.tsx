@@ -2,6 +2,7 @@ import {
   IMAGE_SIZES,
   IMAGE_QUALITIES,
   type ImageGenerationOptions,
+  type ImageModelOption,
 } from "@overtchat/shared";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -9,21 +10,26 @@ import { useTheme } from "@/lib/theme";
 
 export function ImageOptions({
   value,
+  models = [],
   model,
-  supportsQuality = true,
-  configuredSize,
+  onModel,
   onChange,
   onClose,
 }: {
   value: ImageGenerationOptions;
-  model?: string | null;
-  supportsQuality?: boolean;
-  configuredSize?: string;
+  /** The image models to pick between; they are offered when there are several. */
+  models?: readonly ImageModelOption[];
+  /** The model this chat creates with, whose size and quality apply. */
+  model?: ImageModelOption;
+  onModel?: (modelId: string) => void;
   onChange: (value: ImageGenerationOptions) => void;
   onClose: () => void;
 }) {
   const { colors } = useTheme();
   const { t } = useTranslation();
+  const configuredSize = model?.configuredSize;
+  const supportsQuality = model?.supportsQuality !== false;
+  const pickModel = models.length > 1 && model && onModel ? onModel : undefined;
   return (
     <View
       style={{
@@ -41,7 +47,9 @@ export function ImageOptions({
         }}
       >
         <Text style={{ color: colors.foreground, flex: 1 }}>
-          {model ? t("chat.image.createTitleWithModel", { model }) : t("chat.composer.createImage")}
+          {model?.label && !pickModel
+            ? t("chat.image.createTitleWithModel", { model: model.label })
+            : t("chat.composer.createImage")}
         </Text>
         <Pressable
           accessibilityRole="button"
@@ -52,6 +60,32 @@ export function ImageOptions({
           <Text style={{ color: colors.primary }}>{t("common.actions.close")}</Text>
         </Pressable>
       </View>
+      {pickModel && (
+        <>
+          <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>
+            {t("chat.image.modelAria")}
+          </Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {models.map((option) => (
+              <Pressable
+                key={option.id}
+                accessibilityRole="button"
+                accessibilityLabel={t("chat.mobile.image.modelOption", { model: option.label })}
+                accessibilityState={{ selected: option.id === model?.id }}
+                onPress={() => pickModel(option.id)}
+                style={{
+                  padding: 8,
+                  borderRadius: 8,
+                  backgroundColor:
+                    option.id === model?.id ? colors.accent : colors.background,
+                }}
+              >
+                <Text style={{ color: colors.foreground }}>{option.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </>
+      )}
       {configuredSize ? (
         <Text style={{ color: colors.mutedForeground }}>
           {t("chat.image.sizeConfigured", {

@@ -458,7 +458,6 @@ export const models: Translation["models"] = {
     editor: {
       notFound: "モデルが存在しません。",
       availabilityTitle: "利用設定",
-      imageAvailabilityDescription: "この画像モデルを有効にすると、他の画像モデルは無効になります。",
       connectionDescription: "設定されたモデルは、このサーバーの全員で共有されます。",
       endpointHint: "OvertChatサーバーから到達可能なアドレス。",
       discoverModels: "モデルを検出",
