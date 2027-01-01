@@ -98,9 +98,11 @@ jobs:
       - name: Use pinned npm
         run: npm install --global npm@10.9.8
       - run: npm ci
+      # Most of these files start PowerShell. Started together on a hosted
+      # runner they slow each other down enough to time out.
       - name: Test native Windows launch and host path contracts
         run: |
-          npm run test -w apps/connector -- src/windows-helper.test.ts src/windows-input.test.ts src/deferred-process.test.ts src/host-environment.test.ts src/windows-processes.test.ts src/windows-service.test.ts
+          npm run test -w apps/connector -- --no-file-parallelism src/windows-helper.test.ts src/windows-input.test.ts src/deferred-process.test.ts src/host-environment.test.ts src/windows-processes.test.ts src/windows-service.test.ts
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm run test -w packages/agent-runtime -- src/runtime/windows-command.test.ts
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
