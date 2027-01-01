@@ -621,7 +621,7 @@ export const agents: Translation["agents"] = {
     compareCommitted: "コミット済み",
     comparedWith: "{{base}} との比較",
     lineCounts: "{{additions}}行追加、{{deletions}}行削除",
-    noChangesToDisplay: "表示する変更はありません",
+    noChanges: "変更はありません",
     seeUncommittedChanges: "未コミットの変更を表示",
     seeCommittedChanges: "コミット済みの変更を表示",
     noChangesInComparison: "この比較では、このファイルに変更はありません。",

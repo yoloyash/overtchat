@@ -623,7 +623,7 @@ export const agents: Translation["agents"] = {
     compareCommitted: "已提交",
     comparedWith: "对比 {{base}}",
     lineCounts: "新增 {{additions}} 行，删除 {{deletions}} 行",
-    noChangesToDisplay: "没有可显示的更改",
+    noChanges: "没有更改",
     seeUncommittedChanges: "查看未提交的更改",
     seeCommittedChanges: "查看已提交的更改",
     noChangesInComparison: "此文件在该比较中没有更改。",

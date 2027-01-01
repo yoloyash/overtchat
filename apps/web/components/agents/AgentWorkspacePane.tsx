@@ -44,6 +44,7 @@ import {
 } from "@overtchat/agent-bridge";
 import { Button } from "@/components/ui/button";
 import { formatAgentWorkspaceLineCount } from "@/lib/agents/workspaceChangeTotals";
+import { useWorkspaceChangesComparison } from "@/lib/agents/workspaceChangesComparison";
 import { toast } from "@/components/ui/toast";
 import {
   agentWorkspaceChangesRevision,
@@ -92,6 +93,8 @@ type ChangesComparison = {
   compare: AgentWorkspaceChangesCompare;
   onCompare: (compare: AgentWorkspaceChangesCompare) => void;
   baseName: string;
+  /** The workspace's own branch; null on a detached HEAD. */
+  branchName: string | null;
   /** The list for `compare`, once it has loaded. */
   changes: AgentWorkspaceChanges | undefined;
   failed: boolean;
@@ -151,7 +154,7 @@ export function AgentWorkspacePane({
   // one the list is the uncommitted work, as it always was.
   const base = status?.isGit ? (status.base ?? null) : null;
   const [chosenCompare, setChosenCompare] =
-    useState<AgentWorkspaceChangesCompare>("all");
+    useWorkspaceChangesComparison(workspaceId);
   const compare = base ? chosenCompare : "uncommitted";
   const compared = useAgentWorkspaceChanges(workspaceId, compare, {
     enabled: base !== null,
@@ -171,6 +174,7 @@ export function AgentWorkspacePane({
         compare,
         onCompare: setChosenCompare,
         baseName: base.name,
+        branchName: status?.branch ?? null,
         changes: comparedChanges,
         failed: compared.isError,
         hasUncommitted: (status?.changedFiles ?? 0) > 0,
@@ -473,22 +477,21 @@ function WorkspaceExplorer({
   return (
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-2">
       {isGit && (comparison ? comparison.hasAny : changedFiles.length > 0) && (
-        <section className="pb-3" aria-labelledby="workspace-changes-heading">
+        <section className="pb-3" aria-label={t("agents.workspace.changes")}>
           <div className="flex h-8 items-center gap-2 px-3">
             <FileDiff className="size-3.5 shrink-0 text-muted-foreground" />
-            <h2
-              id="workspace-changes-heading"
-              className="text-xs font-medium"
-            >
-              {t("agents.workspace.changes")}
-            </h2>
-            <span className="text-[11px] tabular-nums text-muted-foreground">
-              {comparison
-                ? (comparison.changes?.total.files ?? "")
-                : changedFiles.length}
-            </span>
-            {comparison && (
+            {comparison ? (
+              // The comparison names the list, so it stands where the heading did.
               <ChangesComparisonControls comparison={comparison} />
+            ) : (
+              <>
+                <h2 className="text-xs font-medium">
+                  {t("agents.workspace.changes")}
+                </h2>
+                <span className="text-[11px] tabular-nums text-muted-foreground">
+                  {changedFiles.length}
+                </span>
+              </>
             )}
           </div>
           <div className="px-1.5">
@@ -575,7 +578,7 @@ function LineCounts({
   );
 }
 
-/** The comparison's totals, its base, and the menu that switches it. */
+/** The menu that names and switches the comparison, its totals, and its base. */
 function ChangesComparisonControls({
   comparison,
 }: {
@@ -583,34 +586,28 @@ function ChangesComparisonControls({
 }) {
   const { t } = useTranslation();
   const total = comparison.changes?.total;
+  // What the committed changes run between, where the two differ.
+  const committedRange =
+    comparison.branchName && comparison.branchName !== comparison.baseName
+      ? `${comparison.branchName} → ${comparison.baseName}`
+      : null;
   return (
-    <div className="ml-auto flex min-w-0 items-center gap-2">
-      {total && total.files > 0 && (
-        <LineCounts additions={total.additions} deletions={total.deletions} />
-      )}
-      {comparison.compare !== "uncommitted" && (
-        <span
-          className="min-w-0 truncate text-[11px] text-muted-foreground"
-          data-testid="workspace-changes-base"
-        >
-          {t("agents.workspace.comparedWith", { base: comparison.baseName })}
-        </span>
-      )}
+    <>
       <Menu.Root>
         <Menu.Trigger
           aria-label={t("agents.workspace.compareLabel", {
             comparison: t(COMPARE_LABELS[comparison.compare]),
           })}
-          className="flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 text-[11px] font-medium text-muted-foreground outline-none motion-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          className="-mx-1.5 flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 text-xs font-medium outline-none motion-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring data-[popup-open]:bg-muted"
         >
           {t(COMPARE_LABELS[comparison.compare])}
-          <ChevronDown className="size-3" />
+          <ChevronDown className="size-3 text-muted-foreground" />
         </Menu.Trigger>
         <Menu.Portal>
-          <Menu.Positioner side="bottom" align="end" sideOffset={6}>
+          <Menu.Positioner side="bottom" align="start" sideOffset={6}>
             <Menu.Popup
               className={cn(
-                "z-50 w-44 rounded-lg border bg-popover p-1 text-sm text-popover-foreground shadow-md outline-none",
+                "z-50 w-56 rounded-lg border bg-popover p-1 text-sm text-popover-foreground shadow-md outline-none",
                 motionClasses.popup,
               )}
             >
@@ -625,9 +622,19 @@ function ChangesComparisonControls({
                     key={compare}
                     value={compare}
                     closeOnClick
-                    className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2.5 outline-none motion-colors data-[highlighted]:bg-accent"
+                    className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 outline-none motion-colors data-[highlighted]:bg-accent"
                   >
-                    <span className="flex-1">{t(COMPARE_LABELS[compare])}</span>
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span>{t(COMPARE_LABELS[compare])}</span>
+                      {compare === "committed" && committedRange && (
+                        <span
+                          className="truncate text-xs text-muted-foreground"
+                          data-testid="workspace-changes-committed-range"
+                        >
+                          {committedRange}
+                        </span>
+                      )}
+                    </span>
                     <Menu.RadioItemIndicator>
                       <Check className="size-3.5" />
                     </Menu.RadioItemIndicator>
@@ -638,7 +645,18 @@ function ChangesComparisonControls({
           </Menu.Positioner>
         </Menu.Portal>
       </Menu.Root>
-    </div>
+      {total && total.files > 0 && (
+        <LineCounts additions={total.additions} deletions={total.deletions} />
+      )}
+      {comparison.compare !== "uncommitted" && (
+        <span
+          className="ml-auto min-w-0 truncate text-[11px] text-muted-foreground"
+          data-testid="workspace-changes-base"
+        >
+          {t("agents.workspace.comparedWith", { base: comparison.baseName })}
+        </span>
+      )}
+    </>
   );
 }
 
@@ -679,7 +697,7 @@ function ChangesComparisonNote({
         : null;
   return (
     <div className="flex flex-col items-start gap-1 px-3.5 py-2 text-xs text-muted-foreground">
-      <p>{t("agents.workspace.noChangesToDisplay")}</p>
+      <p>{t("agents.workspace.noChanges")}</p>
       {other && (
         <Button
           type="button"
@@ -736,8 +754,11 @@ function ChangedFileRow({
       )}
       <span
         className={cn(
-          "shrink-0 text-[10px] font-medium",
-          gitDecorationTextClass(decoration),
+          // Beside line counts the row's colour says what happened to the file.
+          counts
+            ? "sr-only"
+            : "shrink-0 text-[10px] font-medium",
+          !counts && gitDecorationTextClass(decoration),
         )}
       >
         {gitDecorationLabel(decoration, t)}

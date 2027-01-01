@@ -4365,6 +4365,9 @@ test("compares a workspace with its base branch in the changes list, header and 
   await expect(rows.first()).toContainText("src/index.ts");
   await expect(rows.first().getByRole("group", { name: "40 added, 4 removed" })).toBeVisible();
   await expect(rows.last()).toHaveAttribute("data-git-status", "added");
+  // The comparison names the list; the lines say the rest.
+  await expect(changes.getByRole("heading", { name: "Changes" })).toHaveCount(0);
+  await expect(rows.last().getByText("Added")).toHaveClass(/sr-only/);
   expect(changesRequests).toEqual(["all"]);
   await expect(pane.getByRole("button", { name: "Close workspace files" })).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: testInfo.outputPath("workspace-changes-compare.png") });
@@ -4377,8 +4380,9 @@ test("compares a workspace with its base branch in the changes list, header and 
 
   // Nothing is uncommitted; the list says so and offers what was committed.
   await changes.getByRole("button", { name: "Comparison: All changes" }).click();
+  await expect(page.getByTestId("workspace-changes-committed-range")).toHaveText("feature/compare → main");
   await page.getByRole("menuitemradio", { name: "Uncommitted" }).click();
-  await expect(changes.getByText("No changes to display")).toBeVisible();
+  await expect(changes.getByText("No changes", { exact: true })).toBeVisible();
   await expect(rows).toHaveCount(0);
   await expect(changes.getByTestId("workspace-changes-base")).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("workspace-changes-empty.png") });
@@ -4388,6 +4392,13 @@ test("compares a workspace with its base branch in the changes list, header and 
   expect(changesRequests).toEqual(["all", "uncommitted", "committed"]);
   await rows.first().click();
   await expect.poll(() => diffRequests.at(-1)).toBe("src/index.ts committed");
+
+  // The workspace's list comes back on the comparison it was left on.
+  await pane.getByRole("button", { name: "Close workspace files" }).click();
+  await headerGitStatus.getByRole("button", { name: "View 2 changed files" }).click();
+  await pane.getByRole("tab", { name: "Files" }).click();
+  await expect(changes.getByRole("button", { name: "Comparison: Committed" })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("workspace-changes-committed.png") });
 });
 
 test("worktrees nest under their workspace and are created and removed from the header and sidebar", async ({ page }) => {

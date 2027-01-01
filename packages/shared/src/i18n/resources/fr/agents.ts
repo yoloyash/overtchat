@@ -735,7 +735,7 @@ export const agents: Translation["agents"] = {
     compareCommitted: "Validées",
     comparedWith: "par rapport à {{base}}",
     lineCounts: "{{additions}} ajoutées, {{deletions}} supprimées",
-    noChangesToDisplay: "Aucune modification à afficher",
+    noChanges: "Aucune modification",
     seeUncommittedChanges: "Voir les modifications non validées",
     seeCommittedChanges: "Voir les modifications validées",
     noChangesInComparison: "Ce fichier n’a aucune modification dans cette comparaison.",

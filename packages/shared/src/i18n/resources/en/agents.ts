@@ -662,7 +662,7 @@ export const agents = {
     compareCommitted: "Committed",
     comparedWith: "vs {{base}}",
     lineCounts: "{{additions}} added, {{deletions}} removed",
-    noChangesToDisplay: "No changes to display",
+    noChanges: "No changes",
     seeUncommittedChanges: "See uncommitted changes",
     seeCommittedChanges: "See committed changes",
     noChangesInComparison: "This file has no changes in this comparison.",
