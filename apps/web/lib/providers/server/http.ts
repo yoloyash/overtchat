@@ -34,6 +34,23 @@ interface OpenAIModelList {
   }>;
 }
 
+interface InfronModelList {
+  data?: Array<{
+    id?: unknown;
+    category_type?: unknown;
+    supported_endpoint_types?: unknown;
+    supports_streaming?: unknown;
+    deprecated?: unknown;
+    is_display_only?: unknown;
+    context_length?: unknown;
+    max_input_tokens?: unknown;
+    max_output_tokens?: unknown;
+    input_modalities?: unknown;
+    output_modalities?: unknown;
+    supports_function_calling?: unknown;
+  }>;
+}
+
 interface OpenRouterImageModelList {
   data?: Array<{
     id?: unknown;
@@ -87,6 +104,49 @@ export async function listOpenAIModels(
   headers?: ConnectionHeaders,
 ): Promise<DiscoveredModel[]> {
   return listOpenAIModelsWithOptions(baseUrl, apiKey, headers, false);
+}
+
+/** Infron's listing mixes chat with media, embeddings and Responses-only LLMs. */
+export async function listInfronChatModels(
+  baseUrl: string,
+  apiKey: string | null | undefined,
+  headers?: ConnectionHeaders,
+): Promise<DiscoveredModel[]> {
+  const json = await fetchJson<InfronModelList>(
+    appendPath(baseUrl, "models"),
+    { headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {} },
+    headers,
+  );
+  return normalizeDiscoveredModels(
+    json.data?.flatMap((model) => {
+      const inputModalities = readStringArray(model?.input_modalities);
+      const outputModalities = readStringArray(model?.output_modalities);
+      if (
+        model?.category_type !== "LLM" ||
+        model.deprecated === true ||
+        model.is_display_only === true ||
+        model.supports_streaming !== true ||
+        !readStringArray(model.supported_endpoint_types)?.includes("openai") ||
+        !inputModalities?.includes("text") ||
+        !outputModalities?.includes("text")
+      ) {
+        return [];
+      }
+      return [
+        {
+          id: model.id,
+          contextWindow: model.context_length,
+          capabilities: {
+            inputModalities,
+            outputModalities,
+            maxInputTokens: readPositiveInteger(model.max_input_tokens),
+            maxOutputTokens: readPositiveInteger(model.max_output_tokens),
+            toolCalling: readSupportedBoolean(model.supports_function_calling),
+          },
+        },
+      ];
+    }),
+  );
 }
 
 /** OpenRouter's image listing; every entry generates images. */

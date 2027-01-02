@@ -12,6 +12,7 @@ import { bedrockAdapter } from "@/lib/providers/server/adapters/bedrock";
 import { customAdapter } from "@/lib/providers/server/adapters/custom";
 import { deepSeekAdapter } from "@/lib/providers/server/adapters/deepseek";
 import { googleAdapter } from "@/lib/providers/server/adapters/google";
+import { infronAdapter } from "@/lib/providers/server/adapters/infron";
 import { llamaCppAdapter } from "@/lib/providers/server/adapters/llamacpp";
 import { ollamaCloudAdapter } from "@/lib/providers/server/adapters/ollama-cloud";
 import { openAIAdapter } from "@/lib/providers/server/adapters/openai";
@@ -40,6 +41,7 @@ const PROVIDER_REGISTRY: Record<ProviderId, ProviderAdapter> = {
   deepseek: deepSeekAdapter,
   bedrock: bedrockAdapter,
   openrouter: openRouterAdapter,
+  infron: infronAdapter,
   synthetic: syntheticAdapter,
   vllm: vllmAdapter,
   llamacpp: llamaCppAdapter,

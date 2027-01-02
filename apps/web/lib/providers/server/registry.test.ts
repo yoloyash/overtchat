@@ -721,6 +721,89 @@ describe("provider registry", () => {
     }
   });
 
+  it("discovers only streaming Chat Completions models in Infron's mixed catalog", async () => {
+    const chat = {
+      id: "labs/chat",
+      category_type: "LLM",
+      supported_endpoint_types: ["openai"],
+      supports_streaming: true,
+      input_modalities: ["text", "image"],
+      output_modalities: ["text"],
+      context_length: 262144,
+      supports_function_calling: false,
+    };
+    vi.stubGlobal("fetch", async () =>
+      Response.json({
+        data: [
+          chat,
+          { ...chat, id: "speech/asr", category_type: "Speech To Text" },
+          {
+            ...chat,
+            id: "labs/pro",
+            supported_endpoint_types: ["openai-response"],
+          },
+          { ...chat, id: "labs/batch", supports_streaming: false },
+          { ...chat, id: "labs/audio", output_modalities: ["audio"] },
+          { ...chat, id: "labs/preview", is_display_only: true },
+          { ...chat, id: "labs/old", deprecated: true },
+          { id: "unknown" },
+        ],
+      }),
+    );
+
+    const { models } = await discoverProviderModels({
+      ...baseConfig,
+      providerId: "infron",
+    });
+    expect(models).toEqual([
+      {
+        id: "labs/chat",
+        contextWindow: 262144,
+        capabilities: {
+          inputModalities: ["text", "image"],
+          outputModalities: ["text"],
+          toolCalling: false,
+        },
+      },
+    ]);
+  });
+
+  it("keeps the model namespace when sending an authenticated Infron chat", async () => {
+    const config = {
+      ...baseConfig,
+      providerId: "infron" as const,
+      model: "qwen/qwen3.6-plus",
+    };
+    expect(() =>
+      createConfiguredLanguageModel({ ...config, apiKey: "" }),
+    ).toThrow("Infron requires an API key");
+
+    const send = vi.fn<typeof fetch>(async () =>
+      Response.json({
+        id: "chatcmpl-test",
+        object: "chat.completion",
+        created: 1,
+        model: config.model,
+        choices: [
+          {
+            index: 0,
+            message: { role: "assistant", content: "Hi" },
+            finish_reason: "stop",
+          },
+        ],
+      }),
+    );
+    vi.stubGlobal("fetch", send);
+    const { model } = createConfiguredLanguageModel(config);
+    const result = await generateText({ model, prompt: "Hello", maxRetries: 0 });
+
+    expect(result.text).toBe("Hi");
+    const [url, init] = send.mock.calls[0]!;
+    expect(String(url)).toBe("https://api.example.test/v1/chat/completions");
+    expect(new Headers(init?.headers).get("authorization")).toBe("Bearer secret");
+    expect(JSON.parse(String(init?.body)).model).toBe(config.model);
+  });
+
   it("sends Synthetic chats with its key and configured thinking request", async () => {
     const requests: { url: string; auth: string | null; body: Record<string, unknown> }[] = [];
     vi.stubGlobal(
