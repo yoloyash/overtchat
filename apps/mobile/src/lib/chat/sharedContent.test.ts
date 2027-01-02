@@ -124,6 +124,12 @@ describe("the name a shared file is kept under", () => {
     expect(sharedFileName("35", "image/jpeg")).toBe("35.jpg");
     expect(sharedFileName("unknown", "text/markdown")).toBe("unknown.txt");
     expect(sharedFileName(null, "application/pdf")).toBe("file.pdf");
+    expect(
+      sharedFileName(
+        "Quarterly review",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      ),
+    ).toBe("Quarterly_review.pptx");
     expect(sharedFileName(".hidden", "image/png")).toBe("hidden.png");
   });
 });
