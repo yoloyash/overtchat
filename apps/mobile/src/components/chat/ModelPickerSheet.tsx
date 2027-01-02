@@ -35,6 +35,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ModelBrandIcon } from "@/components/ModelBrandIcon";
+import { reasoningOptionsForControls } from "@/lib/reasoning";
 import { useTheme } from "@/lib/theme";
 import {
   useModelPreferences,
@@ -530,21 +531,6 @@ function ReasoningRow({
       ) : null}
     </Pressable>
   );
-}
-
-export function reasoningOptionsForControls(
-  controls: ModelReasoningControls | undefined,
-): ModelReasoningLevel[] {
-  if (!controls) return [];
-  const options: ModelReasoningLevel[] = [];
-  if (controls.efforts?.length) {
-    if (controls.toggle) options.push("off");
-    if (controls.defaultLevel === "on") options.push("on");
-    options.push(...controls.efforts);
-  } else if (controls.toggle) {
-    options.push("on", "off");
-  }
-  return [...new Set(options)];
 }
 
 const REASONING_LABEL_KEYS = {
