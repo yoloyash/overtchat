@@ -5,16 +5,14 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   appState: { currentState: "active", addEventListener: vi.fn() },
+  focused: { value: true },
   platform: { OS: "android" },
   permission: vi.fn(async () => false),
   foreground: vi.fn(async (_requested: boolean) => {}),
   start: vi.fn(async () => {}), end: vi.fn(async () => {}),
 }));
 vi.mock("react-native", () => ({ AppState: mocks.appState, Platform: mocks.platform }));
-vi.mock("expo-router", async () => {
-  const { useEffect } = await import("react");
-  return { useFocusEffect: (effect: () => (() => void)) => useEffect(effect, [effect]) };
-});
+vi.mock("expo-router/react-navigation", () => ({ useIsFocused: () => mocks.focused.value }));
 vi.mock("@/lib/api", () => ({ getApiBase: () => "http://test", authFetch: vi.fn() }));
 vi.mock("@/lib/auth/client", () => ({ getAuthClient: () => ({}) }));
 vi.mock("@overtchat/voice-client", () => ({ OvertChatVoiceClient: class {} }));
@@ -52,6 +50,7 @@ function deferred<T>() {
 beforeEach(async () => {
   vi.clearAllMocks();
   mocks.appState.currentState = "active";
+  mocks.focused.value = true;
   mocks.platform.OS = "android";
   mocks.appState.addEventListener.mockImplementation((_event, listener) => {
     change = listener;
@@ -123,4 +122,20 @@ it("still cancels a real iOS background transition during permission", async () 
   await act(async () => { starting = voice.start(config); });
   await act(async () => { appState("background"); appState("active"); permission.resolve(true); await starting; });
   expect(mocks.start).not.toHaveBeenCalled();
+});
+
+it("follows the screen's focus as the navigator reports it", async () => {
+  // Focused from the first render: nothing has to announce it before a start.
+  await act(async () => { await voice.start(config); });
+  expect(mocks.start).toHaveBeenCalledOnce();
+  mocks.end.mockClear();
+  mocks.focused.value = false;
+  await act(async () => root.render(<Harness />));
+  expect(mocks.end).toHaveBeenCalledOnce();
+  await act(async () => { await voice.start(config); });
+  expect(mocks.start).toHaveBeenCalledOnce();
+  mocks.focused.value = true;
+  await act(async () => root.render(<Harness />));
+  await act(async () => { await voice.start(config); });
+  expect(mocks.start).toHaveBeenCalledTimes(2);
 });

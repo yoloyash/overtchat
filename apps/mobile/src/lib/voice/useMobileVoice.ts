@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
-import { useFocusEffect } from "expo-router";
+import { useIsFocused } from "expo-router/react-navigation";
 import type { UIMessage } from "ai";
 import { OvertChatVoiceClient } from "@overtchat/voice-client";
 import { authFetch, getApiBase } from "@/lib/api";
@@ -91,7 +91,13 @@ export function useMobileVoice(options: {
     };
   }, [options.chatId]);
 
-  useFocusEffect(useCallback(() => {
+  // Focus is read from the navigator on each render, not learned from a focus
+  // event. The first chat after a launch mounts while the navigator still
+  // reports it unfocused and no event follows, so a flag set by one stayed
+  // false and voice would not start until the screen was left and reopened.
+  const isFocused = useIsFocused();
+  useEffect(() => {
+    if (!isFocused) return;
     focused.current = true;
     return () => {
       focused.current = false;
@@ -99,7 +105,7 @@ export function useMobileVoice(options: {
       setPreparing(false);
       void controller.current?.end().catch(() => {});
     };
-  }, []));
+  }, [isFocused]);
 
   const start = async (config: VoiceOptions) => {
     if (preparing || !focused.current || controller.current?.getSnapshot().status !== "idle") return;
