@@ -13,6 +13,7 @@ export const PROVIDER_IDS = [
   "llamacpp",
   "sglang",
   "ollamacloud",
+  "aiapinetwork",
   "custom",
 ] as const;
 
@@ -141,6 +142,15 @@ export const PROVIDERS: Record<ProviderId, ProviderDefinition> = {
     defaultBaseUrl: "https://ollama.com/v1",
     defaultApiFormat: "auto",
     modelPlaceholder: "gpt-oss:120b",
+    requiresApiKey: true,
+  },
+  aiapinetwork: {
+    id: "aiapinetwork",
+    label: "AI API (aiapi.network)",
+    iconId: null,
+    defaultBaseUrl: "https://api.aiapi.network/v1",
+    defaultApiFormat: "auto",
+    modelPlaceholder: "deepseek-v4.1-flash",
     requiresApiKey: true,
   },
   custom: {
