@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import type { TextInputInstance } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { File } from "expo-file-system";
@@ -79,6 +80,8 @@ export function AgentComposer({
   contextUsage,
   onContext,
   onSettings,
+  planMode = false,
+  onPlan,
   onPermissions,
   onSend,
   onStop,
@@ -108,6 +111,9 @@ export function AgentComposer({
   contextUsage?: AgentSessionStats["contextUsage"] | null;
   onContext?: () => void;
   onSettings: () => void;
+  /** Whether the agent plans before it acts; the pill shows only with `onPlan`. */
+  planMode?: boolean;
+  onPlan?: () => void;
   onPermissions?: () => void;
   onSend: () => void;
   onStop: () => void;
@@ -514,6 +520,43 @@ export function AgentComposer({
               onPress={onPermissions}
             />
           )}
+          {onPlan && (
+            <Pressable
+              accessibilityRole="switch"
+              accessibilityLabel={t("agents.composer.planMode")}
+              accessibilityState={{ checked: planMode, disabled }}
+              disabled={disabled}
+              hitSlop={{ top: 5, bottom: 5 }}
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                onPlan();
+              }}
+              style={({ pressed }) => [
+                styles.planPill,
+                {
+                  borderRadius: radii.pill,
+                  borderColor: planMode ? "transparent" : colors.border,
+                  backgroundColor: planMode ? colors.highlightTint : "transparent",
+                  opacity: disabled ? 0.5 : pressed ? 0.75 : 1,
+                },
+              ]}
+            >
+              <Ionicons
+                name="list-outline"
+                size={15}
+                color={planMode ? colors.highlight : colors.mutedForeground}
+              />
+              <Text
+                style={{
+                  color: planMode ? colors.highlight : colors.mutedForeground,
+                  fontFamily: planMode ? fonts.sansSemiBold : fonts.sansMedium,
+                  fontSize: 13,
+                }}
+              >
+                {t("agents.composer.plan")}
+              </Text>
+            </Pressable>
+          )}
           <View style={styles.spacer} />
           {contextUsage !== undefined && onContext && (
             <AgentContextButton usage={contextUsage ?? undefined} onPress={onContext} />
@@ -822,6 +865,14 @@ const styles = StyleSheet.create({
     minWidth: 0,
     justifyContent: "center",
     paddingHorizontal: 2,
+  },
+  planPill: {
+    height: 30,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 9,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   modelPill: {
     height: 34,

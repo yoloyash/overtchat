@@ -1,19 +1,21 @@
 import { Ionicons } from "@expo/vector-icons";
 import {
-  BottomSheetBackdrop,
   type BottomSheetBackdropProps,
   BottomSheetModal,
   BottomSheetScrollView,
+  type BottomSheetScrollViewMethods,
   BottomSheetTextInput,
 } from "@gorhom/bottom-sheet";
 import { SheetBackdrop, SheetHandle } from "@/components/ui/SheetChrome";
-import type {
-  ChatReasoningLevel,
-  ModelReasoningControls,
-  ModelReasoningLevel,
-  PublicModelConfig,
+import {
+  compactCount,
+  type ChatReasoningLevel,
+  type ModelReasoningControls,
+  type ModelReasoningLevel,
+  type PublicModelConfig,
 } from "@overtchat/shared";
 import type { TFunction } from "i18next";
+import * as Haptics from "expo-haptics";
 import { useTranslation } from "react-i18next";
 import {
   forwardRef,
@@ -35,16 +37,17 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ModelBrandIcon } from "@/components/ModelBrandIcon";
+import { ModelOptionRow, ThinkingChips } from "@/components/ModelPickerParts";
+import { modelCapabilities } from "@/lib/modelCapabilities";
+import { rememberRecentModel, useRecentModelIds } from "@/lib/recentModels";
 import { useTheme } from "@/lib/theme";
 import {
   useModelPreferences,
   useSetDefaultModel,
 } from "@/lib/queries/modelPreferences";
 
-type ModelPickerPanel = "models" | "thinking";
-
 export interface ModelPickerSheetRef {
-  present: (panel?: ModelPickerPanel) => void;
+  present: () => void;
   dismiss: () => void;
 }
 
@@ -80,18 +83,17 @@ export const ModelPickerSheet = forwardRef<
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const modalRef = useRef<BottomSheetModal>(null);
+  const scrollRef = useRef<BottomSheetScrollViewMethods>(null);
   const [search, setSearch] = useState("");
   const [searchExpanded, setSearchExpanded] = useState(false);
   const preferences = useModelPreferences();
   const setDefault = useSetDefaultModel();
+  const recentIds = useRecentModelIds();
   const defaultModelId = preferences.data?.defaultModelId;
-  const [panel, setPanel] = useState<ModelPickerPanel>("models");
-  const sheetMaxHeight = Math.min(640, Math.round(height * 0.86));
+  const sheetMaxHeight = Math.min(720, Math.round(height * 0.86));
+  const ready = !loading && !error;
   const showSearch =
-    panel === "models" &&
-    !loading &&
-    !error &&
-    (models.length > SEARCH_THRESHOLD || searchExpanded);
+    ready && (models.length > SEARCH_THRESHOLD || searchExpanded);
   const searchTerm = search.trim();
   const selectedModel = models.find((model) => model.id === selectedId);
   const reasoningOptions = useMemo(
@@ -102,14 +104,13 @@ export const ModelPickerSheet = forwardRef<
     reasoningLevel === "default"
       ? reasoningControls?.defaultLevel
       : reasoningLevel;
-  const showThinking = reasoningOptions.length > 1;
+  const showThinking = ready && reasoningOptions.length > 1;
 
   useImperativeHandle(ref, () => ({
-    present(nextPanel = "models") {
+    present() {
       void preferences.refetch();
       setSearch("");
       setSearchExpanded(false);
-      setPanel(nextPanel);
       modalRef.current?.present();
     },
     dismiss() {
@@ -125,6 +126,17 @@ export const ModelPickerSheet = forwardRef<
     );
   }, [models, searchTerm]);
 
+  // Recent models only help when the list is long enough to search.
+  const recentModels = useMemo(() => {
+    if (searchTerm || models.length <= SEARCH_THRESHOLD) return [];
+    return recentIds
+      .map((id) => models.find((model) => model.id === id))
+      .filter((model): model is PublicModelConfig => model !== undefined);
+  }, [models, recentIds, searchTerm]);
+  const otherModels = recentModels.length
+    ? filteredModels.filter((model) => !recentModels.includes(model))
+    : filteredModels;
+
   const renderBackdrop = useCallback(
     (props: BottomSheetBackdropProps) => (
       <SheetBackdrop
@@ -135,6 +147,33 @@ export const ModelPickerSheet = forwardRef<
       />
     ),
     [],
+  );
+
+  const pick = (model: PublicModelConfig) => {
+    Haptics.selectionAsync().catch(() => {});
+    rememberRecentModel(model.id);
+    onSelect(model.id);
+    setSearch("");
+    Keyboard.dismiss();
+    // A model with thinking levels is usually chosen together with one, so
+    // the sheet stays up and shows them; otherwise the choice is complete.
+    const levels = reasoningOptionsForControls(model.capabilities?.reasoningControls);
+    if (levels.length > 1) scrollRef.current?.scrollTo({ y: 0, animated: true });
+    else modalRef.current?.dismiss();
+  };
+
+  const renderRows = (list: PublicModelConfig[]) => (
+    <View style={styles.list}>
+      {list.map((model) => (
+        <ModelRow
+          key={model.id}
+          model={model}
+          selected={model.id === selectedId}
+          isDefault={defaultModelId === model.id}
+          onPress={() => pick(model)}
+        />
+      ))}
+    </View>
   );
 
   return (
@@ -148,71 +187,37 @@ export const ModelPickerSheet = forwardRef<
         Keyboard.dismiss();
         setSearch("");
         setSearchExpanded(false);
-        setPanel("models");
       }}
       backgroundStyle={{
         backgroundColor: colors.popover,
-        borderTopLeftRadius: radii.xl,
-        borderTopRightRadius: radii.xl,
+        borderTopLeftRadius: radii.xxl,
+        borderTopRightRadius: radii.xxl,
       }}
       handleIndicatorStyle={{ backgroundColor: colors.mutedForeground }}
     >
       <BottomSheetScrollView
+        ref={scrollRef}
         contentContainerStyle={[
           styles.body,
           { paddingBottom: 20 + insets.bottom },
         ]}
         keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={
-          panel === "models" && models.length > SEARCH_THRESHOLD
-        }
+        showsVerticalScrollIndicator={models.length > SEARCH_THRESHOLD}
       >
         <View style={styles.titleRow}>
-          {panel === "thinking" ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t("chat.mobile.modelPicker.backToModels")}
-              onPress={() => setPanel("models")}
-              style={({ pressed }) => [
-                styles.backButton,
-                { opacity: pressed ? 0.7 : 1 },
-              ]}
-            >
-              <Ionicons
-                name="chevron-back"
-                size={21}
-                color={colors.popoverForeground}
-              />
-            </Pressable>
-          ) : null}
-          <View style={styles.titleCopy}>
-            <Text
-              style={[
-                styles.title,
-                {
-                  color: colors.popoverForeground,
-                  fontFamily: fonts.serifSemiBold,
-                },
-              ]}
-            >
-              {panel === "thinking" ? t("app.modelPicker.thinking") : t("app.modelPicker.modelsHeading")}
-            </Text>
-            {panel === "thinking" && selectedModel ? (
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.titleSubtitle,
-                  {
-                    color: colors.mutedForeground,
-                    fontFamily: fonts.sansRegular,
-                  },
-                ]}
-              >
-                {selectedModel.label}
-              </Text>
-            ) : null}
-          </View>
-          {panel === "models" && !loading && !error && selectedModel ? (
+          <Text
+            accessibilityRole="header"
+            style={[
+              styles.title,
+              {
+                color: colors.popoverForeground,
+                fontFamily: fonts.serifSemiBold,
+              },
+            ]}
+          >
+            {t("app.modelPicker.modelsHeading")}
+          </Text>
+          {ready && selectedModel ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={
@@ -243,25 +248,28 @@ export const ModelPickerSheet = forwardRef<
                   },
                 )
               }
-              style={({ pressed }) => ({
-                minHeight: 48,
-                minWidth: 48,
-                borderWidth: 1,
-                borderColor: colors.border,
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 8,
-                paddingHorizontal: 12,
-                borderRadius: radii.md,
-                backgroundColor: pressed ? colors.accent : "transparent",
-                opacity: !preferences.data || setDefault.isPending ? 0.6 : 1,
-              })}
+              style={({ pressed }) => [
+                styles.defaultButton,
+                {
+                  borderColor: colors.border,
+                  borderRadius: radii.md,
+                  backgroundColor: pressed ? colors.accent : "transparent",
+                  opacity: !preferences.data || setDefault.isPending ? 0.6 : 1,
+                  transform: [{ scale: pressed ? 0.96 : 1 }],
+                },
+              ]}
             >
-              {setDefault.isPending && (
-                <ActivityIndicator
-                  size="small"
-                  color={colors.mutedForeground}
+              {setDefault.isPending ? (
+                <ActivityIndicator size="small" color={colors.mutedForeground} />
+              ) : (
+                <Ionicons
+                  name={defaultModelId === selectedModel.id ? "star" : "star-outline"}
+                  size={15}
+                  color={
+                    defaultModelId === selectedModel.id
+                      ? colors.highlight
+                      : colors.popoverForeground
+                  }
                 />
               )}
               <Text
@@ -277,11 +285,7 @@ export const ModelPickerSheet = forwardRef<
               </Text>
             </Pressable>
           ) : null}
-          {panel === "models" &&
-          !loading &&
-          !error &&
-          models.length > 0 &&
-          models.length <= SEARCH_THRESHOLD ? (
+          {ready && models.length > 0 && models.length <= SEARCH_THRESHOLD ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={
@@ -294,7 +298,7 @@ export const ModelPickerSheet = forwardRef<
                 setSearchExpanded(!searchExpanded);
               }}
               style={({ pressed }) => [
-                styles.backButton,
+                styles.iconButton,
                 { opacity: pressed ? 0.7 : 1 },
               ]}
             >
@@ -307,73 +311,11 @@ export const ModelPickerSheet = forwardRef<
           ) : null}
         </View>
 
-        {panel === "models" && showThinking && effectiveReasoningLevel ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t("chat.mobile.modelPicker.thinkingLevel", {
-              level: reasoningLabel(effectiveReasoningLevel, t),
-            })}
-            onPress={() => {
-              setSearch("");
-              setPanel("thinking");
-            }}
-            style={({ pressed }) => [
-              styles.thinkingControl,
-              {
-                backgroundColor: pressed ? colors.accent : colors.muted,
-                borderRadius: radii.md,
-              },
-            ]}
-          >
-            <Ionicons
-              name="bulb-outline"
-              size={18}
-              color={colors.popoverForeground}
-            />
-            <Text
-              style={[
-                styles.thinkingControlLabel,
-                {
-                  color: colors.popoverForeground,
-                  fontFamily: fonts.sansMedium,
-                },
-              ]}
-            >
-              {t("app.modelPicker.thinking")}
-            </Text>
-            <Text
-              numberOfLines={1}
-              style={[
-                styles.thinkingControlValue,
-                {
-                  color: colors.mutedForeground,
-                  fontFamily: fonts.sansRegular,
-                },
-              ]}
-            >
-              {effectiveReasoningLevel === reasoningControls?.defaultLevel
-                ? t("app.modelPicker.reasoningOptionDefault", {
-                    level: reasoningLabel(effectiveReasoningLevel, t),
-                  })
-                : reasoningLabel(effectiveReasoningLevel, t)}
-            </Text>
-            <Ionicons
-              name="chevron-forward"
-              size={17}
-              color={colors.mutedForeground}
-            />
-          </Pressable>
-        ) : null}
-
         {showSearch ? (
           <View
             style={[
               styles.searchBox,
-              {
-                backgroundColor: colors.muted,
-                borderColor: colors.border,
-                borderRadius: radii.md,
-              },
+              { backgroundColor: colors.muted, borderColor: colors.border },
             ]}
           >
             <Ionicons
@@ -416,22 +358,20 @@ export const ModelPickerSheet = forwardRef<
           </View>
         ) : null}
 
-        {panel === "thinking" ? (
-          <View accessibilityRole="radiogroup" style={styles.list}>
-            {reasoningOptions.map((option) => (
-              <ReasoningRow
-                key={option}
-                option={option}
-                selected={option === effectiveReasoningLevel}
-                isDefault={option === reasoningControls?.defaultLevel}
-                onPress={() => {
-                  onSelectReasoningLevel(option);
-                  modalRef.current?.dismiss();
-                }}
-              />
-            ))}
-          </View>
-        ) : loading ? (
+        {showThinking && effectiveReasoningLevel ? (
+          <ReasoningPicker
+            options={reasoningOptions}
+            selected={effectiveReasoningLevel}
+            defaultLevel={reasoningControls?.defaultLevel}
+            modelLabel={selectedModel?.label}
+            onSelect={(level) => {
+              Haptics.selectionAsync().catch(() => {});
+              onSelectReasoningLevel(level);
+            }}
+          />
+        ) : null}
+
+        {loading ? (
           <StatusState
             title={t("chat.mobile.modelPicker.loading")}
             icon={<ActivityIndicator color={colors.mutedForeground} />}
@@ -452,83 +392,53 @@ export const ModelPickerSheet = forwardRef<
             title={t("chat.mobile.modelPicker.noMatches", { query: searchTerm })}
             message={t("chat.mobile.modelPicker.noMatchesHint")}
           />
+        ) : recentModels.length ? (
+          <>
+            <SectionLabel>{t("chat.mobile.modelPicker.recentHeading")}</SectionLabel>
+            {renderRows(recentModels)}
+            <SectionLabel>{t("chat.mobile.modelPicker.allModelsHeading")}</SectionLabel>
+            {renderRows(otherModels)}
+          </>
         ) : (
-          <View style={styles.list}>
-            {filteredModels.map((model) => (
-              <ModelRow
-                key={model.id}
-                model={model}
-                selected={model.id === selectedId}
-                isDefault={defaultModelId === model.id}
-                onPress={() => {
-                  onSelect(model.id);
-                  setSearch("");
-                  modalRef.current?.dismiss();
-                }}
-              />
-            ))}
-          </View>
+          renderRows(filteredModels)
         )}
       </BottomSheetScrollView>
     </BottomSheetModal>
   );
 });
 
-function ReasoningRow({
-  option,
+/** The selected model's thinking levels, all visible so one tap sets one. */
+function ReasoningPicker({
+  options,
   selected,
-  isDefault,
-  onPress,
+  defaultLevel,
+  modelLabel,
+  onSelect,
 }: {
-  option: ModelReasoningLevel;
-  selected: boolean;
-  isDefault: boolean;
-  onPress: () => void;
+  options: ModelReasoningLevel[];
+  selected: ModelReasoningLevel;
+  defaultLevel?: ModelReasoningLevel;
+  modelLabel?: string;
+  onSelect: (level: ModelReasoningLevel) => void;
 }) {
-  const { colors, radii, fonts } = useTheme();
   const { t } = useTranslation();
-
   return (
-    <Pressable
-      accessibilityRole="radio"
-      accessibilityState={{ checked: selected }}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.row,
-        {
-          backgroundColor: selected || pressed ? colors.accent : "transparent",
-          borderRadius: radii.md,
-          opacity: pressed ? 0.85 : 1,
-        },
-      ]}
-    >
-      <Ionicons name="bulb-outline" size={17} color={colors.mutedForeground} />
-      <View style={styles.rowText}>
-        <Text
-          style={[
-            styles.label,
-            {
-              color: colors.popoverForeground,
-              fontFamily: fonts.sansSemiBold,
-            },
-          ]}
-        >
-          {isDefault
+    <ThinkingChips
+      options={options.map((option) => ({
+        id: option,
+        label: reasoningLabel(option, t),
+        isDefault: option === defaultLevel,
+        accessibilityLabel:
+          option === defaultLevel
             ? t("app.modelPicker.reasoningOptionDefault", {
                 level: reasoningLabel(option, t),
               })
-            : reasoningLabel(option, t)}
-        </Text>
-      </View>
-      {selected ? (
-        <Ionicons
-          name="checkmark"
-          size={18}
-          color={colors.primary}
-          style={styles.rowCheck}
-        />
-      ) : null}
-    </Pressable>
+            : undefined,
+      }))}
+      selected={selected}
+      modelLabel={modelLabel}
+      onSelect={(id) => onSelect(id as ModelReasoningLevel)}
+    />
   );
 }
 
@@ -577,58 +487,37 @@ function ModelRow({
   isDefault: boolean;
   onPress: () => void;
 }) {
-  const { colors, radii, fonts } = useTheme();
-  const { t } = useTranslation();
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={model.label}
-      accessibilityHint={isDefault ? t("app.modelPicker.defaultModelDescription") : undefined}
-      accessibilityState={{ selected }}
+    <ModelOptionRow
+      label={model.label}
+      icon={(color) => (
+        <ModelBrandIcon
+          iconId={model.modelIconId ?? model.providerIconId}
+          color={color}
+          size={18}
+        />
+      )}
+      context={model.contextWindow ?? model.capabilities?.maxInputTokens}
+      capabilities={modelCapabilities(model)}
+      selected={selected}
+      isDefault={isDefault}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.row,
-        {
-          borderRadius: radii.md,
-          backgroundColor: selected || pressed ? colors.accent : "transparent",
-          opacity: pressed ? 0.85 : 1,
-        },
+    />
+  );
+}
+
+function SectionLabel({ children }: { children: string }) {
+  const { colors, fonts } = useTheme();
+  return (
+    <Text
+      accessibilityRole="header"
+      style={[
+        styles.sectionLabel,
+        { color: colors.mutedForeground, fontFamily: fonts.sansSemiBold },
       ]}
     >
-      <ModelBrandIcon
-        iconId={model.modelIconId ?? model.providerIconId}
-        color={colors.mutedForeground}
-        size={17}
-        style={styles.rowIcon}
-      />
-      <Text
-        numberOfLines={1}
-        ellipsizeMode="tail"
-        style={[
-          styles.label,
-          styles.rowText,
-          { color: colors.popoverForeground, fontFamily: fonts.sansSemiBold },
-        ]}
-      >
-        {model.label}
-      </Text>
-      {isDefault && (
-        <Text
-          style={{
-            fontSize: 12,
-            color: colors.mutedForeground,
-            fontFamily: fonts.sansRegular,
-          }}
-        >
-          {t("app.modelPicker.defaultBadge")}
-        </Text>
-      )}
-      <View style={{ width: 18 }}>
-        {selected && (
-          <Ionicons name="checkmark" size={18} color={colors.primary} />
-        )}
-      </View>
-    </Pressable>
+      {children}
+    </Text>
   );
 }
 
@@ -677,43 +566,34 @@ const styles = StyleSheet.create({
     minHeight: 48,
     flexDirection: "row",
     alignItems: "center",
+    gap: 8,
     paddingHorizontal: 4,
-    paddingBottom: 8,
   },
-  backButton: {
-    width: 48,
-    height: 48,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  titleCopy: { flex: 1, minWidth: 0, paddingHorizontal: 4 },
-  title: { fontSize: 18 },
-  titleSubtitle: { fontSize: 12, marginTop: 1 },
-  thinkingControl: {
-    minHeight: 48,
+  title: { flex: 1, fontSize: 20 },
+  defaultButton: {
+    minHeight: 44,
+    borderWidth: StyleSheet.hairlineWidth,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    justifyContent: "center",
+    gap: 6,
     paddingHorizontal: 12,
-    marginHorizontal: 4,
-    marginBottom: 4,
   },
-  thinkingControlLabel: { fontSize: 14 },
-  thinkingControlValue: {
-    flex: 1,
-    minWidth: 0,
-    fontSize: 13,
-    textAlign: "right",
+  iconButton: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
   },
   searchBox: {
     minHeight: 48,
     borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 14,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
     paddingHorizontal: 12,
     marginHorizontal: 4,
-    marginBottom: 8,
   },
   searchInput: { flex: 1, fontSize: 15, paddingVertical: 8 },
   searchClearButton: {
@@ -723,19 +603,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  sectionLabel: { fontSize: 13, paddingHorizontal: 8, paddingTop: 8 },
   list: { gap: 2 },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    minHeight: 48,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-  },
-  rowIcon: { flexShrink: 0 },
-  rowText: { flex: 1, minWidth: 0 },
-  label: { fontSize: 15 },
-  rowCheck: { marginLeft: "auto" },
   status: {
     alignItems: "center",
     justifyContent: "center",
