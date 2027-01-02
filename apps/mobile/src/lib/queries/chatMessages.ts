@@ -13,7 +13,33 @@ export type ChatMessagesResponse = {
   projectId: string | null;
   kind: ChatKind;
   modelConfigId?: string | null;
+  /** The MCP servers the user chose for this chat, once they have. */
+  mcpServerIds?: string[];
 };
+
+/** The server refused to give a chat's messages; 404 means it has no such chat. */
+export class ChatLoadError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+/** Whether a chat failed to load because the server has no such chat. */
+export function isChatGone(error: unknown): boolean {
+  return error instanceof ChatLoadError && error.status === 404;
+}
+
+/**
+ * Whether a failed request is made again: the query library's own three
+ * retries, except for a chat the server does not have, which asking again
+ * will not bring back.
+ */
+export function retryFailedQuery(failures: number, error: unknown): boolean {
+  return !isChatGone(error) && failures < 3;
+}
 
 export function useChatMessages(chatId: string | null) {
   const [refreshing, setRefreshing] = useState(false);
@@ -22,8 +48,16 @@ export function useChatMessages(chatId: string | null) {
     queryKey: chatId ? queryKeys.chatMessages(chatId) : ["chat", "messages", "none"],
     enabled: !!chatId,
     queryFn: async (): Promise<ChatMessagesResponse> => {
-      const res = await authFetch(`${getApiBase()}/api/chat/${chatId}/messages?openui=1`);
-      if (!res.ok) throw new Error(i18n.t("common.mobile.errors.loadChat", { status: res.status }));
+      // Reading a chat is not a look: the chat screen reports its own.
+      const res = await authFetch(
+        `${getApiBase()}/api/chat/${chatId}/messages?openui=1&tracksSeen=1`,
+      );
+      if (!res.ok) {
+        throw new ChatLoadError(
+          i18n.t("common.mobile.errors.loadChat", { status: res.status }),
+          res.status,
+        );
+      }
       return (await res.json()) as ChatMessagesResponse;
     },
   });

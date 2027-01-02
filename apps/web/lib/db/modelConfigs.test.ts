@@ -13,6 +13,7 @@ import {
 } from "vitest";
 
 import { ModelConfigSchema } from "@/lib/model-config/schema";
+import { ModelRouterInputSchema } from "@/lib/model-config/router";
 
 vi.mock("server-only", () => ({}));
 
@@ -44,12 +45,17 @@ raw.exec(`
     tool_calling_enabled INTEGER DEFAULT true NOT NULL,
     enabled INTEGER DEFAULT true NOT NULL,
     task_model INTEGER DEFAULT false NOT NULL,
+    image_default INTEGER DEFAULT false NOT NULL,
+    image_model_id TEXT,
     credential_scope TEXT DEFAULT 'shared' NOT NULL,
+    router TEXT,
     sort_order INTEGER DEFAULT 0 NOT NULL,
     created_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)),
     updated_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer))
   );
-  CREATE UNIQUE INDEX model_configs_activeImage_idx ON model_configs (enabled) WHERE model_type = 'image' AND enabled = true;
+  CREATE UNIQUE INDEX model_configs_imageDefault_idx
+    ON model_configs (image_default)
+    WHERE image_default = true;
   CREATE UNIQUE INDEX model_configs_taskModel_idx
     ON model_configs (task_model)
     WHERE task_model = true;
@@ -66,9 +72,11 @@ raw.exec(`
 `);
 
 let modelConfigDb: typeof import("./modelConfigs");
+let modelRouterDb: typeof import("./modelRouters");
 
 beforeAll(async () => {
   modelConfigDb = await import("./modelConfigs");
+  modelRouterDb = await import("./modelRouters");
 });
 
 beforeEach(() => {
@@ -262,29 +270,160 @@ describe("image model selection", () => {
     model: "gpt-image-1",
   });
 
-  it("switches a single enabled image model while preserving chat and task models", async () => {
+  const imageIds = () =>
+    modelConfigDb.listImageModelConfigs().map((row) => row.id);
+
+  it("keeps several image models enabled beside the chat and task models", async () => {
     modelConfigDb.setTaskModelConfig("chat-model");
     const first = await modelConfigDb.createModelConfig(input);
     const second = await modelConfigDb.createModelConfig({
       ...input,
       model: "gpt-image-1.5",
     });
-    expect((await modelConfigDb.getModelConfig(first.id))?.enabled).toBe(false);
-    expect(modelConfigDb.getImageModelConfig()?.id).toBe(second.id);
+    // The first one enabled is the default; a later one leaves it alone.
+    expect(first.imageDefault).toBe(true);
+    expect(second.imageDefault).toBe(false);
+    expect(imageIds()).toEqual([first.id, second.id]);
+    await modelConfigDb.updateModelConfig(first.id, input);
+    expect(imageIds()).toEqual([first.id, second.id]);
     expect((await modelConfigDb.getModelConfig("chat-model"))?.enabled).toBe(
       true,
     );
     expect(modelConfigDb.getTaskModelConfig()?.id).toBe("chat-model");
-    await modelConfigDb.updateModelConfig(first.id, input);
-    expect((await modelConfigDb.getModelConfig(second.id))?.enabled).toBe(
+  });
+
+  it("keeps the default where it is when the list is reordered, and marks the first one switched on", async () => {
+    const off = await modelConfigDb.createModelConfig({
+      ...input,
+      enabled: false,
+    });
+    expect(off.imageDefault).toBe(false);
+    const first = await modelConfigDb.createModelConfig({
+      ...input,
+      model: "gpt-image-1.5",
+    });
+    expect(first.imageDefault).toBe(true);
+    const on = await modelConfigDb.updateModelConfig(off.id, input);
+    expect(on?.imageDefault).toBe(false);
+    // The one switched on later sits first in the list, and is still not
+    // the default.
+    expect(imageIds()).toEqual([first.id, off.id]);
+  });
+
+  it("puts the marked default first and falls back to list order while it is off", async () => {
+    const first = await modelConfigDb.createModelConfig(input);
+    const second = await modelConfigDb.createModelConfig({
+      ...input,
+      model: "gpt-image-1.5",
+    });
+    expect(modelConfigDb.setDefaultImageModelConfig(second.id)).toMatchObject({
+      status: "updated",
+      modelConfig: { id: second.id, imageDefault: true },
+    });
+    expect(imageIds()).toEqual([second.id, first.id]);
+
+    await modelConfigDb.updateModelConfig(second.id, {
+      ...input,
+      model: "gpt-image-1.5",
+      enabled: false,
+    });
+    expect(imageIds()).toEqual([first.id]);
+    expect(modelConfigDb.setDefaultImageModelConfig(second.id)).toEqual({
+      status: "disabled",
+    });
+    // Switching it back on restores it as the default.
+    await modelConfigDb.updateModelConfig(second.id, {
+      ...input,
+      model: "gpt-image-1.5",
+    });
+    expect(imageIds()).toEqual([second.id, first.id]);
+
+    modelConfigDb.setDefaultImageModelConfig(first.id);
+    expect(imageIds()).toEqual([first.id, second.id]);
+    expect(
+      raw
+        .prepare("SELECT id FROM model_configs WHERE image_default = true")
+        .all(),
+    ).toEqual([{ id: first.id }]);
+  });
+
+  it("marks only image models as the default, and unmarks one that becomes a chat model", async () => {
+    expect(modelConfigDb.setDefaultImageModelConfig("chat-model")).toEqual({
+      status: "not_found",
+    });
+    expect(modelConfigDb.setDefaultImageModelConfig("missing")).toEqual({
+      status: "not_found",
+    });
+    const image = await modelConfigDb.createModelConfig(input);
+    modelConfigDb.setDefaultImageModelConfig(image.id);
+    const chat = ModelConfigSchema.parse({
+      label: "Now a chat model",
+      providerId: "openai",
+      apiFormat: "auto",
+      baseUrl: "https://api.openai.com/v1",
+      apiKey: "test-key",
+      model: "gpt-5",
+    });
+    await modelConfigDb.updateModelConfig(image.id, chat);
+    expect((await modelConfigDb.getModelConfig(image.id))?.imageDefault).toBe(
       false,
     );
-    expect(modelConfigDb.getImageModelConfig()?.id).toBe(first.id);
-    expect(() =>
-      raw
-        .prepare("UPDATE model_configs SET enabled = true WHERE id = ?")
-        .run(second.id),
-    ).toThrow(/UNIQUE/);
+    expect(imageIds()).toEqual([]);
+  });
+
+  it("saves a chat model's image model, and drops it when that stops being an image model", async () => {
+    const chat = ModelConfigSchema.parse({
+      label: "Chat model",
+      providerId: "custom",
+      apiFormat: "openai-chat",
+      baseUrl: "https://example.test/v1",
+      model: "chat",
+    });
+    const preferred = async (id = "chat-model") =>
+      (await modelConfigDb.getModelConfig(id))?.imageModelId;
+    const image = await modelConfigDb.createModelConfig(input);
+    await modelConfigDb.updateModelConfig("chat-model", {
+      ...chat,
+      imageModelId: image.id,
+    });
+    expect(await preferred()).toBe(image.id);
+    // A save from a client that does not send the field leaves it alone.
+    await modelConfigDb.updateModelConfig("chat-model", chat);
+    expect(await preferred()).toBe(image.id);
+    // Only an image model can be named.
+    await modelConfigDb.updateModelConfig("chat-model", {
+      ...chat,
+      imageModelId: "hidden-model",
+    });
+    expect(await preferred()).toBeNull();
+    const added = await modelConfigDb.createModelConfig({
+      ...chat,
+      imageModelId: "missing",
+    });
+    expect(await preferred(added.id)).toBeNull();
+
+    await modelConfigDb.updateModelConfig("chat-model", {
+      ...chat,
+      imageModelId: image.id,
+    });
+    await modelConfigDb.updateModelConfig(added.id, {
+      ...chat,
+      imageModelId: image.id,
+    });
+    await modelConfigDb.updateModelConfig(image.id, {
+      ...chat,
+      imageModelId: image.id,
+    });
+    expect(await preferred()).toBeNull();
+    // Nor does the model that stopped being an image model name itself.
+    expect(await preferred(image.id)).toBeNull();
+    const second = await modelConfigDb.createModelConfig(input);
+    await modelConfigDb.updateModelConfig(added.id, {
+      ...chat,
+      imageModelId: second.id,
+    });
+    await modelConfigDb.deleteModelConfig(second.id);
+    expect(await preferred(added.id)).toBeNull();
   });
 
   it("allows disabling or deleting the last image model, and rejects image task assignment", async () => {
@@ -296,29 +435,17 @@ describe("image model selection", () => {
       ...input,
       enabled: false,
     });
-    expect(modelConfigDb.getImageModelConfig()).toBeNull();
+    expect(imageIds()).toEqual([]);
     await modelConfigDb.updateModelConfig(image.id, input);
     await modelConfigDb.deleteModelConfig(image.id);
-    expect(modelConfigDb.getImageModelConfig()).toBeNull();
-  });
-
-  it("does not disable the active image on a failed update and rolls back a failed insert", async () => {
-    const image = await modelConfigDb.createModelConfig(input);
-    expect(await modelConfigDb.updateModelConfig("missing", input)).toBeNull();
-    await expect(
-      modelConfigDb.createModelConfig({
-        ...input,
-        label: null as unknown as string,
-      }),
-    ).rejects.toThrow();
-    expect(modelConfigDb.getImageModelConfig()?.id).toBe(image.id);
+    expect(imageIds()).toEqual([]);
   });
 
   it("clears a task assignment when a chat model becomes an image model", async () => {
     modelConfigDb.setTaskModelConfig("chat-model");
     await modelConfigDb.updateModelConfig("chat-model", input);
     expect(modelConfigDb.getTaskModelConfig()).toBeNull();
-    expect(modelConfigDb.getImageModelConfig()?.id).toBe("chat-model");
+    expect(imageIds()).toEqual(["chat-model"]);
   });
 });
 
@@ -513,4 +640,303 @@ it("persists custom thinking separately from refreshed detection and resets to a
     modelConfigDb.toAdminModelConfig(hidden!).resolvedCapabilities
       ?.reasoningControls,
   ).toBeUndefined();
+});
+
+describe("routers", () => {
+  const routerInput = (router: Record<string, unknown> = {}) =>
+    ModelRouterInputSchema.parse({
+      label: "Auto",
+      router: {
+        patterns: [{ pattern: "^/hidden", modelConfigId: "hidden-model" }],
+        conditions: [
+          { condition: "is small talk", modelConfigId: "hidden-model" },
+          { condition: "needs care", modelConfigId: "chat-model" },
+        ],
+        defaultModelConfigId: "chat-model",
+        scoring: { modelConfigId: "hidden-model", threshold: 0.6 },
+        ...router,
+      },
+    });
+
+  function createRouter(router: Record<string, unknown> = {}) {
+    const result = modelRouterDb.createModelRouter(routerInput(router));
+    if (result.status !== "saved") throw new Error(result.status);
+    return result.modelConfig;
+  }
+
+  const order = async () =>
+    (await modelConfigDb.listModelConfigs()).map((model) => model.id);
+
+  it("saves a router as a chat model row after the existing models", async () => {
+    const router = createRouter();
+
+    expect(router).toMatchObject({
+      label: "Auto",
+      modelType: "chat",
+      enabled: true,
+      taskModel: false,
+      credentialScope: "shared",
+      apiKey: null,
+      router: {
+        defaultModelConfigId: "chat-model",
+        scoring: { modelConfigId: "hidden-model", threshold: 0.6 },
+      },
+    });
+    expect(await order()).toEqual(["chat-model", "hidden-model", router.id]);
+    expect(modelConfigDb.toAdminModelConfig(router).router).toEqual(
+      router.router,
+    );
+    expect(
+      modelConfigDb.toAdminModelConfig(
+        (await modelConfigDb.getModelConfig("chat-model"))!,
+      ),
+    ).not.toHaveProperty("router");
+  });
+
+  it("updates a router and nothing that is not one", () => {
+    const router = createRouter();
+
+    expect(
+      modelRouterDb.updateModelRouter(router.id, {
+        ...routerInput({ patterns: [], conditions: [], scoring: null }),
+        label: "Renamed",
+        enabled: false,
+      }),
+    ).toMatchObject({
+      status: "saved",
+      modelConfig: {
+        label: "Renamed",
+        enabled: false,
+        router: { patterns: [], conditions: [], scoring: null },
+      },
+    });
+    expect(
+      modelRouterDb.updateModelRouter("chat-model", routerInput()),
+    ).toEqual({ status: "not_found" });
+    expect(modelRouterDb.updateModelRouter("missing", routerInput())).toEqual({
+      status: "not_found",
+    });
+  });
+
+  it("only routes to chat models that exist and are not routers", () => {
+    const router = createRouter();
+    raw.exec(`
+      INSERT INTO model_configs (id, label, model_type, base_url, model, enabled)
+      VALUES ('image-model', 'Image', 'image', 'https://example.test/v1', 'image', false);
+    `);
+
+    for (const [router_, error] of [
+      [{ defaultModelConfigId: "missing" }, "no longer exists"],
+      [{ defaultModelConfigId: "image-model" }, "only use chat models"],
+      [{ defaultModelConfigId: router.id }, "cannot use another router"],
+      [
+        { scoring: { modelConfigId: router.id, threshold: 0.5 } },
+        "cannot use another router",
+      ],
+    ] as const) {
+      expect(modelRouterDb.createModelRouter(routerInput(router_))).toEqual({
+        status: "invalid",
+        error: expect.stringContaining(error),
+      });
+      expect(
+        modelRouterDb.updateModelRouter(router.id, routerInput(router_)),
+      ).toEqual({ status: "invalid", error: expect.stringContaining(error) });
+    }
+    expect(
+      raw.prepare("SELECT count(*) AS count FROM model_configs").get(),
+    ).toEqual({ count: 4 });
+  });
+
+  it("is never saved as a model or made the task model", async () => {
+    const router = createRouter();
+    const input = ModelConfigSchema.parse({
+      label: "Overwritten",
+      providerId: "custom",
+      apiFormat: "openai-chat",
+      baseUrl: "https://example.test/v1",
+      model: "anything",
+    });
+
+    expect(await modelConfigDb.updateModelConfig(router.id, input)).toBeNull();
+    expect((await modelConfigDb.getModelConfig(router.id))?.label).toBe("Auto");
+    expect(modelConfigDb.setTaskModelConfig(router.id)).toEqual({
+      status: "not_found",
+    });
+  });
+
+  it("keeps its place when a client that is not shown routers orders the models", async () => {
+    const router = createRouter();
+    expect(
+      modelConfigDb.reorderModelConfigs([
+        router.id,
+        "chat-model",
+        "hidden-model",
+      ]),
+    ).toBe(true);
+
+    // An older settings screen lists and orders the models alone.
+    expect(
+      modelConfigDb.reorderModelConfigs(["hidden-model", "chat-model"]),
+    ).toBe(true);
+    expect(await order()).toEqual([router.id, "hidden-model", "chat-model"]);
+
+    const second = createRouter();
+    modelConfigDb.reorderModelConfigs([
+      router.id,
+      "hidden-model",
+      second.id,
+      "chat-model",
+    ]);
+    expect(
+      modelConfigDb.reorderModelConfigs(["chat-model", "hidden-model"]),
+    ).toBe(true);
+    expect(await order()).toEqual([
+      router.id,
+      "chat-model",
+      second.id,
+      "hidden-model",
+    ]);
+
+    for (const ids of [
+      ["chat-model"],
+      [router.id, "chat-model", "hidden-model"],
+      [router.id, router.id, "chat-model", "hidden-model"],
+      [router.id, second.id, "chat-model", "missing"],
+    ]) {
+      expect(modelConfigDb.reorderModelConfigs(ids)).toBe(false);
+    }
+    expect(await order()).toEqual([
+      router.id,
+      "chat-model",
+      second.id,
+      "hidden-model",
+    ]);
+  });
+
+  it("drops a deleted model's routes and still names it as the scoring model", async () => {
+    const router = createRouter();
+
+    await modelConfigDb.deleteModelConfig("hidden-model");
+
+    // The other conditions stay for when a scoring model is chosen again.
+    const saved = await modelConfigDb.getModelConfig(router.id);
+    expect(saved?.enabled).toBe(true);
+    expect(saved?.router).toEqual({
+      patterns: [],
+      conditions: [{ condition: "needs care", modelConfigId: "chat-model" }],
+      defaultModelConfigId: "chat-model",
+      scoring: { modelConfigId: "hidden-model", threshold: 0.6 },
+    });
+  });
+
+  it("can be switched off, but not on, while a model it names is gone", async () => {
+    const router = createRouter();
+    await modelConfigDb.deleteModelConfig("hidden-model");
+    const saved = (await modelConfigDb.getModelConfig(router.id))!;
+    const input = { label: saved.label, router: saved.router! };
+
+    expect(
+      modelRouterDb.updateModelRouter(router.id, { ...input, enabled: false }),
+    ).toMatchObject({ status: "saved", modelConfig: { enabled: false } });
+    expect(
+      modelRouterDb.updateModelRouter(router.id, { ...input, enabled: true }),
+    ).toEqual({
+      status: "invalid",
+      error: expect.stringContaining("no longer exists"),
+    });
+  });
+
+  it("keeps no scoring model for a router left without conditions", async () => {
+    const router = createRouter({
+      conditions: [{ condition: "is small talk", modelConfigId: "hidden-model" }],
+      scoring: { modelConfigId: "chat-model", threshold: 0.6 },
+    });
+
+    await modelConfigDb.deleteModelConfig("hidden-model");
+
+    expect((await modelConfigDb.getModelConfig(router.id))?.router).toEqual({
+      patterns: [],
+      conditions: [],
+      defaultModelConfigId: "chat-model",
+      scoring: null,
+    });
+  });
+
+  it("takes a model that becomes an image model out of its routers", async () => {
+    const router = createRouter();
+
+    await modelConfigDb.updateModelConfig(
+      "hidden-model",
+      ModelConfigSchema.parse({
+        label: "Now an image model",
+        modelType: "image",
+        providerId: "openai",
+        apiFormat: "auto",
+        baseUrl: "https://example.test/v1",
+        apiKey: "key",
+        model: "image",
+        enabled: false,
+      }),
+    );
+
+    expect((await modelConfigDb.getModelConfig(router.id))?.router).toMatchObject({
+      patterns: [],
+      conditions: [{ condition: "needs care", modelConfigId: "chat-model" }],
+    });
+  });
+
+  it("keeps the routes that still have a model and a scoring model", async () => {
+    const router = createRouter({
+      patterns: [{ pattern: "^/chat", modelConfigId: "chat-model" }],
+      scoring: { modelConfigId: "chat-model", threshold: 0.6 },
+      defaultModelConfigId: "chat-model",
+    });
+    raw.exec(`
+      INSERT INTO model_configs (id, label, base_url, model)
+      VALUES ('other-model', 'Other', 'https://example.test/v1', 'other');
+    `);
+    const untouched = createRouter({
+      patterns: [],
+      conditions: [],
+      scoring: null,
+      defaultModelConfigId: "other-model",
+    });
+
+    await modelConfigDb.deleteModelConfig("hidden-model");
+
+    expect((await modelConfigDb.getModelConfig(router.id))?.router).toEqual({
+      patterns: [{ pattern: "^/chat", modelConfigId: "chat-model" }],
+      conditions: [{ condition: "needs care", modelConfigId: "chat-model" }],
+      defaultModelConfigId: "chat-model",
+      scoring: { modelConfigId: "chat-model", threshold: 0.6 },
+    });
+    expect(await modelConfigDb.getModelConfig(untouched.id)).toMatchObject({
+      enabled: true,
+      updatedAt: untouched.updatedAt,
+    });
+  });
+
+  it("switches off a router whose default model is deleted", async () => {
+    const router = createRouter();
+
+    await modelConfigDb.deleteModelConfig("chat-model");
+
+    expect(await modelConfigDb.getModelConfig(router.id)).toMatchObject({
+      enabled: false,
+      router: {
+        patterns: [{ pattern: "^/hidden", modelConfigId: "hidden-model" }],
+        conditions: [
+          { condition: "is small talk", modelConfigId: "hidden-model" },
+        ],
+        defaultModelConfigId: "chat-model",
+        scoring: { modelConfigId: "hidden-model", threshold: 0.6 },
+      },
+    });
+  });
+
+  it("deletes like any model", async () => {
+    const router = createRouter();
+    await modelConfigDb.deleteModelConfig(router.id);
+    expect(await order()).toEqual(["chat-model", "hidden-model"]);
+  });
 });

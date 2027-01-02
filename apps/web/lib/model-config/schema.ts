@@ -83,7 +83,14 @@ export function supportsLocalReasoningConfig(
   apiFormat: string,
 ): boolean {
   return (
-    ["vllm", "llamacpp", "sglang", "openrouter"].includes(providerId) ||
+    [
+      "vllm",
+      "llamacpp",
+      "sglang",
+      "openrouter",
+      "synthetic",
+      "ollamacloud",
+    ].includes(providerId) ||
     (providerId === "custom" && apiFormat === "openai-chat")
   );
 }
@@ -157,6 +164,10 @@ export const ModelConfigSchema = ProviderConnectionObject.extend({
   // Omitted means "unchanged" on update (and `shared` on create), so clients
   // that predate per-user credentials can't silently reset a model's scope.
   credentialScope: z.enum(MODEL_CREDENTIAL_SCOPES).optional(),
+  // The image model this chat model's chats create with. Omitted means
+  // "unchanged" on update, so a client that predates it cannot clear it;
+  // null follows the default image model.
+  imageModelId: z.string().trim().min(1).nullable().optional(),
 })
   .superRefine((value, context) => {
     // Per-user models take each user's key; the model's own key is optional.
@@ -239,6 +250,7 @@ export const ModelConfigSchema = ProviderConnectionObject.extend({
       ? {
           ...value,
           toolCallingEnabled: false,
+          imageModelId: null,
           systemPrompt: null,
           providerOptions:
             value.providerId === "custom"
@@ -265,8 +277,7 @@ export type ModelConfigInput = z.infer<typeof ModelConfigSchema>;
 export const MAX_MODELS_PER_ADD = 100;
 
 /**
- * Several chat models added together. Image models are added one at a time,
- * because only one can be enabled.
+ * Several chat models added together. Image models are added one at a time.
  */
 export const ModelConfigsSchema = z.object({
   modelConfigs: z

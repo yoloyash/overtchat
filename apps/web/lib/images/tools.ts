@@ -5,13 +5,17 @@ import {
   IMAGE_SIZES,
   IMAGE_QUALITIES,
   DEFAULT_IMAGE_OPTIONS,
+  chosenImageModel,
   isGeneratedImage,
   isImageToolPart,
   type ImageGenerationOptions,
   type ImageGenerationOutput,
 } from "@overtchat/shared";
 import type { CompletedImageUsage } from "@/lib/db/chatTurns";
-import { getImageModelConfig } from "@/lib/db/modelConfigs";
+import {
+  listImageModelConfigs,
+  type ModelConfigRow,
+} from "@/lib/db/modelConfigs";
 import { connectionHeaders } from "@/lib/providers/server/request-headers";
 import { readFetchedImage, storeFetchedImage } from "@/lib/db/uploads";
 import {
@@ -25,6 +29,7 @@ import {
 import {
   customImageOptions,
   customImageSize,
+  type CustomImageOptions,
 } from "@/lib/model-config/image-options";
 
 export const IMAGE_TOOL_PROMPT = `Image creation:
@@ -35,15 +40,14 @@ The image model is separate from the conversational model. A text-only conversat
 export { getImageCapability } from "./capability";
 
 function imageConnection(
-  config: ReturnType<typeof getImageModelConfig>,
+  config: ModelConfigRow,
   chatId: string | undefined,
 ): ImageConnection {
   if (
-    !config ||
-    (config.providerId !== "openai" &&
-      config.providerId !== "google" &&
-      config.providerId !== "openrouter" &&
-      config.providerId !== "custom")
+    config.providerId !== "openai" &&
+    config.providerId !== "google" &&
+    config.providerId !== "openrouter" &&
+    config.providerId !== "custom"
   ) {
     throw new Error(
       "Image generation is not configured. Ask an administrator to enable an image model in Settings → Models.",
@@ -53,12 +57,45 @@ function imageConnection(
     providerId: config.providerId,
     baseUrl: config.baseUrl,
     apiKey: config.apiKey,
-    headers: connectionHeaders({ headers: config.headers, chatId }),
+    headers: connectionHeaders({
+      baseUrl: config.baseUrl,
+      headers: config.headers,
+      chatId,
+    }),
     model: config.model,
     ...(config.providerId === "custom"
       ? { providerOptions: config.providerOptions }
       : {}),
   };
+}
+
+/** One image model as a turn's tools call it. */
+interface ImageTarget {
+  config: ModelConfigRow;
+  connection: ImageConnection;
+  /** Set for a custom backend, whose size and editing the administrator fixed. */
+  customOptions?: CustomImageOptions;
+}
+
+function imageTarget(
+  config: ModelConfigRow,
+  chatId: string | undefined,
+): ImageTarget {
+  const connection = imageConnection(config, chatId);
+  return {
+    config,
+    connection,
+    ...(connection.providerId === "custom"
+      ? { customOptions: customImageOptions(connection.providerOptions) }
+      : {}),
+  };
+}
+
+function canEdit(config: ModelConfigRow): boolean {
+  return (
+    config.providerId !== "custom" ||
+    customImageOptions(config.providerOptions).supportsEditing
+  );
 }
 
 function referencedImageIds(messages: UIMessage[]): Set<string> {
@@ -116,6 +153,8 @@ export function createImageTools({
   messages,
   supportsImageInput,
   options,
+  modelId,
+  preferredModelId,
   onUsage,
 }: {
   userId: string;
@@ -124,17 +163,28 @@ export function createImageTools({
   messages: UIMessage[];
   supportsImageInput: boolean;
   options?: ImageGenerationOptions;
+  /** The image model picked for the chat. One no longer offered is ignored. */
+  modelId?: string;
+  /** The image model the chat's model prefers, used when the chat picked none. */
+  preferredModelId?: string | null;
   /** Reported once the provider returns, so a later failure cannot hide the charge. */
   onUsage?: (usage: CompletedImageUsage) => void;
 }) {
-  // Snapshot the provider for this turn so configuration changes cannot expose
+  // Snapshot the models for this turn so configuration changes cannot expose
   // editing for one backend and execute against another.
-  const config = getImageModelConfig();
-  const connection = config ? imageConnection(config, chatId) : undefined;
-  const customOptions =
-    connection?.providerId === "custom"
-      ? customImageOptions(connection.providerOptions)
-      : undefined;
+  const configs = listImageModelConfigs();
+  const chosen = chosenImageModel(configs, modelId, preferredModelId);
+  // An edit runs on the chosen model when it can edit, else on the first
+  // enabled one that can, the default before the rest.
+  const editor =
+    chosen && canEdit(chosen) ? chosen : configs.find(canEdit);
+  const generation = chosen ? imageTarget(chosen, chatId) : undefined;
+  const editing =
+    editor === chosen
+      ? generation
+      : editor
+        ? imageTarget(editor, chatId)
+        : undefined;
   const allowedIds = referencedImageIds(messages);
   const generatedThisTurn = new Set<string>();
   let calls = 0;
@@ -149,6 +199,7 @@ export function createImageTools({
     quality: z.enum(IMAGE_QUALITIES).optional(),
   };
   async function execute(
+    target: ImageTarget | undefined,
     input: {
       prompt: string;
       image_ids?: string[];
@@ -162,10 +213,11 @@ export function createImageTools({
       throw new Error(
         "At most four image operations can run in one message. Send another message to continue.",
       );
-    if (!connection)
+    if (!target)
       throw new Error(
         "Image generation is not configured. Ask an administrator to enable an image model in Settings → Models.",
       );
+    const { config, connection, customOptions } = target;
     const referenceImageIds = input.image_ids ?? [];
     if (
       referenceImageIds.length &&
@@ -221,7 +273,7 @@ export function createImageTools({
             providerId: connection.providerId,
             model: connection.model,
             usage: generated.usage,
-            pricing: config?.pricing,
+            pricing: config.pricing,
           }) ?? {})),
     });
     const filename = `generated-image.${generated.mediaType.split("/")[1].replace("jpeg", "jpg")}`;
@@ -292,6 +344,10 @@ export function createImageTools({
       }
     return { type: "content" as const, value: content };
   };
+  const inputFields = (target: ImageTarget | undefined) =>
+    target?.customOptions
+      ? z.object(fields).omit({ size: true, quality: true })
+      : z.object(fields);
   return {
     generate_image: tool<
       {
@@ -304,14 +360,12 @@ export function createImageTools({
     >({
       description:
         "Create one new image from a text prompt. Use only when the user requests an image. Results appear in chat.",
-      inputSchema: customOptions
-        ? z.object(fields).omit({ size: true, quality: true })
-        : z.object(fields),
+      inputSchema: inputFields(generation),
       execute: (input, { abortSignal, toolCallId }) =>
-        execute(input, toolCallId, abortSignal),
+        execute(generation, input, toolCallId, abortSignal),
       toModelOutput,
     }),
-    ...(!customOptions || customOptions.supportsEditing
+    ...(editing || !generation
       ? {
           edit_image: tool<
             {
@@ -325,17 +379,14 @@ export function createImageTools({
           >({
             description:
               "Edit or combine attached or previously generated images. Use exact image IDs from the conversation. Produces one new image and preserves the originals.",
-            inputSchema: (customOptions
-              ? z.object(fields).omit({ size: true, quality: true })
-              : z.object(fields)
-            ).extend({
+            inputSchema: inputFields(editing).extend({
               image_ids: z
                 .array(z.string().regex(/^[a-zA-Z0-9_-]+$/))
                 .min(1)
                 .max(8),
             }),
             execute: (input, { abortSignal, toolCallId }) =>
-              execute(input, toolCallId, abortSignal),
+              execute(editing, input, toolCallId, abortSignal),
             toModelOutput,
           }),
         }

@@ -89,7 +89,9 @@ test("English strings do not nest other keys", () => {
 });
 
 test("the saved language is validated", () => {
+  assert.equal(parseAppLanguage("de"), "de");
   assert.equal(parseAppLanguage("fr"), "fr");
+  assert.equal(parseAppLanguage("ja"), "ja");
   assert.equal(parseAppLanguage("zh-CN"), "zh-CN");
   assert.equal(parseAppLanguage("system"), "system");
   assert.equal(parseAppLanguage("xx"), "system");
@@ -97,12 +99,18 @@ test("the saved language is validated", () => {
 });
 
 test("dates and numbers use the active language, in the device's regional form", () => {
+  assert.equal(resolveFormatLocale("de", ["de-AT", "en-US"]), "de-AT");
+  assert.equal(resolveFormatLocale("de", ["de_CH"]), "de-CH");
+  assert.equal(resolveFormatLocale("de", ["fr-FR"]), "de");
   assert.equal(resolveFormatLocale("en", ["en-GB", "zh-CN"]), "en-GB");
   assert.equal(resolveFormatLocale("fr", ["fr-FR", "en-US"]), "fr-FR");
   assert.equal(resolveFormatLocale("fr", ["fr-CA"]), "fr-CA");
   assert.equal(resolveFormatLocale("fr", ["fr_CA"]), "fr-CA");
   assert.equal(resolveFormatLocale("fr", ["en-US"]), "fr");
   assert.equal(resolveFormatLocale("fr", []), "fr");
+  assert.equal(resolveFormatLocale("ja", ["ja-JP", "en-US"]), "ja-JP");
+  assert.equal(resolveFormatLocale("ja", ["ja_JP"]), "ja-JP");
+  assert.equal(resolveFormatLocale("ja", ["en-US"]), "ja");
   // Chinese always names its script: Android formats a bare "zh-CN" in English.
   assert.equal(resolveFormatLocale("zh-CN", ["en-US"]), "zh-Hans-CN");
   assert.equal(resolveFormatLocale("zh-CN", ["en-US", "zh-Hans-SG"]), "zh-Hans-SG");
@@ -114,6 +122,10 @@ test("dates and numbers use the active language, in the device's regional form",
 });
 
 test("the system language resolves to a supported locale", () => {
+  assert.equal(resolveSupportedLocale("de", ["en-US"]), "de");
+  assert.equal(resolveSupportedLocale("system", ["de-DE", "en"]), "de");
+  assert.equal(resolveSupportedLocale("system", ["de-CH"]), "de");
+  assert.equal(resolveSupportedLocale("system", ["de_AT"]), "de");
   assert.equal(resolveSupportedLocale("zh-CN", ["en-US"]), "zh-CN");
   assert.equal(resolveSupportedLocale("system", ["en-GB"]), "en");
   assert.equal(resolveSupportedLocale("system", ["zh-CN", "en"]), "zh-CN");
@@ -127,6 +139,10 @@ test("the system language resolves to a supported locale", () => {
   assert.equal(resolveSupportedLocale("system", ["fr-CA", "en"]), "fr");
   assert.equal(resolveSupportedLocale("system", ["fr-BE"]), "fr");
   assert.equal(resolveSupportedLocale("system", ["fr_CA"]), "fr");
+  assert.equal(resolveSupportedLocale("ja", ["en-US"]), "ja");
+  assert.equal(resolveSupportedLocale("system", ["ja-JP", "en"]), "ja");
+  assert.equal(resolveSupportedLocale("system", ["ja"]), "ja");
+  assert.equal(resolveSupportedLocale("system", ["ja_JP"]), "ja");
   assert.equal(resolveSupportedLocale("system", []), "en");
 });
 
@@ -141,6 +157,17 @@ test("the instance starts in English and switches synchronously", () => {
     assert.equal(i18n.language, "zh-CN");
     assert.equal(i18n.t("agents.refresh.synced", { count: 3 }), "已同步 3 个智能体工作区。");
     assert.equal(formatUpdatedAt(now - 5 * 60_000, i18n.t, "zh-CN", now), "5 分钟前");
+    setLocale("de");
+    assert.equal(i18n.language, "de");
+    assert.equal(
+      i18n.t("agents.refresh.synced", { count: 1 }),
+      "1 Agenten-Arbeitsbereich synchronisiert.",
+    );
+    assert.equal(
+      i18n.t("agents.refresh.synced", { count: 3 }),
+      "3 Agenten-Arbeitsbereiche synchronisiert.",
+    );
+    assert.equal(formatUpdatedAt(now - 5 * 60_000, i18n.t, "de-DE", now), "vor 5 Min.");
     setLocale("fr");
     assert.equal(i18n.language, "fr");
     assert.equal(

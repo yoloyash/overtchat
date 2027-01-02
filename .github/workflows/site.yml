@@ -25,6 +25,11 @@ concurrency:
   group: project-site-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  # @openuidev/lang-core reports every install to its vendor from a
+  # postinstall script unless this is set.
+  OPENUI_TELEMETRY_DISABLED: "1"
+
 jobs:
   validate:
     permissions:

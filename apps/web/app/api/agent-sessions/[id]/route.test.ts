@@ -176,6 +176,22 @@ describe("agent session route", () => {
     });
   });
 
+  it("opens with state events for a client that asks for them", async () => {
+    await GET(
+      new Request(
+        "http://server.test/api/agent-sessions/session?state=1&after=old-runtime%3A7",
+      ),
+      context,
+    );
+
+    expect(mocks.daemonRequest).toHaveBeenCalledWith("connector", {
+      type: "open_session",
+      session: sessionDescriptor,
+      after: { epoch: "old-runtime", sequence: 7 },
+      stateEvents: true,
+    });
+  });
+
   it("pages only the owned session and rejects a mismatched connector page", async () => {
     const page = { sessionId: "session", cursor: { epoch: "epoch", sequence: 7 }, anchor: "older", messages: [], beforeCursor: null };
     mocks.daemonRequest.mockResolvedValueOnce(page);

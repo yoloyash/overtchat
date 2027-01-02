@@ -34,6 +34,8 @@ export type ModelDraft = Pick<
   | "providerOptions"
   | "toolCallingEnabled"
   | "enabled"
+  // Left out of a save when the server did not send it, which keeps its value.
+  | "imageModelId"
 >;
 export function modelDraft(model?: SettingsModelConfig): ModelDraft {
   if (!model)
@@ -72,6 +74,7 @@ export function modelDraft(model?: SettingsModelConfig): ModelDraft {
     providerOptions,
     toolCallingEnabled,
     enabled,
+    imageModelId,
   } = model;
   return {
     modelType,
@@ -90,6 +93,7 @@ export function modelDraft(model?: SettingsModelConfig): ModelDraft {
     providerOptions,
     toolCallingEnabled,
     enabled,
+    imageModelId,
   };
 }
 export function providerLabel(

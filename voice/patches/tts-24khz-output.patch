@@ -1,0 +1,37 @@
+diff --git a/src/speech_to_speech/TTS/openai_compatible_handler.py b/src/speech_to_speech/TTS/openai_compatible_handler.py
+index a2addd0..0e2bf0f 100644
+--- a/src/speech_to_speech/TTS/openai_compatible_handler.py
++++ b/src/speech_to_speech/TTS/openai_compatible_handler.py
+@@ -25,7 +25,9 @@ from speech_to_speech.pipeline.speculative_turns import SpeculativeTurnTracker
+ 
+ logger = logging.getLogger(__name__)
+ 
+-PIPELINE_SAMPLE_RATE = 16000
++# OvertChat: blocks leave this handler at the 24 kHz rate clients play, so
++# 24 kHz speech is not narrowed to 8 kHz of bandwidth on the way through.
++PIPELINE_SAMPLE_RATE = 24000
+ 
+ 
+ class SpeechRequestCancelled(RuntimeError):
+diff --git a/src/speech_to_speech/api/openai_realtime/handlers/audio.py b/src/speech_to_speech/api/openai_realtime/handlers/audio.py
+index 8392805..d4e8d34 100644
+--- a/src/speech_to_speech/api/openai_realtime/handlers/audio.py
++++ b/src/speech_to_speech/api/openai_realtime/handlers/audio.py
+@@ -24,6 +24,8 @@ if TYPE_CHECKING:
+ logger = logging.getLogger(__name__)
+ 
+ PIPELINE_SAMPLE_RATE = 16000
++# OvertChat: rate of the blocks the OpenAI-compatible TTS handler emits.
++TTS_OUTPUT_SAMPLE_RATE = 24000
+ CHUNK_SAMPLES = 512
+ BYTES_PER_SAMPLE = 2
+ CHUNK_SIZE_BYTES = CHUNK_SAMPLES * BYTES_PER_SAMPLE
+@@ -314,7 +316,7 @@ class AudioHandler(RealtimeBaseHandler):
+                 client_out_rate = getattr(audio_cfg.output.format, "rate", None) or PIPELINE_SAMPLE_RATE
+             else:
+                 client_out_rate = PIPELINE_SAMPLE_RATE
+-        audio = resample(audio, PIPELINE_SAMPLE_RATE, client_out_rate)
++        audio = resample(audio, TTS_OUTPUT_SAMPLE_RATE, client_out_rate)
+         b64 = base64.b64encode(audio).decode("ascii")
+         events.append(
+             ResponseAudioDeltaEvent(

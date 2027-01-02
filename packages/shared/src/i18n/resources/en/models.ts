@@ -1,8 +1,7 @@
 export const models = {
   page: {
     title: "Models",
-    description:
-      "Manage chat, image, and background task models. One image model can be enabled at a time.",
+    description: "Manage chat, image, and background task models.",
     addModel: "Add model",
     searchPlaceholder: "Search models",
     configuredCount: "{{count}} configured",
@@ -22,9 +21,16 @@ export const models = {
     sameAsChatModel: "Same as chat model",
     notInChat: "Not in chat",
   },
+  images: {
+    title: "Images",
+    description: "Chats create and edit pictures with the enabled image models.",
+    defaultTitle: "Default image model",
+    defaultDescription: "Used unless another image model is picked in a chat.",
+  },
   item: {
     taskBadge: "Task",
     imageBadge: "Image",
+    imageDefaultBadge: "Default",
     moveUpTitle: "Move up",
     moveUpLabel: "Move {{label}} up",
     moveDownTitle: "Move down",
@@ -43,6 +49,8 @@ export const models = {
       "<name>{{name}}</name> will be removed from chat. Existing chats keep their messages.",
     descriptionTaskModel:
       "<name>{{name}}</name> will be removed from chat. Existing chats keep their messages. Background tasks will return to using the active chat model.",
+    usedByRouters:
+      "Routers stop sending messages to it. A router that scores its conditions with it stops scoring them, and one that has it as its default model is switched off.",
   },
   toast: {
     reorderFailed: "Couldn't save model order",
@@ -53,12 +61,61 @@ export const models = {
     deleteFailed: "Failed to delete model",
     taskModelUpdateFailed: "Failed to update task model",
     taskModelUnchanged: "The task model was not changed.",
+    imageDefaultUpdateFailed: "Failed to update default image model",
+    imageDefaultUnchanged: "The default image model was not changed.",
     saved: "Model saved",
     created: "Model created",
     createdSeveral_one: "{{count}} model added",
     createdSeveral_other: "{{count}} models added",
     severalNeedServerUpdate: "Update the server to add several models at once.",
     saveFailed: "Failed to save model",
+  },
+  router: {
+    badge: "Router",
+    addRouter: "Add router",
+    editTitle: "Edit router",
+    description:
+      "A router appears in the chat model picker like a model and sends each message to one of the models you choose here.",
+    namePlaceholder: "Auto",
+    availableInChatDescription:
+      "Turn off to keep this router saved without showing it in chat.",
+    patternsTitle: "Patterns",
+    patternsDescription:
+      "Regular expressions, checked first against the whole conversation. The first match wins and nothing is scored.",
+    patternPlaceholder: "Regular expression",
+    patternLabel: "Pattern {{number}}",
+    addPattern: "Add pattern",
+    conditionsTitle: "Conditions",
+    conditionsDescription:
+      "Plain-language conditions, all scored in one call. The likeliest one wins if it reaches the threshold.",
+    conditionPlaceholder: "e.g. the request needs careful, multi-step reasoning",
+    conditionLabel: "Condition {{number}}",
+    addCondition: "Add condition",
+    defaultTitle: "Default model",
+    defaultDescription:
+      "Answers when no pattern or condition matches, or when scoring fails.",
+    scoringTitle: "Condition scoring",
+    scoringModelTitle: "Scoring model",
+    scoringModelDescription:
+      "Scores the conditions, at most once per message and never when a pattern matches. A fast, inexpensive model works best.",
+    thresholdTitle: "Threshold",
+    thresholdDescription: "How likely a condition must be to win, from 0 to 1.",
+    selectModel: "Select a model",
+    modelLabel: "Model for {{rule}}",
+    removeLabel: "Remove {{rule}}",
+    deletedModel: "Deleted model",
+    errors: {
+      incompleteRule: "Give every pattern and condition its text and a model.",
+      invalidPattern: "{{pattern}} is not a valid regular expression.",
+      defaultModel: "Choose a default model.",
+      scoringModel: "Choose a scoring model for the conditions.",
+      threshold: "Enter a threshold from 0 to 1.",
+    },
+    saved: "Router saved",
+    created: "Router created",
+    saveFailed: "Failed to save router",
+    deleted: "Router deleted",
+    deleteTitle: "Delete router?",
   },
   health: {
     check: "Check",
@@ -108,12 +165,11 @@ export const models = {
       "Send a short request and verify tool calling with the current connection settings.",
     testConnectionTextOnly: "Send a short text request with the current connection settings.",
     imageAvailabilityTitle: "Image availability",
-    imageAvailabilityDescription:
-      "One image model can be enabled at a time. Enabling this model switches off the previous image model.",
+    imageAvailabilityDescription: "People can pick any enabled image model in a chat.",
     chatAvailabilityTitle: "Chat availability",
     chatAvailabilityDescription: "How this model appears to people using chat.",
     displayNameTitle: "Display name",
-    displayNameImageDescription: "Shown in model settings.",
+    displayNameImageDescription: "Shown in model settings and the image model picker.",
     displayNameChatDescription: "Shown in the chat model picker.",
     displayNamePlaceholder: "Shown in the picker",
     credentialsTitle: "Credentials",
@@ -129,6 +185,10 @@ export const models = {
     availableInChatDescription: "Turn off to keep this model saved without showing it in chat.",
     disableModelLabel: "Disable model",
     enableModelLabel: "Enable model",
+    imageModelTitle: "Image model",
+    imageModelDescription:
+      "Chats on this model create and edit images with it unless another one is picked in the chat.",
+    imageModelDefault: "Default image model",
     usageCostTitle: "Usage cost",
     usageCostOpenRouter: "Chat usage records each image at the charge OpenRouter reports with it.",
     usageCostCustom:
@@ -402,7 +462,6 @@ export const models = {
     editor: {
       notFound: "Model no longer exists.",
       availabilityTitle: "Availability",
-      imageAvailabilityDescription: "Enabling this image model disables the other image model.",
       connectionDescription: "Configured models are shared by everyone on this server.",
       endpointHint: "Address reachable from your OvertChat server.",
       discoverModels: "Discover models",

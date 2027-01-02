@@ -60,6 +60,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
@@ -96,7 +98,8 @@ jobs:
           tags: type=raw,value=${{ needs.validate.outputs.version }}
           labels: org.opencontainers.image.revision=${{ needs.validate.outputs.revision }}
 
-      - if: steps.image.outputs.should_build == 'true'
+      - id: build
+        if: steps.image.outputs.should_build == 'true'
         uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7
         with:
           context: ./speech/stt
@@ -109,12 +112,22 @@ jobs:
           cache-from: type=gha,scope=stt-cpu
           cache-to: type=gha,scope=stt-cpu,mode=max
 
+      - name: Attest build provenance
+        if: steps.image.outputs.should_build == 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/overtchat-stt-cpu
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
   gpu:
     needs: validate
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
@@ -148,7 +161,8 @@ jobs:
           tags: type=raw,value=${{ needs.validate.outputs.version }}
           labels: org.opencontainers.image.revision=${{ needs.validate.outputs.revision }}
 
-      - if: steps.image.outputs.should_build == 'true'
+      - id: build
+        if: steps.image.outputs.should_build == 'true'
         uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7
         with:
           context: ./speech/stt
@@ -160,6 +174,14 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=stt-gpu
           cache-to: type=gha,scope=stt-gpu,mode=max
+
+      - name: Attest build provenance
+        if: steps.image.outputs.should_build == 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/overtchat-stt-gpu
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
 
   promote:
     needs: [cpu, gpu]

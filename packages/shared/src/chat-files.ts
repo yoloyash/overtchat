@@ -1,4 +1,9 @@
 import type { TFunction } from "i18next";
+import {
+  isReadDocumentPart,
+  type ReadDocumentOutput,
+  type ReadDocumentPart,
+} from "./documents";
 import type { ToolState } from "./tools";
 
 export const READ_FILE_TOOL_NAME = "read_file" as const;
@@ -63,6 +68,20 @@ export function isSearchFilesPart(part: {
   return part.type === "tool-search_files";
 }
 
+/** A read of an attachment, or of a document the model wrote. */
+export type ReadStepPart = ReadFilePart | ReadDocumentPart;
+
+export function isReadStepPart(part: { type: string }): part is ReadStepPart {
+  return isReadFilePart(part) || isReadDocumentPart(part);
+}
+
+/** What a read step is named after, once known. */
+export function readStepName(part: ReadStepPart): string | undefined {
+  return isReadDocumentPart(part)
+    ? (part.output?.title ?? part.input?.id)
+    : (part.output?.file ?? part.input?.file);
+}
+
 /** 950, 41.2k, 220k, 1.3M: locale-independent so web and native agree. */
 export function compactCount(value: number): string {
   const n = Math.max(0, Math.round(value));
@@ -75,8 +94,11 @@ export function compactCount(value: number): string {
   return thousands < 1_000 ? `${thousands}k` : `${scale(1_000_000)}M`;
 }
 
-/** Short description of the range a read_file call returned. */
-export function readFileRangeLabel(output: ReadFileOutput, t: TFunction): string {
+/** Short description of the range a read returned. */
+export function readFileRangeLabel(
+  output: ReadFileOutput | ReadDocumentOutput,
+  t: TFunction,
+): string {
   if (output.offset === 0 && output.end >= output.totalCharacters) {
     return t("chat.activity.wholeFile");
   }

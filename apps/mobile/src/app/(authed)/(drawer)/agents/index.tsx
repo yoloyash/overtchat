@@ -19,6 +19,7 @@ import {
 } from "@overtchat/agent-bridge";
 import { resolveAgentSessionDraftSelection } from "@overtchat/shared/agent-creation";
 import { AgentProviderIcon } from "@/components/agents/AgentProviderIcon";
+import { AgentHistoryText } from "@/components/agents/AgentAttachedHistory";
 import { AgentComposer } from "@/components/agents/AgentComposer";
 import {
   AgentControls,
@@ -41,6 +42,7 @@ import { toastError } from "@/lib/toast";
 import { useTheme } from "@/lib/theme";
 import { useAgentConnections, useAgentCatalog } from "@/lib/queries/agents";
 import { useAgentDraft } from "@/lib/agents/drafts";
+import { composerColumn } from "@/lib/layout";
 import { agentJson } from "@/lib/agents/api";
 import { getAuthClient } from "@/lib/auth/client";
 
@@ -56,6 +58,7 @@ export default function NewAgentScreen() {
     provider?: string;
     fork?: string;
     chooseWorkspace?: string;
+    handoff?: string;
   }>();
   const { colors } = useTheme();
   const connections = useAgentConnections();
@@ -145,6 +148,7 @@ export default function NewAgentScreen() {
       folder={folder}
       chooseWorkspace={params.chooseWorkspace === "1"}
       fork={params.fork}
+      handoff={params.handoff === "1"}
     />
   );
 }
@@ -156,6 +160,7 @@ function NewAgent({
   folder,
   fork,
   chooseWorkspace,
+  handoff = false,
 }: {
   setups: AgentSetup[];
   workspace: string;
@@ -163,6 +168,8 @@ function NewAgent({
   folder: AgentSetup;
   fork?: string;
   chooseWorkspace?: boolean;
+  /** The draft is a chat handoff, whose agent stays open. */
+  handoff?: boolean;
 }) {
   const { t } = useTranslation();
   const { colors, fonts } = useTheme();
@@ -188,6 +195,7 @@ function NewAgent({
   );
   const [settings, setSettings] = useState<AgentSettingsPanel | null>(null);
   const [pending, setPending] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const lock = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -278,6 +286,15 @@ function NewAgent({
         pending: { fingerprint: JSON.stringify({ message, images }), command },
       };
       saveDraftToSession(sessionId, submittedDraft);
+      // Name the session before its first prompt, or the agent titles it from
+      // the attached history. A failed rename must not block the conversation.
+      if (draft.forkContext?.title) {
+        await agentJson(
+          `/api/agent-sessions/${encodeURIComponent(sessionId)}`,
+          { type: "set_session_name", name: draft.forkContext.title },
+          controller.signal,
+        ).catch(() => undefined);
+      }
       await agentJson(
         `/api/agent-sessions/${encodeURIComponent(sessionId)}`,
         command,
@@ -351,6 +368,7 @@ function NewAgent({
       </View>
       <View
         style={{
+          ...composerColumn,
           paddingHorizontal: 12,
           paddingTop: 8,
           paddingBottom: keyboard ? 8 : 12 + insets.bottom,
@@ -391,6 +409,14 @@ function NewAgent({
             })}
             actions={[
               {
+                label: t(
+                  historyOpen
+                    ? "common.actions.showLess"
+                    : "common.actions.showMore",
+                ),
+                onPress: () => setHistoryOpen((current) => !current),
+              },
+              {
                 label: t("agents.mobile.newSession.changeWorkspace"),
                 onPress: () => setPicker("workspace"),
               },
@@ -405,12 +431,16 @@ function NewAgent({
             ]}
           />
         )}
+        {draft.forkContext && historyOpen && (
+          <AgentHistoryText text={draft.forkContext.text} />
+        )}
         <AgentSetupPicker
           setups={setups}
           workspaceId={workspace}
           provider={provider}
           // A fork keeps its agent: history only reads back on the same one.
-          lockedProvider={draft.forkContext ? provider : null}
+          // A handoff may still choose another agent.
+          lockedProvider={draft.forkContext && !handoff ? provider : null}
           open={picker}
           onOpen={setPicker}
           onChange={(setup) =>

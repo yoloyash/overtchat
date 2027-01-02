@@ -43,4 +43,16 @@ describe("model health", () => {
     expect(mocks.modelConfigForUser).toHaveBeenCalledWith(expect.anything(), "admin");
     expect(mocks.pingModel).toHaveBeenCalledWith(expect.objectContaining({ apiKey: "admin-key" }));
   });
+
+  it("has no connection to test on a router", async () => {
+    mocks.getModelConfig.mockResolvedValue({
+      id: "model-1",
+      modelType: "chat",
+      baseUrl: "",
+      router: { patterns: [], conditions: [], defaultModelConfigId: "default", scoring: null },
+    });
+
+    expect((await POST(req(), params)).status).toBe(400);
+    expect(mocks.pingModel).not.toHaveBeenCalled();
+  });
 });

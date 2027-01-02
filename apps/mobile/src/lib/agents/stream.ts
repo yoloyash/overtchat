@@ -83,6 +83,8 @@ type Options = {
   initial?: AgentSessionReplica;
   onReplica: (replica: AgentSessionReplica) => void;
   onStatus: (status: StreamStatus, error?: string) => void;
+  /** The server has no such session for this account. */
+  onGone?: () => void;
 };
 
 /** One foreground subscription. All retries reconcile before subscribing again. */
@@ -142,11 +144,12 @@ export class AgentSessionStream {
     touch();
     try {
       const base = `/api/agent-sessions/${encodeURIComponent(this.options.id)}`;
+      // `state=1` asks for session state events in place of full snapshots.
       const after = this.replica?.cursor
-        ? `?after=${encodeURIComponent(formatAgentRuntimeCursor(this.replica.cursor))}`
+        ? `&after=${encodeURIComponent(formatAgentRuntimeCursor(this.replica.cursor))}`
         : "";
       const response = await this.options.request(
-        base + after,
+        `${base}?state=1${after}`,
         controller.signal,
       );
       const data = (await response.json()) as {
@@ -161,16 +164,23 @@ export class AgentSessionStream {
       ) {
         throw new Error(i18n.t("agents.mobile.errors.invalidSession"));
       }
-      commit(
-        replicaFromOpenResult(
+      let opened: AgentSessionReplica;
+      try {
+        opened = replicaFromOpenResult(
           {
             ...(data.snapshot ? { snapshot: data.snapshot } : {}),
             ...(isAgentSessionSync(data.sync) ? { sync: data.sync } : {}),
           },
           this.replica,
-        ),
-      );
-      const params = new URLSearchParams({ sync: "1" });
+        );
+      } catch (error) {
+        // The same cursor would be answered with the same events again, so
+        // the retry reads the session whole.
+        if (this.replica?.cursor) this.replica = { ...this.replica, cursor: null };
+        throw error;
+      }
+      commit(opened);
+      const params = new URLSearchParams({ sync: "1", state: "1" });
       if (this.replica?.cursor)
         params.set("after", formatAgentRuntimeCursor(this.replica.cursor));
       const stream = await this.options.request(
@@ -236,6 +246,7 @@ export class AgentSessionStream {
         error instanceof AgentHttpError &&
         [401, 403, 404].includes(error.status)
       ) {
+        if (error.status === 404) this.options.onGone?.();
         this.options.onStatus("error", message);
         return;
       }

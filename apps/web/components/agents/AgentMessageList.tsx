@@ -14,7 +14,6 @@ import {
   Info,
   GitBranch,
   ListChecks,
-  Minimize2,
   Play,
   Terminal,
   Loader2,
@@ -33,9 +32,11 @@ import {
 } from "@/components/chat/MessageActions";
 import { toast } from "@/components/ui/toast";
 import {
+  MODEL_TEXT_REMARK_PLUGINS,
   STREAMDOWN_DEFAULT_REMARK_PLUGINS,
   STREAMDOWN_PLUGINS,
 } from "@/lib/chat/markdown";
+import { streamingMathText } from "@/lib/chat/math-delimiters";
 import { remarkAgentLinks } from "@/lib/agents/links";
 import {
   agentActivitySequencePosition,
@@ -53,7 +54,9 @@ import {
 } from "@/lib/agents/presentation";
 import { agentFindFolds } from "@/lib/agents/find";
 import { cn } from "@/lib/utils";
+import { AgentAttachedHistory } from "./AgentAttachedHistory";
 import { ChatFindBar } from "@/components/chat/ChatFindBar";
+import { CompactionDivider } from "@/components/chat/CompactionDivider";
 import { AGENT_FIND_ROW_ATTRIBUTE, useAgentFind } from "./useAgentFind";
 import {
   AgentActivityGroup,
@@ -64,10 +67,12 @@ import {
   type AgentRunActivity,
 } from "./AgentActivity";
 import { AgentTaskProgressCard } from "./AgentTaskList";
-import { AgentTurnChangesCard } from "./AgentTurnChanges";
 import { AgentForkMenu } from "./AgentForkMenu";
 import { AgentRewindMenu } from "./AgentRewindMenu";
-import type { AgentRewindMode } from "@overtchat/agent-bridge";
+import {
+  splitAgentPromptHistory,
+  type AgentRewindMode,
+} from "@overtchat/agent-bridge";
 import { AgentLinkIcon } from "./AgentLinkIcon";
 import { AgentWorkspaceLink } from "./AgentWorkspaceLink";
 import {
@@ -84,6 +89,11 @@ type UnknownRecord = Record<string, unknown>;
 
 const AGENT_REMARK_PLUGINS = [
   ...STREAMDOWN_DEFAULT_REMARK_PLUGINS,
+  remarkAgentLinks,
+];
+// An agent's replies and plans, where it writes formulas as a chat model does.
+const AGENT_REPLY_REMARK_PLUGINS = [
+  ...MODEL_TEXT_REMARK_PLUGINS,
   remarkAgentLinks,
 ];
 
@@ -264,18 +274,13 @@ export function AgentMessageList({
     transcript.forEach((item, index) => {
       const previousGroup = groups.at(-1);
       const previousItem = previousGroup?.at(-1)?.item;
-      // An answer moves as one with what closes it: its changes, its footer.
-      const answer = previousItem?.type === "turn_changes"
-        ? previousGroup?.at(-2)?.item
-        : previousItem;
+      // An answer moves as one with the footer that closes it.
       if (
         previousGroup &&
-        answer?.type === "assistant_text" &&
-        (item.type === "turn_changes"
-          ? previousItem === answer
-          : item.type === "turn_footer" &&
-            item.messageId !== null &&
-            answer.messageId === item.messageId)
+        item.type === "turn_footer" &&
+        item.messageId !== null &&
+        previousItem?.type === "assistant_text" &&
+        previousItem.messageId === item.messageId
       ) {
         previousGroup.push({ item, index });
       } else {
@@ -354,7 +359,6 @@ export function AgentMessageList({
                       previous &&
                       (item.type === "activity" ||
                         previous.type === "activity" ||
-                        item.type === "turn_changes" ||
                         item.type === "turn_footer");
                     return (
                       <div
@@ -509,19 +513,13 @@ function AgentTranscriptRow({
   );
   if (item.type === "compaction") {
     return (
-      <div role="separator" aria-label={item.label} data-testid="agent-compaction"
-        className="flex items-center gap-3 py-2 text-xs text-muted-foreground">
-        <span className="h-px min-w-4 flex-1 bg-border" />
-        <span className={cn("flex min-w-0 items-center gap-2", item.failed && "text-destructive")}>
-          {item.active ? <Loader2 className="size-3.5 shrink-0 motion-safe:animate-spin" />
-            : <Minimize2 className="size-3.5 shrink-0" />}
-          <span className="text-center">
-            {item.label}
-            {item.detail && <span className="mt-0.5 block tabular-nums">{item.detail}</span>}
-          </span>
-        </span>
-        <span className="h-px min-w-4 flex-1 bg-border" />
-      </div>
+      <CompactionDivider
+        label={item.label}
+        detail={item.detail}
+        active={item.active}
+        failed={item.failed}
+        testId="agent-compaction"
+      />
     );
   }
   if (item.type === "work_summary") {
@@ -555,16 +553,8 @@ function AgentTranscriptRow({
     return (
       <div className="group/assistant relative text-sm leading-relaxed">
         <div data-chat-find-text="">
-          <Markdown streaming={active}>{item.text}</Markdown>
+          <Markdown math streaming={active}>{item.text}</Markdown>
         </div>
-        {actionBar}
-      </div>
-    );
-  }
-  if (item.type === "turn_changes") {
-    return (
-      <div>
-        <AgentTurnChangesCard changes={item.changes} />
         {actionBar}
       </div>
     );
@@ -717,7 +707,7 @@ function AgentPlanCard({
           <p className="text-muted-foreground">{item.explanation}</p>
         )}
         {item.text ? (
-          <Markdown>{item.text}</Markdown>
+          <Markdown math>{item.text}</Markdown>
         ) : item.steps.length > 0 ? (
           <ol className="space-y-2">
             {item.steps.map((step, index) => (
@@ -836,7 +826,7 @@ function AgentErrorNotice({ error }: { error: AgentErrorPresentation }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   return (
-    <div className="overflow-hidden rounded-lg border border-destructive/30 bg-destructive/5 text-sm">
+    <div className="overflow-hidden rounded-lg bg-destructive/10 text-sm">
       <div className="flex items-start gap-2.5 px-3 py-2.5" role="alert">
         <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" />
         <p className="min-w-0 flex-1 break-words">{error.summary}</p>
@@ -932,7 +922,10 @@ function UserMessage({
   findMove: number | null;
 }) {
   const { t } = useTranslation();
-  const text = textOfContent(content);
+  // History sent ahead of the prompt folds away; the bubble holds what was typed.
+  const { history, message: text } = splitAgentPromptHistory(
+    textOfContent(content),
+  );
   const images = Array.isArray(content)
     ? content.flatMap((part) => {
         const record = recordOf(part);
@@ -969,6 +962,9 @@ function UserMessage({
           className="max-h-64 max-w-[80%] rounded-lg border object-contain"
         />
       ))}
+      {history && (
+        <AgentAttachedHistory text={history} className="max-w-[80%] min-w-0" />
+      )}
       {(text || images.length > 0) && (
         <div className="relative min-w-0 max-w-[80%]">
           {text && <UserMessageText text={text} findMove={findMove} />}
@@ -1076,9 +1072,12 @@ function UserMessageText({
 function Markdown({
   children,
   streaming = false,
+  math = false,
 }: {
   children: string;
   streaming?: boolean;
+  /** Read `$...$`, `\\(...\\)` and `\\[...\\]` as formulas. */
+  math?: boolean;
 }) {
   const markdownLabels = useMarkdownLabels();
   return (
@@ -1086,12 +1085,12 @@ function Markdown({
       translations={markdownLabels}
       className={cn(AGENT_MARKDOWN_CLASSES, streaming && "motion-stream-blocks")}
       plugins={STREAMDOWN_PLUGINS}
-      remarkPlugins={AGENT_REMARK_PLUGINS}
+      remarkPlugins={math ? AGENT_REPLY_REMARK_PLUGINS : AGENT_REMARK_PLUGINS}
       allowedTags={AGENT_MARKDOWN_ALLOWED_TAGS}
       components={AGENT_MARKDOWN_COMPONENTS}
       isAnimating={streaming}
     >
-      {children}
+      {math && streaming ? streamingMathText(children) : children}
     </Streamdown>
   );
 }

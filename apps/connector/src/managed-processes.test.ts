@@ -91,40 +91,64 @@ describe("managed helper processes", () => {
     // for it and the diagnostic exit assertion instead of timing out first.
   }, 15_000);
 
-  it("reaps a helper while its login shell is still starting", async () => {
+  it("starts a helper with what the login shell's startup files set", async () => {
     const { host, directory } = await fixture();
-    const shell = path.join(directory, "slow-shell");
-    const ready = path.join(directory, "shell-ready");
+    const shell = path.join(directory, "profile-shell");
     await writeFile(
       shell,
       [
         "#!/bin/sh",
-        // Let the registration gate run, then hold the second shell in startup.
-        'case "$2" in *OVERTCHAT_MANAGED_PID_*) exec /bin/sh "$@" ;; esac',
-        `printf ready > ${shellQuote(ready)}`,
-        "while :; do sleep 1; done",
+        "echo 'startup noise'",
+        "export FROM_PROFILE='set by the profile'",
+        'exec /bin/sh "$@"',
       ].join("\n"),
       { mode: 0o700 },
     );
     vi.stubEnv("SHELL", shell);
     const child = await host.spawnManaged(
       { transport: "local" },
+      {
+        command: "/bin/sh",
+        args: ["-c", 'printf %s "$FROM_PROFILE:$FROM_LAUNCH:$PWD"'],
+        cwd: directory,
+        env: { FROM_LAUNCH: "set by the launch" },
+        shellMode: "login",
+      },
+    );
+    let stdout = "";
+    child.stdout.on("data", (chunk) => {
+      stdout += chunk.toString();
+    });
+    child.stdin.end();
+    expect((await child.exit).code).toBe(0);
+    expect(stdout).toBe(`set by the profile:set by the launch:${directory}`);
+  });
+
+  it("leaves nothing behind when it stops while startup files hang", async () => {
+    const { host, directory } = await fixture();
+    const shell = path.join(directory, "slow-shell");
+    const started = path.join(directory, "shell-started");
+    await writeFile(
+      shell,
+      ["#!/bin/sh", `echo $$ > ${shellQuote(started)}`, "sleep 60"].join("\n"),
+      { mode: 0o700 },
+    );
+    vi.stubEnv("SHELL", shell);
+    const launch = host.spawnManaged(
+      { transport: "local" },
       { command: "/bin/sleep", args: ["60"], shellMode: "login" },
     );
-    child.stdin.end();
-    await vi.waitFor(
-      async () => {
-        expect(await readFile(ready, "utf8")).toBe("ready");
-      },
+    const failure = launch.then(
+      () => undefined,
+      (error: Error) => error,
+    );
+    const pid = await vi.waitFor(
+      async () => Number(await readFile(started, "utf8")) || Promise.reject(),
       { timeout: 3_000 },
     );
-    const file = (await readdir(directory)).find((name) =>
-      name.endsWith(".json"),
-    )!;
-    const record = JSON.parse(await readFile(path.join(directory, file), "utf8"));
-    await new ConnectorProcessHost(directory).reap();
-    expect(alive(record.root.pid)).toBe(false);
-    await child.exit;
+    await host.stop();
+    expect((await failure)?.message).toBe("The connector is stopping.");
+    await vi.waitFor(() => expect(alive(pid)).toBe(false), { timeout: 3_000 });
     expect(
       (await readdir(directory)).filter((name) => name.endsWith(".json")),
     ).toEqual([]);

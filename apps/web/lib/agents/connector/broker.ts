@@ -78,6 +78,8 @@ type SessionSubscription = {
   connectorId: string;
   session: AgentDaemonSessionDescriptor;
   authoritative: boolean;
+  /** Whether the client applies session state events. */
+  stateEvents: boolean;
   initialized: boolean;
   after?: { epoch: string; sequence: number };
   subscriber: (envelope: AgentRuntimeEnvelope) => void;
@@ -520,6 +522,7 @@ export class HostConnectorBroker {
     subscriber: (envelope: AgentRuntimeEnvelope) => void,
     synchronize: (sync: AgentSessionSync) => void,
     disconnect: (error: Error) => void,
+    stateEvents = false,
   ): Promise<{
     unsubscribe: () => void;
     authoritative: boolean;
@@ -535,6 +538,7 @@ export class HostConnectorBroker {
       connectorId,
       session,
       authoritative: channel.capabilities.has("session-sync-v1"),
+      stateEvents,
       initialized: false,
       after,
       subscriber,
@@ -550,6 +554,7 @@ export class HostConnectorBroker {
         subscriptionId,
         session,
         ...(after ? { after } : {}),
+        ...(stateEvents ? { stateEvents } : {}),
       });
       if (
         this.channels.get(connectorId) !== channel ||
@@ -787,6 +792,7 @@ export class HostConnectorBroker {
             subscriptionId,
             session: subscription.session,
             ...(after ? { after } : {}),
+            ...(subscription.stateEvents ? { stateEvents: true } : {}),
           });
           if (
             this.channels.get(connectorId) !== channel ||

@@ -1,26 +1,15 @@
 import { i18n } from "@overtchat/shared/i18n";
 import { useQuery } from "@tanstack/react-query";
 import { router, usePathname } from "expo-router";
-import { useEffect, useState } from "react";
-import { AppState } from "react-native";
+import { useEffect } from "react";
 import type {
   SignInDecision,
   SignInDecisionResult,
   SignInRequest,
 } from "@overtchat/shared";
 import { authFetch, getApiBase } from "@/lib/api";
+import { useAppActive } from "@/lib/useAppActive";
 import { queryKeys } from "./keys";
-
-function useAppActive() {
-  const [active, setActive] = useState(AppState.currentState === "active");
-  useEffect(() => {
-    const listener = AppState.addEventListener("change", (state) =>
-      setActive(state === "active"),
-    );
-    return () => listener.remove();
-  }, []);
-  return active;
-}
 
 /**
  * Sign-ins to this account waiting for approval, checked while the app is in

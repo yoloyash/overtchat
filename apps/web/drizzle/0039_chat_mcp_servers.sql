@@ -1,0 +1,1 @@
+ALTER TABLE `chats` ADD `mcp_server_ids` text;

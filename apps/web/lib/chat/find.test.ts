@@ -71,6 +71,21 @@ describe("chat find text", () => {
     expect(segments.join(" ")).not.toMatch(/mc|hidden|turn0/);
   });
 
+  it("leaves out formulas written with single dollars and brackets", () => {
+    const segments = chatFindSegments(
+      message(
+        "a",
+        "assistant",
+        "Scale by $1/\\sqrt{d_k}$ for $5 or $10. Then \\[\\frac{a}{b}\\] holds.",
+      ),
+    );
+
+    expect(segments.join(" | ")).not.toMatch(/sqrt|frac/);
+    expect(segments.join(" | ")).toContain("for $5 or $10.");
+    // The display formula is a block of its own, so no phrase runs across it.
+    expect(segments.at(-1)).toBe("holds.");
+  });
+
   it("keeps user text literal, so markdown characters are searchable", () => {
     expect(
       chatFindSegments(message("u", "user", "Why is **this**\nbold?")),

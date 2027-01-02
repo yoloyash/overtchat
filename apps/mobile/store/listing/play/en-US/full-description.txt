@@ -1,0 +1,28 @@
+Your models. Your conversations. Your server.
+
+OvertChat is the app for an OvertChat server you run or trust. Talk to local models on your own hardware or hosted models from the providers you choose, keep your work organized in projects, and follow your coding agents from wherever you are.
+
+CHAT WITH ANY MODEL
+• Switch between local and hosted models, even within one conversation.
+• Read answers as they stream, with tables, code blocks, math and interactive cards.
+• Attach photos and documents for models that can read them.
+• Search the web privately, with sources you can open and check.
+• Dictate messages and listen to replies when your server has voice set up.
+
+KEEP IT ORGANIZED
+• Group chats into projects with their own instructions and files.
+• Search your history and pick up where you left off on any device.
+• Get a notification when a long answer is ready.
+
+RUN YOUR CODING AGENTS
+• Start and follow coding-agent sessions running on your own computers, such as Claude Code, Codex and OpenCode.
+• Approve or deny commands and file edits from your phone.
+• Review what each session changed, file by file.
+
+YOUR SERVER, YOUR DATA
+Chats, projects and files are stored on the server you connect to. The app has no AI service of its own and does not run models on your device. Your server's administrator chooses the model providers and optional services such as web search and voice.
+
+GETTING STARTED
+You need the address of an OvertChat server and an account on it. You can set one up on your own computer or home server with the guide at overtchat.com, then sign in here with the server address.
+
+OvertChat is free and open source, with no ads or in-app purchases. Charges from your hosting or any model provider are separate.

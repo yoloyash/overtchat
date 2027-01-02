@@ -48,7 +48,7 @@ export async function POST(req: Request) {
         baseUrl,
         apiKey,
         model,
-        connectionHeaders({ headers }),
+        connectionHeaders({ baseUrl, headers }),
       ),
       reasoningOverride.requests,
     ),

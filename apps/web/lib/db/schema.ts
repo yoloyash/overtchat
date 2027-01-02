@@ -21,6 +21,7 @@ import {
   type ScheduledTaskRunTrigger,
   type TaskSchedule,
 } from "@overtchat/shared";
+import type { ModelRouterConfig } from "@overtchat/shared/admin-settings";
 import {
   API_FORMAT_IDS,
   PROVIDER_IDS,
@@ -217,6 +218,10 @@ export const projects = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
+    /** A symbol's id or one emoji; null draws the default folder. */
+    icon: text("icon"),
+    /** A `ProjectColorId`; null draws the default gray. */
+    color: text("color"),
     instructions: text("instructions"),
     defaultModelConfigId: text("default_model_config_id").references(
       () => modelConfigs.id,
@@ -497,11 +502,19 @@ export const chats = sqliteTable(
     // text so the chat still says where it came from once the task, or the
     // record of that run, is gone.
     scheduledTaskName: text("scheduled_task_name"),
+    // The MCP servers the user chose for this chat. Null until they choose,
+    // and the chat then follows the servers they have on in their settings.
+    mcpServerIds: text("mcp_server_ids", { mode: "json" }).$type<string[]>(),
     kind: text("kind", { enum: CHAT_KINDS })
       .$type<ChatKind>()
       .default("text")
       .notNull(),
     activeStreamId: text("active_stream_id"),
+    // When the latest reply ended, and when the owner last had the chat in
+    // front of them. A reply newer than the last look is unread. Kept apart
+    // from `updatedAt`, which renames and moves also change.
+    lastReplyAt: integer("last_reply_at", { mode: "timestamp_ms" }),
+    lastSeenAt: integer("last_seen_at", { mode: "timestamp_ms" }),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
       .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
       .notNull(),
@@ -601,7 +614,7 @@ export const generationUsage = sqliteTable(
     messageId: text("message_id").references(() => messages.id, {
       onDelete: "set null",
     }),
-    context: text("context", { enum: ["chat", "title", "image"] })
+    context: text("context", { enum: ["chat", "title", "image", "routing"] })
       .default("chat")
       .notNull(),
     occurredAt: integer("occurred_at", { mode: "timestamp_ms" }).notNull(),
@@ -932,6 +945,19 @@ export const modelConfigs = sqliteTable(
       .default(false)
       .notNull(),
     /**
+     * The image model chats use when nothing else names one. With none
+     * marked, or the marked one switched off, it is the first enabled image
+     * model in the list.
+     */
+    imageDefault: integer("image_default", { mode: "boolean" })
+      .default(false)
+      .notNull(),
+    /**
+     * On a chat model: the image model its chats create with unless one is
+     * picked in the chat. Null follows the default image model.
+     */
+    imageModelId: text("image_model_id"),
+    /**
      * `shared`: every user calls this model with its own base URL and key.
      * `user`: each user calls it with their own credential from
      * `model_config_user_credentials`; users without one cannot see or use it.
@@ -939,6 +965,12 @@ export const modelConfigs = sqliteTable(
     credentialScope: text("credential_scope", { enum: MODEL_CREDENTIAL_SCOPES })
       .default("shared")
       .notNull(),
+    /**
+     * Set on a router: a row people pick like a model, which sends each turn
+     * to one of the models its routes name. A router has no connection of its
+     * own, so its provider fields are placeholders and nothing may call it.
+     */
+    router: text("router", { mode: "json" }).$type<ModelRouterConfig>(),
     sortOrder: integer("sort_order").default(0).notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
       .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
@@ -949,9 +981,9 @@ export const modelConfigs = sqliteTable(
       .notNull(),
   },
   (table) => [
-    uniqueIndex("model_configs_activeImage_idx")
-      .on(table.enabled)
-      .where(sql`${table.modelType} = 'image' AND ${table.enabled} = true`),
+    uniqueIndex("model_configs_imageDefault_idx")
+      .on(table.imageDefault)
+      .where(sql`${table.imageDefault} = true`),
     uniqueIndex("model_configs_taskModel_idx")
       .on(table.taskModel)
       .where(sql`${table.taskModel} = true`),
@@ -994,6 +1026,9 @@ export const mcpServers = sqliteTable("mcp_servers", {
     .default("everyone")
     .notNull(),
   config: text("config", { mode: "json" }).$type<McpServerConfig>().notNull(),
+  // Tools of the server an administrator switched off, by the names the
+  // server gives them. Nobody's chats are given these.
+  disabledTools: text("disabled_tools", { mode: "json" }).$type<string[]>(),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
     .notNull(),

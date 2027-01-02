@@ -1,4 +1,7 @@
-import { buildAgentForkContext } from "@overtchat/shared/agent-history";
+import {
+  agentForkTitle,
+  buildAgentForkContext,
+} from "@overtchat/shared/agent-history";
 import type {
   AgentModel,
   AgentProviderCatalog,
@@ -21,13 +24,16 @@ import type {
   AgentThinkingLevel,
 } from "@overtchat/agent-bridge";
 import {
-  AGENT_TURN_CHANGES_EVENT,
   applyAgentRuntimeMessageEvent,
   applyAgentRuntimeStateEvent,
   applyAgentRuntimeUsageEvent,
   agentProviderMetadata,
   isAgentProviderId,
   isAgentProviderNotice,
+  limitRuntimeEventRows,
+  limitTranscriptRows,
+  omitRuntimeEventImageData,
+  omitTranscriptImageData,
   reconcileSubmittedUserMessages,
 } from "@overtchat/agent-bridge";
 import { agentProviderAdapter } from "@overtchat/agent-runtime/providers/registry";
@@ -42,13 +48,14 @@ import type {
   AgentSessionIdentity,
 } from "@overtchat/agent-runtime/providers/types";
 import type { HostTarget } from "@overtchat/agent-runtime/runtime/process";
-import type { AgentTurnChangeTracker } from "./turn-changes";
 import { AgentUsagePoller } from "./usage-poller";
 import { AgentTurnTracker, sessionAttention } from "./attention";
 
 const MAX_REPLAY_EVENTS = 500;
 const MODEL_DISCOVERY_TIMEOUT_MS = 120_000;
-const IDLE_RUNTIME_TTL_MS = 5 * 60_000;
+// Restarting a provider takes seconds and the session is usually opened again
+// soon after its turn ends, so an unwatched one stays up for a while.
+const IDLE_RUNTIME_TTL_MS = 60 * 60_000;
 const PROVIDER_IDLE_POLL_MS = 100;
 const PROVIDER_IDLE_TIMEOUT_MS = 30_000;
 const PROVIDER_BUSY_POLL_MS = 5_000;
@@ -121,10 +128,6 @@ export type AgentRuntimeRegistryOptions = {
   resolveCatalog?: (
     descriptor: AgentWorkspaceDescriptor,
   ) => Promise<AgentProviderCatalog>;
-  /** Reports what each turn changed in the session's workspace. */
-  trackTurnChanges?: (
-    descriptor: AgentWorkspaceDescriptor & { sessionId: string },
-  ) => AgentTurnChangeTracker | null;
 };
 
 function emptyStats(): AgentSessionStats {
@@ -222,6 +225,11 @@ function wait(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
+/** A provider's rows as the transcript keeps them. */
+function transcriptRows(messages: unknown[]): unknown[] {
+  return limitTranscriptRows(omitTranscriptImageData(messages));
+}
+
 function messageRole(message: unknown): string | null {
   return message && typeof message === "object" &&
     typeof Reflect.get(message, "role") === "string"
@@ -312,6 +320,8 @@ export class AgentSessionRuntime {
   private queuePersistenceTail: Promise<void> = Promise.resolve();
   private steerPromise: Promise<unknown> | null = null;
   private settlePromise: Promise<void> | null = null;
+  /** The rows were replaced and no snapshot has carried them yet. */
+  private rowsReplaced = false;
   private abortPromise: Promise<unknown> | null = null;
   private readonly compactionStartWaiters = new Set<() => void>();
   private terminalDuringAbort = false;
@@ -328,9 +338,10 @@ export class AgentSessionRuntime {
   private usageRevisions = { tokens: 0, cost: 0, contextUsage: 0 };
   private refreshPromise: Promise<void> | null = null;
   private idleStopTimer: NodeJS.Timeout | undefined;
+  /** When the session last finished a turn or lost its last viewer. */
+  private idleSince = Date.now();
   private turnGeneration = 0;
   private acknowledgedAborts = 0;
-  private stoppedTurnChanges: Promise<void> | null = null;
   private stopped = false;
   private exitNotified = false;
 
@@ -351,7 +362,6 @@ export class AgentSessionRuntime {
     >,
     initialQueuedMessages: readonly AgentQueuedMessage[],
     private readonly onExit: () => void,
-    private readonly turnChanges: AgentTurnChangeTracker | null = null,
     private providerSessionId?: string,
     private readonly onSessionMoved: () => void = () => {},
   ) {
@@ -386,7 +396,6 @@ export class AgentSessionRuntime {
     this.activeTurnStartedAt =
       this.status === "running" ? Date.now() : null;
     this.turns = new AgentTurnTracker(this.status, this.activeTurnStartedAt);
-    void this.turnChanges?.warm();
     this.scheduleIdleStop();
     if (
       restoredQueue.changed ||
@@ -406,6 +415,8 @@ export class AgentSessionRuntime {
 
     client.onEvent((event) => {
       if (this.adapter.sessionMoveEvent?.(event)) void this.checkMovedSession();
+      // Before the event reaches the transcript, a client or the timeline.
+      event = limitRuntimeEventRows(omitRuntimeEventImageData(event));
       // Provider-native reset/branch commands explicitly replace history. This
       // adapter signal stays internal; clients receive an ordinary full snapshot.
       if (event.type === "overtchat_history_replace" && Array.isArray(event.messages)) {
@@ -521,7 +532,7 @@ export class AgentSessionRuntime {
             if (this.pendingInteraction?.id !== requestId) return;
             this.pendingInteraction = undefined;
             this.pendingInteractionTimer = undefined;
-            this.publishSnapshot();
+            this.publishState();
           }, event.timeout + 100);
         }
       }
@@ -574,7 +585,7 @@ export class AgentSessionRuntime {
         const commands = this.adapter.commandsFromEvent(event);
         if (commands) {
           this.commands = runtimeCommands(this.adapter, commands);
-          this.publishSnapshot();
+          this.publishState();
         }
       } catch {
         // A later refresh can recover if a newer provider adds metadata.
@@ -613,7 +624,7 @@ export class AgentSessionRuntime {
             : {}),
           ...("goal" in event ? { goal: event.goal } : {}),
         };
-        this.publishSnapshot();
+        this.publishState();
       }
       if (
         event.type === "session_info_update" &&
@@ -623,7 +634,7 @@ export class AgentSessionRuntime {
         void this.updateSessionMetadata(this.dbSessionId, {
           name: event.title.trim() || null,
         });
-        this.publishSnapshot();
+        this.publishState();
       }
       if (classification.terminal) {
         if (this.abortPromise) this.terminalDuringAbort = true;
@@ -703,6 +714,7 @@ export class AgentSessionRuntime {
     return () => {
       this.subscribers.delete(subscriber);
       if (this.subscribers.size === 0 && this.leaseCount === 0) {
+        this.idleSince = Date.now();
         this.scheduleIdleStop();
       }
     };
@@ -727,6 +739,7 @@ export class AgentSessionRuntime {
       released = true;
       this.leaseCount -= 1;
       if (this.subscribers.size === 0 && this.leaseCount === 0) {
+        this.idleSince = Date.now();
         this.scheduleIdleStop();
       }
     };
@@ -796,19 +809,20 @@ export class AgentSessionRuntime {
         return Promise.reject(
           new Error("Session history changes must go through the runtime registry."),
         );
-      case "fork_message":
+      case "fork_message": {
+        const name =
+          typeof this.state.sessionName === "string"
+            ? this.state.sessionName
+            : undefined;
+        const title = agentForkTitle(name);
         return Promise.resolve({
           forkContext: {
-            text: buildAgentForkContext(
-              this.messages,
-              command.messageId,
-              typeof this.state.sessionName === "string"
-                ? this.state.sessionName
-                : undefined,
-            ),
+            text: buildAgentForkContext(this.messages, command.messageId, name),
             launchConfig: this.launchConfig,
+            ...(title ? { title } : {}),
           },
         });
+      }
       case "prompt":
         return this.submitPrompt(
           command.message,
@@ -952,7 +966,7 @@ export class AgentSessionRuntime {
             this.pendingInteraction === pendingInteraction
           ) {
             this.clearPendingInteraction();
-            this.publishSnapshot();
+            this.publishState();
           }
         });
       }
@@ -1053,6 +1067,7 @@ export class AgentSessionRuntime {
       if (mode !== "files") {
         this.pendingSubmissions.clear();
         this.messages = [];
+        this.rowsReplaced = true;
         this.clearPendingInteraction();
         this.eventClassifier.reset();
       }
@@ -1182,7 +1197,7 @@ export class AgentSessionRuntime {
         firstMessage: firstUserMessage(this.messages),
         messageCount: this.messages.length,
       });
-      this.publishSnapshot();
+      this.publishState();
     })().finally(() => {
       this.refreshPromise = null;
     });
@@ -1237,7 +1252,11 @@ export class AgentSessionRuntime {
   private async hydrateHistory(): Promise<void> {
     if (this.refreshPromise) await this.refreshPromise;
     const { messages } = await this.client.getMessages();
-    this.messages = reconcileSubmittedUserMessages(this.messages, messages);
+    this.messages = reconcileSubmittedUserMessages(
+      this.messages,
+      transcriptRows(messages),
+    );
+    this.rowsReplaced = true;
     await this.refreshState();
   }
 
@@ -1281,13 +1300,19 @@ export class AgentSessionRuntime {
     }
   }
 
-  private scheduleIdleStop(): void {
+  private scheduleIdleStop(delayMs = IDLE_RUNTIME_TTL_MS): void {
     this.clearIdleStop();
     this.idleStopTimer = setTimeout(() => {
       this.idleStopTimer = undefined;
       if (this.subscribers.size > 0 || this.leaseCount > 0) return;
       if (this.status === "running") {
         this.scheduleIdleStop();
+        return;
+      }
+      // A turn that ended since this timer was set restarted the wait.
+      const remainingMs = this.idleSince + IDLE_RUNTIME_TTL_MS - Date.now();
+      if (remainingMs > 0) {
+        this.scheduleIdleStop(remainingMs);
         return;
       }
       // Stopping the process would cancel background work still running.
@@ -1298,7 +1323,7 @@ export class AgentSessionRuntime {
         return;
       }
       void this.stop();
-    }, IDLE_RUNTIME_TTL_MS);
+    }, delayMs);
     this.idleStopTimer.unref();
   }
 
@@ -1394,21 +1419,7 @@ export class AgentSessionRuntime {
     this.pendingSubmissions.set(submission.id, submission);
     this.promptSubmissionId = submission.id;
     this.publishStatus();
-    const aborts = this.acknowledgedAborts;
-    // A stopped turn's changes belong above the message that follows it.
-    if (this.stoppedTurnChanges) await this.stoppedTurnChanges;
     this.publishSubmission(submission.id, submission.message, images);
-    if (this.turnChanges) {
-      // The turn is compared against a snapshot of the workspace, which has to
-      // exist before the provider can change a file.
-      await this.turnChanges.prepare();
-      if (this.stopped || aborts !== this.acknowledgedAborts) {
-        this.rejectSubmission(submission.id);
-        throw new Error(
-          `${agentProviderMetadata(this.provider).label} was stopped before the message was sent.`,
-        );
-      }
-    }
     try {
       onProviderInvoke?.();
       const result =
@@ -1583,14 +1594,6 @@ export class AgentSessionRuntime {
       }
       if (this.stopped || this.status === "exited") return result;
       this.completeAcknowledgedAbort(busy);
-      // A stopped turn keeps what it wrote. The next prompt waits for this
-      // snapshot, so stopping itself does not.
-      if (!busy) {
-        const recording = this.recordTurnChanges().finally(() => {
-          if (this.stoppedTurnChanges === recording) this.stoppedTurnChanges = null;
-        });
-        this.stoppedTurnChanges = recording;
-      }
       return result;
     });
     const settled = operation
@@ -1693,10 +1696,6 @@ export class AgentSessionRuntime {
         data: { type: "rpc_error", command: "get_state", error: this.error },
       });
     }
-    // The turn stays open until its snapshot exists, so a queued prompt cannot
-    // start ahead of the snapshot it is compared against.
-    await this.recordTurnChanges();
-    if (!this.isProviderIdleWaitCurrent(turnGeneration)) return;
     this.usagePoller?.stop();
     this.status = "idle";
     this.activeTurnStartedAt = null;
@@ -1770,21 +1769,6 @@ export class AgentSessionRuntime {
       this.status !== "exited" &&
       this.turnGeneration === turnGeneration
     );
-  }
-
-  private async recordTurnChanges(): Promise<void> {
-    if (!this.turnChanges) return;
-    const changes = await this.turnChanges.finish();
-    if (!changes || this.stopped || this.status === "exited") return;
-    const event = {
-      type: AGENT_TURN_CHANGES_EVENT,
-      changes,
-      // The runtime and the connector timeline each reduce this event into a
-      // row; one recorded time keeps the two rows identical.
-      overtchatRecordedAt: Date.now(),
-    };
-    this.messages = applyAgentRuntimeMessageEvent(this.messages, event);
-    this.publish({ type: "runtime_event", data: event });
   }
 
   private publishStatus(): void {
@@ -2130,7 +2114,21 @@ export class AgentSessionRuntime {
   }
 
   private publishSnapshot(): void {
+    this.rowsReplaced = false;
     this.publish({ type: "snapshot", data: this.snapshot() });
+  }
+
+  /**
+   * Publish the session's state after a change that left the rows alone:
+   * every change to them went out as its own event. Rows replaced since the
+   * last snapshot still have to be published whole.
+   */
+  private publishState(): void {
+    if (this.rowsReplaced) {
+      this.publishSnapshot();
+      return;
+    }
+    this.publish({ type: "snapshot", data: this.snapshot(), rows: "unchanged" });
   }
 
   private publish(
@@ -2144,11 +2142,12 @@ export class AgentSessionRuntime {
           "epoch" | "sequence"
         >,
   ): void {
-    const sequenced =
-      envelope.type === "snapshot"
-        ? this.envelope("snapshot", envelope.data)
-        : this.envelope("runtime_event", envelope.data);
-    this.turns.observe(
+    const sequenced = {
+      ...envelope,
+      epoch: this.epoch,
+      sequence: ++this.sequence,
+    } as AgentRuntimeEnvelope;
+    const turnEnded = this.turns.observe(
       {
         status: this.status,
         startedAt: this.activeTurnStartedAt,
@@ -2156,29 +2155,13 @@ export class AgentSessionRuntime {
       },
       () => this.messages,
     );
+    if (turnEnded) this.idleSince = Date.now();
     this.replay.push(sequenced);
     if (this.replay.length > MAX_REPLAY_EVENTS) this.replay.shift();
     for (const subscriber of this.subscribers) subscriber(sequenced);
     for (const observer of this.observers) observer(sequenced);
   }
 
-  private envelope(
-    type: "snapshot",
-    data: AgentRuntimeSnapshot,
-  ): AgentRuntimeEnvelope;
-  private envelope(
-    type: "runtime_event",
-    data: AgentRuntimeEvent,
-  ): AgentRuntimeEnvelope;
-  private envelope(
-    type: AgentRuntimeEnvelope["type"],
-    data: AgentRuntimeSnapshot | AgentRuntimeEvent,
-  ): AgentRuntimeEnvelope {
-    const sequence = ++this.sequence;
-    return type === "snapshot"
-      ? { epoch: this.epoch, sequence, type, data: data as AgentRuntimeSnapshot }
-      : { epoch: this.epoch, sequence, type, data: data as AgentRuntimeEvent };
-  }
 }
 
 export class AgentRuntimeRegistry {
@@ -2375,7 +2358,6 @@ export class AgentRuntimeRegistry {
         }
         void this.options.runtimeExited?.(sessionId, runtime);
       },
-      this.options.trackTurnChanges?.({ ...descriptor, sessionId }) ?? null,
       providerSessionId,
       () => {
         if (this.runtimes.get(sessionId) === runtime) {
@@ -2410,12 +2392,13 @@ export class AgentRuntimeRegistry {
           .then((commands) => runtimeCommands(adapter, commands))
           .catch(() => runtimeCommands(adapter, [])),
       ]);
+    const provided = transcriptRows(messageData.messages);
     return {
       state,
       messages: transcript && !hydrateHistory
-        ? transcript
-        : reconcileSubmittedUserMessages(transcript ?? [], messageData.messages),
-      submissionHistory: messageData.messages,
+        ? transcriptRows(transcript)
+        : reconcileSubmittedUserMessages(transcript ?? [], provided),
+      submissionHistory: provided,
       models,
       stats,
       commands,

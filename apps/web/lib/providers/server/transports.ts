@@ -22,6 +22,7 @@ interface TransportConfig {
   headers?: Record<string, string> | null;
   model: string;
   supportsImageInput?: boolean;
+  supportsStructuredOutput?: boolean;
   transformRequestBody?: (
     body: Record<string, unknown>,
   ) => Record<string, unknown>;
@@ -52,6 +53,9 @@ export function createOpenAICompatibleChatModel(
     // numerator.
     includeUsage: true,
     convertUsage: convertOpenAICompatibleUsage,
+    ...(config.supportsStructuredOutput
+      ? { supportsStructuredOutputs: true }
+      : {}),
     ...(config.transformRequestBody
       ? { transformRequestBody: config.transformRequestBody }
       : {}),

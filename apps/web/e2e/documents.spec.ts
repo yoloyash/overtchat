@@ -56,6 +56,16 @@ const requests: Record<string, { name: string; args: unknown; reply: string }> =
     args: { id: "launch-plan", edits: [{ find: "Beta in June", replace: "Beta in July" }] },
     reply: "The beta now starts in July.",
   },
+  "check the plan": {
+    name: "read_document",
+    args: { id: "launch-plan" },
+    reply: "The plan still says July.",
+  },
+  "move the kickoff": {
+    name: "update_document",
+    args: { id: "launch-plan", edits: [{ find: "Kickoff in May", replace: "Kickoff in April" }] },
+    reply: "I could not move the kickoff.",
+  },
   "web page": {
     name: "create_document",
     args: { title: "Welcome page", type: "html", content: page_html },
@@ -289,6 +299,44 @@ test("creates, revises, versions, downloads and shares a document", async ({ pag
   } finally {
     await anonymous.close();
   }
+});
+
+test("the model reads a document back, and a missed edit shows the text to copy", async ({ page }, testInfo) => {
+  await send(page, "Write a launch plan");
+  await expect(page.getByText("I created the launch plan.", { exact: true })).toBeVisible();
+  await send(page, "Move the beta to July");
+  await expect(page.getByText("The beta now starts in July.", { exact: true })).toBeVisible();
+
+  const revised = plan.replace("Beta in June", "Beta in July");
+  const read = `"launch-plan", version 2: characters 0 to ${revised.length} of ${revised.length}.\n<content>\n${revised}\n</content>\nEnd of document.`;
+  await send(page, "Check the plan");
+  await expect(page.getByText("The plan still says July.", { exact: true })).toBeVisible();
+  expect(toolNames(chatRequests[4])).toContain("read_document");
+  expect(text(chatRequests[4].messages[0])).toContain("read it with read_document before editing it");
+  // The read returned the revised text, not the one the model first wrote.
+  expect(text(chatRequests[5].messages.at(-1))).toBe(read);
+
+  // The read is a step of the reply, and does not add a version.
+  const step = page.getByRole("button", { name: "Read Launch plan" });
+  await expect(step).toBeVisible();
+  await step.click();
+  await expect(step.locator("xpath=following-sibling::div[1]")).toContainText("whole file");
+  await expect(panel(page)).toContainText("Version 2 of 2");
+  await page.screenshot({ path: testInfo.outputPath("document-read.png") });
+
+  // An edit copied from the text as written, with emphasis the model forgot.
+  await send(page, "Move the kickoff");
+  await expect(page.getByText("I could not move the kickoff.", { exact: true })).toBeVisible();
+  const retry = chatRequests[7].messages;
+  expect(text(retry.at(-1))).toBe(
+    `Error: Edit 1: the find text does not occur in "launch-plan". No edits were applied. Copy the find text exactly from the latest version:\n<content>\n${revised}\n</content>`,
+  );
+  // The earlier read is replayed from the saved version it read.
+  expect(retry.filter((message) => message.role === "tool").map(text)).toContain(read);
+  await expect(panel(page)).toContainText("Version 2 of 2");
+
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Read Launch plan" })).toBeVisible();
 });
 
 test("downloads Markdown documents as Markdown or Word", async ({ page, browser }) => {

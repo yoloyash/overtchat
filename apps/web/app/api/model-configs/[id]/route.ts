@@ -35,6 +35,12 @@ export async function PATCH(
   const { id } = await params;
   const existing = await getModelConfig(id);
   if (!existing) return new Response("Not found", { status: 404 });
+  if (existing.router) {
+    return Response.json(
+      { error: "A router is edited as a router, not as a model" },
+      { status: 400 },
+    );
+  }
 
   let body: unknown;
   try {

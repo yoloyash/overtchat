@@ -415,6 +415,9 @@ describe("WEB_SEARCH_CITATION_PROMPT", () => {
     expect(WEB_SEARCH_CITATION_PROMPT).toContain(
       "\\ue203Cited text.\\ue204\\ue202turn0search0",
     );
+    expect(WEB_SEARCH_CITATION_PROMPT).toContain(
+      "Never write them in tool inputs such as documents",
+    );
     expect(WEB_SEARCH_CITATION_PROMPT).not.toContain("\\ue202turn{");
     expect(WEB_SEARCH_CITATION_PROMPT).not.toMatch(/[\uE200-\uE204]/);
   });

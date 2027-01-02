@@ -10,7 +10,8 @@ export interface ProviderConnection {
   apiKey: string | null | undefined;
   /**
    * Administrator-configured request headers. The registry fills placeholders
-   * before adapters see them; other callers use `connectionHeaders()`.
+   * and adds any app attribution before adapters see them; other callers use
+   * `connectionHeaders()`.
    */
   headers?: Record<string, string> | null;
   /** The chat a request belongs to, for the `{{CHAT_ID}}` header placeholder. */
@@ -23,6 +24,10 @@ export interface ProviderModelConfig extends ProviderConnection {
   /** App capability policy; provider adapters do not infer this from model IDs. */
   toolCallingEnabled?: boolean;
   supportsImageInput?: boolean;
+  /** The model's output limit, for transports that must send one. */
+  maxOutputTokens?: number;
+  /** Resolved model capability: accepts a JSON schema in response_format. */
+  supportsStructuredOutput?: boolean;
   /** Per-chat override. Provider adapters decide whether and how to consume it. */
   reasoningLevel?: ChatReasoningLevel;
   /** Administrator-configured request fields for `reasoningLevel`. */
@@ -40,6 +45,8 @@ export interface ResolvedLanguageModel {
     options: Record<string, unknown>,
   ) => Record<string, unknown>;
   promptCacheKind?: "anthropic" | "openai";
+  /** The API rejects a request without an output limit. */
+  requiresOutputLimit?: boolean;
 }
 
 export interface DiscoveredModel {

@@ -5,7 +5,9 @@ vi.mock("@anthropic-ai/claude-agent-sdk", async (importOriginal) => ({
   ...await importOriginal<typeof import("@anthropic-ai/claude-agent-sdk")>(), query: queryMock,
 }));
 
-import { rm, unlink } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, unlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { claudeRewindFixture } from "./rewind.test-helper";
 import { configureLocalTestProcessSpawner } from "../runtime/local-process.test-helper";
 import { ClaudeRuntimeClient } from "./client";
@@ -134,6 +136,32 @@ function backgroundTasks(...ids: string[]) {
 }
 
 const successfulResult = { type: "result", subtype: "success", is_error: false, usage: {} };
+
+const OVERLOADED = "API Error: 529 Overloaded. This is a server-side issue, usually temporary — try again in a moment.";
+const LIMIT = "You've hit your session limit · resets 5:20pm";
+
+/** The reply Claude Code 2.1 writes when an API request fails for good. */
+function apiErrorReply(id: string, text: string) {
+  return {
+    type: "assistant", parent_tool_use_id: null, uuid: `${id}-uuid`,
+    error: "server_error", is_api_error_message: true,
+    message: { id, model: "<synthetic>", content: [{ type: "text", text }], stop_reason: "stop_sequence" },
+  };
+}
+
+/** The result that follows it: `success`, flagged as an error, repeating the text. */
+function apiErrorResult(text: string) {
+  return {
+    type: "result", subtype: "success", is_error: true, result: text,
+    terminal_reason: "api_error", usage: { output_tokens: 0 },
+  };
+}
+
+function assistantMessages(messages: readonly unknown[]) {
+  return messages.filter(
+    (message) => (message as { role?: string }).role === "assistant",
+  ) as Array<Record<string, unknown>>;
+}
 
 describe("Claude parent turns and background work", () => {
   it("ends the parent turn when it yields to background work, then starts a new turn on native init", async () => {
@@ -266,6 +294,82 @@ describe("Claude parent turns and background work", () => {
         expect(runtime.directoryStatus().lastTurn).toMatchObject({ outcome: "failed", error: "Reached the maximum number of turns." }),
       );
       expect(runtime.snapshot()).toMatchObject({ status: "idle", activeTurn: null });
+    } finally { await runtime.stop(); }
+  });
+
+  it("shows the API error that ended a turn once, as the turn's error", async () => {
+    const { query, runtime, replica } = await createRuntimeForTest();
+    try {
+      await runtime.command({ type: "prompt", message: "Merge it" });
+      query.push({ type: "assistant", message: { id: "before", content: [{ type: "text", text: "Checking CI." }] } });
+      query.push(apiErrorReply("overloaded", OVERLOADED));
+      await nextTask();
+      // Nothing of the reply shows until the result says how the turn ended.
+      expect(assistantMessages(replica().messages)).toEqual([
+        expect.objectContaining({ id: "before" }),
+      ]);
+      query.push(apiErrorResult(OVERLOADED));
+      await vi.waitFor(() =>
+        expect(runtime.directoryStatus().lastTurn).toMatchObject({ outcome: "failed", error: OVERLOADED }),
+      );
+      await vi.waitFor(() => expect(runtime.snapshot()).toMatchObject({ status: "idle", activeTurn: null }));
+      for (const messages of [runtime.snapshot().messages, replica().messages]) {
+        expect(assistantMessages(messages)).toEqual([
+          expect.objectContaining({ id: "before", content: [{ type: "text", text: "Checking CI." }] }),
+          { role: "assistant", id: "overloaded", content: [], timestamp: expect.any(Number), stopReason: "error", errorMessage: OVERLOADED },
+        ]);
+      }
+      // The error stays in the transcript; no second copy sits beside it.
+      expect(replica().error).toBeUndefined();
+
+      // The session keeps working after a failed turn.
+      await runtime.command({ type: "prompt", message: "Try again" });
+      query.push({ type: "assistant", message: { id: "after", content: [{ type: "text", text: "Merged." }] } });
+      query.push(successfulResult);
+      await vi.waitFor(() => expect(runtime.directoryStatus().lastTurn).toMatchObject({ outcome: "completed" }));
+      expect(assistantMessages(replica().messages).at(-1)).toMatchObject({ id: "after" });
+    } finally { await runtime.stop(); }
+  });
+
+  it("fails a turn whose failed result arrives without a reply", async () => {
+    const { query, runtime, replica } = await createRuntimeForTest();
+    try {
+      await runtime.command({ type: "prompt", message: "Merge it" });
+      query.push({ ...apiErrorResult(LIMIT), uuid: "limit-result" });
+      await vi.waitFor(() =>
+        expect(runtime.directoryStatus().lastTurn).toMatchObject({ outcome: "failed", error: LIMIT }),
+      );
+      expect(assistantMessages(replica().messages)).toEqual([
+        expect.objectContaining({ content: [], stopReason: "error", errorMessage: LIMIT }),
+      ]);
+    } finally { await runtime.stop(); }
+  });
+
+  it.each([
+    { name: "another reply", next: { type: "assistant", message: { id: "recovered", content: [{ type: "text", text: "Recovered." }] } } },
+    { name: "a streamed reply", next: { type: "stream_event", event: { type: "message_start", message: { id: "recovered" } } } },
+    { name: "a tool result", next: { type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "tool", content: "ok" }] } } },
+    { name: "a result that did not fail", next: null },
+  ])("keeps an API error reply as a reply when $name follows it", async ({ next }) => {
+    const { query, runtime, replica } = await createRuntimeForTest();
+    try {
+      await runtime.command({ type: "prompt", message: "Merge it" });
+      query.push(apiErrorReply("overloaded", OVERLOADED));
+      if (next) query.push(next);
+      await nextTask();
+      if (next) {
+        expect(assistantMessages(replica().messages)[0]).toMatchObject({ id: "overloaded" });
+      }
+      query.push({ ...successfulResult, uuid: "result", result: OVERLOADED, usage: { output_tokens: 0 } });
+      await vi.waitFor(() => expect(runtime.directoryStatus().lastTurn).toMatchObject({ outcome: "completed" }));
+      const replies = assistantMessages(replica().messages);
+      expect(replies[0]).toEqual({
+        role: "assistant", id: "overloaded", content: [{ type: "text", text: OVERLOADED }],
+        timestamp: expect.any(Number), overtchatProviderMessageId: "overloaded-uuid",
+      });
+      // The result repeats the reply; it is not shown a second time.
+      expect(replies.filter((reply) => JSON.stringify(reply).includes(OVERLOADED))).toHaveLength(1);
+      expect(replies.some((reply) => "errorMessage" in reply)).toBe(false);
     } finally { await runtime.stop(); }
   });
 
@@ -795,6 +899,8 @@ describe("Claude runtime client", () => {
         signal: controller.signal,
         requestId: "permission-1",
         toolUseID: "tool-1",
+        description: "Run the tests",
+        decisionReason: "This command requires approval",
         suggestions: [
           {
             type: "addRules",
@@ -811,6 +917,9 @@ describe("Claude runtime client", () => {
         type: "interaction_request",
         id: "claude:permission:permission-1",
         approvalKind: "tool",
+        message: "Run the tests",
+        options: ["Allow once", "Allow always", "Deny"],
+        alwaysValue: "Allow always",
         toolDetail: { type: "shell", command: "npm test" },
       }),
     );
@@ -824,6 +933,76 @@ describe("Claude runtime client", () => {
     });
     await client.stop();
   });
+
+  it.each([
+    {
+      name: "a safety check in bypass mode",
+      modeId: "bypassPermissions",
+      why: {
+        description: "Clear old data",
+        decisionReason: "\u001b[33mDangerous rm operation on 'data/*'\u001b[39m",
+        suggestions: [],
+      },
+      message:
+        "Clear old data\n\nClaude Code asks about this even with Bypass Permissions on. Dangerous rm operation on 'data/*'",
+    },
+    {
+      name: "an ask rule in bypass mode, which comes without a reason",
+      modeId: "bypassPermissions",
+      why: { description: "Clear old data" },
+      message:
+        "Clear old data\n\nClaude Code asks about this even with Bypass Permissions on.",
+    },
+    {
+      name: "a safety check in default mode",
+      modeId: "default",
+      why: {
+        description: "Clear old data",
+        decisionReason: "Dangerous rm operation on 'data/*'",
+        suggestions: [],
+      },
+      message: "Clear old data\n\nDangerous rm operation on 'data/*'",
+    },
+    {
+      name: "a request that says nothing about itself",
+      modeId: "default",
+      why: {},
+      message: "Claude needs permission to continue.",
+    },
+  ])("explains $name and offers no lasting approval", async ({ modeId, why, message }) => {
+    let query!: FakeQuery;
+    queryMock.mockImplementation((params) => (query = new FakeQuery(params)));
+    const client = new ClaudeRuntimeClient(
+      { transport: "local" },
+      { executable: "claude", cwd: "/workspace", modeId },
+    );
+    await client.getState();
+    const events: Array<Record<string, unknown>> = [];
+    client.onEvent((event) => events.push(event));
+    const canUseTool = query.options.canUseTool as (
+      name: string, input: Record<string, unknown>, options: Record<string, unknown>,
+    ) => Promise<unknown>;
+    const decision = canUseTool(
+      "Bash",
+      { command: "cd app; rm -f data/*" },
+      { signal: new AbortController().signal, requestId: "rm", toolUseID: "rm", ...why },
+    );
+    expect(events.at(-1)).toMatchObject({
+      type: "interaction_request",
+      message,
+      options: ["Allow once", "Deny"],
+      approveValue: "Allow once",
+      denyValue: "Deny",
+    });
+    expect(events.at(-1)).not.toHaveProperty("alwaysValue");
+    client.respondToInteraction("claude:permission:rm", { value: "Allow once" });
+    await expect(decision).resolves.toMatchObject({
+      behavior: "allow",
+      decisionClassification: "user_temporary",
+    });
+    await client.stop();
+  });
+
   it("preserves question descriptions and returns custom and multiple answers", async () => {
     let query!: FakeQuery;
     queryMock.mockImplementation((params) => (query = new FakeQuery(params)));
@@ -1476,4 +1655,41 @@ describe("Claude subagents", () => {
       }));
     } finally { await runtime.stop(); }
   });
+});
+
+describe("Claude session names", () => {
+  it("keeps a name given before the first turn and writes it once the transcript exists", async () => {
+    configureLocalTestProcessSpawner();
+    const root = await mkdtemp(join(tmpdir(), "overtchat-claude-name-"));
+    const project = join(root, "projects", "-workspace");
+    await mkdir(project, { recursive: true });
+    const previousConfig = process.env.CLAUDE_CONFIG_DIR;
+    process.env.CLAUDE_CONFIG_DIR = root;
+    const { client, query, events } = await createClientForTest();
+    try {
+      const sessionId = (await client.getState()).sessionId as string;
+      const transcript = join(project, `${sessionId}.jsonl`);
+
+      // No transcript yet: the name is held, and shown, instead of failing.
+      await client.setSessionName("Login bug");
+      expect((await client.getState()).sessionName).toBe("Login bug");
+      expect(events).toContainEqual({ type: "session_info_update", title: "Login bug" });
+
+      await writeFile(transcript, `${JSON.stringify({ type: "user", sessionId })}\n`);
+      query.push({ type: "system", subtype: "init", session_id: sessionId });
+      await vi.waitFor(async () => {
+        expect(await readFile(transcript, "utf8")).toContain('"customTitle":"Login bug"');
+      }, { timeout: 10_000 });
+
+      // After the first turn a rename that cannot be written is an error again.
+      await unlink(transcript);
+      await expect(client.setSessionName("Other")).rejects.toThrow();
+      expect((await client.getState()).sessionName).toBe("Login bug");
+    } finally {
+      await client.stop();
+      if (previousConfig === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+      else process.env.CLAUDE_CONFIG_DIR = previousConfig;
+      await rm(root, { recursive: true, force: true });
+    }
+  }, 30_000);
 });

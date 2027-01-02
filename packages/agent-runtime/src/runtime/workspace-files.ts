@@ -1,7 +1,11 @@
 import {
+  AGENT_WORKSPACE_CHANGES_MAX_FILES,
   AGENT_WORKSPACE_FILE_DIFF_MAX_BYTES,
   AGENT_WORKSPACE_IMAGE_MAX_BYTES,
   AGENT_WORKSPACE_IMAGE_MEDIA_TYPES,
+  isAgentWorkspaceChanges,
+  type AgentWorkspaceChanges,
+  type AgentWorkspaceChangesCompare,
   type AgentWorkspaceDirectoryListing,
   type AgentWorkspaceFileDiff,
   type AgentWorkspaceFilePreview,
@@ -10,6 +14,7 @@ import {
   executeOnHost,
   type HostTarget,
 } from "@overtchat/agent-runtime/runtime/process";
+import { AGENT_WORKSPACE_GIT_BASE } from "./git-base";
 
 const INVALID_DIRECTORY_MESSAGE =
   "The remote machine returned an invalid workspace directory.";
@@ -17,6 +22,8 @@ const INVALID_FILE_MESSAGE =
   "The remote machine returned an invalid workspace file.";
 const INVALID_DIFF_MESSAGE =
   "The remote machine returned an invalid workspace file diff.";
+const INVALID_CHANGES_MESSAGE =
+  "The remote machine returned an invalid list of workspace changes.";
 // Base64 text of the largest image, plus the JSON around it.
 const IMAGE_CAPTURE_BYTES =
   Math.ceil(AGENT_WORKSPACE_IMAGE_MAX_BYTES / 3) * 4 + 64 * 1024;
@@ -32,10 +39,17 @@ const MAX_IMAGE_BYTES = ${AGENT_WORKSPACE_IMAGE_MAX_BYTES};
 const IMAGE_MEDIA_TYPES = ${JSON.stringify(AGENT_WORKSPACE_IMAGE_MEDIA_TYPES)};
 const MAX_DIFF_BYTES = ${AGENT_WORKSPACE_FILE_DIFF_MAX_BYTES};
 const MAX_GIT_OUTPUT_BYTES = 1024 * 1024;
+const MAX_CHANGED_FILES = ${AGENT_WORKSPACE_CHANGES_MAX_FILES};
+const MAX_CHANGE_LIST_BYTES = 8 * 1024 * 1024;
+// Lines of a file Git does not track are counted by reading it.
+const MAX_COUNTED_FILE_BYTES = 1024 * 1024;
+const MAX_COUNTED_TOTAL_BYTES = 4 * 1024 * 1024;
 const READ_FLAGS = process.platform === "win32"
   ? fs.constants.O_RDONLY
   : fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW;
-const action = process.argv[1];
+// "list", "read", "diff" or "changes"; the last two may name a comparison,
+// as in "diff:all".
+const [action, compareArgument = "uncommitted"] = String(process.argv[1] || "").split(":");
 const workspaceRoot = process.argv[2];
 const requestedPath = process.argv[3] || ".";
 // "images" for a read that may return an image; a renamed file's old path for a diff.
@@ -200,11 +214,11 @@ function workspaceRelative(root, value) {
   return relativePath(root, lexical);
 }
 
-function git(args, cwd) {
+function git(args, cwd, maxBuffer = MAX_DIFF_BYTES) {
   const result = spawnSync("git", args, {
     cwd,
     encoding: "utf8",
-    maxBuffer: MAX_DIFF_BYTES,
+    maxBuffer,
     // Reading a diff must not take the index lock from the agent's own Git
     // commands, and a file name is never a pattern.
     env: { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_LITERAL_PATHSPECS: "1" },
@@ -229,30 +243,58 @@ function patchText(result, successStatuses) {
   return { text: text.slice(0, text.lastIndexOf("\\n") + 1), truncated };
 }
 
-// The file's uncommitted changes against the last commit, as git diff HEAD
-// reports them. A file Git does not track yet is all additions.
-function diff(root) {
-  const filePath = workspaceRelative(root, requestedPath);
-  const originalPath = option ? workspaceRelative(root, option) : null;
-  const head = git(["rev-parse", "--verify", "--quiet", "HEAD"], root);
+${AGENT_WORKSPACE_GIT_BASE}
+
+// What a comparison runs between. "revisions" are the arguments git diff
+// takes: one compares the working tree against it, two compare commits. It is
+// null before the first commit, when only untracked files can be listed.
+async function comparison(root, compare) {
+  if (!["all", "uncommitted", "committed"].includes(compare)) {
+    fail("Unknown comparison.");
+  }
+  const head = git(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], root);
   if (head.status !== 0 && /not a git repository/i.test(String(head.stderr || ""))) {
     fail("This workspace is not a Git repository.");
   }
+  const hasHead = head.status === 0;
+  const resolved = hasHead
+    ? await resolveComparisonBase((args) => {
+        const result = git(args, root);
+        return result.status === 0 ? String(result.stdout || "").trim() : null;
+      })
+    : null;
+  const base = resolved ? { ref: resolved.ref, name: resolved.name } : null;
+  if (compare === "uncommitted") {
+    return { base, available: true, hasHead, worktree: true, revisions: hasHead ? ["HEAD"] : null };
+  }
+  if (!resolved) return { base, available: false, hasHead, worktree: false, revisions: null };
+  return compare === "committed"
+    ? { base, available: true, hasHead, worktree: false, revisions: [resolved.mergeBase, "HEAD"] }
+    : { base, available: true, hasHead, worktree: true, revisions: [resolved.mergeBase] };
+}
+
+// One file's changes under a comparison, as git diff reports them. A file Git
+// does not track yet is all additions.
+async function diff(root, compare) {
+  const filePath = workspaceRelative(root, requestedPath);
+  const originalPath = option ? workspaceRelative(root, option) : null;
+  const range = await comparison(root, compare);
+  if (!range.available) fail("This workspace has no base branch to compare against.");
   const display = ["--no-color", "--no-ext-diff", "--no-textconv"];
   let patch = { text: "", truncated: false };
-  if (head.status === 0) {
+  if (range.revisions) {
     patch = patchText(
       git(
-        ["diff", ...display, "--relative", "-M", "HEAD", "--"]
+        ["diff", ...display, "--relative", "-M", ...range.revisions, "--"]
           .concat(originalPath ? [originalPath] : [], [filePath]),
         root,
       ),
       [0],
     );
   }
-  if (!patch.text && !patch.truncated) {
+  if (range.worktree && !patch.text && !patch.truncated) {
     const tracked =
-      head.status === 0 &&
+      range.hasHead &&
       git(["ls-files", "--error-unmatch", "--", filePath], root).status === 0;
     let stat = null;
     try {
@@ -276,20 +318,145 @@ function diff(root) {
   };
 }
 
-try {
+function listOutput(args, root) {
+  const result = git(args, root, MAX_CHANGE_LIST_BYTES);
+  if (result.error) {
+    fail(
+      result.error.code === "ENOBUFS"
+        ? "This comparison changes more files than can be listed."
+        : result.error.message,
+    );
+  }
+  if (result.status !== 0) {
+    fail(String(result.stderr || "").trim() || "Git exited with code " + String(result.status));
+  }
+  return String(result.stdout || "").split("\\0");
+}
+
+// Lines of files Git does not track, within a budget of bytes read.
+function untrackedFiles(root, paths) {
+  let bytesRead = 0;
+  return paths.map((filePath) => {
+    const file = {
+      path: filePath, originalPath: null, change: "added",
+      additions: 0, deletions: 0, binary: false,
+    };
+    try {
+      const absolute = path.resolve(root, filePath);
+      const stat = fs.lstatSync(absolute);
+      if (
+        !stat.isFile() ||
+        stat.size > MAX_COUNTED_FILE_BYTES ||
+        bytesRead + stat.size > MAX_COUNTED_TOTAL_BYTES
+      ) {
+        return file;
+      }
+      const content = fs.readFileSync(absolute);
+      bytesRead += content.length;
+      if (content.includes(0)) return { ...file, binary: true };
+      let lines = 0;
+      for (const byte of content) if (byte === 10) lines += 1;
+      if (content.length > 0 && content[content.length - 1] !== 10) lines += 1;
+      return { ...file, additions: lines };
+    } catch {
+      return file;
+    }
+  });
+}
+
+// The files a comparison changed inside the workspace, with each one's lines.
+async function changes(root, compare) {
+  const range = await comparison(root, compare);
+  const files = new Map();
+  if (range.revisions) {
+    const shared = ["-z", "-M", "--relative", "--no-ext-diff", "--no-textconv", ...range.revisions, "--"];
+    const names = listOutput(["diff", "--name-status", ...shared], root);
+    for (let index = 0; index < names.length; index += 1) {
+      const status = names[index];
+      if (!status) continue;
+      const renamed = status[0] === "R" || status[0] === "C";
+      const originalPath = renamed ? names[index + 1] : null;
+      const filePath = names[index + (renamed ? 2 : 1)];
+      index += renamed ? 2 : 1;
+      if (!filePath) continue;
+      files.set(filePath, {
+        path: filePath,
+        originalPath: status[0] === "R" ? originalPath || null : null,
+        change:
+          status[0] === "A" || status[0] === "C" ? "added"
+          : status[0] === "D" ? "deleted"
+          : status[0] === "R" ? "renamed"
+          : "modified",
+        additions: 0,
+        deletions: 0,
+        binary: false,
+      });
+    }
+    const counts = listOutput(["diff", "--numstat", ...shared], root);
+    for (let index = 0; index < counts.length; index += 1) {
+      const fields = counts[index].split("\\t");
+      if (fields.length < 3) continue;
+      let filePath = fields.slice(2).join("\\t");
+      if (filePath === "") {
+        // A rename lists its old and new paths as the next two records.
+        filePath = counts[index + 2] || "";
+        index += 2;
+      }
+      const file = files.get(filePath);
+      if (!file) continue;
+      if (fields[0] === "-" || fields[1] === "-") file.binary = true;
+      else {
+        file.additions = Number.parseInt(fields[0], 10) || 0;
+        file.deletions = Number.parseInt(fields[1], 10) || 0;
+      }
+    }
+  }
+  if (range.worktree) {
+    const untracked = listOutput(
+      // Before the first commit nothing is tracked by a commit, so staged
+      // files are new as well.
+      ["ls-files", "--others", "--exclude-standard", "-z"].concat(range.hasHead ? [] : ["--cached"]),
+      root,
+    ).filter(Boolean);
+    for (const file of untrackedFiles(root, untracked)) {
+      if (!files.has(file.path)) files.set(file.path, file);
+    }
+  }
+  const sorted = [...files.values()].sort((left, right) =>
+    left.path < right.path ? -1 : left.path > right.path ? 1 : 0,
+  );
+  return {
+    compare,
+    base: range.base,
+    files: sorted.slice(0, MAX_CHANGED_FILES),
+    total: sorted.reduce(
+      (total, file) => ({
+        files: total.files + 1,
+        additions: total.additions + file.additions,
+        deletions: total.deletions + file.deletions,
+      }),
+      { files: 0, additions: 0, deletions: 0 },
+    ),
+    truncated: sorted.length > MAX_CHANGED_FILES,
+  };
+}
+
+(async () => {
   const root = canonicalRoot();
   const result = action === "list"
     ? list(root, resolveTarget(root))
     : action === "read"
       ? read(root, resolveTarget(root))
       : action === "diff"
-        ? diff(root)
-        : fail("Unknown workspace file operation.");
+        ? await diff(root, compareArgument)
+        : action === "changes"
+          ? await changes(root, compareArgument)
+          : fail("Unknown workspace file operation.");
   process.stdout.write(JSON.stringify(result));
-} catch (error) {
+})().catch((error) => {
   process.stderr.write(error instanceof Error ? error.message : String(error));
   process.exit(1);
-}
+});
 `.trim();
 
 function isWorkspaceDirectoryListing(
@@ -353,7 +520,7 @@ function isWorkspaceFileDiff(value: unknown): value is AgentWorkspaceFileDiff {
 
 async function executeWorkspaceFilesRequest(
   target: HostTarget,
-  action: "list" | "read" | "diff",
+  action: "list" | "read" | "diff" | `${"diff" | "changes"}:${AgentWorkspaceChangesCompare}`,
   workspaceRoot: string,
   requestedPath: string,
   option?: string,
@@ -396,7 +563,15 @@ export interface WorkspaceFilesService {
     workspaceRoot: string,
     filePath: string,
     originalPath?: string,
+    /** Defaults to the file's uncommitted changes. */
+    compare?: AgentWorkspaceChangesCompare,
   ): Promise<AgentWorkspaceFileDiff>;
+  /** The files the workspace changed under one comparison. */
+  listChanges(
+    target: HostTarget,
+    workspaceRoot: string,
+    compare: AgentWorkspaceChangesCompare,
+  ): Promise<AgentWorkspaceChanges>;
 }
 
 class HostWorkspaceFilesService implements WorkspaceFilesService {
@@ -442,16 +617,35 @@ class HostWorkspaceFilesService implements WorkspaceFilesService {
     workspaceRoot: string,
     filePath: string,
     originalPath?: string,
+    compare: AgentWorkspaceChangesCompare = "uncommitted",
   ): Promise<AgentWorkspaceFileDiff> {
     const parsed = await executeWorkspaceFilesRequest(
       target,
-      "diff",
+      // The plain action keeps older host scripts' argument order.
+      compare === "uncommitted" ? "diff" : `diff:${compare}`,
       workspaceRoot,
       filePath,
       originalPath,
     );
     if (!isWorkspaceFileDiff(parsed)) {
       throw new Error(INVALID_DIFF_MESSAGE);
+    }
+    return parsed;
+  }
+
+  async listChanges(
+    target: HostTarget,
+    workspaceRoot: string,
+    compare: AgentWorkspaceChangesCompare,
+  ): Promise<AgentWorkspaceChanges> {
+    const parsed = await executeWorkspaceFilesRequest(
+      target,
+      `changes:${compare}`,
+      workspaceRoot,
+      ".",
+    );
+    if (!isAgentWorkspaceChanges(parsed) || parsed.compare !== compare) {
+      throw new Error(INVALID_CHANGES_MESSAGE);
     }
     return parsed;
   }

@@ -38,6 +38,12 @@ history window. Only an initial import, `/reload`, a rewind or a provider reset
 replaces history, and it replaces it whole: never carry `custom` or
 `toolResult` rows across by role or old position.
 
+A runtime marks a snapshot whose rows it did not replace. The timeline records
+such a snapshot as an `overtchat_session_state` event holding only the fields
+that changed, and sends that event to subscribers that asked for state events;
+the others are sent a snapshot of the session in its place. A snapshot that
+replaces rows is always recorded and sent whole.
+
 Run the workspace tests, typecheck, and build before finishing. Changes to
 transport or persistence require the corresponding client, daemon, state, and
 timeline tests.

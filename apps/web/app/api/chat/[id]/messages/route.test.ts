@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   getChat: vi.fn(),
   getMessagesWithTimes: vi.fn(),
   getMessagesPage: vi.fn(),
+  markChatSeen: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
@@ -15,6 +16,9 @@ vi.mock("@/lib/db/chats", () => ({
   getChat: mocks.getChat,
   getMessagesWithTimes: mocks.getMessagesWithTimes,
   getMessagesPage: mocks.getMessagesPage,
+  markChatSeen: mocks.markChatSeen,
+  chatIsUnread: (chat: { lastReplyAt?: Date | null; lastSeenAt?: Date | null }) =>
+    !!chat.lastReplyAt && (!chat.lastSeenAt || chat.lastSeenAt < chat.lastReplyAt),
 }));
 
 import { GET } from "./route";
@@ -111,5 +115,39 @@ describe("chat message history route", () => {
     await expect(response.json()).resolves.toMatchObject({
       scheduledTaskName: "Morning news",
     });
+  });
+
+  it("takes a read as a look from an app that reports none, and only when there is news", async () => {
+    const read = (query: string) =>
+      GET(new Request(`http://server.test/api/chat/chat/messages${query}`), context);
+    const unread = {
+      id: "chat",
+      projectId: null,
+      kind: "text",
+      lastReplyAt: new Date(2_000),
+      lastSeenAt: new Date(1_000),
+    };
+
+    // Nothing new: reading writes nothing.
+    await read("?openui=1");
+    expect(mocks.markChatSeen).not.toHaveBeenCalled();
+
+    // An app that reports its own looks is only reading.
+    mocks.getChat.mockResolvedValue(unread);
+    await read("?openui=1&tracksSeen=1&limit=32");
+    await read("?openui=1&tracksSeen=1");
+    expect(mocks.markChatSeen).not.toHaveBeenCalled();
+
+    // A request the route refuses was not a read.
+    expect((await read("?limit=500")).status).toBe(400);
+    expect(mocks.markChatSeen).not.toHaveBeenCalled();
+
+    // Older phone apps read the whole chat; older desktop apps read a page.
+    await read("?openui=1");
+    await read("?openui=1&limit=32");
+    expect(mocks.markChatSeen.mock.calls).toEqual([
+      ["chat", "user"],
+      ["chat", "user"],
+    ]);
   });
 });

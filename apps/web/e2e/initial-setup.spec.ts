@@ -15,6 +15,12 @@ test("private setup link prefills the code, removes it from the URL, and creates
   await page.getByLabel("Name").fill("Setup Owner");
   await page.getByLabel("Email").fill("setup-owner@example.com");
   await page.locator("#password").fill("setup-password-123");
+  // What a reverse proxy in front of the server answers with on its own.
+  await page.route("**/api/auth/setup-admin", (route) =>
+    route.fulfill({ status: 502, contentType: "text/html", body: "<html><body>Bad Gateway</body></html>" }));
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByText("Signup failed (502)", { exact: true })).toBeVisible();
+  await page.unroute("**/api/auth/setup-admin");
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByText("Setup code is incorrect or setup is already complete.")).toBeVisible();
   await page.getByLabel("Setup code").fill(code.toLowerCase());

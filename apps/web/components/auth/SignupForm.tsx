@@ -45,7 +45,12 @@ export function SignupForm() {
       },
     );
     if (error) {
-      setError(error.message ?? t("auth.signup.failed"));
+      // The server always says why. A refusal without a message came from
+      // something in front of it, and its status is all there is to go on.
+      setError(
+        error.message ||
+          t("auth.signup.failedWithStatus", { status: error.status }),
+      );
       setSubmitting(false);
       return;
     }

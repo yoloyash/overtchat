@@ -11,7 +11,7 @@ import type {
 import { Brain, Check, ChevronDown, Loader2 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ModelSearch } from "@/components/ModelSearch";
-import { ModelBrandIcon } from "@/components/ModelBrandIcon";
+import { ChatModelIcon } from "@/components/ModelBrandIcon";
 import { cn } from "@/lib/utils";
 import type { PublicModelConfig } from "@/lib/model-config/schema";
 import { motionClasses } from "@/lib/motion";
@@ -117,10 +117,7 @@ export function ModelPicker({
           />
         }
       >
-        <ModelBrandIcon
-          iconId={selected?.modelIconId ?? selected?.providerIconId}
-          className="size-4"
-        />
+        <ChatModelIcon model={selected} className="size-4" />
         <span className="min-w-0 truncate text-foreground">{label}</span>
         {effectiveReasoningLevel && (
           <>
@@ -138,7 +135,7 @@ export function ModelPicker({
         <Menu.Positioner side="top" align="start" sideOffset={8}>
           <Menu.Popup
             className={cn(
-              "z-50 max-h-[min(32rem,70vh)] w-[min(22rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border bg-popover text-sm text-popover-foreground shadow-md outline-none",
+              "z-50 max-h-[min(32rem,70vh,var(--available-height))] w-[min(22rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border bg-popover text-sm text-popover-foreground shadow-md outline-none",
               motionClasses.popup,
               "p-1.5",
             )}
@@ -252,9 +249,7 @@ export function ModelPicker({
                       m.id === selectedId && "bg-accent text-accent-foreground",
                     )}
                   >
-                    <ModelBrandIcon
-                      iconId={m.modelIconId ?? m.providerIconId}
-                    />
+                    <ChatModelIcon model={m} />
                     <span className="min-w-0 flex-1 truncate">{m.label}</span>
                     {defaultModelId === m.id && (
                       <span className="shrink-0 text-[11px] text-muted-foreground">

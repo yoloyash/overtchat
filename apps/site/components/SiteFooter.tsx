@@ -11,6 +11,7 @@ export function SiteFooter() {
         <nav className="footer-links" aria-label="Footer navigation">
           <Link href="/downloads/">Downloads</Link>
           <Link href="/setup/">Set up a server</Link>
+          <Link href="/compare/">Compare</Link>
           <Link href="/releases/">Releases</Link>
           <Link href="/privacy/">Privacy</Link>
           <Link href="/terms/">Terms</Link>
@@ -22,7 +23,7 @@ export function SiteFooter() {
       </div>
       <div className="site-container footer-meta">
         <span>MIT licensed.</span>
-        <span>No usage analytics.</span>
+        <span>No usage analytics in the app.</span>
       </div>
     </footer>
   );

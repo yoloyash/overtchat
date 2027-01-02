@@ -1,7 +1,7 @@
 import { PassThrough } from "node:stream";
 import type { AgentProcess, AgentProcessExit } from "@overtchat/agent-runtime";
 
-/** Preserve the synchronous stream interface while SSH capabilities are probed. */
+/** Preserve the synchronous stream interface while the host is inspected or its environment is read. */
 export function deferredProcess(
   start: (signal: AbortSignal) => Promise<AgentProcess>,
 ): AgentProcess {

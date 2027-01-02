@@ -16,10 +16,11 @@ export function shellQuote(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
-export function buildSshRemoteCommand(
-  launch: AgentProcessHostLaunch,
-  processIdentity?: string,
-): string {
+/**
+ * The launch as a script for sh: enter the folder, apply the launch's own
+ * variables and become the command. sh runs it, never the user's shell.
+ */
+export function buildLaunchScript(launch: AgentProcessHostLaunch): string {
   const env = Object.entries(launch.env ?? {})
     .map(([key, value]) => `${key}=${shellQuote(value)}`)
     .join(" ");
@@ -27,13 +28,19 @@ export function buildSshRemoteCommand(
     .map(shellQuote)
     .join(" ");
   const invocation = `${env ? `${env} ` : ""}exec ${command}`;
-  const agentCommand = launch.cwd
+  return launch.cwd
     ? `cd -- ${shellQuote(launch.cwd)} && ${invocation}`
     : invocation;
+}
+
+export function buildSshRemoteCommand(
+  launch: AgentProcessHostLaunch,
+  processIdentity?: string,
+): string {
   // Keep managed ownership visible in argv while shell startup files run,
   // before exec replaces the shell with the final helper command.
   const identity = processIdentity ? `: ${shellQuote(processIdentity)}; ` : "";
-  const loginCommand = `${identity}exec 1>&3 3>&-; ${agentCommand}`;
+  const loginCommand = `${identity}exec 1>&3 3>&-; ${buildLaunchScript(launch)}`;
   const shellFlags =
     launch.shellMode === "interactive" ? "-ilc" : "-lc";
   return `exec "\${SHELL:-/bin/sh}" ${shellFlags} ${shellQuote(loginCommand)} 3>&1 1>&2`;

@@ -28,6 +28,7 @@ import {
 } from "@/components/settings/SettingsRows";
 
 import { SettingsChoiceGroup } from "@/components/settings/SettingsChoiceGroup";
+import { McpServerTools } from "./McpServerTools";
 import {
   RemoveButton,
   RepeatablePairs,
@@ -91,6 +92,9 @@ export function McpServerEditor({ server }: { server?: McpServer }) {
       ? (existingConfig.bearerTokenEnvVar ?? "")
       : "",
   );
+  const [disabledTools, setDisabledTools] = useState<string[]>(
+    server?.disabledTools ?? [],
+  );
   const [error, setError] = useState("");
   const saving = createServer.isPending || updateServer.isPending;
 
@@ -135,6 +139,7 @@ export function McpServerEditor({ server }: { server?: McpServer }) {
       name,
       availability: server?.availability ?? "everyone",
       config: configFromForm(),
+      ...(server ? { disabledTools } : {}),
     });
     if (parsed.success) return parsed.data;
     setError(
@@ -352,6 +357,14 @@ export function McpServerEditor({ server }: { server?: McpServer }) {
               />
             </Field>
           </SettingsSection>
+        )}
+
+        {server && (
+          <McpServerTools
+            serverId={server.id}
+            disabledTools={disabledTools}
+            onChange={setDisabledTools}
+          />
         )}
 
         {error && <SettingsNotice tone="error">{error}</SettingsNotice>}

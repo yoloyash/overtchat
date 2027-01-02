@@ -35,8 +35,10 @@ import {
 import { i18n } from "@overtchat/shared/i18n";
 import { getApiBase } from "@/lib/api";
 import { agentFetch, agentJson } from "@/lib/agents/api";
+import { savedAgentReplica } from "@/lib/agents/savedReplica";
 import { AgentSessionStream, type StreamStatus } from "@/lib/agents/stream";
 import { findAgentSession, groupWorkspaces } from "@/lib/agents/workspaces";
+import { deviceCacheOf } from "./deviceCache";
 import { queryKeys } from "./keys";
 
 export function useAgentForeground() {
@@ -169,7 +171,7 @@ export function useSyncAgentWorkspaces() {
   });
 }
 
-async function fetchAgentConnections({ signal }: { signal: AbortSignal }) {
+export async function fetchAgentConnections({ signal }: { signal: AbortSignal }) {
   return (
     await agentJson<{ connections: AgentConnectionListItem[] }>(
       "/api/agent-connections",
@@ -229,6 +231,9 @@ export function useAgentConnections({
   return { ...query, refreshing, refresh };
 }
 
+/** How long a changed session waits before the device's copy is rewritten. */
+const SAVE_DELAY_MS = 1_000;
+
 export function useAgentSession(id: string) {
   const active = useAgentForeground();
   const queryClient = useQueryClient();
@@ -248,20 +253,56 @@ export function useAgentSession(id: string) {
       setStatus("paused");
       return;
     }
-    const client = new AgentSessionStream({
-      id,
-      initial: queryClient.getQueryData(queryKeys.agentSession(server, id)),
-      request: (path, signal) =>
-        agentFetch(path, { signal, cache: "no-store" }),
-      onReplica: (replica) =>
-        queryClient.setQueryData(queryKeys.agentSession(server, id), replica),
-      onStatus: (next, message) => {
-        setStatus(next);
-        setError(message);
-      },
-    });
-    stream.current = client;
-    client.start();
+    const sessionKey = queryKeys.agentSession(server, id);
+    const cache = deviceCacheOf(queryClient);
+    let stopped = false;
+    let client: AgentSessionStream | undefined;
+    let saving: ReturnType<typeof setTimeout> | undefined;
+    let tooLarge = false;
+    const start = () => {
+      if (stopped) return;
+      client = new AgentSessionStream({
+        id,
+        initial: queryClient.getQueryData(sessionKey),
+        request: (path, signal) =>
+          agentFetch(path, { signal, cache: "no-store" }),
+        onReplica: (replica) => {
+          queryClient.setQueryData(sessionKey, replica);
+          // Rows arrive many times a second; the device's copy follows them
+          // at most once in each SAVE_DELAY_MS, and when the session is left.
+          if (cache && !tooLarge && saving === undefined) {
+            saving = setTimeout(() => {
+              saving = undefined;
+              // A session too large to keep is not written out again and
+              // again while it grows.
+              void cache.save(sessionKey).then((kept) => {
+                tooLarge = !kept;
+              });
+            }, SAVE_DELAY_MS);
+          }
+        },
+        onStatus: (next, message) => {
+          setStatus(next);
+          setError(message);
+        },
+        // The device keeps nothing of a session the server no longer has.
+        onGone: () => void cache?.remove(sessionKey),
+      });
+      stream.current = client;
+      client.start();
+    };
+    if (!cache || queryClient.getQueryData(sessionKey)) {
+      start();
+    } else {
+      // The session as the device last saved it shows at once, and the
+      // stream catches up from the cursor it had reached.
+      void cache.read(sessionKey).then((saved) => {
+        const replica = savedAgentReplica(saved, id);
+        if (replica && !stopped && !queryClient.getQueryData(sessionKey))
+          queryClient.setQueryData(sessionKey, replica);
+        start();
+      }, start);
+    }
     let previousNetwork:
       | { available: boolean; type?: Network.NetworkStateType }
       | undefined;
@@ -280,12 +321,15 @@ export function useAgentSession(id: string) {
         (!previousNetwork.available ||
           (type && previousNetwork.type && type !== previousNetwork.type));
       previousNetwork = { available, type };
-      if (changed) client.reconnect();
+      if (changed) client?.reconnect();
     });
     return () => {
+      stopped = true;
       listener.remove();
-      client.stop();
+      client?.stop();
       stream.current = null;
+      clearTimeout(saving);
+      if (!tooLarge) void cache?.save(sessionKey);
     };
   }, [id, server, active, queryClient]);
   const history = useMutation({

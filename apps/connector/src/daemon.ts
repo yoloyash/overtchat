@@ -6,8 +6,10 @@ import type {
   AgentDaemonTarget,
   AgentDaemonWorkspaceDescriptor,
   AgentPromptImage,
+  AgentRuntimeCursor,
   AgentRuntimeEnvelope,
   AgentSessionDirectoryEntry,
+  AgentSessionSync,
   HostConnectorCommand,
   HostConnectorEventPayload,
 } from "@overtchat/agent-bridge";
@@ -26,7 +28,6 @@ import {
   configureHostEnvironmentResolver,
   configureManagedProcessSpawner,
   configureTcpTunnelOpener,
-  createAgentTurnChangeTracker,
   deleteAgentTurnSnapshots,
   listAgentDirectories,
   createAgentWorkspaceGitWorktree,
@@ -169,6 +170,8 @@ export class ConnectorDaemon {
     AgentSessionDirectoryEntry
   >();
   private readonly sessionTails = new Map<string, Promise<void>>();
+  /** Sessions whose provider failed its last start. */
+  private readonly failedStarts = new Set<string>();
   private readonly activeRequests = new Set<Promise<void>>();
   private readonly shutdownAbort = new AbortController();
   /** Fires the moment stopping begins, before any request is waited for. */
@@ -234,12 +237,6 @@ export class ConnectorDaemon {
       },
       resolveCatalog: (descriptor) =>
         this.providerCatalogs.getCatalog(descriptor),
-      trackTurnChanges: (descriptor) =>
-        createAgentTurnChangeTracker(
-          descriptor.target,
-          descriptor.cwd,
-          descriptor.sessionId,
-        ),
     });
   }
 
@@ -411,7 +408,7 @@ export class ConnectorDaemon {
     this.publishSessionDirectory(active);
   }
 
-  /** Where each session's turn snapshots live, read before its record goes. */
+  /** Where earlier connectors left each session's turn snapshots, read before its record goes. */
   private turnSnapshotOwners(sessionIds: readonly string[]): TurnSnapshotOwner[] {
     const owners = new Map<string, TurnSnapshotOwner>();
     for (const sessionId of sessionIds) {
@@ -579,6 +576,15 @@ export class ConnectorDaemon {
           request.root,
           request.path,
           request.originalPath,
+          ...(request.compare && request.compare !== "uncommitted"
+            ? [request.compare]
+            : []),
+        );
+      case "list_workspace_changes":
+        return workspaceFilesService.listChanges(
+          hostTarget(request.target),
+          request.root,
+          request.compare,
         );
       case "create_session": {
         const workspace = workspaceDescriptor(request.workspace);
@@ -620,11 +626,18 @@ export class ConnectorDaemon {
         };
       }
       case "open_session": {
+        const stored = await this.storedSessionSync(
+          request.session,
+          request.after,
+          request.stateEvents === true,
+        );
+        if (stored) return { sync: stored };
         await this.open(request.session);
         this.assertAccepting();
         const sync = await this.timelines.sync(
           request.session.sessionId,
           request.after,
+          request.stateEvents === true,
         );
         return { sync };
       }
@@ -670,6 +683,7 @@ export class ConnectorDaemon {
           request.session.sessionId,
           request.after,
           subscriber,
+          request.stateEvents === true,
         );
         if (!this.accepting) {
           unsubscribe();
@@ -781,12 +795,55 @@ export class ConnectorDaemon {
     );
   }
 
+  /**
+   * Answers an open from the saved timeline when the session's provider is
+   * not running, so the transcript does not wait for a process to start. The
+   * subscription that follows an open starts the provider. Null when the
+   * session has to be opened first.
+   */
+  private async storedSessionSync(
+    descriptor: AgentDaemonSessionDescriptor,
+    after: AgentRuntimeCursor | undefined,
+    stateEvents: boolean,
+  ): Promise<AgentSessionSync | null> {
+    const { sessionId } = descriptor;
+    // A provider that could not start reports why through the open itself.
+    if (this.failedStarts.has(sessionId) || this.registry.get(sessionId)) {
+      return null;
+    }
+    const sync = await this.timelines.storedSync(
+      sessionId,
+      descriptor.providerSessionId,
+      after,
+      stateEvents,
+    );
+    // A provider that started meanwhile has newer state than the one read.
+    if (!sync || this.registry.get(sessionId)) return null;
+    // Nothing else holds the timeline in memory until a provider attaches.
+    if (!this.captures.has(sessionId) && !this.hasSubscription(sessionId)) {
+      await this.timelines.releaseSession(sessionId);
+    }
+    return sync;
+  }
+
+  private hasSubscription(sessionId: string): boolean {
+    for (const subscription of this.subscriptions.values()) {
+      if (subscription.sessionId === sessionId) return true;
+    }
+    return false;
+  }
+
   private async openRuntime(
     descriptor: AgentDaemonSessionDescriptor,
   ): Promise<AgentSessionRuntime> {
-    const runtime = await this.registry.getOrStart(
-      sessionDescriptor(descriptor),
-    );
+    let runtime: AgentSessionRuntime;
+    try {
+      runtime = await this.registry.getOrStart(sessionDescriptor(descriptor));
+    } catch (error) {
+      this.failedStarts.add(descriptor.sessionId);
+      throw error;
+    }
+    this.failedStarts.delete(descriptor.sessionId);
     const capture = this.captures.get(descriptor.sessionId);
     // A runtime attached here knows its session best; one that just started
     // may have resumed the copy its provider carried the conversation on in.
@@ -1146,9 +1203,9 @@ export class ConnectorDaemon {
     let operation: Promise<AgentRuntimeEnvelope | null>;
     try {
       operation = this.timelines.commit(sessionId, envelope).then((committed) => {
-        if (committed) {
-          this.publishSessionStatus(sessionId, capture.runtime);
-        }
+        // A state change that adds nothing to the timeline commits nothing,
+        // and can still change what the session list shows.
+        this.publishSessionStatus(sessionId, capture.runtime);
         return committed;
       });
     } catch (error) {

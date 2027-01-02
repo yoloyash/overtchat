@@ -125,3 +125,37 @@ export function parseMcpToolName(name: string): {
 export function isMcpToolName(name: string): boolean {
   return parseMcpToolName(name) !== null;
 }
+
+/** One MCP server as a composer shows it for the open chat. */
+export interface ChatMcpServer {
+  id: string;
+  name: string;
+  /** Whether this chat's next message is offered its tools. */
+  active: boolean;
+}
+
+/**
+ * The servers a chat may use, each marked on or off. A chat the user chose
+ * servers for keeps that choice; any other chat follows the ones they have
+ * on in their settings.
+ */
+export function chatMcpServers(
+  available: readonly { id: string; name: string; enabled: boolean }[],
+  choice: readonly string[] | null,
+): ChatMcpServer[] {
+  return available.map(({ id, name, enabled }) => ({
+    id,
+    name,
+    active: choice ? choice.includes(id) : enabled,
+  }));
+}
+
+/** The chat's choice after one server is switched. */
+export function toggleChatMcpServer(
+  servers: readonly ChatMcpServer[],
+  id: string,
+): string[] {
+  return servers
+    .filter((server) => (server.id === id ? !server.active : server.active))
+    .map((server) => server.id);
+}

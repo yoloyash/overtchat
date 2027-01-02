@@ -102,8 +102,15 @@ export const agentWorkspaceKeys = {
     [...agentWorkspaceKeys.directories(id), path] as const,
   file: (id: string, path: string) =>
     [...agentWorkspaceKeys.all(), "file", id, path] as const,
-  fileDiff: (id: string, path: string) =>
-    [...agentWorkspaceKeys.all(), "file-diff", id, path] as const,
+  /** The uncommitted comparison keeps the key it always had. */
+  fileDiff: (id: string, path: string, compare = "uncommitted") =>
+    compare === "uncommitted"
+      ? ([...agentWorkspaceKeys.all(), "file-diff", id, path] as const)
+      : ([...agentWorkspaceKeys.all(), "file-diff", id, path, compare] as const),
+  changes: (id: string) =>
+    [...agentWorkspaceKeys.all(), "changes", id] as const,
+  changesOf: (id: string, compare: string, revision: string) =>
+    [...agentWorkspaceKeys.changes(id), compare, revision] as const,
 };
 
 export const modelConfigKeys = {

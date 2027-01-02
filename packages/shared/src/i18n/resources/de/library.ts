@@ -1,0 +1,30 @@
+export const library = {
+  browser: {
+    search: "Bibliothek durchsuchen",
+    viewLabel: "Bibliotheksansicht",
+    listView: "Listenansicht",
+    gridView: "Rasteransicht",
+    loading: "Bibliothek wird geladen…",
+    loadError: "Deine Bibliothek konnte nicht geladen werden.",
+    refreshError: "Deine Bibliothek konnte nicht aktualisiert werden.",
+    emptySearchTitle: "Keine passenden Dateien",
+    emptyTitle: "Deine Bibliothek ist leer",
+    emptySearchDescription: "Versuche einen anderen Dateinamen.",
+    emptyDescription:
+      "Hier findest du Anhänge aus deinen gespeicherten Chats und kannst sie erneut verwenden.",
+    filesLabel: "Dateien in der Bibliothek",
+    alreadyAttached: "Bereits angehängt",
+    openFile: "{{filename}} öffnen",
+    loadMore: "Mehr laden",
+  },
+  picker: {
+    title: "Aus Bibliothek hinzufügen",
+    closeLabel: "Bibliothek schließen",
+    description: "Wähle Dateien aus deinen gespeicherten Chats.",
+    selectedCount_one: "{{count}} ausgewählt",
+    selectedCount_other: "{{count}} ausgewählt",
+    addFilesEmpty: "Dateien hinzufügen",
+    addFiles_one: "{{count}} Datei hinzufügen",
+    addFiles_other: "{{count}} Dateien hinzufügen",
+  },
+} as const;

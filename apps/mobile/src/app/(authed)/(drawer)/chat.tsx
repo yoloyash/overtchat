@@ -2,10 +2,13 @@ import { Ionicons } from "@expo/vector-icons";
 import { useChat } from "@ai-sdk/react";
 import {
   ChatReplyTransport,
+  buildChatHandoffContext,
+  chatMcpServers,
   hasScheduledTaskChange,
   hasSuccessfulMemoryMutation,
   modelSupportsChatReasoningLevel,
   modelSupportsToolCalling,
+  toggleChatMcpServer,
   type OpenUIAction,
   type ChatReasoningLevel,
   type ChatRequestAction,
@@ -13,7 +16,7 @@ import {
 import { i18n } from "@overtchat/shared/i18n";
 import { useTranslation } from "react-i18next";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as DocumentPicker from "expo-document-picker";
 import * as Crypto from "expo-crypto";
 import * as ImagePicker from "expo-image-picker";
@@ -44,6 +47,10 @@ import {
 } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AddToChatSheet } from "@/components/chat/AddToChatSheet";
+import {
+  McpServersSheet,
+  type McpServersSheetRef,
+} from "@/components/chat/McpServersSheet";
 import { ChatUsageButton } from "@/components/chat/ChatUsageButton";
 import {
   ChatUsageSheet,
@@ -51,13 +58,14 @@ import {
 } from "@/components/chat/ChatUsageSheet";
 import { ErrorNotice } from "@/components/ErrorNotice";
 import { VoiceControls } from "@/components/chat/VoiceControls";
+import { ProjectIcon } from "@/components/projects/ProjectIcon";
 import { useMobileVoice } from "@/lib/voice/useMobileVoice";
 import { Composer } from "@/components/chat/Composer";
 import { ChatHeaderMenu } from "@/components/chat/ChatHeaderMenu";
 import { ShareChatModal } from "@/components/chat/ShareChatModal";
 import { useChatActions } from "@/components/chat/useChatActions";
 import type { ChatRowAction } from "@/components/drawer/ChatRowMenu";
-import { useChats, useForkChat } from "@/lib/queries/chats";
+import { useChats, useForkChat, useReadChatReplies } from "@/lib/queries/chats";
 import { MessageList } from "@/components/chat/MessageList";
 import { DocumentViewer } from "@/components/chat/DocumentViewer";
 import { DocumentViewerProvider } from "@/components/chat/DocumentViewerContext";
@@ -71,25 +79,49 @@ import {
 import { authFetch, getApiBase } from "@/lib/api";
 import { useAuthSession } from "@/lib/auth/client";
 import { useCapabilities } from "@/lib/queries/capabilities";
+import { useSettingsQuery } from "@/lib/queries/settings";
+import type { AvailableMcpServer } from "@overtchat/shared/admin-settings";
 import { useChatUsageSummary } from "@/lib/chat/useChatUsageSummary";
-import { imageOptionsFromMetadata, type ImageGenerationOptions } from "@overtchat/shared";
+import {
+  chosenImageModel,
+  imageModelOptions,
+  imageOptionsFromMetadata,
+  type ImageGenerationOptions,
+} from "@overtchat/shared";
 import { useAttachments, type PickedFile } from "@/lib/chat/useAttachments";
 import { useChatSession } from "@/lib/chat/session";
+import { heldSharedContent, releaseSharedContent } from "@/lib/chat/sharedContent";
 import { useChatQueue } from "@/lib/chat/useChatQueue";
 import { replyLifecycle } from "@/lib/chat/replyLifecycle";
+import { nextChatSeed, type ChatSeed } from "@/lib/chat/chatSeed";
 import { useChatGeneration } from "@/lib/chat/useChatGeneration";
-import { useChatMessages } from "@/lib/queries/chatMessages";
+import {
+  isChatGone,
+  useChatMessages,
+  type ChatMessagesResponse,
+} from "@/lib/queries/chatMessages";
+import { fetchAgentConnections } from "@/lib/queries/agents";
+import { hasSeveralAgentFolders, recentAgentSetups } from "@/lib/agents/setups";
+import { writeAgentDraft } from "@/lib/agents/drafts";
+import { composerColumn } from "@/lib/layout";
 import { useModelConfigs } from "@/lib/queries/modelConfigs";
 import { useOptionalProject } from "@/lib/queries/projects";
 import type { ChatListItem } from "@/lib/queries/chats";
+import { deviceCacheOf } from "@/lib/queries/deviceCache";
 import { queryKeys } from "@/lib/queries/keys";
+import { useAwaitingServer } from "@/lib/queries/useAwaitingServer";
 import { useReadScheduledResults } from "@/lib/queries/scheduledTasks";
 import { useSelectedModel } from "@/lib/modelPreferences";
 import {
   setReasoningLevel,
   useReasoningLevels,
 } from "@/lib/reasoningPreferences";
+import {
+  setChatImageModelPick,
+  useChatImageModelPick,
+} from "@/lib/chat/imageModelPicks";
 import { useOpenUIEnabled, useWebSearchEnabled } from "@/lib/toolPreferences";
+import { recordReply, useStoreReviewPrompt } from "@/lib/storeReview";
 import { useSpeech } from "@/lib/useSpeech";
 import { useStableEvent } from "@/lib/useStableEvent";
 import { useTheme } from "@/lib/theme";
@@ -112,7 +144,9 @@ export default function ChatScreen() {
   const { activeChatId, isNewChat, activeProjectId } = useChatSession();
   const focused = useIsFocused();
   const appState = useSyncExternalStore(subscribeToAppState, () => AppState.currentState);
-  useReadScheduledResults(activeChatId, focused && appState === "active" && !isNewChat);
+  const watching = focused && appState === "active" && !isNewChat;
+  useReadScheduledResults(activeChatId, watching);
+  useReadChatReplies(activeChatId, watching);
   return (
     <ChatGate
       key={activeChatId}
@@ -122,6 +156,9 @@ export default function ChatScreen() {
     />
   );
 }
+
+/** How long a chat may take to load before the wait is shown. */
+const GATE_SPINNER_DELAY_MS = 200;
 
 function ChatGate({
   chatId,
@@ -140,16 +177,39 @@ function ChatGate({
     error,
     refetch,
   } = useChatMessages(isNew ? null : chatId);
+  const qc = useQueryClient();
+  const messagesKey = queryKeys.chatMessages(chatId);
+  // The device's copy of the chat shows at once, but it may be behind the
+  // server, so nothing can be sent or changed until the server has answered.
+  const awaitingServer = useAwaitingServer(messagesKey);
+  const [seeded, setSeeded] = useState<ChatSeed<ChatMessagesResponse>>();
+  const seed = nextChatSeed(seeded, hydration, awaitingServer);
+  if (seed !== seeded) setSeeded(seed);
+  // A chat the server no longer has is not shown from its copy, and the copy
+  // goes with it.
+  const gone = isChatGone(error);
+  useEffect(() => {
+    if (gone) void deviceCacheOf(qc)?.remove(queryKeys.chatMessages(chatId));
+  }, [gone, qc, chatId]);
+  // The device's copy of a chat arrives within a few frames. A spinner shown
+  // for that long is only a flicker, so it waits for a load that is slow.
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), GATE_SPINNER_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, []);
 
   if (!isNew && isPending) {
     return (
       <View style={[styles.gate, { backgroundColor: colors.background }]}>
-        <ActivityIndicator color={colors.mutedForeground} />
+        {slow && <ActivityIndicator color={colors.mutedForeground} />}
       </View>
     );
   }
 
-  if (!isNew && error) {
+  // A copy that could not be refreshed is still shown, to read: only a chat
+  // with nothing to show, or one that is gone, is an error.
+  if (!isNew && error && (!hydration || gone)) {
     return (
       <View style={[styles.gate, { backgroundColor: colors.background }]}>
         <Text
@@ -193,23 +253,48 @@ function ChatGate({
       isNew={isNew}
       initialMessages={hydration?.messages}
       initialModelId={hydration?.modelConfigId}
+      initialMcpServerIds={hydration?.mcpServerIds}
       projectId={isNew ? newChatProjectId : (hydration?.projectId ?? null)}
+      seedRound={seed?.round ?? 0}
+      awaitingServer={!isNew && awaitingServer}
+      refreshError={!isNew && awaitingServer ? error : null}
+      onRetryRefresh={refetch}
     />
   );
 }
 
 function ChatSurface({
   initialModelId,
+  initialMcpServerIds,
   chatId,
   isNew,
   initialMessages,
   projectId,
+  seedRound,
+  awaitingServer,
+  refreshError,
+  onRetryRefresh,
 }: {
   chatId: string;
   isNew: boolean;
   initialMessages: UIMessage[] | undefined;
   initialModelId?: string | null;
+  /** The MCP servers the user chose for this chat, once they have. */
+  initialMcpServerIds?: string[];
   projectId: string | null;
+  /**
+   * Goes up when the chat opened from the device's copy and the server's
+   * answer, now in the `initial` values, differs from it.
+   */
+  seedRound: number;
+  /**
+   * The messages are the device's copy and the server has not answered yet.
+   * They can be read; sending, editing and joining a reply wait.
+   */
+  awaitingServer: boolean;
+  /** Why the server's answer did not come, while the copy is still shown. */
+  refreshError: Error | null;
+  onRetryRefresh: () => void;
 }) {
   const { colors, fonts } = useTheme();
   const { t } = useTranslation();
@@ -217,8 +302,10 @@ function ChatSurface({
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
   const keyboardVisible = useKeyboardState((state) => state.isVisible);
+  const focused = useIsFocused();
   const { startNewChat, openChat } = useChatSession();
   const forkChat = useForkChat();
+  const handingOff = useRef(false);
   const qc = useQueryClient();
   const baseURL = useMemo(() => getApiBase(), []);
   const session = useAuthSession();
@@ -230,8 +317,10 @@ function ChatSurface({
   const {
     data: models,
     isPending: modelsPending,
-    error: modelsError,
+    error: modelsRefreshError,
   } = useModelConfigs();
+  // A refresh that fails leaves the models it was refreshing in use.
+  const modelsError = models ? null : modelsRefreshError;
   const [hasSavedHistory, setHasSavedHistory] = useState(!isNew);
   const {
     data: savedHistory,
@@ -261,6 +350,25 @@ function ChatSurface({
   const [chatPersisted, setChatPersisted] = useState(!isNew);
   const pinningSupported = capabilitiesData?.capabilities.chatPinning === true;
   const forkingSupported = capabilitiesData?.capabilities.chatForking === true;
+  // A chat follows the MCP servers the user has on in their settings until
+  // they switch one here. The chat then keeps its own list, which the next
+  // message saves with it. A server from before this would ignore the
+  // choice, so none is offered there.
+  const mcpChoiceSupported =
+    capabilitiesData?.capabilities.chatMcpServers === true;
+  const { data: mcpPreferences } = useSettingsQuery<{
+    mcpServers: AvailableMcpServer[];
+  }>("/mcp-server-preferences");
+  const [mcpChoice, setMcpChoice] = useState<readonly string[] | null>(
+    initialMcpServerIds ?? null,
+  );
+  const mcpServers = useMemo(
+    () =>
+      mcpChoiceSupported
+        ? chatMcpServers(mcpPreferences?.mcpServers ?? [], mcpChoice)
+        : [],
+    [mcpChoice, mcpChoiceSupported, mcpPreferences],
+  );
   const { data: chatList } = useChats();
   // The drawer's list is the source for title, pin state, and project. A chat
   // that just persisted may not be listed yet; fall back to what we know.
@@ -283,6 +391,7 @@ function ChatSurface({
   const reasoningLevels = useReasoningLevels();
   const pickerRef = useRef<ModelPickerSheetRef>(null);
   const addSheetRef = useRef<BottomSheetModal>(null);
+  const mcpSheetRef = useRef<McpServersSheetRef>(null);
   const usageSheetRef = useRef<ChatUsageSheetRef>(null);
 
   const transport = useMemo(
@@ -356,6 +465,7 @@ function ChatSurface({
         void qc.invalidateQueries({ queryKey: queryKeys.personalization() });
       }
       if (isAbort) return;
+      recordReply(!isError);
       if (!isError && !isDisconnect) {
         setHasSavedHistory(true);
         setFinishedTimes((times) => ({ ...times, [message.id]: Date.now() }));
@@ -388,6 +498,28 @@ function ChatSurface({
   useEffect(() => {
     voiceBusyRef.current = voice.busy;
   });
+  // What the chat was seeded with came from the device's copy and the server
+  // answered with something else: its answer is taken. Nothing could be sent
+  // or edited in between. A model or MCP server picked meanwhile stays.
+  const [taken, setTaken] = useState(seedRound);
+  const [picked, setPicked] = useState({ model: false, mcp: false });
+  const held = awaitingServer || taken !== seedRound;
+  useEffect(() => {
+    if (taken === seedRound) return;
+    setMessages(initialMessages ?? []);
+    if (!picked.model) setSelectedId(initialModelId ?? "");
+    if (!picked.mcp) setMcpChoice(initialMcpServerIds ?? null);
+    setTaken(seedRound);
+  }, [
+    taken,
+    seedRound,
+    setMessages,
+    initialMessages,
+    picked,
+    setSelectedId,
+    initialModelId,
+    initialMcpServerIds,
+  ]);
   const {
     generation,
     reconnecting,
@@ -396,7 +528,8 @@ function ChatSurface({
     baseURL,
     chatId,
     transport,
-    enabled: chatPersisted && !voice.busy,
+    // A reply is looked for once the history it belongs to is on screen.
+    enabled: chatPersisted && !voice.busy && !held,
     suspended: voice.busy,
     status,
     resumeOnMount: !isNew,
@@ -410,7 +543,8 @@ function ChatSurface({
   const chatQueue = useChatQueue({
     chatId,
     userId: session.data?.user.id,
-    status: voice.busy ? "submitted" : status,
+    // A queued message waits like a typed one while the chat is held.
+    status: voice.busy || held ? "submitted" : status,
     sendMessage: (message, options) => {
       setLocalAnchorRequestKey((key) => key + 1);
       return sendMessage(message, options);
@@ -459,6 +593,19 @@ function ChatSurface({
       ? reasoningLabel(reasoningLevel, t)
       : undefined;
   const imageAvailable = Boolean(imageCapability?.available && modelSupportsToolCalling(selectedModel));
+  // The chat creates with the image model picked for it here, else the one
+  // its chat model names, else the default.
+  const imageModels = imageModelOptions(imageCapability);
+  const imageModelPick = useChatImageModelPick(chatId);
+  const imageModel = chosenImageModel(
+    imageModels,
+    imageModelPick,
+    selectedModel?.imageModelId,
+  );
+  const pickedImageModelId =
+    imageModelPick && imageModel?.id === imageModelPick
+      ? imageModelPick
+      : undefined;
   const searchAvailable =
     webSearchEnabled && modelSupportsToolCalling(selectedModel);
   const searchUnavailableReason = !webSearchEnabled
@@ -469,8 +616,19 @@ function ChatSurface({
   const voiceCapability = capabilitiesData?.capabilities.voice;
   const voiceInstalled = Boolean(voiceCapability?.installed);
   const [editingId, setEditingId] = useState<string | null>(null);
+  useStoreReviewPrompt(
+    Math.max(0, ...Object.values(finishedTimes)),
+    focused &&
+      !keyboardVisible &&
+      !streaming &&
+      !voice.busy &&
+      !editingId &&
+      !documentTarget &&
+      chatQueue.messages.length === 0,
+  );
   const voiceEligible = Boolean(
-    !editingId &&
+    !held &&
+      !editingId &&
       !imageOptions &&
       !searchRequested &&
       !openuiRequested &&
@@ -507,6 +665,16 @@ function ChatSurface({
     clear: clearAttachments,
     dismissError: dismissUploadError,
   } = useAttachments();
+
+  // A new chat opened by sharing from another app starts with what was
+  // shared: the files upload as picked ones do, the text waits in the box.
+  const [sharedText] = useState(() =>
+    isNew ? heldSharedContent(chatId)?.text : undefined,
+  );
+  useEffect(() => {
+    const shared = releaseSharedContent(chatId);
+    if (shared?.files.length) void addFiles(shared.files);
+  }, [chatId, addFiles]);
 
   const onNewChat = useCallback(() => {
     startNewChat();
@@ -603,11 +771,7 @@ function ChatSurface({
                       { backgroundColor: pressed ? colors.muted : "transparent" },
                     ]}
                   >
-                    <Ionicons
-                      name="folder-outline"
-                      size={15}
-                      color={colors.mutedForeground}
-                    />
+                    <ProjectIcon project={project} size="xs" />
                     <Text
                       numberOfLines={1}
                       style={[
@@ -722,7 +886,14 @@ function ChatSurface({
       codeExecutionSupported: true,
       gmailComposeSupported: true,
       scheduledTasksSupported: true,
+      // Sent once the user has chosen for this chat, which then keeps it.
+      ...(mcpChoice ? { mcpServerIds: mcpChoice } : {}),
       ...(imageAvailable && imageRequest ? { imageGeneration: imageRequest } : {}),
+      // Sent once a model was picked for this chat, whether or not this
+      // message asks for an image: the model may still create or edit one.
+      ...(imageAvailable && pickedImageModelId
+        ? { imageModelId: pickedImageModelId }
+        : {}),
       // Older self-hosted servers only understand the persisted-toggle name.
       // New servers give `forceSearch` precedence and discard this alias.
       searchEnabled: requested,
@@ -759,6 +930,7 @@ function ChatSurface({
   }
 
   function handleSubmit(text: string, files: FileUIPart[], openuiAction?: OpenUIAction) {
+    if (held) return false;
     if (voice.busy) return files.length ? false : voice.sendMessage(text);
     Keyboard.dismiss();
     if (!openuiAction && text.trim().toLowerCase() === "/compact" && files.length === 0) {
@@ -809,7 +981,7 @@ function ChatSurface({
   }
 
   function handleContinue(messageId: string) {
-    if (voice.busy || streaming || !configured || messages.at(-1)?.id !== messageId) return;
+    if (held || voice.busy || streaming || !configured || messages.at(-1)?.id !== messageId) return;
     setContextStatus(null);
     setLocalAnchorRequestKey((key) => key + 1);
     void sendMessage(undefined, {
@@ -818,7 +990,7 @@ function ChatSurface({
   }
 
   function handleRegenerate(messageId: string) {
-    if (voice.busy || streaming || !configured) return;
+    if (held || voice.busy || streaming || !configured) return;
     setLocalAnchorRequestKey((key) => key + 1);
     regenerate({
       messageId,
@@ -836,7 +1008,7 @@ function ChatSurface({
   }
 
   function handleFork(messageId: string) {
-    if (voice.busy || streaming || !chatPersisted || forkChat.isPending) return;
+    if (held || voice.busy || streaming || !chatPersisted || forkChat.isPending) return;
     forkChat.mutate(
       { id: chatId, messageId },
       {
@@ -847,13 +1019,105 @@ function ChatSurface({
     );
   }
 
+  // Handing off needs an agent to hand to. The drawer refreshes this list
+  // while it is open; here it is read once, without polling.
+  const { data: hasAgentSetups = false } = useQuery({
+    queryKey: queryKeys.agentConnections(baseURL),
+    queryFn: fetchAgentConnections,
+    enabled: isAdmin,
+    staleTime: Infinity,
+    retry: false,
+    select: (connections) =>
+      connections.some((connection) => connection.workspaces.length > 0),
+  });
+
+  function handleHandOff(messageId: string) {
+    if (held || voice.busy || streaming || !chatPersisted || handingOff.current) return;
+    handingOff.current = true;
+    void startHandOff(messageId)
+      .catch(() =>
+        toastError(
+          t("chat.messages.handOffFailed"),
+          t("chat.errors.tryAgain"),
+        ),
+      )
+      .finally(() => {
+        handingOff.current = false;
+      });
+  }
+
+  async function startHandOff(messageId: string) {
+    let connections: Awaited<ReturnType<typeof fetchAgentConnections>>;
+    try {
+      connections = await qc.fetchQuery({
+        queryKey: queryKeys.agentConnections(baseURL),
+        queryFn: fetchAgentConnections,
+      });
+    } catch {
+      toastError(
+        t("chat.messages.handOffFailed"),
+        t("chat.errors.tryAgain"),
+      );
+      return;
+    }
+    const setups = recentAgentSetups(connections, t);
+    const target = setups[0];
+    if (!target) {
+      toastError(
+        t("chat.messages.handOffNoAgents"),
+        t("chat.messages.handOffNoAgentsHint"),
+      );
+      return;
+    }
+    const context = buildChatHandoffContext(
+      messages,
+      messageId,
+      chatItem.title ?? undefined,
+    );
+    if (!context.ok) {
+      toastError(
+        t("chat.messages.handOffFailed"),
+        t("chat.messages.handOffMessageMissing"),
+      );
+      return;
+    }
+    const draftId = Crypto.randomUUID();
+    const stored = writeAgentDraft(`fork:${draftId}`, session.data?.user.id, {
+      message: "",
+      images: [],
+      forkContext: {
+        text: context.text,
+        launchConfig: {},
+        ...(context.title ? { title: context.title } : {}),
+      },
+    });
+    if (!stored) {
+      toastError(
+        t("chat.messages.handOffFailed"),
+        t("chat.errors.tryAgain"),
+      );
+      return;
+    }
+    router.navigate({
+      pathname: "/agents",
+      params: {
+        workspace: target.workspaceId,
+        provider: target.provider,
+        fork: draftId,
+        // The most recent folder is only a guess; offer the others, if any.
+        chooseWorkspace: hasSeveralAgentFolders(setups) ? "1" : "0",
+        handoff: "1",
+      },
+    });
+  }
+
   function handleSaveEdit(
     messageId: string,
     text: string,
     files: FileUIPart[],
   ) {
     setEditingId(null);
-    if (voice.busy || streaming || !configured) return;
+    if (held || voice.busy || streaming || !configured) return;
     const trimmed = text.trim();
     if (!trimmed && files.length === 0) return;
     Keyboard.dismiss();
@@ -892,13 +1156,14 @@ function ChatSurface({
   );
   const refreshNow = useStableEvent(onRefreshMessages);
   const startEdit = useStableEvent((id: string) => {
-    if (!voice.busy && !streaming) setEditingId(id);
+    if (!held && !voice.busy && !streaming) setEditingId(id);
   });
   const cancelEdit = useStableEvent(() => setEditingId(null));
   const saveEdit = useStableEvent(handleSaveEdit);
   const regenerateMessage = useStableEvent(handleRegenerate);
   const continueMessage = useStableEvent(handleContinue);
   const forkMessage = useStableEvent(handleFork);
+  const handOffMessage = useStableEvent(handleHandOff);
   const submitOpenUIAction = useStableEvent((action: OpenUIAction) =>
     handleSubmit(action.message, [], action),
   );
@@ -913,6 +1178,7 @@ function ChatSurface({
         setSearchRequested(false);
         setImageOptions(undefined);
         setSelectedId(modelId);
+        setPicked((current) => ({ ...current, model: true }));
       });
       return;
     }
@@ -920,6 +1186,7 @@ function ChatSurface({
     setOpenuiRequested(false);
     setImageOptions(undefined);
     setSelectedId(modelId);
+    setPicked((current) => ({ ...current, model: true }));
   });
   const selectReasoningLevel = useStableEvent((level: Parameters<typeof setReasoningLevel>[1]) => {
     if (!selectedId) return;
@@ -938,6 +1205,7 @@ function ChatSurface({
   });
   const startVoice = useStableEvent(() => {
     if (
+      held ||
       !selectedId ||
       streaming ||
       voice.busy ||
@@ -956,6 +1224,7 @@ function ChatSurface({
       webSearchEnabled: searchAvailable,
       reasoningLevel,
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      imageModelId: imageAvailable ? pickedImageModelId : undefined,
     });
   });
 
@@ -1030,15 +1299,18 @@ function ChatSurface({
           onCancelEdit={cancelEdit}
           onSaveEdit={saveEdit}
           onOpenUIAction={
-            !voice.busy && !streaming && configured && chatQueue.messages.length === 0
+            !held && !voice.busy && !streaming && configured && chatQueue.messages.length === 0
               ? submitOpenUIAction
               : undefined
           }
           onRegenerate={regenerateMessage}
           onContinue={continueMessage}
           onFork={forkingSupported ? forkMessage : undefined}
+          onHandOff={
+            hasAgentSetups && chatPersisted ? handOffMessage : undefined
+          }
           onImageReference={
-            !voice.busy && imageAvailable && imageCapability?.supportsEditing !== false
+            !voice.busy && imageAvailable && imageModels.some((model) => model.supportsEditing)
               ? referenceImage
               : undefined
           }
@@ -1052,6 +1324,15 @@ function ChatSurface({
           { paddingBottom: keyboardVisible ? 8 : 12 + insets.bottom },
         ]}
       >
+          {refreshError && (
+            <ErrorNotice
+              message={t("chat.mobile.loadChatFailed")}
+              action={{
+                label: t("common.actions.tryAgain"),
+                onPress: onRetryRefresh,
+              }}
+            />
+          )}
           {!voice.busy && voice.error && (
             <ErrorNotice
               message={voice.error}
@@ -1071,12 +1352,14 @@ function ChatSurface({
             />
           )}
           <Composer
+            initialText={sharedText}
             voiceInstalled={voiceInstalled}
             voiceEligible={voiceEligible}
             voiceAvailable={voiceAvailable}
             voiceActive={voice.busy}
             voiceUnavailableReason={voiceUnavailableReason}
             textInputDisabled={voice.status === "ending"}
+            sendDisabled={held}
             endVoiceDisabled={voice.cleanupPending}
             onStartVoice={startVoice}
             onEndVoice={endVoice}
@@ -1085,9 +1368,9 @@ function ChatSurface({
             modelLoading={modelLoading}
             streaming={streaming}
             imageOptions={imageAvailable ? imageOptions : undefined}
-            imageModel={imageCapability?.model}
-            imageSupportsQuality={imageCapability?.supportsQuality}
-            imageConfiguredSize={imageCapability?.configuredSize}
+            imageModels={imageModels}
+            imageModel={imageModel}
+            onImageModel={(modelId) => setChatImageModelPick(chatId, modelId)}
             onImageOptions={setImageOptions}
             searchAvailable={searchAvailable && !voice.busy}
             searchRequested={searchAvailable && !voice.busy && searchRequested}
@@ -1111,6 +1394,46 @@ function ChatSurface({
             onOpenAddSheet={() => {
               Keyboard.dismiss();
               addSheetRef.current?.present();
+            }}
+            commandActions={{
+              searchUnavailableReason: searchAvailable
+                ? undefined
+                : searchUnavailableReason,
+              onToggleSearch: () => setSearchRequested((on) => !on),
+              openuiUnavailableReason: openuiAvailable
+                ? undefined
+                : openuiUnavailableReason,
+              onToggleOpenUI: () => setOpenuiRequested((on) => !on),
+              mcp:
+                mcpServers.length > 0
+                  ? {
+                      unavailableReason: openuiAvailable
+                        ? undefined
+                        : t("chat.composer.unavailable.mcpModel"),
+                      onOpen: () => {
+                        Keyboard.dismiss();
+                        mcpSheetRef.current?.present();
+                      },
+                    }
+                  : undefined,
+              compactUnavailableReason: held
+                ? refreshError
+                  ? t("chat.mobile.loadChatFailed")
+                  : t("chat.messages.loadingMore")
+                : streaming
+                ? t("chat.composer.unavailable.waitForResponse")
+                : messages.length === 0
+                  ? t("chat.composer.unavailable.startConversationFirst")
+                  : undefined,
+              onNewChat,
+              onSearchChats: () => {
+                Keyboard.dismiss();
+                router.push("/search");
+              },
+              onOpenSettings: () => {
+                Keyboard.dismiss();
+                router.push("/settings");
+              },
             }}
             onRemoveAttachment={removeAttachment}
             onDismissUploadError={dismissUploadError}
@@ -1159,6 +1482,28 @@ function ChatSurface({
         openuiRequested={openuiAvailable && !voice.busy && openuiRequested}
         onToggleOpenUIRequested={(next) => {
           if (!voice.busy) setOpenuiRequested(next);
+        }}
+        mcpServerCount={mcpServers.length}
+        mcpActiveCount={mcpServers.filter((server) => server.active).length}
+        mcpUnavailableReason={
+          voice.busy
+            ? t("chat.composer.unavailable.mcpVoice")
+            : openuiAvailable
+              ? undefined
+              : t("chat.composer.unavailable.mcpModel")
+        }
+        onOpenMcpServers={() => {
+          addSheetRef.current?.dismiss();
+          mcpSheetRef.current?.present();
+        }}
+      />
+
+      <McpServersSheet
+        ref={mcpSheetRef}
+        servers={mcpServers}
+        onToggle={(id) => {
+          setMcpChoice(toggleChatMcpServer(mcpServers, id));
+          setPicked((current) => ({ ...current, mcp: true }));
         }}
       />
 
@@ -1225,6 +1570,7 @@ const styles = StyleSheet.create({
   emptyTitle: { fontSize: 24, textAlign: "center" },
   emptySub: { fontSize: 14, textAlign: "center" },
   composerWrap: {
+    ...composerColumn,
     paddingHorizontal: 12,
     paddingTop: 8,
     gap: 8,

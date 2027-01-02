@@ -163,6 +163,10 @@ export function parseOmpStats(value: unknown): AgentSessionStats {
 
 export function mapOmpUiRequest(record: Record<string, unknown>): Record<string, unknown> {
   if (record.type !== "extension_ui_request") return record;
+  // Oh My Pi settled the request itself: the turn was stopped or the question timed out.
+  if (record.method === "cancel" && typeof record.targetId === "string") {
+    return { type: "interaction_resolved", id: record.targetId };
+  }
   const options = record.options;
   const title = typeof record.title === "string" ? record.title : "";
   const firstBreak = title.search(/\r?\n/u);

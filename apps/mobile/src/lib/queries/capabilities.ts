@@ -14,6 +14,8 @@ export function useCapabilities() {
         chatPinning?: boolean;
         /** Absent on a server from before chats could fork. */
         chatForking?: boolean;
+        /** Absent on a server from before a chat could choose its MCP servers. */
+        chatMcpServers?: boolean;
         scheduledTasks?: boolean;
       };
     }> => {

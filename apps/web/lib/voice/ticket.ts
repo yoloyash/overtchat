@@ -19,6 +19,8 @@ export interface VoiceTicketPayload {
   modelConfigId: string;
   webSearchEnabled: boolean;
   timeZone: string;
+  /** The image model picked for the chat, when one was. */
+  imageModelId?: string;
 }
 
 function secret(): string {
@@ -86,7 +88,9 @@ export function verifyVoiceTicket(
     typeof payload.modelConfigId !== "string" ||
     !payload.modelConfigId ||
     typeof payload.webSearchEnabled !== "boolean" ||
-    typeof payload.timeZone !== "string"
+    typeof payload.timeZone !== "string" ||
+    (payload.imageModelId !== undefined &&
+      typeof payload.imageModelId !== "string")
   ) {
     return null;
   }

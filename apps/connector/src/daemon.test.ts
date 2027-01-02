@@ -38,14 +38,13 @@ const mocks = vi.hoisted(() => ({
   listWorkspaceDirectory: vi.fn(),
   readWorkspaceFile: vi.fn(),
   readWorkspaceFileDiff: vi.fn(),
+  listWorkspaceChanges: vi.fn(),
   switchGitBranch: vi.fn(),
   createGitWorktree: vi.fn(),
   removeGitWorktree: vi.fn(),
-  createTurnChangeTracker: vi.fn(),
   deleteTurnSnapshots: vi.fn(),
   runSelfUpdate: vi.fn(),
   registryOptions: null as {
-    trackTurnChanges?: (descriptor: Record<string, unknown>) => unknown;
     runtimeExited?: (sessionId: string, runtime: unknown) => void | Promise<void>;
     sessionMoved?: (sessionId: string, runtime: unknown) => void | Promise<void>;
     saveQueuedMessages?: (
@@ -65,12 +64,12 @@ vi.mock("@overtchat/agent-runtime", async (importOriginal) => {
     switchAgentWorkspaceGitBranch: mocks.switchGitBranch,
     createAgentWorkspaceGitWorktree: mocks.createGitWorktree,
     removeAgentWorkspaceGitWorktree: mocks.removeGitWorktree,
-    createAgentTurnChangeTracker: mocks.createTurnChangeTracker,
     deleteAgentTurnSnapshots: mocks.deleteTurnSnapshots,
     workspaceFilesService: {
       listDirectory: mocks.listWorkspaceDirectory,
       readFile: mocks.readWorkspaceFile,
       readFileDiff: mocks.readWorkspaceFileDiff,
+      listChanges: mocks.listWorkspaceChanges,
     },
     AgentRuntimeRegistry: class {
       constructor(options: NonNullable<typeof mocks.registryOptions>) {
@@ -519,10 +518,50 @@ describe("connector daemon command identity", () => {
       "src/new.ts",
       "src/old.ts",
     );
+
     expect(events).toEqual(
       ["list-files", "read-file", "read-image", "read-diff"].map((requestId) =>
         expect.objectContaining({ type: "response", requestId, success: true }),
       ),
+    );
+
+    // A comparison other than the default reaches the host; the default
+    // keeps the call an older host script understands.
+    mocks.listWorkspaceChanges.mockResolvedValue({
+      compare: "all", base: null, files: [],
+      total: { files: 0, additions: 0, deletions: 0 }, truncated: false,
+    });
+    for (const [requestId, compare] of [["diff-all", "all"], ["diff-plain", "uncommitted"]]) {
+      await daemon.handle({
+        type: "request",
+        requestId,
+        request: {
+          type: "read_workspace_file_diff",
+          target: { transport: "local" },
+          root: "/srv/project",
+          path: "src/new.ts",
+          compare: compare as "all" | "uncommitted",
+        },
+      });
+    }
+    await daemon.handle({
+      type: "request",
+      requestId: "list-changes",
+      request: {
+        type: "list_workspace_changes",
+        target: { transport: "local" },
+        root: "/srv/project",
+        compare: "all",
+      },
+    });
+    expect(mocks.readWorkspaceFileDiff.mock.calls.slice(1)).toEqual([
+      [{ transport: "local" }, "/srv/project", "src/new.ts", undefined, "all"],
+      [{ transport: "local" }, "/srv/project", "src/new.ts", undefined],
+    ]);
+    expect(mocks.listWorkspaceChanges).toHaveBeenCalledWith(
+      { transport: "local" },
+      "/srv/project",
+      "all",
     );
     await daemon.stop();
     await timelines.close();
@@ -1610,6 +1649,80 @@ describe("connector daemon command identity", () => {
     await journal.close();
   });
 
+  it("sends a state change as an event to a subscriber that asked for them and as a snapshot otherwise", async () => {
+    const { journal, timelines } = await openJournal();
+    let observer: ((event: AgentRuntimeEnvelope) => void) | undefined;
+    mocks.observe.mockImplementation((value) => {
+      observer = value;
+      return () => {};
+    });
+    mocks.acquireLease.mockReturnValue(vi.fn());
+    const events: HostConnectorEventPayload[] = [];
+    const daemon = new ConnectorDaemon((event) => events.push(event), async () => [], journal, timelines);
+    await daemon.handle({
+      type: "sync",
+      connectionEpoch: "connection-1",
+      activeSessionIds: ["session"],
+      serverInfo: {
+        protocolVersion: HOST_CONNECTOR_PROTOCOL_VERSION,
+        capabilities: ["session-sync-v1"],
+      },
+    });
+    await daemon.handle({
+      type: "request",
+      requestId: "current",
+      request: { type: "subscribe_session", subscriptionId: "current", session, stateEvents: true },
+    });
+    await daemon.handle({
+      type: "request",
+      requestId: "older",
+      request: { type: "subscribe_session", subscriptionId: "older", session },
+    });
+    const settled = {
+      ...mocks.snapshot(),
+      status: "idle",
+      activeTurn: null,
+      state: { isStreaming: false },
+    };
+
+    observer?.({
+      epoch: "runtime-ephemeral",
+      sequence: 1,
+      type: "snapshot",
+      data: settled,
+      rows: "unchanged",
+    });
+
+    const delivered = (subscriptionId: string) =>
+      events.flatMap((event) =>
+        event.type === "session_event" && event.subscriptionId === subscriptionId
+          ? [event.envelope]
+          : [],
+      );
+    await vi.waitFor(() => expect(delivered("older")).toHaveLength(1));
+    expect(delivered("current")).toEqual([
+      expect.objectContaining({
+        sequence: 1,
+        type: "runtime_event",
+        data: {
+          type: "overtchat_session_state",
+          session: {
+            status: "idle",
+            activeTurn: null,
+            queuedMessages: settled.queuedMessages,
+          },
+          state: { isStreaming: false },
+        },
+      }),
+    ]);
+    expect(delivered("older")).toEqual([
+      expect.objectContaining({ sequence: 1, type: "snapshot", data: settled }),
+    ]);
+    await daemon.stop();
+    await timelines.close();
+    await journal.close();
+  });
+
   it("does not retain a replaced subscription when resubscribe fails", async () => {
     const { journal, timelines } = await openJournal();
     const releaseRuntime = vi.fn();
@@ -1634,6 +1747,125 @@ describe("connector daemon command identity", () => {
     });
 
     expect(releaseRuntime).toHaveBeenCalledOnce();
+    await daemon.stop();
+    await timelines.close();
+    await journal.close();
+  });
+
+  it("answers an open from the saved timeline without starting the provider", async () => {
+    const { journal, timelines } = await openJournal();
+    const events: HostConnectorEventPayload[] = [];
+    const daemon = new ConnectorDaemon((event) => events.push(event), async () => [], journal, timelines);
+    const open = (requestId: string, after?: { epoch: string; sequence: number }) =>
+      daemon.handle({
+        type: "request",
+        requestId,
+        request: { type: "open_session", session, ...(after ? { after } : {}) },
+      });
+    const response = (requestId: string) =>
+      events.find(
+        (event): event is Extract<HostConnectorEventPayload, { type: "response" }> =>
+          event.type === "response" && event.requestId === requestId,
+      );
+    const states = () => Reflect.get(timelines, "states") as Map<string, unknown>;
+
+    // Nothing is saved yet, so the first open has to start the provider.
+    await open("first");
+    expect(mocks.getOrStart).toHaveBeenCalledOnce();
+    const started = await mocks.getOrStart.mock.results[0]!.value;
+    await mocks.registryOptions?.runtimeExited?.("session", started);
+    await vi.waitFor(() => expect(states().has("session")).toBe(false));
+
+    await open("stored");
+    expect(mocks.getOrStart).toHaveBeenCalledOnce();
+    // The process that wrote the snapshot was mid-turn; none is running now.
+    const stored = response("stored");
+    expect(stored).toMatchObject({
+      success: true,
+      data: {
+        sync: {
+          reset: true,
+          snapshot: { sessionId: "session", status: "idle", activeTurn: null },
+        },
+      },
+    });
+    expect(states().has("session")).toBe(false);
+
+    // A session moved to another provider session has no saved timeline here.
+    await daemon.handle({
+      type: "request",
+      requestId: "other",
+      request: {
+        type: "open_session",
+        session: { ...session, providerSessionId: "other-provider-session" },
+      },
+    });
+    expect(mocks.getOrStart).toHaveBeenCalledTimes(2);
+
+    // While a provider holds the session, the open reports its live state.
+    mocks.get.mockReturnValue(await mocks.getOrStart.mock.results[1]!.value);
+    await open("live");
+    expect(mocks.getOrStart).toHaveBeenCalledTimes(3);
+    expect(response("live")).toMatchObject({ success: true });
+    await daemon.stop();
+    await timelines.close();
+    await journal.close();
+  });
+
+  it("opens the provider again after a failed start, so the failure is reported", async () => {
+    const { journal, timelines } = await openJournal();
+    const events: HostConnectorEventPayload[] = [];
+    const daemon = new ConnectorDaemon((event) => events.push(event), async () => [], journal, timelines);
+    const open = (requestId: string) =>
+      daemon.handle({
+        type: "request",
+        requestId,
+        request: { type: "open_session", session },
+      });
+    const response = (requestId: string) =>
+      events.find(
+        (event) => event.type === "response" && event.requestId === requestId,
+      );
+    await open("first");
+    const started = await mocks.getOrStart.mock.results[0]!.value;
+    await mocks.registryOptions?.runtimeExited?.("session", started);
+    await vi.waitFor(() => {
+      const captures = Reflect.get(daemon, "captures") as Map<string, unknown>;
+      expect(captures.has("session")).toBe(false);
+    });
+
+    // The transcript opens, then the stream that follows cannot start the provider.
+    await open("stored");
+    expect(response("stored")).toMatchObject({ success: true });
+    mocks.getOrStart.mockRejectedValue(new Error("The host is unreachable."));
+    await daemon.handle({
+      type: "request",
+      requestId: "subscribe",
+      request: { type: "subscribe_session", subscriptionId: "subscription", session },
+    });
+    expect(response("subscribe")).toMatchObject({ success: false });
+
+    // The next open tries the provider itself instead of answering from disk.
+    await open("failing");
+    expect(response("failing")).toMatchObject({
+      success: false,
+      error: "The host is unreachable.",
+    });
+    expect(mocks.getOrStart).toHaveBeenCalledTimes(3);
+
+    mocks.getOrStart.mockResolvedValue(runtime());
+    await open("recovered");
+    expect(response("recovered")).toMatchObject({ success: true });
+    expect(mocks.getOrStart).toHaveBeenCalledTimes(4);
+    const recovered = await mocks.getOrStart.mock.results[3]!.value;
+    await mocks.registryOptions?.runtimeExited?.("session", recovered);
+    await vi.waitFor(() => {
+      const captures = Reflect.get(daemon, "captures") as Map<string, unknown>;
+      expect(captures.has("session")).toBe(false);
+    });
+    await open("stored-again");
+    expect(response("stored-again")).toMatchObject({ success: true });
+    expect(mocks.getOrStart).toHaveBeenCalledTimes(4);
     await daemon.stop();
     await timelines.close();
     await journal.close();
@@ -1674,7 +1906,7 @@ describe("connector daemon command identity", () => {
     await journal.close();
   });
 
-  it("tracks each session's turn changes in its own workspace, and removes a deleted workspace's snapshots", async () => {
+  it("takes no turn snapshots, and removes the ones a deleted workspace's sessions left", async () => {
     const { journal, timelines } = await openJournal();
     await journal.recordSession(session);
     await journal.recordSession({
@@ -1700,20 +1932,7 @@ describe("connector daemon command identity", () => {
       timelines,
     );
 
-    const tracker = { warm: vi.fn(), prepare: vi.fn(), finish: vi.fn() };
-    mocks.createTurnChangeTracker.mockReturnValue(tracker);
-    expect(
-      mocks.registryOptions?.trackTurnChanges?.({
-        target: { transport: "local" },
-        cwd: "/workspace",
-        sessionId: "session",
-      }),
-    ).toBe(tracker);
-    expect(mocks.createTurnChangeTracker).toHaveBeenCalledWith(
-      { transport: "local" },
-      "/workspace",
-      "session",
-    );
+    expect(mocks.registryOptions).not.toHaveProperty("trackTurnChanges");
 
     await daemon.handle({
       type: "request",

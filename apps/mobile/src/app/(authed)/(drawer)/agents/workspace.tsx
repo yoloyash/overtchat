@@ -160,7 +160,7 @@ export default function AgentWorkspaceScreen() {
                     })}
               </AgentText>
             </View>
-          ) : null
+          ) : undefined
         }
         ListEmptyComponent={
           group ? (
@@ -176,7 +176,7 @@ export default function AgentWorkspaceScreen() {
                   : t("agents.mobile.workspace.startFirstSessionHint")}
               </AgentText>
             </View>
-          ) : null
+          ) : undefined
         }
         renderItem={({ item: entry }) => (
           <AgentSessionRow

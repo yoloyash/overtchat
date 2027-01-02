@@ -21,6 +21,7 @@ export const anthropicAdapter: ProviderAdapter = {
       transformProviderOptions: (options) =>
         applyAnthropicReasoningLevel(options, config.reasoningLevel),
       promptCacheKind: "anthropic",
+      requiresOutputLimit: true,
     };
   },
   listModels(connection) {

@@ -52,10 +52,14 @@ export function useAvailableMcpServers() {
   return useQuery(availableMcpServersQuery);
 }
 
-export function useMcpServerHealth(id: string) {
+/**
+ * Connects to a server and lists its tools. The badge asks on a click; a
+ * screen that shows the tools asks as it opens.
+ */
+export function useMcpServerHealth(id: string, { enabled = false } = {}) {
   return useQuery({
     queryKey: mcpServerKeys.health(id),
-    enabled: false,
+    enabled,
     staleTime: 5 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
     retry: false,
@@ -70,7 +74,9 @@ export function useMcpServerHealth(id: string) {
           elapsedMs: 0,
         };
       }
-      return (await response.json()) as McpServerHealth;
+      const health = (await response.json()) as McpServerHealth;
+      // A server from before tools were listed reports only their number.
+      return health.ok ? { ...health, tools: health.tools ?? [] } : health;
     },
   });
 }

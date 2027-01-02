@@ -1,0 +1,5 @@
+• Pick the image model for each chat when more than one is enabled, set a default in Settings, and pair a chat model with an image model.
+• Chats, projects, and agent sessions open right away from a local copy on your device while refreshing from the server, and clear on sign-out.
+• Faster app startup.
+• Removed the per-turn changed-files card under agent replies.
+• Stopped the system HTTP client from caching server responses on disk.

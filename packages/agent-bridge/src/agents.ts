@@ -222,6 +222,27 @@ export type AgentWorkspaceGitStatus = {
   lineStatsComplete: boolean;
   /** Present when the connector supports workspace-files-v1. */
   files?: AgentWorkspaceGitFile[];
+  /**
+   * Present when the connector supports workspace-changes-v1. Null when there
+   * is nothing to compare against: no commit yet, or no base branch.
+   */
+  base?: AgentWorkspaceGitBase | null;
+};
+
+/**
+ * The branch a workspace's work is compared against, and how much the
+ * workspace holds that the branch does not: its commits since they parted
+ * plus its uncommitted work.
+ */
+export type AgentWorkspaceGitBase = {
+  /** The exact ref, such as `refs/remotes/origin/main`. */
+  ref: string;
+  /** The name to show, such as `main`. */
+  name: string;
+  changedFiles: number;
+  additions: number;
+  deletions: number;
+  lineStatsComplete: boolean;
 };
 
 export type AgentWorkspaceGitFile = {
@@ -371,7 +392,53 @@ export type AgentWorkspaceFilePreview =
 /** Largest patch a workspace file diff returns before it is cut short. */
 export const AGENT_WORKSPACE_FILE_DIFF_MAX_BYTES = 512 * 1024;
 
-/** One file's uncommitted changes against the last commit (`workspace-files-v2`). */
+/**
+ * What a list of workspace changes, or one file's diff, is compared between:
+ * - `all`: the working tree against where the branch left its base;
+ * - `uncommitted`: the working tree against the last commit;
+ * - `committed`: the last commit against where the branch left its base.
+ */
+export const AGENT_WORKSPACE_CHANGES_COMPARES = [
+  "all",
+  "uncommitted",
+  "committed",
+] as const;
+export type AgentWorkspaceChangesCompare =
+  (typeof AGENT_WORKSPACE_CHANGES_COMPARES)[number];
+
+/** The most files one list of workspace changes names; `total` counts them all. */
+export const AGENT_WORKSPACE_CHANGES_MAX_FILES = 2000;
+
+export type AgentWorkspaceChangedFile = {
+  /** Relative to the workspace. */
+  path: string;
+  /** The path a renamed file had before. */
+  originalPath: string | null;
+  change: "added" | "modified" | "deleted" | "renamed";
+  /** Binary files count no lines. */
+  additions: number;
+  deletions: number;
+  binary: boolean;
+};
+
+/** The files a workspace changed under one comparison (`workspace-changes-v1`). */
+export type AgentWorkspaceChanges = {
+  compare: AgentWorkspaceChangesCompare;
+  /**
+   * The base branch, when the repository has one. `all` and `committed` list
+   * nothing without it.
+   */
+  base: { ref: string; name: string } | null;
+  files: AgentWorkspaceChangedFile[];
+  total: { files: number; additions: number; deletions: number };
+  /** True when `files` was cut at the limit. */
+  truncated: boolean;
+};
+
+/**
+ * One file's changes (`workspace-files-v2`): uncommitted ones against the last
+ * commit, or another comparison with `workspace-changes-v1`.
+ */
 export type AgentWorkspaceFileDiff = {
   path: string;
   /** Unified diff text; empty when nothing changed or the file is binary. */
@@ -978,6 +1045,13 @@ export type AgentRuntimeEnvelope =
       sequence: number;
       type: "snapshot";
       data: AgentRuntimeSnapshot;
+      /**
+       * Set by a runtime when its rows are the ones its earlier envelopes
+       * already produced, so only the session's state can differ. The
+       * connector timeline then records and delivers the changed state in
+       * place of the snapshot; the mark itself never reaches a client.
+       */
+      rows?: "unchanged";
     }
   | {
       epoch: string;

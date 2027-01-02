@@ -53,14 +53,29 @@ export interface UploadResponse {
   truncated: boolean;
 }
 
+/**
+ * Expo's FormData reads a part's filename and type from the value itself and
+ * ignores a filename argument unless the value is a real Blob. A file-system
+ * `File` is not one, so passing it directly uploads the file under the name of
+ * the picker's cache copy.
+ */
+function filePart(file: { uri: string; name: string; type: string }): Blob {
+  const source = new FsFile(file.uri);
+  const known = file.type && file.type !== "application/octet-stream";
+  return {
+    name: file.name,
+    type: known ? file.type : source.type || file.type,
+    bytes: () => source.bytes(),
+  } as unknown as Blob;
+}
+
 export async function uploadFile(file: {
   uri: string;
   name: string;
   type: string;
 }): Promise<UploadResponse> {
-  const fsFile = new FsFile(file.uri);
   const form = new FormData();
-  form.append("file", fsFile as unknown as Blob, file.name);
+  form.append("file", filePart(file));
 
   const res = await expoFetch(`${getApiBase()}/api/uploads`, {
     method: "POST",

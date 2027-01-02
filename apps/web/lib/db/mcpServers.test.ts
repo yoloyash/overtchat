@@ -31,6 +31,7 @@ raw.exec(`
     name TEXT NOT NULL,
     availability TEXT DEFAULT 'everyone' NOT NULL,
     config TEXT NOT NULL,
+    disabled_tools TEXT,
     created_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)),
     updated_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer))
   );
@@ -140,6 +141,48 @@ describe("MCP server connection invalidation", () => {
   });
 });
 
+describe("MCP server tools that are switched off", () => {
+  const config = {
+    transport: "http" as const,
+    url: "https://mcp.example.test",
+    headers: {},
+  };
+  const input = { name: "Reference", availability: "everyone" as const, config };
+  const stored = async () =>
+    repository.toMcpServer((await repository.getMcpServer("reference"))!)
+      .disabledTools;
+
+  it("starts with every tool on", async () => {
+    expect(await stored()).toEqual([]);
+    const created = await repository.createMcpServer({ ...input, name: "New" });
+    expect(repository.toMcpServer(created).disabledTools).toEqual([]);
+  });
+
+  it("saves the list without reconnecting, and keeps it when a request leaves it out", async () => {
+    await repository.updateMcpServer("reference", {
+      ...input,
+      disabledTools: ["create_issue", "create_issue", "delete_repo"],
+    });
+    expect(await stored()).toEqual(["create_issue", "delete_repo"]);
+    expect(mocks.invalidateMcpServer).toHaveBeenCalledWith("reference", {
+      disconnect: false,
+    });
+
+    // Changing who may use the server says nothing about its tools.
+    await repository.updateMcpServer("reference", {
+      ...input,
+      availability: "admins",
+    });
+    expect(await stored()).toEqual(["create_issue", "delete_repo"]);
+
+    await repository.updateMcpServer("reference", {
+      ...input,
+      disabledTools: [],
+    });
+    expect(await stored()).toEqual([]);
+  });
+});
+
 describe("MCP server visibility and preferences", () => {
   it("shows regular users only everyone servers", async () => {
     await expect(
@@ -172,12 +215,43 @@ describe("MCP server visibility and preferences", () => {
       { id: "reference", name: "Reference", enabled: false },
     ]);
     await expect(
-      repository.listEffectiveMcpServers("user", "user"),
+      repository.listChatMcpServers("user", "user", null),
     ).resolves.toEqual([]);
     expect(mocks.invalidateUserMcpServer).toHaveBeenCalledWith(
       "user",
       "reference",
     );
+  });
+
+  it("gives a chat the servers chosen for it, whatever the settings say", async () => {
+    await repository.setMcpServerPreference(
+      "admin",
+      "admin",
+      "reference",
+      false,
+    );
+    const ids = async (selection: string[] | null) =>
+      (await repository.listChatMcpServers("admin", "admin", selection)).map(
+        (server) => server.id,
+      );
+
+    // No choice: the ones on in settings.
+    await expect(ids(null)).resolves.toEqual(["admin-reference"]);
+    // A choice turns on a server that is off in settings, and leaves out one
+    // that is on.
+    await expect(ids(["reference"])).resolves.toEqual(["reference"]);
+    await expect(ids([])).resolves.toEqual([]);
+  });
+
+  it("never gives a chat a server its user may not use", async () => {
+    await expect(
+      repository.listChatMcpServers("user", "user", [
+        "reference",
+        "admin-reference",
+        "disabled-reference",
+        "deleted",
+      ]),
+    ).resolves.toMatchObject([{ id: "reference" }]);
   });
 
   it("does not let a user create a preference for an unauthorized server", async () => {

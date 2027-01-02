@@ -55,6 +55,10 @@ import {
   useAgentWorktreeInspection,
 } from "@/lib/queries/agentWorkspaces";
 import { cn } from "@/lib/utils";
+import {
+  agentWorkspaceChangeTotals,
+  formatAgentWorkspaceLineCount,
+} from "@/lib/agents/workspaceChangeTotals";
 import { NewAgentSessionDialog } from "@/components/agents/NewAgentSessionDialog";
 import { NewAgentWorktreeDialog } from "@/components/agents/NewAgentWorktreeDialog";
 import { AgentWorktreeRemovalDetails } from "@/components/agents/AgentWorktreeRemovalDetails";
@@ -531,6 +535,10 @@ function WorkspaceNode({
               <span className="min-w-0 flex-1 truncate leading-5">
                 {group.name}
               </span>
+              <WorkspaceChangeCount
+                status={gitStatus}
+                workspaceId={representativeWorkspace.id}
+              />
               {/* A closed workspace shows the most urgent state among its sessions. */}
               {!open && urgentState !== "idle" && (
                 <span
@@ -713,13 +721,17 @@ function WorkspaceGitMeta({
 }) {
   const { t } = useTranslation();
   if (!status?.isGit) return null;
+  // Against the base branch where the connector reports one, so the count
+  // survives a commit.
+  const totals = agentWorkspaceChangeTotals(status);
+  const changed = totals.changedFiles > 0;
   const detail = [
     status.branch ?? t("sidebar.agents.git.detachedHead"),
-    status.dirty
-      ? t("sidebar.agents.git.changedFiles", { count: status.changedFiles })
+    changed
+      ? t("sidebar.agents.git.changedFiles", { count: totals.changedFiles })
       : t("sidebar.agents.git.clean"),
-    status.lineStatsComplete && status.dirty
-      ? `+${status.additions} −${status.deletions}`
+    totals.lineStatsComplete && changed
+      ? `+${totals.additions} −${totals.deletions}`
       : null,
   ]
     .filter(Boolean)
@@ -730,19 +742,49 @@ function WorkspaceGitMeta({
       className="flex min-w-0 flex-1 items-center gap-1"
       title={detail}
     >
-      <span className="flex min-w-0 flex-1 items-center gap-1">
-        <GitBranch aria-hidden="true" className="size-3 shrink-0" />
-        <span className="truncate">{status.branch ?? t("sidebar.agents.git.detachedHead")}</span>
+      <GitBranch aria-hidden="true" className="size-3 shrink-0" />
+      <span className="truncate">{status.branch ?? t("sidebar.agents.git.detachedHead")}</span>
+    </span>
+  );
+}
+
+/**
+ * How much the workspace has changed, at the end of its name's line: its
+ * added and removed lines, or its count of files when some lines are unknown.
+ */
+function WorkspaceChangeCount({
+  status,
+  workspaceId,
+}: {
+  status: AgentWorkspaceGitStatus | undefined;
+  workspaceId: string;
+}) {
+  const { t, i18n } = useTranslation();
+  if (!status?.isGit) return null;
+  const totals = agentWorkspaceChangeTotals(status);
+  if (totals.changedFiles === 0) return null;
+  const label = t("sidebar.agents.git.changedFiles", { count: totals.changedFiles });
+  return totals.lineStatsComplete ? (
+    <span
+      data-testid={`sidebar-workspace-changes-${workspaceId}`}
+      className="flex shrink-0 items-center gap-1 text-xs tabular-nums"
+      aria-label={label}
+    >
+      <span className="text-emerald-700 dark:text-emerald-300">
+        +{formatAgentWorkspaceLineCount(totals.additions, i18n.language)}
       </span>
-      {status.dirty && (
-        <span
-          className="flex shrink-0 items-center gap-0.5 tabular-nums text-amber-500"
-          aria-label={t("sidebar.agents.git.changedFiles", { count: status.changedFiles })}
-        >
-          <FileDiff aria-hidden="true" className="size-3" />
-          {status.changedFiles}
-        </span>
-      )}
+      <span className="text-red-700 dark:text-red-300">
+        -{formatAgentWorkspaceLineCount(totals.deletions, i18n.language)}
+      </span>
+    </span>
+  ) : (
+    <span
+      data-testid={`sidebar-workspace-changes-${workspaceId}`}
+      className="flex shrink-0 items-center gap-0.5 text-xs tabular-nums text-amber-500"
+      aria-label={label}
+    >
+      <FileDiff aria-hidden="true" className="size-3" />
+      {totals.changedFiles}
     </span>
   );
 }

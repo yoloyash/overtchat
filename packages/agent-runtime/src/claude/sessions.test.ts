@@ -108,6 +108,59 @@ describe("Claude target session storage", () => {
     ).toContainEqual(expect.objectContaining({ name: "Repair session" }));
   });
 
+  it("replays a tool's images by type, without their bytes", async () => {
+    configureLocalTestProcessSpawner();
+    const root = await mkdtemp(join(tmpdir(), "overtchat-claude-"));
+    temporaryDirectories.push(root);
+    const sessionPath = join(root, "session.jsonl");
+    const bytes = "QUJD".repeat(4_096);
+    const image = (media_type: string) => ({
+      type: "image",
+      source: { type: "base64", media_type, data: bytes },
+    });
+    const entry = (uuid: string, role: string, content: unknown) =>
+      JSON.stringify({
+        type: role, uuid, timestamp: "2026-01-01T00:00:00.000Z",
+        message: { role, content },
+      });
+    await writeFile(
+      sessionPath,
+      [
+        entry("user-1", "user", "Look at both screens"),
+        entry("assistant-1", "assistant", [
+          { type: "tool_use", id: "tool-1", name: "Read", input: { file_path: "one.png" } },
+          { type: "tool_use", id: "tool-2", name: "Read", input: { file_path: "two.jpg" } },
+        ]),
+        entry("result-1", "user", [
+          { type: "tool_result", tool_use_id: "tool-1", content: [image("image/png")] },
+          {
+            type: "tool_result",
+            tool_use_id: "tool-2",
+            content: [{ type: "text", text: "Screen two" }, image("image/jpeg")],
+          },
+        ]),
+      ].join("\n") + "\n",
+    );
+
+    const messages = await readClaudeSessionMessages({ transport: "local" }, sessionPath);
+    expect(messages.slice(2)).toEqual([
+      expect.objectContaining({
+        role: "toolResult",
+        toolCallId: "tool-1",
+        content: [{ type: "image", mimeType: "image/png" }],
+      }),
+      expect.objectContaining({
+        role: "toolResult",
+        toolCallId: "tool-2",
+        content: [
+          { type: "text", text: "Screen two" },
+          { type: "image", mimeType: "image/jpeg" },
+        ],
+      }),
+    ]);
+    expect(JSON.stringify(messages)).not.toContain(bytes.slice(0, 64));
+  });
+
   it("replays compactions as dividers without Claude's bookkeeping turns", async () => {
     configureLocalTestProcessSpawner();
     const root = await mkdtemp(join(tmpdir(), "overtchat-claude-"));
@@ -159,6 +212,52 @@ describe("Claude target session storage", () => {
       expect.objectContaining({ role: "user", id: "user-3" }),
     ]);
   });
+
+  it("replays an API error that ended a turn as the turn's error", async () => {
+    configureLocalTestProcessSpawner();
+    const root = await mkdtemp(join(tmpdir(), "overtchat-claude-"));
+    temporaryDirectories.push(root);
+    const sessionPath = join(root, "session.jsonl");
+    const timestamp = "2026-01-01T00:00:00.000Z";
+    const entry = (type: string, uuid: string, content: unknown, extra: Record<string, unknown> = {}) =>
+      JSON.stringify({ type, uuid, timestamp, ...extra, message: { role: type, content } });
+    const overloaded = "API Error: 529 Overloaded. This is a server-side issue, usually temporary.";
+    // Entry order and fields as Claude Code 2.1.321 journals a failed request.
+    const apiError = (uuid: string) => [
+      JSON.stringify({ type: "system", subtype: "api_error", uuid: `${uuid}-system`, timestamp, content: { status: 529 } }),
+      entry("assistant", uuid, [{ type: "text", text: overloaded }], {
+        error: "server_error", isApiErrorMessage: true, apiErrorStatus: 529,
+      }),
+    ];
+    await writeFile(sessionPath, [
+      entry("user", "user-1", "Merge it"),
+      entry("assistant", "assistant-1", [{ type: "text", text: "Checking CI." }]),
+      ...apiError("error-1"),
+      JSON.stringify({ type: "queue-operation", operation: "enqueue", timestamp }),
+      entry("user", "user-2", "Try again"),
+      ...apiError("error-2"),
+      entry("assistant", "assistant-2", [{ type: "tool_use", id: "tool-1", name: "Bash", input: { command: "gh pr merge" } }]),
+      entry("user", "tool-result-1", [{ type: "tool_result", tool_use_id: "tool-1", content: "merged" }]),
+      ...apiError("error-3"),
+    ].join("\n") + "\n");
+
+    const failed = (id: string) => ({
+      role: "assistant", id, content: [], stopReason: "error", errorMessage: overloaded,
+      timestamp: Date.parse(timestamp),
+    });
+    expect(await readClaudeSessionMessages({ transport: "local" }, sessionPath)).toEqual([
+      expect.objectContaining({ role: "user", id: "user-1" }),
+      expect.objectContaining({ role: "assistant", id: "assistant-1" }),
+      failed("error-1"),
+      expect.objectContaining({ role: "user", id: "user-2" }),
+      // The turn went on after this one, so it stays the reply it was.
+      { role: "assistant", id: "error-2", content: [{ type: "text", text: overloaded }], timestamp: Date.parse(timestamp) },
+      expect.objectContaining({ role: "assistant", id: "assistant-2" }),
+      expect.objectContaining({ role: "toolResult", toolCallId: "tool-1" }),
+      failed("error-3"),
+    ]);
+  });
+
   it("replays Task launches as subagent parts fed by their child journals", async () => {
     configureLocalTestProcessSpawner();
     const root = await mkdtemp(join(tmpdir(), "overtchat-claude-"));

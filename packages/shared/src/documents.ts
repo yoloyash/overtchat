@@ -1,9 +1,11 @@
 import type { TFunction } from "i18next";
 import type { UIMessage } from "ai";
+import { stripCitationMarkers } from "./citations";
 import type { ToolState } from "./tools";
 
 export const CREATE_DOCUMENT_TOOL_NAME = "create_document" as const;
 export const UPDATE_DOCUMENT_TOOL_NAME = "update_document" as const;
+export const READ_DOCUMENT_TOOL_NAME = "read_document" as const;
 
 export const DOCUMENT_TYPES = [
   "markdown",
@@ -69,6 +71,36 @@ export type DocumentToolPart = {
   errorText?: string;
 };
 
+/**
+ * A read of one saved version. The text is not stored again in the message:
+ * replay takes the same character range from that version.
+ */
+export interface ReadDocumentOutput {
+  id: string;
+  title: string;
+  version: number;
+  offset: number;
+  end: number;
+  totalCharacters: number;
+  /** Present when more text follows `end`. */
+  nextOffset?: number;
+}
+
+export type ReadDocumentPart = {
+  type: "tool-read_document";
+  toolCallId: string;
+  state: ToolState;
+  input?: { id?: string; offset?: number };
+  output?: ReadDocumentOutput;
+  errorText?: string;
+};
+
+export function isReadDocumentPart(part: {
+  type: string;
+}): part is ReadDocumentPart {
+  return part.type === "tool-read_document";
+}
+
 export interface DocumentVersion extends DocumentOutput {
   messageId: string;
   toolCallId: string;
@@ -97,6 +129,15 @@ export function isDocumentOutput(value: unknown): value is DocumentOutput {
   );
 }
 
+/**
+ * A document's text as it is kept and shown. Web citation anchors only resolve
+ * beside the searches of the reply that wrote them, so a Markdown document
+ * never keeps them. Other types are left as written.
+ */
+export function documentText(type: DocumentType, content: string): string {
+  return type === "markdown" ? stripCitationMarkers(content) : content;
+}
+
 /** Saved versions of each document in conversation order, keyed by ID. */
 export function collectDocumentVersions(
   messages: readonly UIMessage[],
@@ -114,6 +155,8 @@ export function collectDocumentVersions(
       const versions = documents.get(part.output.id) ?? [];
       versions.push({
         ...part.output,
+        // Versions saved before anchors were removed on write still hold them.
+        content: documentText(part.output.type, part.output.content),
         messageId: message.id,
         toolCallId: part.toolCallId,
       });
@@ -198,7 +241,10 @@ export function documentView(
         title: input.title?.trim() || t("chat.documents.untitled"),
         type,
         ...(type === "code" && input.language ? { language: input.language } : {}),
-        content: typeof input.content === "string" ? input.content : "",
+        content:
+          typeof input.content === "string"
+            ? documentText(type, input.content)
+            : "",
       },
     };
   }

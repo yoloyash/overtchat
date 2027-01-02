@@ -22,6 +22,9 @@ a run, and the image holds no credentials.
   files, including in `/tmp` and `/dev/shm`. Run the container with an init
   process (Compose `init: true`) so detached processes are reaped. Output collection reads only
   regular files owned by the run's user and never follows links.
+- A run belongs to the request that started it. When the caller closes the
+  connection, as the app does when a person stops a reply, the server kills
+  the run and cleans up as it does after any other.
 - Never log code, file contents or program output.
 
 ## Layout seen by run code

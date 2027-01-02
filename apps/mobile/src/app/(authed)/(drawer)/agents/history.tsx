@@ -186,7 +186,7 @@ export default function AgentHistoryScreen() {
                   : t("agents.mobile.history.noSessionsDescription")}
               </AgentText>
             </View>
-          ) : null
+          ) : undefined
         }
         renderSectionHeader={({ section }) => (
           <Text

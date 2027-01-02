@@ -132,7 +132,7 @@ export const tools: Translation["tools"] = {
     available: {
       title: "Serveurs MCP",
       description:
-        "Choisissez les serveurs MCP disponibles qui peuvent fournir des outils dans vos chats.",
+        "Choisissez les serveurs MCP activés dans vos chats. Vous pouvez en changer un pour un seul chat depuis le menu + ou avec /mcp.",
       emptyDescription:
         "Demandez à un administrateur de connecter un serveur d’outils.",
       enableErrorTitle: "Impossible d’activer le serveur MCP",
@@ -149,6 +149,9 @@ export const tools: Translation["tools"] = {
       toolCount_one: "{{count}} outil",
       toolCount_many: "{{count}} outils",
       toolCount_other: "{{count}} outils",
+      toolsOn_one: "{{on}} sur {{count}} outil activé",
+      toolsOn_many: "{{on}} sur {{count}} outils activés",
+      toolsOn_other: "{{on}} sur {{count}} outils activés",
       workingTitle_one:
         "Opérationnel — {{count}} outil découvert en {{elapsedMs}} ms",
       workingTitle_many:
@@ -229,6 +232,14 @@ export const tools: Translation["tools"] = {
       updatedTitle: "Serveur MCP mis à jour",
       addedTitle: "Serveur MCP ajouté",
       saveErrorFallback: "Impossible d’enregistrer le serveur MCP",
+      toolsTitle: "Outils",
+      toolsDescription:
+        "Désactivez les outils que les modèles ne doivent pas avoir. Un outil désactivé est absent de tous les chats, pour tout le monde.",
+      toolsLoading: "Connexion au serveur pour lister ses outils…",
+      toolsLoadError: "Impossible de lister les outils de ce serveur : {{error}}",
+      toolsRetry: "Réessayer",
+      toolsEmpty: "Ce serveur n’a aucun outil.",
+      toolSwitchLabel: "Donner {{name}} aux modèles",
     },
     emptyTitle: "Aucun serveur MCP disponible",
     loadError: "Impossible de charger les serveurs MCP.",
@@ -243,7 +254,7 @@ export const tools: Translation["tools"] = {
       "À la demande charge les instructions OpenUI lorsqu’un message nécessite une interface, ou lorsque vous en demandez une depuis le menu +. Toujours disponible ajoute environ 6 800 tokens à chaque requête.",
     connectedToolsTitle: "Outils connectés",
     connectedToolsDescription:
-      "Vos choix s’appliquent à votre compte sur ce serveur.",
+      "Choisissez les serveurs MCP activés dans vos chats. Vous pouvez en changer un pour un seul chat depuis Ajouter au chat.",
     manageMcpDetail:
       "Ajoutez ou configurez des serveurs d’outils dans votre navigateur.",
     emptyTitle: "Aucun outil connecté",

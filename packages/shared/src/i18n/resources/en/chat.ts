@@ -31,6 +31,8 @@ export const chat = {
     alwaysSearchForMessage: "Always search for this message",
     interactiveUI: "Interactive UI",
     renderInteractiveOpenUI: "Render interactive OpenUI components",
+    mcpServers: "MCP servers",
+    mcpServersOn: "{{active}} of {{total}} on in this chat",
     removeWebSearch: "Remove Web search from this message",
     removeInteractiveUI: "Remove Interactive UI from this message",
     connectorOn: "{{connector}} is on for this chat",
@@ -62,6 +64,8 @@ export const chat = {
       openuiVoice: "End voice to request an interactive UI.",
       connectorReconnect: "Reconnect {{connector}} in Settings → Tools → Connectors",
       connectorModel: "{{connector}} is unavailable for this model",
+      mcpModel: "MCP servers are unavailable for this model",
+      mcpVoice: "End voice to switch MCP servers.",
       connectorAlwaysAvailable: "Always available",
       connectorOnForChat: "On for this chat",
       configureModelBeforeVoice: "Configure a model before starting voice",
@@ -82,6 +86,8 @@ export const chat = {
     selectModel: "Select model",
     commands: "Commands",
     noModelsMatch: "No models match this search.",
+    selectMcpServers: "MCP servers",
+    noMcpServersMatch: "No MCP servers match this search.",
     noCommandsMatchQuery: "No commands match “/{{query}}”.",
     noCommandsMatch: "No commands match your search.",
     groups: {
@@ -96,6 +102,10 @@ export const chat = {
       openui: {
         title: "Interactive UI",
         description: "Render an interactive OpenUI interface for this message",
+      },
+      mcp: {
+        title: "MCP servers",
+        description: "Turn MCP servers on or off for this chat",
       },
       attach: {
         title: "Add photos & files",
@@ -174,6 +184,13 @@ export const chat = {
     continueResponse: "Continue response",
     forkFromResponse: "Fork from this response",
     forkFailed: "Couldn't fork chat",
+    handOffToAgent: "Hand off to agent",
+    routedTo: "Answered by {{model}}",
+    handOffFailed: "Couldn't hand off to agent",
+    handOffMessageMissing: "That reply is no longer available. Try again.",
+    handOffNoAgents: "No agent workspaces available",
+    handOffNoAgentsHint:
+      "Set up an Agent Connection with a folder first, then try again.",
     editMessage: "Edit message",
     copyFailedTitle: "Failed to copy",
     copyFailedDescription: "Clipboard access was denied by the browser.",
@@ -182,12 +199,6 @@ export const chat = {
     removeNamedAttachment: "Remove {{filename}}",
     removeAttachment: "Remove attachment",
     sourcesCount: "{{count}} Sources",
-    contextStatus: {
-      compacting: "Auto compacting…",
-      manualCompacting: "Compacting…",
-      manualCompacted: "Compacted",
-      compacted: "Auto compacted",
-    },
   },
   inference: {
     processingPrompt: "Processing prompt",
@@ -211,6 +222,7 @@ export const chat = {
     outputTruncated: "Output (truncated)",
     errors: "Errors",
     errorsTruncated: "Errors (truncated)",
+    showAllCharacters: "Show all ({{formattedCount}} characters)",
     results_one: "{{count}} result",
     results_other: "{{count}} results",
     answer: "answer",
@@ -430,6 +442,7 @@ export const chat = {
   },
   image: {
     createTitleWithModel: "Create image · {{model}}",
+    modelAria: "Image model",
     sizeLabel: "Size",
     sizeConfigured: "Size: {{size}}",
     backendDefault: "Backend default",
@@ -788,6 +801,12 @@ export const chat = {
       preview: "Preview {{name}}",
       closePreview: "Close preview",
     },
+    incomingShare: {
+      nothingToAdd: "Nothing shared can be added to a chat",
+      refused_one: "{{count}} shared file can't be added to a chat",
+      refused_other: "{{count}} shared files can't be added to a chat",
+      readFailed: "Couldn't read what was shared",
+    },
     composer: {
       messagePlaceholder: "Message…",
       addToChatNoSearch: "Add to chat; web search unavailable for this model",
@@ -831,7 +850,6 @@ export const chat = {
       subtitleActiveNoModel: "Realtime voice",
     },
     activity: {
-      inputHeader: "INPUT",
       outputHeader: "OUTPUT",
       outputTruncatedHeader: "OUTPUT (TRUNCATED)",
       errorsHeader: "ERRORS",
@@ -857,6 +875,7 @@ export const chat = {
       saveFailed: "Could not save image",
       sizeOption: "Image size: {{size}}",
       qualityOption: "Image quality: {{quality}}",
+      modelOption: "Image model: {{model}}",
     },
     memory: {
       manageMemories: "Manage memories",

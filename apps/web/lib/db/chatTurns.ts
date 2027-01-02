@@ -129,6 +129,7 @@ export function commitChatTurn({
   userMessage,
   title,
   scheduledTaskName,
+  mcpServerIds,
 }: {
   chatId: string;
   modelConfigId?: string;
@@ -146,6 +147,8 @@ export function commitChatTurn({
   title?: string;
   /** The scheduled task whose run creates the chat. */
   scheduledTaskName?: string;
+  /** The MCP servers the user chose for the chat, when the request says. */
+  mcpServerIds?: string[];
 }): CommitChatTurnResult {
   return db.transaction((tx) => {
     const duplicate = tx
@@ -227,6 +230,7 @@ export function commitChatTurn({
           projectId,
           title: title ?? null,
           scheduledTaskName: scheduledTaskName ?? null,
+          mcpServerIds: mcpServerIds ?? null,
         })
         .run();
     }
@@ -287,7 +291,12 @@ export function commitChatTurn({
     }
 
     tx.update(chats)
-      .set({ activeStreamId: streamId, modelConfigId, updatedAt: new Date() })
+      .set({
+        activeStreamId: streamId,
+        modelConfigId,
+        ...(mcpServerIds ? { mcpServerIds } : {}),
+        updatedAt: new Date(),
+      })
       .where(eq(chats.id, chatId))
       .run();
     return "committed";
@@ -372,6 +381,8 @@ export function completeChatStream({
       .set({
         activeStreamId: null,
         ...(assistantMessage ? { updatedAt: new Date() } : {}),
+        // A reply the owner stopped by hand is one they were watching.
+        ...(status !== "aborted" ? { lastReplyAt: new Date() } : {}),
       })
       .where(and(eq(chats.id, chatId), eq(chats.activeStreamId, streamId)))
       .run();

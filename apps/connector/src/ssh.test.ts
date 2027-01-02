@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  buildLaunchScript,
   buildSshRemoteCommand,
   listSshHosts,
   parseSshExpansion,
@@ -58,6 +59,20 @@ describe("SSH process launching", () => {
     expect(command).toContain("3>&1 1>&2");
     expect(command).toContain("cd --");
     expect(command).toContain("\\''");
+  });
+
+  it("leaves the user's shell out of a launch on this machine", () => {
+    expect(
+      buildLaunchScript({
+        command: "omp",
+        args: ["--mode", "rpc"],
+        cwd: "/home/a b",
+        env: { OVERTCHAT_TEST: "it's safe" },
+        shellMode: "interactive",
+      }),
+    ).toBe(
+      "cd -- '/home/a b' && OVERTCHAT_TEST='it'\\''s safe' exec 'omp' '--mode' 'rpc'",
+    );
   });
 
   it("uses a non-interactive login shell after negotiation", () => {

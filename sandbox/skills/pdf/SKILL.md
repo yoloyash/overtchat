@@ -13,6 +13,7 @@ description: Extract text and tables from PDFs, merge, split or rotate pages, re
 
 ## Change
 - Merge, split, reorder or rotate with pypdf: `PdfReader`, `PdfWriter`, `writer.add_page(page)`, `page.rotate(90)`.
+- Stamp, scale or transform a page after adding it to the writer: `page = writer.add_page(reader.pages[0])`, then `page.merge_page(stamp)` or `page.scale_by(0.5)`. pypdf 7 refuses these on a page that still belongs to a `PdfReader`. `PdfWriter(clone_from=path)` starts from a copy of the whole file.
 - Keep the original: write a new file to `/mnt/data/outputs/`.
 
 ## Render

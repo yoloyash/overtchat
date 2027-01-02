@@ -59,6 +59,13 @@ const text = (content) => {
   return content.filter((part) => part && part.type === "text" && typeof part.text === "string")
     .map((part) => part.text).join("\n").trim();
 };
+// A tool's images are recorded by type; their bytes stay out of the transcript.
+const imageMarkers = (content) => Array.isArray(content)
+  ? content.filter((part) => part && part.type === "image").map((part) => {
+      const mimeType = part.source && part.source.media_type;
+      return typeof mimeType === "string" ? { type: "image", mimeType } : { type: "image" };
+    })
+  : [];
 
 async function files(directory) {
   let projects;
@@ -166,6 +173,13 @@ function normalized(entries, launches = new Map()) {
   const subagentParts = new Map();
   // Claude journals /compact as a command echo followed by its output.
   let compactCommandOutput = false;
+  // Mirrors the live client: the reply Claude Code writes for an API error
+  // reads as the turn's error, unless the turn went on after it.
+  let errorReply = null;
+  const keepErrorReply = () => {
+    if (errorReply) messages[errorReply.index] = errorReply.reply;
+    errorReply = null;
+  };
   for (const entry of entries) {
     if (entry.isSidechain) continue;
     const timestamp = Number.isFinite(Date.parse(entry.timestamp)) ? Date.parse(entry.timestamp) : Date.now();
@@ -184,6 +198,7 @@ function normalized(entries, launches = new Map()) {
     if (!entry.message || !["user", "assistant"].includes(entry.type)) continue;
     const message = entry.message;
     if (entry.type === "assistant") {
+      keepErrorReply();
       const content = Array.isArray(message.content) ? message.content.flatMap((part) => {
         if (part?.type === "text" && typeof part.text === "string") return [{ type: "text", text: clip(part.text) }];
         if (part?.type === "thinking" && typeof part.thinking === "string") return [{ type: "thinking", thinking: clip(part.thinking) }];
@@ -206,14 +221,23 @@ function normalized(entries, launches = new Map()) {
         if (part?.type === "tool_use" && typeof part.id === "string") return [{ type: "toolCall", id: part.id, name: String(part.name || "tool"), arguments: boundedInput(part.input) }];
         return [];
       }) : [];
-      if (content.length) messages.push({ role: "assistant", id: entry.uuid || message.id, content, timestamp });
+      const reply = { role: "assistant", id: entry.uuid || message.id, content, timestamp };
+      if (typeof entry.error === "string" && text(content)) {
+        errorReply = { index: messages.length, reply };
+        messages.push({ ...reply, content: [], stopReason: "error", errorMessage: text(content) });
+      } else if (content.length) messages.push(reply);
       continue;
     }
     const blocks = Array.isArray(message.content) ? message.content : null;
+    if (blocks?.some((part) => part?.type === "tool_result")) keepErrorReply();
+    else errorReply = null;
     if (blocks) {
       for (const part of blocks) {
         if (part?.type !== "tool_result" || typeof part.tool_use_id !== "string") continue;
-        const resultText = typeof part.content === "string" ? part.content : text(part.content) || JSON.stringify(part.content ?? "");
+        const images = imageMarkers(part.content);
+        const resultText = typeof part.content === "string"
+          ? part.content
+          : text(part.content) || (images.length ? "" : JSON.stringify(part.content ?? ""));
         const subagent = subagentParts.get(part.tool_use_id);
         if (subagent) {
           // The result repeats the child's last reply; only its outcome matters.
@@ -224,7 +248,10 @@ function normalized(entries, launches = new Map()) {
           role: "toolResult",
           toolCallId: part.tool_use_id,
           toolName: "Claude tool",
-          content: [{ type: "text", text: clip(resultText) }],
+          content: [
+            ...(resultText || !images.length ? [{ type: "text", text: clip(resultText) }] : []),
+            ...images,
+          ],
           isError: part.is_error === true,
           timestamp,
         });

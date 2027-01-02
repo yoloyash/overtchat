@@ -1,9 +1,28 @@
-import { agentForkMessageId } from "@overtchat/agent-bridge";
+import { AGENT_HISTORY_END, agentForkMessageId } from "@overtchat/agent-bridge";
 import { i18n } from "./i18n/i18n";
 import {
   describeAgentTool,
   projectAgentTranscript,
 } from "./agent-presentation";
+
+export const AGENT_HISTORY_MAX_CHARS = 180_000;
+
+const FORK_TITLE_SUFFIX = " (fork)";
+const SESSION_NAME_MAX_CHARS = 120;
+
+/**
+ * A fork is named after its session, marked so the two can be told apart in a
+ * list. One without a name stays without, so the agent names it as usual.
+ */
+export function agentForkTitle(name: string | null | undefined): string | null {
+  const base = name?.trim();
+  if (!base) return null;
+  return (
+    base
+      .slice(0, SESSION_NAME_MAX_CHARS - FORK_TITLE_SUFFIX.length)
+      .trimEnd() + FORK_TITLE_SUFFIX
+  );
+}
 
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === "object"
@@ -116,13 +135,14 @@ export function buildAgentForkContext(
     }
   }
   const text = [
-    "# Conversation context",
-    ...(title?.trim() ? [`Session: ${title.trim()}`] : []),
+    title?.trim()
+      ? `# Context from session: ${title.trim()}`
+      : "# Context from a previous session",
     "The following messages precede this fork.",
     lines.join("\n"),
-    "--- End of prior conversation ---",
+    AGENT_HISTORY_END,
   ].join("\n\n");
-  if (text.length > 180_000)
+  if (text.length > AGENT_HISTORY_MAX_CHARS)
     throw new Error(
       "This conversation is too large to attach. Fork from an earlier response.",
     );

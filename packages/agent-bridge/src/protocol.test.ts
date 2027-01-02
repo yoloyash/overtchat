@@ -7,7 +7,9 @@ import {
   isAgentSessionSync,
   isAgentSessionDirectoryEntry,
   isHostConnectorEvent,
+  isAgentWorkspaceChanges,
   isAgentWorkspaceGitBranches,
+  isAgentWorkspaceGitStatus,
   isAgentWorkspaceGitSwitchResult,
   isAgentWorkspaceGitWorktree,
   isAgentWorkspaceGitWorktreeInspection,
@@ -208,6 +210,58 @@ describe("Host Connector protocol compatibility", () => {
     expect(isAgentWorkspaceGitSwitchResult({ status: "changes_present", changedFiles: 3 })).toBe(true);
     expect(isAgentWorkspaceGitSwitchResult({ status: "agent_running" })).toBe(true);
     expect(isAgentWorkspaceGitSwitchResult({ status: "switched", branch: "main" })).toBe(false);
+  });
+
+  it("validates workspace comparison requests and results", () => {
+    const request = (value: Record<string, unknown>) =>
+      isHostConnectorCommand({ type: "request", requestId: "request", request: value });
+    const target = { transport: "local" };
+    const list = (compare: unknown) =>
+      request({ type: "list_workspace_changes", target, root: "/srv/project", compare });
+    expect(list("all")).toBe(true);
+    expect(list("uncommitted")).toBe(true);
+    expect(list("committed")).toBe(true);
+    expect(list("staged")).toBe(false);
+    expect(list(undefined)).toBe(false);
+    const diff = (compare: unknown) =>
+      request({
+        type: "read_workspace_file_diff", target, root: "/srv/project", path: "a.ts",
+        ...(compare === undefined ? {} : { compare }),
+      });
+    expect(diff(undefined)).toBe(true);
+    expect(diff("committed")).toBe(true);
+    expect(diff("head")).toBe(false);
+
+    const status = {
+      isGit: true, repositoryRoot: "/srv/project", branch: "topic", upstream: null,
+      ahead: null, behind: null, dirty: false, changedFiles: 0, additions: 0,
+      deletions: 0, lineStatsComplete: true,
+    };
+    const base = {
+      ref: "refs/remotes/origin/main", name: "main", changedFiles: 2,
+      additions: 9, deletions: 1, lineStatsComplete: true,
+    };
+    // An older connector omits the base; a repository without one reports null.
+    expect(isAgentWorkspaceGitStatus(status)).toBe(true);
+    expect(isAgentWorkspaceGitStatus({ ...status, base: null })).toBe(true);
+    expect(isAgentWorkspaceGitStatus({ ...status, base })).toBe(true);
+    expect(isAgentWorkspaceGitStatus({ ...status, base: { ...base, name: "" } })).toBe(false);
+    expect(isAgentWorkspaceGitStatus({ ...status, base: { ...base, additions: -1 } })).toBe(false);
+
+    const file = {
+      path: "src/a.ts", originalPath: null, change: "modified",
+      additions: 3, deletions: 1, binary: false,
+    };
+    const changes = {
+      compare: "all", base: { ref: "refs/heads/main", name: "main" }, files: [file],
+      total: { files: 1, additions: 3, deletions: 1 }, truncated: false,
+    };
+    expect(isAgentWorkspaceChanges(changes)).toBe(true);
+    expect(isAgentWorkspaceChanges({ ...changes, base: null, files: [] })).toBe(true);
+    expect(isAgentWorkspaceChanges({ ...changes, compare: "head" })).toBe(false);
+    expect(isAgentWorkspaceChanges({ ...changes, files: [{ ...file, change: "copied" }] })).toBe(false);
+    expect(isAgentWorkspaceChanges({ ...changes, files: [{ ...file, originalPath: "" }] })).toBe(false);
+    expect(isAgentWorkspaceChanges({ ...changes, total: { files: 1 } })).toBe(false);
   });
 
   it("validates Git worktree requests and results", () => {

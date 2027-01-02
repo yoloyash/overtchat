@@ -25,6 +25,12 @@ import {
   type ProjectModelSheetRef,
 } from "@/components/projects/ProjectModelSheet";
 import { ProjectFilesSection } from "@/components/projects/ProjectFilesSection";
+import {
+  CreateProjectSheet,
+  type CreateProjectSheetRef,
+  type ProjectDetails,
+} from "@/components/drawer/CreateProjectSheet";
+import { ProjectIcon } from "@/components/projects/ProjectIcon";
 import { ConfirmSheet } from "@/components/ui/ConfirmSheet";
 import { useMeasuredPopoverAnchor } from "@/components/ui/useMeasuredPopoverAnchor";
 import { useChatSession } from "@/lib/chat/session";
@@ -64,6 +70,7 @@ function ProjectScreenInner({ projectId }: { projectId: string }) {
   const deleteSheetRef = useRef<BottomSheetModal>(null);
   const instructionsSheetRef = useRef<ProjectInstructionsSheetRef>(null);
   const modelSheetRef = useRef<ProjectModelSheetRef>(null);
+  const editSheetRef = useRef<CreateProjectSheetRef>(null);
 
   const menu = useMeasuredPopoverAnchor();
   const [renaming, setRenaming] = useState(false);
@@ -102,6 +109,16 @@ function ProjectScreenInner({ projectId }: { projectId: string }) {
       {
         onSuccess: () => toastSuccess(t("projects.mobile.renamedToast")),
         onError: (e) => toastError(t("projects.mobile.renameError"), e),
+      },
+    );
+  }
+
+  function saveDetails(details: ProjectDetails) {
+    updateMutation.mutate(
+      { icon: details.icon, color: details.color },
+      {
+        onSuccess: () => editSheetRef.current?.dismiss(),
+        onError: (e) => toastError(t("projects.appearance.saveError"), e),
       },
     );
   }
@@ -206,6 +223,14 @@ function ProjectScreenInner({ projectId }: { projectId: string }) {
               }}
             />
             <MenuItem
+              icon="color-palette-outline"
+              label={t("projects.appearance.editAppearance")}
+              onPress={() => {
+                menu.close();
+                editSheetRef.current?.present();
+              }}
+            />
+            <MenuItem
               icon="trash-outline"
               label={t("projects.deleteProject")}
               destructive
@@ -243,22 +268,22 @@ function ProjectScreenInner({ projectId }: { projectId: string }) {
             keyboardShouldPersistTaps="handled"
           >
             <View style={styles.hero}>
-              <View
-                style={[
-                  styles.heroIcon,
-                  {
-                    borderColor: colors.border,
-                    backgroundColor: colors.muted,
-                    borderRadius: radii.lg,
-                  },
-                ]}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t("projects.appearance.editAppearance")}
+                onPress={() => editSheetRef.current?.present()}
+                style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.94 : 1 }] })}
               >
-                <Ionicons
-                  name="folder-open-outline"
-                  size={22}
-                  color={colors.mutedForeground}
-                />
-              </View>
+                <ProjectIcon project={project} size="xl" />
+                <View
+                  style={[
+                    styles.heroEdit,
+                    { backgroundColor: colors.popover, borderColor: colors.background },
+                  ]}
+                >
+                  <Ionicons name="pencil" size={11} color={colors.foreground} />
+                </View>
+              </Pressable>
               <View style={styles.heroText}>
                 {renaming ? (
                   <TextInput
@@ -479,6 +504,12 @@ function ProjectScreenInner({ projectId }: { projectId: string }) {
             accountDefault={accountDefault}
             onSelect={selectDefaultModel}
           />
+          <CreateProjectSheet
+            ref={editSheetRef}
+            project={project}
+            submitting={updateMutation.isPending}
+            onSubmit={saveDetails}
+          />
         </>
       )}
       <ConfirmSheet
@@ -597,12 +628,16 @@ const styles = StyleSheet.create({
   errorText: { fontSize: 14, textAlign: "center" },
   content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 48, gap: 24 },
   hero: { flexDirection: "row", alignItems: "center", gap: 14 },
-  heroIcon: {
-    width: 48,
-    height: 48,
+  heroEdit: {
+    position: "absolute",
+    right: -5,
+    bottom: -5,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 2,
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: StyleSheet.hairlineWidth,
   },
   heroText: { flex: 1, minWidth: 0, gap: 2 },
   heroName: { fontSize: 26, lineHeight: 32 },

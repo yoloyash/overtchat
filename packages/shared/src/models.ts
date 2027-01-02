@@ -1,6 +1,7 @@
 export const MODEL_BRAND_ICON_IDS = [
   "anthropic",
   "bedrock",
+  "bytedance",
   "claude",
   "cohere",
   "deepseek",
@@ -11,8 +12,12 @@ export const MODEL_BRAND_ICON_IDS = [
   "hunyuan",
   "ibm",
   "kimi",
+  "ling",
+  "liquid",
   "llamacpp",
+  "longcat",
   "meta",
+  "microsoft",
   "minimax",
   "mistral",
   "nova",
@@ -20,10 +25,13 @@ export const MODEL_BRAND_ICON_IDS = [
   "ollama",
   "openai",
   "openrouter",
+  "perplexity",
   "poolside",
   "qwen",
+  "sakana",
   "sglang",
   "stepfun",
+  "upstage",
   "vllm",
   "xiaomimimo",
   "zai",
@@ -80,6 +88,13 @@ export interface PublicModelConfig {
   capabilities?: ModelCapabilities;
   hasProviderOptions: boolean;
   toolCallingEnabled: boolean;
+  /** A router: it sends each turn to one of the models behind it. */
+  isRouter?: boolean;
+  /**
+   * The image model this model's chats create with unless one is picked in
+   * the chat. Absent when it follows the default.
+   */
+  imageModelId?: string;
 }
 
 /** Treat older servers that omit the capability as tool-capable. */

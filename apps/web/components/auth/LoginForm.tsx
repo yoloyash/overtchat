@@ -3,6 +3,7 @@
 import {
   SSO_PROVIDER_ID,
   TWO_FACTOR_CLIENT_HEADER,
+  passwordSignInErrorMessage,
   signInCancelled,
   ssoErrorMessage,
   type SignInMethods,
@@ -76,7 +77,7 @@ export function LoginForm({
       { headers: { [TWO_FACTOR_CLIENT_HEADER]: "1" } },
     );
     if (error) {
-      setError(error.message ?? t("auth.login.failed"));
+      setError(passwordSignInErrorMessage(error, t));
       setSubmitting(false);
       return;
     }

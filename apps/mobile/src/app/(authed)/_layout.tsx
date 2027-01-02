@@ -4,6 +4,8 @@ import { Stack } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { RequiredTwoFactorNotice } from "@/components/RequiredTwoFactorNotice";
 import { ChatSessionContext, type ChatSession } from "@/lib/chat/session";
+import { holdSharedContent, type SharedContent } from "@/lib/chat/sharedContent";
+import { useSharedContent } from "@/lib/chat/useSharedContent";
 import { useScheduledRunRefresh } from "@/lib/queries/scheduledTasks";
 import { useTwoFactorStatus } from "@/lib/queries/twoFactor";
 import { useSignInRequestPrompt } from "@/lib/queries/signInRequests";
@@ -29,6 +31,12 @@ export default function AuthedLayout() {
     setState({ id, isNew: false, projectId: null });
   }, []);
 
+  const startSharedChat = useCallback((content: SharedContent) => {
+    const id = Crypto.randomUUID();
+    holdSharedContent(id, content);
+    setState({ id, isNew: true, projectId: null });
+  }, []);
+
   const session = useMemo<ChatSession>(
     () => ({
       activeChatId: state.id,
@@ -41,6 +49,7 @@ export default function AuthedLayout() {
   );
 
   useNotifications(session);
+  useSharedContent(startSharedChat);
   // Kept here, above every screen, so the task list, a task's runs and the
   // chat list follow a run whichever of them is showing.
   useScheduledRunRefresh();

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { FileUIPart } from "ai";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import type { TextInputInstance } from "react-native";
 import { useTheme } from "@/lib/theme";
 import { AttachmentChip } from "./AttachmentChip";
 
@@ -20,7 +21,7 @@ export function EditBubble({
   const { t } = useTranslation();
   const [draft, setDraft] = useState(initialText);
   const [files, setFiles] = useState(initialFiles);
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
 
   useEffect(() => {
     const id = requestAnimationFrame(() => inputRef.current?.focus());

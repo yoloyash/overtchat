@@ -56,6 +56,11 @@ import { agentSessionRowMenuItems } from "./agentSessionRowMenu";
 const GROUPING_KEY = "overtchat.drawer.agentGrouping";
 const COLLAPSED_KEY = "overtchat.drawer.agentGroupsCollapsed";
 
+// The list keeps the rows on screen where they are by default, which leaves a
+// session that arrives above them (a new one, one that now needs input) out
+// of view above the top. A sidebar shows it instead.
+const LIST_POSITION = { disabled: true } as const;
+
 function readGrouping(): AgentDrawerGrouping {
   return SecureStore.getItem(GROUPING_KEY) === "workspace" ? "workspace" : "status";
 }
@@ -301,6 +306,7 @@ export function AgentsDrawer({
           data={connections.data ? entries : []}
           keyExtractor={(entry) => entry.key}
           getItemType={(entry) => entry.kind}
+          maintainVisibleContentPosition={LIST_POSITION}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
           refreshing={connections.refreshing}

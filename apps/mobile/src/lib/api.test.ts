@@ -16,18 +16,44 @@ vi.mock("expo/fetch", () => ({ fetch: mocks.fetch }));
 vi.mock("expo-constants", () => ({
   default: { expoConfig: { version: "1.2.3" } },
 }));
+// Like the real class, this is not a Blob: it only offers the same methods.
 vi.mock("expo-file-system", () => ({
-  File: class extends Blob {
-    constructor() {
-      super(["image"]);
+  File: class {
+    constructor(readonly uri: string) {}
+    get name() {
+      return this.uri.slice(this.uri.lastIndexOf("/") + 1);
+    }
+    get type() {
+      return this.name.endsWith(".pdf") ? "application/pdf" : "";
+    }
+    async bytes() {
+      return new TextEncoder().encode(this.uri);
     }
   },
 }));
 import { authFetch, uploadFile } from "./api";
 
+type Part = { name: string; type: string; bytes(): Promise<Uint8Array> };
+
+/** React Native's FormData keeps each value as given until the request is built. */
+class NativeFormData {
+  parts: [string, unknown][] = [];
+  append(name: string, value: unknown) {
+    this.parts.push([name, value]);
+  }
+}
+
+function uploadedPart(): Part {
+  const form = mocks.fetch.mock.calls[0][1]!.body as unknown as NativeFormData;
+  expect(form.parts.map(([name]) => name)).toEqual(["file"]);
+  return form.parts[0][1] as Part;
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubGlobal("FormData", NativeFormData);
   mocks.server = "https://chat.example";
+  mocks.cookie.mockResolvedValue("session=test-cookie");
 });
 
 it("waits for SecureStore before sending an authenticated request", async () => {
@@ -108,4 +134,30 @@ it("awaits the cookie for multipart uploads and keeps native cookie handling dis
       },
     }),
   );
+});
+
+it("uploads a picked file under its own name, not the name of its cache copy", async () => {
+  const uri = "file:///cache/DocumentPicker/b5d6d668-643a.pdf";
+  await uploadFile({ uri, name: "Annual Report (1).pdf", type: "application/pdf" });
+  const part = uploadedPart();
+  expect(part.name).toBe("Annual Report (1).pdf");
+  expect(part.type).toBe("application/pdf");
+  expect(new TextDecoder().decode(await part.bytes())).toBe(uri);
+});
+
+it("reads the type from the file when the picker did not know it", async () => {
+  await uploadFile({
+    uri: "file:///cache/DocumentPicker/b5d6d668-643a.pdf",
+    name: "report.pdf",
+    type: "application/octet-stream",
+  });
+  expect(uploadedPart().type).toBe("application/pdf");
+
+  mocks.fetch.mockClear();
+  await uploadFile({
+    uri: "file:///cache/DocumentPicker/0c1f.bin",
+    name: "notes",
+    type: "application/octet-stream",
+  });
+  expect(uploadedPart().type).toBe("application/octet-stream");
 });

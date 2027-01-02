@@ -24,6 +24,7 @@ RUN apt-get update \
 RUN python -m venv "${VIRTUAL_ENV}"
 
 COPY requirements.txt /tmp/requirements.txt
+COPY patches /tmp/patches
 
 RUN pip install --index-url https://download.pytorch.org/whl/cpu \
       torch==2.11.0+cpu \
@@ -34,6 +35,7 @@ RUN pip install --index-url https://download.pytorch.org/whl/cpu \
 RUN git clone --filter=blob:none --no-checkout https://github.com/huggingface/speech-to-speech.git /tmp/speech-to-speech \
  && git -C /tmp/speech-to-speech checkout --detach "${SPEECH_TO_SPEECH_COMMIT}" \
  && test "$(git -C /tmp/speech-to-speech rev-parse HEAD)" = "${SPEECH_TO_SPEECH_COMMIT}" \
+ && git -C /tmp/speech-to-speech apply --verbose /tmp/patches/*.patch \
  && mkdir -p /opt/overtchat/speech-to-speech /opt/overtchat/licenses \
  && cp -a /tmp/speech-to-speech/src /opt/overtchat/speech-to-speech/src \
  && cp /tmp/speech-to-speech/LICENSE /opt/overtchat/licenses/speech-to-speech.LICENSE

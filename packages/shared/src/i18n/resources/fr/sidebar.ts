@@ -13,6 +13,9 @@ export const sidebar: Translation["sidebar"] = {
     needsYou_many: "{{label}}, {{count}} vous attendent",
     needsYou_other: "{{label}}, {{count}} vous attendent",
     unreadToReview: "{{label}}, {{count}} à examiner",
+    unreadChats_one: "{{label}}, {{count}} chat non lu",
+    unreadChats_many: "{{label}}, {{count}} chats non lus",
+    unreadChats_other: "{{label}}, {{count}} chats non lus",
   },
   nav: {
     newChat: "Nouveau chat",
@@ -54,6 +57,7 @@ export const sidebar: Translation["sidebar"] = {
   },
   chat: {
     newResult: "Nouveau résultat",
+    newReply: "Nouvelle réponse",
     scheduledTask: "Tâche planifiée",
     generatingFor: "Génération d’une réponse pour {{title}}",
     actionsLabel: "Actions du chat",
@@ -82,6 +86,9 @@ export const sidebar: Translation["sidebar"] = {
   projects: {
     collapse: "Réduire",
     expand: "Déplier",
+    unreadChats_one: "{{count}} chat non lu",
+    unreadChats_many: "{{count}} chats non lus",
+    unreadChats_other: "{{count}} chats non lus",
     createDialog: {
       description:
         "Donnez-lui un nom. Vous pourrez ajouter des instructions après sa création.",

@@ -1,4 +1,8 @@
 import { isAgentTurnDelta } from "./message-delta";
+import {
+  AGENT_SESSION_STATE_EVENT,
+  isAgentSessionStateEvent,
+} from "./session-state";
 import { AGENT_HISTORY_SEARCH_QUERY_LENGTH } from "./transcript";
 import type {
   AgentConnectionDraft,
@@ -13,6 +17,9 @@ import type {
   AgentSessionLaunchConfig,
   AgentSessionListItem,
   AgentTurnSummary,
+  AgentWorkspaceChanges,
+  AgentWorkspaceChangesCompare,
+  AgentWorkspaceGitBase,
   AgentWorkspaceGitBaseRef,
   AgentWorkspaceGitBranches,
   AgentWorkspaceGitStatus,
@@ -26,6 +33,8 @@ import type {
 import {
   CONNECTOR_SHELL_MODES,
   AGENT_PROVIDER_IDS,
+  AGENT_WORKSPACE_CHANGES_COMPARES,
+  AGENT_WORKSPACE_CHANGES_MAX_FILES,
   agentConnectionDraftSchema,
   agentUsageUpdateSchema,
   agentDiscoveryTargetSchema,
@@ -38,7 +47,7 @@ import {
 /** Increment only for a breaking web-to-connector wire contract change. */
 export const HOST_CONNECTOR_PROTOCOL_VERSION = 6;
 /** Published connector artifact version; independent of wire compatibility. */
-export const HOST_CONNECTOR_RELEASE_VERSION = "0.24.0";
+export const HOST_CONNECTOR_RELEASE_VERSION = "0.27.0";
 /**
  * The name stored for the computer of the connector setup installs. Clients
  * show their own words for it in its place.
@@ -60,6 +69,11 @@ export const HOST_CONNECTOR_CAPABILITIES = [
   "workspace-git-watch-v1",
   "workspace-git-branch-v1",
   "workspace-git-worktree-v1",
+  /**
+   * Git status carries `base`, `list_workspace_changes` lists what a workspace
+   * changed, and a file diff takes `compare`.
+   */
+  "workspace-changes-v1",
   /** `session_metadata` may name the provider session a live session moved to. */
   "session-move-v1",
   /** `session_search` finds a query in the transcript a client has not loaded. */
@@ -89,9 +103,9 @@ export * from "./catalog";
 export * from "./history";
 export * from "./commands";
 export * from "./state";
+export * from "./session-state";
 export * from "./replica";
 export * from "./transcript";
-export * from "./turn-changes";
 export * from "./message-delta";
 export * from "./session-held";
 
@@ -254,6 +268,15 @@ export type AgentDaemonRequest =
       path: string;
       /** The path a renamed file had in the last commit. */
       originalPath?: string;
+      /** Defaults to `uncommitted`. Requires `workspace-changes-v1`. */
+      compare?: AgentWorkspaceChangesCompare;
+    }
+  /** Responds with an `AgentWorkspaceChanges`. Requires `workspace-changes-v1`. */
+  | {
+      type: "list_workspace_changes";
+      target: AgentDaemonTarget;
+      root: string;
+      compare: AgentWorkspaceChangesCompare;
     }
   | {
       type: "create_session";
@@ -265,6 +288,11 @@ export type AgentDaemonRequest =
       type: "open_session";
       session: AgentDaemonSessionDescriptor;
       after?: AgentRuntimeCursor;
+      /**
+       * The reader applies `overtchat_session_state` events. Without it, a
+       * catch-up that would contain one is answered with a reset.
+       */
+      stateEvents?: boolean;
     }
   | { type: "session_history"; session: AgentDaemonSessionDescriptor; before: string }
   | {
@@ -286,6 +314,11 @@ export type AgentDaemonRequest =
       subscriptionId: string;
       session: AgentDaemonSessionDescriptor;
       after?: { epoch: string; sequence: number };
+      /**
+       * The subscriber applies `overtchat_session_state` events. Without it,
+       * each one is delivered as a snapshot of the session.
+       */
+      stateEvents?: boolean;
     }
   | { type: "unsubscribe_session"; subscriptionId: string }
   | { type: "stop_session"; sessionId: string }
@@ -701,7 +734,14 @@ function isAgentDaemonRequest(value: unknown): value is AgentDaemonRequest {
         isAgentDaemonTarget(value.target) &&
         isNonEmptyString(value.root) &&
         isNonEmptyString(value.path) &&
-        (value.originalPath === undefined || isNonEmptyString(value.originalPath))
+        (value.originalPath === undefined || isNonEmptyString(value.originalPath)) &&
+        (value.compare === undefined || isAgentWorkspaceChangesCompare(value.compare))
+      );
+    case "list_workspace_changes":
+      return (
+        isAgentDaemonTarget(value.target) &&
+        isNonEmptyString(value.root) &&
+        isAgentWorkspaceChangesCompare(value.compare)
       );
     case "create_session":
       return (
@@ -712,7 +752,8 @@ function isAgentDaemonRequest(value: unknown): value is AgentDaemonRequest {
     case "open_session":
       return (
         isAgentDaemonSessionDescriptor(value.session) &&
-        (value.after === undefined || isAgentRuntimeCursor(value.after))
+        (value.after === undefined || isAgentRuntimeCursor(value.after)) &&
+        (value.stateEvents === undefined || typeof value.stateEvents === "boolean")
       );
     case "session_history":
       return isAgentDaemonSessionDescriptor(value.session) && typeof value.before === "string" && value.before.length > 0 && value.before.length <= 2048;
@@ -738,7 +779,8 @@ function isAgentDaemonRequest(value: unknown): value is AgentDaemonRequest {
       return (
         isNonEmptyString(value.subscriptionId) &&
         isAgentDaemonSessionDescriptor(value.session) &&
-        (value.after === undefined || isAgentRuntimeCursor(value.after))
+        (value.after === undefined || isAgentRuntimeCursor(value.after)) &&
+        (value.stateEvents === undefined || typeof value.stateEvents === "boolean")
       );
     case "unsubscribe_session":
       return isNonEmptyString(value.subscriptionId);
@@ -813,6 +855,8 @@ export function isAgentRuntimeEnvelope(
         ["idle", "running", "exited"].includes(String(value.data.status))
     : isNonEmptyString(value.data.type) &&
       (value.data.type !== "overtchat_turn_delta" || isAgentTurnDelta(value.data)) &&
+      (value.data.type !== AGENT_SESSION_STATE_EVENT ||
+        isAgentSessionStateEvent(value.data)) &&
       (value.data.type !== "usage_update" ||
         agentUsageUpdateSchema.safeParse(Reflect.get(value.data, "usage")).success);
 }
@@ -1052,7 +1096,62 @@ export function isAgentWorkspaceGitStatus(
             isNullableGitString(file.originalPath) &&
             isNullableGitString(file.indexStatus) &&
             isNullableGitString(file.worktreeStatus),
-        )))
+        ))) &&
+    (value.base === undefined ||
+      value.base === null ||
+      isAgentWorkspaceGitBase(value.base))
+  );
+}
+
+export function isAgentWorkspaceGitBase(
+  value: unknown,
+): value is AgentWorkspaceGitBase {
+  return (
+    isRecord(value) &&
+    isNonEmptyString(value.ref) &&
+    isNonEmptyString(value.name) &&
+    isGitCount(value.changedFiles) &&
+    isGitCount(value.additions) &&
+    isGitCount(value.deletions) &&
+    typeof value.lineStatsComplete === "boolean"
+  );
+}
+
+export function isAgentWorkspaceChangesCompare(
+  value: unknown,
+): value is AgentWorkspaceChangesCompare {
+  return AGENT_WORKSPACE_CHANGES_COMPARES.some((compare) => compare === value);
+}
+
+export function isAgentWorkspaceChanges(
+  value: unknown,
+): value is AgentWorkspaceChanges {
+  return (
+    isRecord(value) &&
+    isAgentWorkspaceChangesCompare(value.compare) &&
+    (value.base === null ||
+      (isRecord(value.base) &&
+        isNonEmptyString(value.base.ref) &&
+        isNonEmptyString(value.base.name))) &&
+    Array.isArray(value.files) &&
+    value.files.length <= AGENT_WORKSPACE_CHANGES_MAX_FILES &&
+    value.files.every(
+      (file) =>
+        isRecord(file) &&
+        isNonEmptyString(file.path) &&
+        (file.originalPath === null || isNonEmptyString(file.originalPath)) &&
+        ["added", "modified", "deleted", "renamed"].includes(
+          file.change as string,
+        ) &&
+        isGitCount(file.additions) &&
+        isGitCount(file.deletions) &&
+        typeof file.binary === "boolean",
+    ) &&
+    isRecord(value.total) &&
+    isGitCount(value.total.files) &&
+    isGitCount(value.total.additions) &&
+    isGitCount(value.total.deletions) &&
+    typeof value.truncated === "boolean"
   );
 }
 

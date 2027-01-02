@@ -4,12 +4,16 @@ import { useTranslation } from "react-i18next";
 import { useFormatLocale } from "@/components/I18nProvider";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
-import type { AgentRewindMode } from "@overtchat/agent-bridge";
+import {
+  splitAgentPromptHistory,
+  type AgentRewindMode,
+} from "@overtchat/agent-bridge";
 import type { AgentRewindCapabilities } from "@overtchat/shared/agent-presentation";
 import { useMeasuredPopoverAnchor } from "@/components/ui/useMeasuredPopoverAnchor";
 import { record, text } from "@/lib/agents/model";
 import { formatMessageTime } from "@/lib/messageTime";
 import { useTheme } from "@/lib/theme";
+import { AgentAttachedHistory } from "./AgentAttachedHistory";
 import { AgentImage } from "./AgentImage";
 import { AgentMenu } from "./AgentMenu";
 import { AgentCopyButton, useCopied } from "./AgentMessageActions";
@@ -60,7 +64,10 @@ export function AgentUserMessage({
   const { copy } = useCopied();
   const [rewinding, setRewinding] = useState(false);
   const value = record(message);
-  const { body, images } = agentUserMessageParts(message, t);
+  const parts = agentUserMessageParts(message, t);
+  const { images } = parts;
+  // History sent ahead of the prompt folds away; the bubble holds what was typed.
+  const { history, message: body } = splitAgentPromptHistory(parts.body);
   const id = typeof value.id === "string" ? value.id : null;
   const sending = !!id?.startsWith("submission:");
   const rewindable =
@@ -109,6 +116,7 @@ export function AgentUserMessage({
           ))}
         </View>
       )}
+      {history !== null && <AgentAttachedHistory text={history} />}
       {!!body && (
         <Pressable
           ref={menu.anchorRef}

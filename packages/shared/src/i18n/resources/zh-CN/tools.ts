@@ -112,7 +112,8 @@ export const tools: Translation["tools"] = {
   mcp: {
     available: {
       title: "MCP 服务器",
-      description: "选择哪些可用的 MCP 服务器可以在你的对话中提供工具。",
+      description:
+        "选择在你的对话中开启哪些 MCP 服务器。你可以通过 + 菜单或 /mcp 为单个对话单独切换。",
       emptyDescription: "请联系管理员连接工具服务器。",
       enableErrorTitle: "无法启用 MCP 服务器",
       disableErrorTitle: "无法禁用 MCP 服务器",
@@ -126,6 +127,7 @@ export const tools: Translation["tools"] = {
       checking: "正在检测…",
       checkingTitle: "正在检测连接…",
       toolCount_other: "{{count}} 个工具",
+      toolsOn_other: "已开启 {{on}}/{{count}} 个工具",
       workingTitle_other: "正常 — 耗时 {{elapsedMs}} 毫秒，发现 {{count}} 个工具",
       down: "异常",
     },
@@ -192,6 +194,13 @@ export const tools: Translation["tools"] = {
       updatedTitle: "MCP 服务器已更新",
       addedTitle: "MCP 服务器已添加",
       saveErrorFallback: "无法保存 MCP 服务器",
+      toolsTitle: "工具",
+      toolsDescription: "关闭不应提供给模型的工具。已关闭的工具不会出现在任何人的任何对话中。",
+      toolsLoading: "正在连接服务器以列出其工具…",
+      toolsLoadError: "无法列出此服务器的工具：{{error}}",
+      toolsRetry: "重试",
+      toolsEmpty: "此服务器没有工具。",
+      toolSwitchLabel: "向模型提供 {{name}}",
     },
     emptyTitle: "暂无可用的 MCP 服务器",
     loadError: "无法加载 MCP 服务器。",
@@ -203,7 +212,8 @@ export const tools: Translation["tools"] = {
     interactiveUiToolAccessDetail:
       "“按需加载”会在消息需要界面、或你从 + 菜单请求界面时才加载 OpenUI 指令。“始终可用”会为每次请求增加约 6,800 个 token。",
     connectedToolsTitle: "已连接的工具",
-    connectedToolsDescription: "你的选择适用于此服务器上的个人账号。",
+    connectedToolsDescription:
+      "选择在你的对话中开启哪些 MCP 服务器。你可以在“添加到对话”中为单个对话单独切换。",
     manageMcpDetail: "在浏览器中添加或配置工具服务器。",
     emptyTitle: "暂无已连接的工具",
     emptyDetail: "管理员可在网页端添加工具服务器。",
