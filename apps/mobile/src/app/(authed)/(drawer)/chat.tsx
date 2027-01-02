@@ -1484,8 +1484,7 @@ function ChatSurface({
         onToggleOpenUIRequested={(next) => {
           if (!voice.busy) setOpenuiRequested(next);
         }}
-        mcpServerCount={mcpServers.length}
-        mcpActiveCount={mcpServers.filter((server) => server.active).length}
+        mcpServers={mcpServers}
         mcpUnavailableReason={
           voice.busy
             ? t("chat.composer.unavailable.mcpVoice")
@@ -1493,10 +1492,12 @@ function ChatSurface({
               ? undefined
               : t("chat.composer.unavailable.mcpModel")
         }
-        onOpenMcpServers={() => {
-          addSheetRef.current?.dismiss();
-          mcpSheetRef.current?.present();
-        }}
+        onToggleMcpServer={(id) =>
+          setMcpChoice(toggleChatMcpServer(mcpServers, id))
+        }
+        onSetAllMcpServers={(active) =>
+          setMcpChoice(active ? mcpServers.map((server) => server.id) : [])
+        }
       />
 
       <McpServersSheet

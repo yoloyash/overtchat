@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useColorScheme } from "react-native";
 import { mobileFonts, radii, type ColorTokens } from "@overtchat/shared";
-import { accentPalettesRgb } from "@overtchat/shared/theme.rn";
+import { accentPalettesRgb, accentSwatchesRgb } from "@overtchat/shared/theme.rn";
 import { useAccentPref } from "@/lib/accentPref";
 import { useThemePref } from "@/lib/appearance";
 import { useFontPref } from "@/lib/fontPref";
@@ -11,6 +11,10 @@ import { FONT_SANS } from "@/lib/fonts";
 export type ThemeColors = ColorTokens & {
   /** `destructive` at 10% opacity: the fill of an error box. */
   destructiveTint: string;
+  /** The chosen accent's swatch: the fill of a control that is on. */
+  highlight: string;
+  /** `highlight` at 18% opacity: the fill of a row whose control is on. */
+  highlightTint: string;
 };
 
 export type Theme = {
@@ -34,8 +38,10 @@ export function useTheme(): Theme {
     () => ({
       ...palette,
       destructiveTint: `${palette.destructive.slice(0, 7)}1a`,
+      highlight: accentSwatchesRgb[accentId],
+      highlightTint: `${accentSwatchesRgb[accentId].slice(0, 7)}2e`,
     }),
-    [palette],
+    [palette, accentId],
   );
   const fonts = useMemo(
     () => ({ ...mobileFonts, ...FONT_SANS[fontId] }),

@@ -6,14 +6,15 @@ import {
 import type { ChatMcpServer } from "@overtchat/shared";
 import { forwardRef, useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, Switch, Text, View } from "react-native";
+import { StyleSheet, Text } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SheetBackdrop, SheetHandle } from "@/components/ui/SheetChrome";
+import { SheetRowGroup, SheetToggleRow } from "@/components/ui/SheetRows";
 import { useTheme } from "@/lib/theme";
 
 export type McpServersSheetRef = BottomSheetModal;
 
-/** The MCP servers the open chat may use, each with a switch. */
+/** The MCP servers the open chat may use, each a row that switches it. */
 export const McpServersSheet = forwardRef<
   McpServersSheetRef,
   {
@@ -46,8 +47,8 @@ export const McpServersSheet = forwardRef<
       backdropComponent={renderBackdrop}
       backgroundStyle={{
         backgroundColor: colors.popover,
-        borderTopLeftRadius: radii.xl,
-        borderTopRightRadius: radii.xl,
+        borderTopLeftRadius: radii.xxl,
+        borderTopRightRadius: radii.xxl,
       }}
       handleIndicatorStyle={{ backgroundColor: colors.mutedForeground }}
     >
@@ -66,50 +67,23 @@ export const McpServersSheet = forwardRef<
         >
           {t("chat.composer.mcpServers")}
         </Text>
-        {servers.map((server) => (
-          <View
-            key={server.id}
-            style={[
-              styles.row,
-              { backgroundColor: colors.muted, borderRadius: radii.lg },
-            ]}
-          >
-            <Text
-              numberOfLines={1}
-              style={[
-                styles.label,
-                {
-                  color: colors.popoverForeground,
-                  fontFamily: fonts.sansMedium,
-                },
-              ]}
-            >
-              {server.name}
-            </Text>
-            <Switch
+        <SheetRowGroup>
+          {servers.map((server) => (
+            <SheetToggleRow
+              key={server.id}
+              icon="server-outline"
+              label={server.name}
               value={server.active}
               onValueChange={() => onToggle(server.id)}
-              accessibilityLabel={server.name}
-              trackColor={{ true: colors.primary, false: colors.border }}
-              thumbColor={colors.background}
             />
-          </View>
-        ))}
+          ))}
+        </SheetRowGroup>
       </BottomSheetScrollView>
     </BottomSheetModal>
   );
 });
 
 const styles = StyleSheet.create({
-  body: { paddingHorizontal: 16, paddingTop: 4, gap: 12 },
-  title: { fontSize: 18, paddingHorizontal: 4 },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    minHeight: 52,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  label: { flex: 1, fontSize: 14 },
+  body: { paddingHorizontal: 12, paddingTop: 4, gap: 12 },
+  title: { fontSize: 20, paddingHorizontal: 4 },
 });

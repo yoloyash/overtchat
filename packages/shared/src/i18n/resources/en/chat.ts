@@ -796,6 +796,9 @@ export const chat = {
       searchThisMessage: "Search this message",
       renderInteractiveUI: "Render interactive UI for this message",
       files: "Files",
+      forThisMessage: "For this message",
+      mcpAllOff: "Turn all off",
+      mcpAllOn: "Turn all on",
     },
     attachment: {
       preview: "Preview {{name}}",
