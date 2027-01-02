@@ -52,6 +52,7 @@ function environmentDefault(id: CapabilityId): ServerCapabilityInput {
         provider === "brave" ||
         provider === "keenable" ||
         provider === "searxng" ||
+        provider === "specstream" ||
         provider === "disabled"
           ? provider
           : "bundled",
@@ -60,7 +61,9 @@ function environmentDefault(id: CapabilityId): ServerCapabilityInput {
       apiKey: nullable(
         provider === "keenable"
           ? process.env.KEENABLE_API_KEY
-          : process.env.BRAVE_SEARCH_API_KEY,
+          : provider === "specstream"
+            ? process.env.SPECSTREAM_API_KEY
+            : process.env.BRAVE_SEARCH_API_KEY,
       ),
       model: null,
       voice: null,

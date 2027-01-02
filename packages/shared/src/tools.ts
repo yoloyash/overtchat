@@ -22,7 +22,8 @@ export type WebSearchProvider =
   | "firecrawl"
   | "keenable"
   | "none"
-  | "searxng";
+  | "searxng"
+  | "specstream";
 
 const WEB_SEARCH_PROVIDER_LABELS: Record<
   Exclude<WebSearchProvider, "none">,
@@ -34,6 +35,7 @@ const WEB_SEARCH_PROVIDER_LABELS: Record<
   firecrawl: "Firecrawl",
   keenable: "Keenable",
   searxng: "SearXNG",
+  specstream: "SpecStream",
 };
 
 export interface WebSearchSource {

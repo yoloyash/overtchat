@@ -3,6 +3,7 @@ export type SearchProvider =
   | "brave"
   | "keenable"
   | "searxng"
+  | "specstream"
   | "disabled";
 export type TtsProvider = "bundled" | "openai-compatible" | "disabled";
 export type SttProvider = "bundled" | "openai-compatible" | "disabled";

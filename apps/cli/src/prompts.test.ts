@@ -239,6 +239,23 @@ describe("setup provider selection", () => {
     expect(selected.search.apiKey).toBeUndefined();
   });
 
+  it("selects SpecStream search with its API key", async () => {
+    promptAnswers.set("Web search", "specstream");
+    promptAnswers.set("SpecStream API key", " specstream-key ");
+    promptAnswers.set("Text-to-speech", "disabled");
+    promptAnswers.set("Speech-to-text", "disabled");
+    promptAnswers.set("Install realtime voice conversations?", false);
+    promptAnswers.set("Install Agent Connections?", false);
+
+    const selected = await promptInstallationConfig(setupConfig(), []);
+
+    expect(selected.search).toEqual({
+      provider: "specstream",
+      bundledInstalled: false,
+      apiKey: "specstream-key",
+    });
+  });
+
   it("does not offer a key saved for another search provider", async () => {
     const config = setupConfig();
     config.search = {

@@ -63,6 +63,7 @@ async function promptSearch(
           hint: "API key optional",
         },
         { value: "searxng", label: "Existing SearXNG" },
+        { value: "specstream", label: "SpecStream Search API" },
         {
           value: "disabled",
           label: "Set up later",
@@ -103,6 +104,26 @@ async function promptSearch(
           ? "Keenable API key (optional, leave blank to keep current)"
           : "Keenable API key (optional, leave blank for keyless)",
         mask: "•",
+      }),
+    );
+    return {
+      provider,
+      bundledInstalled: false,
+      apiKey: apiKey.trim() || currentKey,
+    };
+  }
+  if (provider === "specstream") {
+    const hasCurrentKey = Boolean(currentKey);
+    const apiKey = chosen(
+      await password({
+        message: hasCurrentKey
+          ? "SpecStream API key (leave blank to keep current)"
+          : "SpecStream API key",
+        mask: "•",
+        validate: (value) =>
+          value?.trim() || hasCurrentKey
+            ? undefined
+            : "Enter your SpecStream API key.",
       }),
     );
     return {

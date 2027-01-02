@@ -19,6 +19,7 @@ export const services: Translation["services"] = {
         brave: "Brave Search API",
         keenable: "Keenable Search API",
         searxng: "现有 SearXNG",
+        specstream: "SpecStream Search API",
         disabled: "已禁用",
       },
     },

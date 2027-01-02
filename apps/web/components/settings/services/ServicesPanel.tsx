@@ -39,6 +39,7 @@ type SearchProviderValue =
   | "brave"
   | "keenable"
   | "searxng"
+  | "specstream"
   | "disabled";
 type SpeechProviderValue = "bundled" | "openai-compatible" | "disabled";
 
@@ -65,6 +66,7 @@ const PROVIDERS: Record<AdminServerCapability["id"], ProviderOption[]> = {
     { value: "brave" },
     { value: "keenable" },
     { value: "searxng" },
+    { value: "specstream" },
     { value: "disabled" },
   ] satisfies ProviderOption<SearchProviderValue>[],
   tts: [
@@ -91,6 +93,7 @@ function providerOptionLabel(
         providerValue === "brave" ||
         providerValue === "keenable" ||
         providerValue === "searxng" ||
+        providerValue === "specstream" ||
         providerValue === "disabled"
       ) {
         return t(`services.capabilities.search.providers.${providerValue}`);
@@ -174,6 +177,7 @@ function needsApiKey(capability: CapabilityDraft): boolean {
   return (
     capability.provider === "brave" ||
     capability.provider === "keenable" ||
+    capability.provider === "specstream" ||
     capability.provider === "openai-compatible"
   );
 }
@@ -398,8 +402,14 @@ function CapabilitySection({
                     "Keenable → SearXNG → Firecrawl → Exa → DuckDuckGo"
                   : // eslint-disable-next-line i18next/no-literal-string -- search provider brand names
                     "Keenable → Firecrawl → Exa → DuckDuckGo"
-                : // eslint-disable-next-line i18next/no-literal-string -- search provider brand names
-                  "SearXNG → Firecrawl → Exa → DuckDuckGo"}
+                : draft.provider === "specstream"
+                  ? draft.bundledInstalled || draft.baseUrl
+                    ? // eslint-disable-next-line i18next/no-literal-string -- search provider brand names
+                      "SpecStream → SearXNG → Firecrawl → Exa → DuckDuckGo"
+                    : // eslint-disable-next-line i18next/no-literal-string -- search provider brand names
+                      "SpecStream → Firecrawl → Exa → DuckDuckGo"
+                  : // eslint-disable-next-line i18next/no-literal-string -- search provider brand names
+                    "SearXNG → Firecrawl → Exa → DuckDuckGo"}
           </span>
         </SettingsRow>
       )}
