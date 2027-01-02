@@ -8,6 +8,7 @@ export const PROVIDER_IDS = [
   "deepseek",
   "bedrock",
   "openrouter",
+  "infron",
   "synthetic",
   "vllm",
   "llamacpp",
@@ -93,6 +94,15 @@ export const PROVIDERS: Record<ProviderId, ProviderDefinition> = {
     defaultBaseUrl: "https://openrouter.ai/api/v1",
     defaultApiFormat: "auto",
     modelPlaceholder: "openai/gpt-5-mini",
+    requiresApiKey: true,
+  },
+  infron: {
+    id: "infron",
+    label: "Infron",
+    iconId: null,
+    defaultBaseUrl: "https://llm.onerouter.pro/v1",
+    defaultApiFormat: "auto",
+    modelPlaceholder: "qwen/qwen3.6-plus",
     requiresApiKey: true,
   },
   synthetic: {

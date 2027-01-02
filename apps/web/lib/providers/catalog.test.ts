@@ -26,6 +26,11 @@ describe("provider catalog", () => {
       modelPlaceholder: "deepseek-v4-flash",
       requiresApiKey: true,
     });
+    expect(PROVIDERS.infron).toMatchObject({
+      defaultApiFormat: "auto",
+      defaultBaseUrl: "https://llm.onerouter.pro/v1",
+      requiresApiKey: true,
+    });
     expect(PROVIDERS.synthetic).toMatchObject({
       iconId: null,
       defaultApiFormat: "auto",
