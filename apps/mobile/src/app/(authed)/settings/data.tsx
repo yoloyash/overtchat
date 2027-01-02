@@ -36,7 +36,7 @@ export default function Data() {
       `overtchat-${new Date().toISOString().replace(/[:.]/g, "-")}.json`,
       "application/json",
     );
-    file.write(new Uint8Array(await response.arrayBuffer()));
+    file.writeSync(new Uint8Array(await response.arrayBuffer()));
     setResult(t("data.mobile.export.saved"));
   }
   async function selectImport() {

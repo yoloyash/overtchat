@@ -11,6 +11,7 @@ import {
   Copy,
   Pencil,
   Plus,
+  Route,
   Search,
   Trash2,
 } from "lucide-react";
@@ -27,7 +28,9 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { toast } from "@/components/ui/toast";
 import { ModelBrandIcon } from "@/components/ModelBrandIcon";
+import type { ModelRouterConfig } from "@/lib/model-config/router";
 import type { AdminModelConfig } from "@/lib/model-config/schema";
+import { defaultImageModel } from "@overtchat/shared/admin-settings";
 import { getErrorMessage } from "@/lib/errors";
 import {
   findProvider,
@@ -38,8 +41,10 @@ import {
 import {
   useAdminModelConfigs,
   useDeleteModelConfig,
+  useSetDefaultImageModel,
   useSetTaskModel,
   useUpdateModelConfig,
+  useUpdateModelRouter,
   useReorderModels,
 } from "@/lib/queries/modelConfigs";
 import { cn } from "@/lib/utils";
@@ -61,6 +66,7 @@ export function ModelsPanel() {
   const deleteMut = useDeleteModelConfig();
   const taskModelMut = useSetTaskModel();
   const updateMut = useUpdateModelConfig();
+  const updateRouterMut = useUpdateModelRouter();
   const reorderMut = useReorderModels();
 
   const [query, setQuery] = useState("");
@@ -70,6 +76,13 @@ export function ModelsPanel() {
   const [deleteError, setDeleteError] = useState("");
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const taskModel = models.find((model) => model.taskModel) ?? null;
+  const imageDefaultMut = useSetDefaultImageModel();
+  // A default is a choice only between several enabled image models.
+  const enabledImageModels = models.filter(
+    (model) => model.modelType === "image" && model.enabled,
+  );
+  const imageDefault =
+    enabledImageModels.length > 1 ? defaultImageModel(models) : undefined;
 
   async function moveModel(id: string, direction: -1 | 1) {
     const modelIds = models.map((model) => model.id);
@@ -101,6 +114,7 @@ export function ModelsPanel() {
         m.taskModel ? `task ${t("models.item.taskBadge")}` : "",
         m.modelType,
         m.modelType === "image" ? t("models.item.imageBadge") : "",
+        m.router ? t("models.router.badge") : "",
       ]
         .join(" ")
         .toLowerCase()
@@ -111,6 +125,13 @@ export function ModelsPanel() {
   async function toggleEnabled(m: AdminModelConfig, next: boolean) {
     setTogglingId(m.id);
     try {
+      if (m.router) {
+        await updateRouterMut.mutateAsync({
+          id: m.id,
+          input: { label: m.label, enabled: next, router: m.router },
+        });
+        return;
+      }
       await updateMut.mutateAsync({
         id: m.id,
         input: {
@@ -157,7 +178,9 @@ export function ModelsPanel() {
       await deleteMut.mutateAsync(pendingDelete.id);
       setPendingDelete(null);
       toast.success({
-        title: t("models.toast.deleted"),
+        title: pendingDelete.router
+          ? t("models.router.deleted")
+          : t("models.toast.deleted"),
         description: label,
       });
     } catch (err) {
@@ -179,6 +202,21 @@ export function ModelsPanel() {
     }
   }
 
+  async function selectImageDefault(value: string | null) {
+    if (!value || value === imageDefault?.id) return;
+    try {
+      await imageDefaultMut.mutateAsync(value);
+    } catch (err) {
+      toast.error({
+        title: t("models.toast.imageDefaultUpdateFailed"),
+        description: getErrorMessage(
+          err,
+          t("models.toast.imageDefaultUnchanged"),
+        ),
+      });
+    }
+  }
+
   return (
     <SettingsPage>
       <SettingsPageHeader
@@ -186,9 +224,18 @@ export function ModelsPanel() {
         description={t("models.page.description")}
         action={
           models.length > 0 ? (
-            <Button render={<Link to="/settings/models/new" />} size="sm">
-              <Plus /> {t("models.page.addModel")}
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                render={<Link to="/settings/models/new-router" />}
+                variant="outline"
+                size="sm"
+              >
+                <Route /> {t("models.router.addRouter")}
+              </Button>
+              <Button render={<Link to="/settings/models/new" />} size="sm">
+                <Plus /> {t("models.page.addModel")}
+              </Button>
+            </div>
           ) : undefined
         }
       />
@@ -225,7 +272,9 @@ export function ModelsPanel() {
                 </SelectItem>
                 <SelectSeparator />
                 {models
-                  .filter((model) => model.modelType !== "image")
+                  .filter(
+                    (model) => model.modelType !== "image" && !model.router,
+                  )
                   .map((model) => {
                     const iconId =
                       modelIconForModel(model.model) ??
@@ -242,6 +291,47 @@ export function ModelsPanel() {
                       </SelectItem>
                     );
                   })}
+              </SelectContent>
+            </Select>
+          </SettingsRow>
+        </SettingsSection>
+      )}
+
+      {imageDefault && (
+        <SettingsSection
+          title={t("models.images.title")}
+          description={t("models.images.description")}
+        >
+          <SettingsRow
+            title={t("models.images.defaultTitle")}
+            description={t("models.images.defaultDescription")}
+            align="center"
+            controlAlign="end"
+          >
+            <Select
+              value={imageDefault.id}
+              onValueChange={(value) => void selectImageDefault(value)}
+              disabled={imageDefaultMut.isPending}
+            >
+              <SelectTrigger
+                aria-label={t("models.images.defaultTitle")}
+                className="w-full"
+              >
+                <SelectValue>{imageDefault.label}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {enabledImageModels.map((model) => (
+                  <SelectItem key={model.id} value={model.id}>
+                    <ModelBrandIcon
+                      iconId={
+                        modelIconForModel(model.model) ??
+                        findProvider(model.providerId)?.iconId
+                      }
+                      className="size-4"
+                    />
+                    <span>{model.label}</span>
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </SettingsRow>
@@ -300,7 +390,8 @@ export function ModelsPanel() {
             {filteredModels.map((m) => {
               const host = hostnameOf(m.baseUrl);
               const iconId =
-                modelIconForModel(m.model) ?? findProvider(m.providerId)?.iconId;
+                modelIconForModel(m.model) ??
+                findProvider(m.providerId)?.iconId;
               return (
                 <div
                   key={m.id}
@@ -311,7 +402,11 @@ export function ModelsPanel() {
                 >
                   <div className="flex min-w-0 items-start gap-3">
                     <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md border bg-muted/30">
-                      <ModelBrandIcon iconId={iconId} className="size-4" />
+                      {m.router ? (
+                        <Route className="size-4 text-muted-foreground" />
+                      ) : (
+                        <ModelBrandIcon iconId={iconId} className="size-4" />
+                      )}
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -328,26 +423,44 @@ export function ModelsPanel() {
                             {t("models.item.imageBadge")}
                           </span>
                         )}
-                        {m.modelType !== "image" && (
+                        {m.id === imageDefault?.id && (
+                          <span className="rounded-full border bg-accent/50 px-1.5 py-0.5 text-[10px] font-medium leading-none text-muted-foreground">
+                            {t("models.item.imageDefaultBadge")}
+                          </span>
+                        )}
+                        {m.router && (
+                          <span className="rounded-full border px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                            {t("models.router.badge")}
+                          </span>
+                        )}
+                        {m.modelType !== "image" && !m.router && (
                           <HealthBadge
                             id={m.id}
                             enabled={m.enabled || m.taskModel}
                           />
                         )}
                       </div>
-                      <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                        <span>{providerLabel(m, t)}</span>
-                        <span
-                          aria-hidden="true"
-                          className="text-muted-foreground/50"
-                        >
-                          /
-                        </span>
-                        <span className="font-mono">{host}</span>
-                      </div>
-                      <div className="mt-1 truncate font-mono text-xs text-muted-foreground">
-                        {m.model}
-                      </div>
+                      {m.router ? (
+                        <div className="mt-1 truncate text-xs text-muted-foreground">
+                          {routerModelLabels(m.router, models)}
+                        </div>
+                      ) : (
+                        <>
+                          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                            <span>{providerLabel(m, t)}</span>
+                            <span
+                              aria-hidden="true"
+                              className="text-muted-foreground/50"
+                            >
+                              /
+                            </span>
+                            <span className="font-mono">{host}</span>
+                          </div>
+                          <div className="mt-1 truncate font-mono text-xs text-muted-foreground">
+                            {m.model}
+                          </div>
+                        </>
+                      )}
                     </div>
                   </div>
 
@@ -404,7 +517,12 @@ export function ModelsPanel() {
                     <div className="h-6 w-px bg-border" aria-hidden="true" />
                     <div className="flex items-center gap-1.5">
                       <Button
-                        render={<Link to="/settings/models/$id" params={{ id: m.id }} />}
+                        render={
+                          <Link
+                            to="/settings/models/$id"
+                            params={{ id: m.id }}
+                          />
+                        }
                         variant="outline"
                         size="sm"
                         aria-label={t("models.item.editLabel", {
@@ -415,25 +533,27 @@ export function ModelsPanel() {
                         <Pencil data-icon="inline-start" />
                         {t("common.actions.edit")}
                       </Button>
-                      <Button
-                        render={
-                          <Link
-                            to="/settings/models/new"
-                            search={{ from: m.id }}
-                          />
-                        }
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={t("models.item.duplicateLabel", {
-                          label: m.label,
-                        })}
-                        title={t("models.item.duplicateLabel", {
-                          label: m.label,
-                        })}
-                        className="text-muted-foreground"
-                      >
-                        <Copy />
-                      </Button>
+                      {!m.router && (
+                        <Button
+                          render={
+                            <Link
+                              to="/settings/models/new"
+                              search={{ from: m.id }}
+                            />
+                          }
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={t("models.item.duplicateLabel", {
+                            label: m.label,
+                          })}
+                          title={t("models.item.duplicateLabel", {
+                            label: m.label,
+                          })}
+                          className="text-muted-foreground"
+                        >
+                          <Copy />
+                        </Button>
+                      )}
                       <Button
                         type="button"
                         variant="ghost"
@@ -483,7 +603,9 @@ export function ModelsPanel() {
             )}
           >
             <AlertDialog.Title className="text-base font-semibold tracking-tight">
-              {t("models.deleteDialog.title")}
+              {pendingDelete?.router
+                ? t("models.router.deleteTitle")
+                : t("models.deleteDialog.title")}
             </AlertDialog.Title>
             <AlertDialog.Description className="mt-2 text-sm text-muted-foreground">
               <Trans
@@ -497,6 +619,10 @@ export function ModelsPanel() {
                   name: <span className="font-medium text-foreground" />,
                 }}
               />
+              {pendingDelete &&
+                models.some((model) =>
+                  routerUsesModel(model.router, pendingDelete.id),
+                ) && <> {t("models.deleteDialog.usedByRouters")}</>}
             </AlertDialog.Description>
             {deleteError && (
               <SettingsNotice tone="error" className="mt-3 text-xs">
@@ -528,6 +654,35 @@ export function ModelsPanel() {
       </AlertDialog.Root>
     </SettingsPage>
   );
+}
+
+function routerUsesModel(
+  router: ModelRouterConfig | undefined,
+  modelConfigId: string,
+): boolean {
+  return Boolean(
+    router &&
+    (router.defaultModelConfigId === modelConfigId ||
+      router.scoring?.modelConfigId === modelConfigId ||
+      [...router.patterns, ...router.conditions].some(
+        (rule) => rule.modelConfigId === modelConfigId,
+      )),
+  );
+}
+
+/** The models a router sends messages to, its default first. */
+function routerModelLabels(
+  router: ModelRouterConfig,
+  models: AdminModelConfig[],
+): string {
+  const ids = new Set([
+    router.defaultModelConfigId,
+    ...router.patterns.map((rule) => rule.modelConfigId),
+    ...router.conditions.map((rule) => rule.modelConfigId),
+  ]);
+  return [...ids]
+    .flatMap((id) => models.find((model) => model.id === id)?.label ?? [])
+    .join(", ");
 }
 
 /** The desktop app can list providers that its bundled catalog predates. */

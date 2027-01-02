@@ -62,18 +62,37 @@ export function useSelectedModel(
   return [selectedId, setSelection];
 }
 
+export interface ModelDiscoveryResult {
+  models: AvailableModel[];
+  /** The endpoint the server found the models at, when not the one sent. */
+  baseUrl?: string;
+}
+
 export async function fetchModelsForProvider(
   input: ModelDiscoveryInput,
-): Promise<AvailableModel[]> {
+): Promise<ModelDiscoveryResult> {
   const res = await fetch(apiUrl("/api/models"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
   });
-  const json = (await res.json()) as { models?: unknown; error?: string };
+  const json = (await res.json()) as {
+    models?: unknown;
+    baseUrl?: unknown;
+    error?: string;
+  };
   if (!res.ok) throw new Error(json.error ?? `HTTP ${res.status}`);
-  if (!Array.isArray(json.models)) return [];
-  return json.models.flatMap((value): AvailableModel[] => {
+  return {
+    models: readAvailableModels(json.models),
+    ...(typeof json.baseUrl === "string" && json.baseUrl
+      ? { baseUrl: json.baseUrl }
+      : {}),
+  };
+}
+
+function readAvailableModels(models: unknown): AvailableModel[] {
+  if (!Array.isArray(models)) return [];
+  return models.flatMap((value): AvailableModel[] => {
     if (!value || typeof value !== "object" || Array.isArray(value)) return [];
     const record = value as Record<string, unknown>;
     if (typeof record.id !== "string" || !record.id) return [];

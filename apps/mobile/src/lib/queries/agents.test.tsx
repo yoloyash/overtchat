@@ -6,6 +6,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AgentSessionStream } from "@/lib/agents/stream";
 import type { NetworkState } from "expo-network";
 import { snapshot } from "@/lib/agents/test-fixtures";
+import { attachDeviceCache } from "./deviceCache";
+import { MAX_ENTRY_CHARS, type DeviceCacheStorage } from "./deviceCacheStore";
 import { queryKeys } from "./keys";
 import {
   useAgentSession,
@@ -33,6 +35,10 @@ vi.mock("react-native", () => ({
   },
 }));
 vi.mock("expo-router/react-navigation", () => ({ useIsFocused: () => true }));
+vi.mock("expo-sqlite", () => ({
+  openDatabaseAsync: vi.fn(),
+  deleteDatabaseAsync: vi.fn(),
+}));
 vi.mock("expo-network", () => ({
   addNetworkStateListener: (listener: (state: NetworkState) => void) => {
     mocks.networkListener = listener;
@@ -130,6 +136,197 @@ it("observes stream replicas through real React Query without a missing-queryFn 
   expect(mocks.fetch).not.toHaveBeenCalled();
   expect(client.getQueryState(key)?.fetchStatus).toBe("idle");
   expect(consoleError).not.toHaveBeenCalled();
+});
+
+/** A device's storage, kept in memory. */
+function memoryStorage() {
+  const entries = new Map<string, string>();
+  const writes: string[] = [];
+  const storage: DeviceCacheStorage = {
+    getItem: async (key) => entries.get(key) ?? null,
+    setItem: async (key, value) => {
+      writes.push(key);
+      entries.set(key, value);
+    },
+    removeItem: async (key) => void entries.delete(key),
+    keys: async () => [...entries.keys()],
+  };
+  return { writes, storage };
+}
+
+it("shows the session the device saved and starts the stream from its cursor", async () => {
+  const { storage } = memoryStorage();
+  const saved = { snapshot: snapshot("idle"), cursor: { epoch: "epoch", sequence: 7 } };
+  const earlier = new QueryClient();
+  earlier.setQueryData(key, saved);
+  await attachDeviceCache(earlier, "server\nuser", storage).save(key);
+  await flushNotifications();
+  earlier.clear();
+
+  attachDeviceCache(client, "server\nuser", storage);
+  await mount();
+  await flushNotifications();
+  expect(container.textContent).toBe("idle");
+  expect(mocks.start).toHaveBeenCalledTimes(1);
+  expect(mocks.options!.initial).toEqual(saved);
+  expect(mocks.fetch).not.toHaveBeenCalled();
+});
+
+it("starts the stream with nothing when the device has no usable copy", async () => {
+  const { storage } = memoryStorage();
+  // Another session's replica under this session's key.
+  const earlier = new QueryClient();
+  earlier.setQueryData(key, {
+    snapshot: { ...snapshot("idle"), sessionId: "other" },
+    cursor: null,
+  });
+  await attachDeviceCache(earlier, "server\nuser", storage).save(key);
+  await flushNotifications();
+  earlier.clear();
+
+  attachDeviceCache(client, "server\nuser", storage);
+  await mount();
+  await flushNotifications();
+  expect(container.textContent).toBe("empty");
+  expect(mocks.start).toHaveBeenCalledTimes(1);
+  expect(mocks.options!.initial).toBeUndefined();
+});
+
+it("saves the session at most once a second while rows arrive, and when it is left", async () => {
+  const { writes, storage } = memoryStorage();
+  attachDeviceCache(client, "server\nuser", storage);
+  await mount();
+  await flushNotifications();
+  const replica = (status: "running" | "idle", sequence: number) => ({
+    snapshot: snapshot(status),
+    cursor: { epoch: "epoch", sequence },
+  });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const pass = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  await act(async () => mocks.options!.onReplica(replica("running", 1)));
+  await pass(400);
+  await act(async () => mocks.options!.onReplica(replica("running", 2)));
+  await pass(400);
+  expect(writes).toHaveLength(0);
+  // One write a second after the first row, holding the newest.
+  await pass(200);
+  expect(writes).toHaveLength(1);
+  expect(JSON.stringify(await storage.getItem(writes[0]))).toContain("sequence\\\":2");
+
+  // A quiet session writes nothing more.
+  await pass(5_000);
+  expect(writes).toHaveLength(1);
+
+  // Left with a row the timer had not yet saved.
+  await act(async () => mocks.options!.onReplica(replica("idle", 3)));
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <div />
+      </QueryClientProvider>,
+    ),
+  );
+  await pass(0);
+  expect(mocks.stop).toHaveBeenCalledTimes(1);
+  expect(writes).toHaveLength(2);
+  await pass(5_000);
+  expect(writes).toHaveLength(2);
+  vi.useRealTimers();
+});
+
+it("drops the copy of a session the server no longer has", async () => {
+  const { writes, storage } = memoryStorage();
+  const earlier = new QueryClient();
+  earlier.setQueryData(key, { snapshot: snapshot("idle"), cursor: null });
+  await attachDeviceCache(earlier, "server\nuser", storage).save(key);
+  earlier.clear();
+  expect(await storage.keys()).toHaveLength(1);
+
+  attachDeviceCache(client, "server\nuser", storage);
+  await mount();
+  await flushNotifications();
+  await act(async () => mocks.options!.onGone!());
+  await flushNotifications();
+  expect(await storage.keys()).toHaveLength(0);
+
+  // Leaving the session does not write it back.
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <div />
+      </QueryClientProvider>,
+    ),
+  );
+  await flushNotifications();
+  expect(await storage.keys()).toHaveLength(0);
+  expect(writes).toHaveLength(1);
+});
+
+it("stops saving a session that has grown too large to keep", async () => {
+  const { writes, storage } = memoryStorage();
+  const saves = vi.spyOn(JSON, "stringify");
+  attachDeviceCache(client, "server\nuser", storage);
+  await mount();
+  await flushNotifications();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const pass = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  const large = (sequence: number) => ({
+    snapshot: { ...snapshot("running"), title: "x".repeat(MAX_ENTRY_CHARS) },
+    cursor: { epoch: "epoch", sequence },
+  });
+  await act(async () => mocks.options!.onReplica(large(1)));
+  await pass(1_000);
+  expect(writes).toHaveLength(0);
+  // Written out once, to find it too large.
+  const writtenOut = () =>
+    saves.mock.results.filter(
+      (result) => typeof result.value === "string" && result.value.length > MAX_ENTRY_CHARS,
+    ).length;
+  expect(writtenOut()).toBe(1);
+
+  // More rows, and leaving: nothing is written out again.
+  await act(async () => mocks.options!.onReplica(large(2)));
+  await pass(5_000);
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <div />
+      </QueryClientProvider>,
+    ),
+  );
+  await pass(0);
+  const after = writtenOut();
+  saves.mockRestore();
+  vi.useRealTimers();
+  expect(after).toBe(1);
+});
+
+it("does not start a stream for a session left while its copy was being read", async () => {
+  let release!: () => void;
+  const storage: DeviceCacheStorage = {
+    getItem: () => new Promise((resolve) => (release = () => resolve(null))),
+    setItem: async () => {},
+    removeItem: async () => {},
+    keys: async () => [],
+  };
+  attachDeviceCache(client, "server\nuser", storage);
+  await mount();
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <div />
+      </QueryClientProvider>,
+    ),
+  );
+  release();
+  await flushNotifications();
+  expect(mocks.start).not.toHaveBeenCalled();
 });
 
 it("renders an existing replica while backgrounded without fetching or opening a stream", async () => {

@@ -76,6 +76,7 @@ export function forkChat({
         projectId: source.projectId,
         title: forkTitle(source.title),
         modelConfigId: source.modelConfigId,
+        mcpServerIds: source.mcpServerIds,
         kind: source.kind,
       })
       .run();

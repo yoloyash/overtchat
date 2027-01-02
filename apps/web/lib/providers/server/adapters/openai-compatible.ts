@@ -51,6 +51,7 @@ export function createOpenAICompatibleAdapter(
           headers: config.headers,
           model: config.model,
           supportsImageInput: config.supportsImageInput,
+          supportsStructuredOutput: config.supportsStructuredOutput,
           ...(transformRequestBody
             ? {
                 transformRequestBody: (body: Record<string, unknown>) =>

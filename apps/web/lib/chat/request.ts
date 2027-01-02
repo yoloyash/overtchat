@@ -10,6 +10,9 @@ import {
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
+/** More servers than anyone runs; it only bounds what a request may store. */
+const MAX_CHAT_MCP_SERVERS = 100;
+
 const ChatRequestActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("submit") }),
   z.object({ type: z.literal("compact") }),
@@ -50,6 +53,12 @@ const ChatRequestEnvelopeSchema = z.object({
   gmailEnabled: z.boolean().optional(),
   // The same, for Google Calendar.
   calendarEnabled: z.boolean().optional(),
+  // The MCP servers the user has on in this chat. A client without the
+  // picker leaves it out, and the chat keeps what it had.
+  mcpServerIds: z
+    .array(z.string().trim().min(1).max(200))
+    .max(MAX_CHAT_MCP_SERVERS)
+    .optional(),
   documentsSupported: z.boolean().optional().default(false),
   codeExecutionSupported: z.boolean().optional().default(false),
   // The client shows an email a model wrote as a card the user sends from.
@@ -62,6 +71,9 @@ const ChatRequestEnvelopeSchema = z.object({
     size: z.enum(IMAGE_SIZES).default("auto"),
     quality: z.enum(IMAGE_QUALITIES).default("auto"),
   }).optional(),
+  // The image model picked for this chat. Absent, or naming a model that is
+  // no longer offered, means the default.
+  imageModelId: z.string().trim().min(1).max(100).optional(),
   // Accepted during the mobile rollout. `true` maps cleanly to the new
   // one-message action; `false` now means the normal automatic policy.
   searchEnabled: z.boolean().optional(),
@@ -96,11 +108,14 @@ export interface ParsedChatRequest {
   forceOpenUI?: boolean;
   gmailEnabled?: boolean;
   calendarEnabled?: boolean;
+  /** Absent when the client made no choice for the chat. */
+  mcpServerIds?: string[];
   documentsSupported?: boolean;
   codeExecutionSupported?: boolean;
   gmailComposeSupported?: boolean;
   scheduledTasksSupported?: boolean;
   imageGeneration?: ImageGenerationOptions;
+  imageModelId?: string;
   timeZone?: string;
   projectId?: string | null;
   action: ChatRequestAction;
@@ -131,11 +146,13 @@ export function chatRequestFingerprint({
   forceOpenUI = false,
   gmailEnabled = false,
   calendarEnabled = false,
+  mcpServerIds,
   documentsSupported = false,
   codeExecutionSupported = false,
   gmailComposeSupported = false,
   scheduledTasksSupported = false,
   imageGeneration,
+  imageModelId,
   timeZone,
   projectId,
   action,
@@ -162,7 +179,10 @@ export function chatRequestFingerprint({
         gmailComposeSupported,
         // Left out when off, so requests from before it existed hash the same.
         ...(scheduledTasksSupported ? { scheduledTasksSupported } : {}),
+        ...(mcpServerIds ? { mcpServerIds } : {}),
         imageGeneration,
+        // Left out when absent, so requests from before it existed hash the same.
+        ...(imageModelId ? { imageModelId } : {}),
         timeZone: timeZone ?? null,
         projectId: projectId ?? null,
         action,
@@ -249,11 +269,17 @@ export async function parseChatRequest(
     forceOpenUI: envelope.data.openuiSupported && Boolean(envelope.data.forceOpenUI),
     gmailEnabled: Boolean(envelope.data.gmailEnabled),
     calendarEnabled: Boolean(envelope.data.calendarEnabled),
+    ...(envelope.data.mcpServerIds
+      ? { mcpServerIds: [...new Set(envelope.data.mcpServerIds)] }
+      : {}),
     documentsSupported: envelope.data.documentsSupported,
     codeExecutionSupported: envelope.data.codeExecutionSupported,
     gmailComposeSupported: envelope.data.gmailComposeSupported,
     scheduledTasksSupported: envelope.data.scheduledTasksSupported,
     imageGeneration: envelope.data.imageGeneration,
+    ...(envelope.data.imageModelId
+      ? { imageModelId: envelope.data.imageModelId }
+      : {}),
     timeZone: envelope.data.timeZone,
     projectId: envelope.data.projectId,
     action,

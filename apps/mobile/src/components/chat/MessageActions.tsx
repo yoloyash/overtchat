@@ -9,6 +9,7 @@ export function MessageActions({
   onRegenerate,
   onContinue,
   onFork,
+  onHandOff,
   onSpeak,
   copied,
   speechStatus = "idle",
@@ -18,6 +19,8 @@ export function MessageActions({
   onContinue?: () => void;
   /** Starts a chat from the conversation up to this reply. */
   onFork?: () => void;
+  /** Hands the conversation up to this reply to a new agent session. */
+  onHandOff?: () => void;
   onSpeak?: () => void;
   copied: boolean;
   speechStatus?: SpeechStatus;
@@ -75,6 +78,14 @@ export function MessageActions({
           onPress={onFork}
           color={colors.mutedForeground}
           accessibilityLabel={t("chat.messages.forkFromResponse")}
+        />
+      ) : null}
+      {onHandOff ? (
+        <IconButton
+          icon="terminal"
+          onPress={onHandOff}
+          color={colors.mutedForeground}
+          accessibilityLabel={t("chat.messages.handOffToAgent")}
         />
       ) : null}
     </View>

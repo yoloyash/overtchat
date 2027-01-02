@@ -15,10 +15,13 @@ import { useTheme } from "@/lib/theme";
 export interface MessageQueueProps
   extends ReturnType<ChatMessageQueue["getSnapshot"]> {
   queue: ChatMessageQueue;
+  /** Nothing can be sent yet, so "send now" waits too. */
+  sendNowDisabled?: boolean;
 }
 
 export function MessageQueue({
   queue,
+  sendNowDisabled = false,
   messages,
   paused,
   sendingId,
@@ -83,7 +86,7 @@ export function MessageQueue({
                     : t("chat.queue.sendNow")
                 }
                 icon="arrow-up"
-                disabled={sendingId !== null}
+                disabled={sendingId !== null || sendNowDisabled}
                 onPress={() => void queue.sendNow(message.id)}
               />
               <QueueButton

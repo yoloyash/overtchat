@@ -52,6 +52,20 @@ describe("agent find rows", () => {
     ]);
   });
 
+  it("searches what was typed, not the history attached ahead of it", () => {
+    const rows = agentFindRows(project([
+      user("prompt", [
+        {
+          type: "text",
+          text: "# Context from chat: Needles\n\n[User] a needle\n\n--- End of prior conversation ---\n\nfind it",
+        },
+      ]),
+    ]));
+    expect(rows.map(({ kind, text }) => ({ kind, text }))).toEqual([
+      { kind: "prompt", text: "find it" },
+    ]);
+  });
+
   it("leaves out the reply that is still streaming", () => {
     const items = project([user("prompt"), text("answer", "needle so far")]);
     const live = items.find((item) => item.type === "assistant_text")!;

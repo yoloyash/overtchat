@@ -24,6 +24,25 @@ describe("OpenAI-compatible transport", () => {
     });
   });
 
+  it("enables JSON-schema structured outputs only when the model advertises it", () => {
+    createOpenAICompatibleChatModel({
+      providerName: "custom",
+      baseUrl: "http://localhost:8080/v1",
+      apiKey: null,
+      model: "qwen4-35b-a3b",
+      supportsStructuredOutput: true,
+    });
+
+    expect(mocks.createOpenAICompatible).toHaveBeenCalledWith({
+      name: "custom",
+      baseURL: "http://localhost:8080/v1",
+      apiKey: "none",
+      includeUsage: true,
+      convertUsage: expect.any(Function),
+      supportsStructuredOutputs: true,
+    });
+  });
+
   it("requests usage in the final streaming chunk", () => {
     createOpenAICompatibleChatModel({
       providerName: "custom.openai-compatible",

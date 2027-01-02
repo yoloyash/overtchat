@@ -53,6 +53,7 @@ export const common: Translation["common"] = {
     exitFullscreen: "退出全屏",
     copyTable: "复制表格",
     copyTableAsMarkdown: "复制为 Markdown",
+    copyAsMarkdown: "复制为 Markdown",
     copyTableAsCsv: "复制为 CSV",
     copyTableAsTsv: "复制为 TSV",
     downloadTable: "下载表格",

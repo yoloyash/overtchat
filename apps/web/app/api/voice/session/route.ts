@@ -21,6 +21,8 @@ const inputSchema = z.object({
   webSearchEnabled: z.boolean().default(false),
   reasoningLevel: z.enum(["default", "off", "on", ...REASONING_EFFORTS]).default("default"),
   timeZone: z.string().max(100).default("UTC"),
+  /** The image model picked for the chat on the device, as chat requests send it. */
+  imageModelId: z.string().trim().min(1).max(100).optional(),
 });
 
 export async function POST(request: Request) {
@@ -73,6 +75,9 @@ export async function POST(request: Request) {
     modelConfigId: modelConfig.id,
     webSearchEnabled,
     timeZone: normalizeTimeZone(parsed.data.timeZone),
+    ...(parsed.data.imageModelId
+      ? { imageModelId: parsed.data.imageModelId }
+      : {}),
   });
   const grant: VoiceSessionGrant = {
     token,

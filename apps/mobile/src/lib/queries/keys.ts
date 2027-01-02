@@ -21,6 +21,8 @@ export const queryKeys = {
   modelConfigs: () => ["modelConfigs"] as const,
   modelPreferences: (server: string, userId: string) => ["modelPreferences", server, userId] as const,
   chats: () => ["chats"] as const,
+  // Not under "chats": refreshing the list must not ask this again.
+  activeChats: () => ["activeChats"] as const,
   chatShare: (server: string, id: string) => ["chatShare", server, id] as const,
   sharePreview: (server: string, id: string) => ["sharePreview", server, id] as const,
   chatMessages: (id: string) => ["chat", id, "messages"] as const,

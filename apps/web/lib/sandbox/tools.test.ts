@@ -296,7 +296,12 @@ describe("run_python", () => {
         "Saved files (later runs read them from /mnt/data/uploads/<name>; link finished ones in your reply):\n- summary.csv (text/csv, 2.0 KB)",
         "Not returned: outputs/link (not a regular file)",
         "Left out of this run because of size limits: huge.csv",
+        "This run has ended: its variables, imports and files outside /mnt/data/outputs/ are gone. The next call must be a complete script.",
       ].join("\n\n"),
+    );
+    // A run that printed and saved nothing still says so.
+    expect(formatRun({ exitCode: 0, timedOut: false, durationMs: 100, stdout: "", stderr: "", files: [] })).toBe(
+      "Exit code 0 after 0.1s.\n\nThis run has ended: its variables, imports and files outside /mnt/data/outputs/ are gone. The next call must be a complete script.",
     );
     expect(formatRun({ ...output, exitCode: null, timedOut: true, files: [] })).toMatch(
       /^Stopped after reaching the time limit \(2\.5s\)\./,

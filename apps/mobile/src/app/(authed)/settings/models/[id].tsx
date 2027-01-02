@@ -73,7 +73,11 @@ function EditorScreen() {
       }
     >
       {id === "new" || model ? (
-        <Editor key={id} model={model} />
+        <Editor
+          key={id}
+          model={model}
+          models={query.data?.modelConfigs ?? []}
+        />
       ) : (
         <>
           <QueryState query={query} />
@@ -83,8 +87,22 @@ function EditorScreen() {
     </SettingsPage>
   );
 }
-function Editor({ model }: { model?: SettingsModelConfig }) {
+function Editor({
+  model,
+  models,
+}: {
+  model?: SettingsModelConfig;
+  models: SettingsModelConfig[];
+}) {
   const { t } = useTranslation();
+  // A chat model can name the image model its chats create with: one that
+  // is enabled, or the one it already names.
+  const imageModels = models.filter(
+    (m) =>
+      m.modelType === "image" &&
+      m.id !== model?.id &&
+      (m.enabled || m.id === model?.imageModelId),
+  );
   const locale = useFormatLocale();
   const [draft, setDraft] = useState(() => modelDraft(model));
   const [pricingText, setPricingText] = useState(() =>
@@ -130,7 +148,7 @@ function Editor({ model }: { model?: SettingsModelConfig }) {
         title={t("models.mobile.editor.availabilityTitle")}
         description={
           draft.modelType === "image"
-            ? t("models.mobile.editor.imageAvailabilityDescription")
+            ? t("models.editor.imageAvailabilityDescription")
             : undefined
         }
       >
@@ -140,6 +158,31 @@ function Editor({ model }: { model?: SettingsModelConfig }) {
           value={draft.enabled}
           onChange={(enabled) => patch({ enabled })}
         />
+        {draft.modelType === "chat" &&
+          (imageModels.length > 1 || !!model?.imageModelId) && (
+            <Choice
+              disabled={busy}
+              title={t("models.editor.imageModelTitle")}
+              value={
+                imageModels.some((m) => m.id === draft.imageModelId)
+                  ? (draft.imageModelId ?? "")
+                  : ""
+              }
+              options={[
+                { value: "", label: t("models.editor.imageModelDefault") },
+                ...imageModels.map((m) => ({
+                  value: m.id,
+                  label: m.label,
+                  leading: (
+                    <SettingsModelIcon provider={m.providerId} model={m.model} />
+                  ),
+                })),
+              ]}
+              onChange={(imageModelId) =>
+                patch({ imageModelId: imageModelId || null })
+              }
+            />
+          )}
       </Section>
       <Section
         title={t("models.editor.connectionTitle")}
@@ -230,12 +273,14 @@ function Editor({ model }: { model?: SettingsModelConfig }) {
           disabled={busy}
           onPress={() =>
             void action.run(async () => {
-              const data = await settingsRequest<{ models: Discovered[] }>(
-                "/models",
-                "POST",
-                draft,
-              );
+              const data = await settingsRequest<{
+                models: Discovered[];
+                baseUrl?: string;
+              }>("/models", "POST", draft);
               setDiscovered(data.models);
+              // The server found this endpoint's API under a fuller path,
+              // such as /v1; that is the endpoint to save.
+              if (data.baseUrl) patch({ baseUrl: data.baseUrl });
               if (!data.models.length)
                 setResult(t("models.mobile.editor.noModelsDiscovered"));
             })

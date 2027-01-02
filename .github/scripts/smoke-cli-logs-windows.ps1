@@ -33,7 +33,16 @@ try {
   if($text -notmatch 'FOLLOW_STDOUT_OK' -or $text -notmatch 'FOLLOW_STDERR_OK'){throw 'Follower missed output from one of the streams'}
   Write-Output 'PASS: native CLI tails and follows both connector log streams.'
 } finally {
-  if($child -and !$child.HasExited) { & taskkill.exe /PID $child.Id /T /F | Out-Null }
+  if($child -and !$child.HasExited) {
+    & taskkill.exe /PID $child.Id /T /F | Out-Null
+    # taskkill returns before the follower is gone, and until then Windows
+    # keeps its redirected output files open.
+    $child.WaitForExit(10000) | Out-Null
+  }
   $env:OVERTCHAT_CONNECTOR_CONFIG=$oldConfig
-  if(Test-Path $root){Remove-Item $root -Recurse -Force}
+  # Something else, such as a virus scan, can hold a file for a moment longer.
+  for($attempt=1; (Test-Path $root); $attempt++) {
+    try { Remove-Item $root -Recurse -Force; break }
+    catch { if($attempt -ge 20){throw}; Start-Sleep -Milliseconds 250 }
+  }
 }

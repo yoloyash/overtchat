@@ -5,7 +5,9 @@ vi.mock("@anthropic-ai/claude-agent-sdk", async (importOriginal) => ({
   ...await importOriginal<typeof import("@anthropic-ai/claude-agent-sdk")>(), query: queryMock,
 }));
 
-import { rm, unlink } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, unlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { claudeRewindFixture } from "./rewind.test-helper";
 import { configureLocalTestProcessSpawner } from "../runtime/local-process.test-helper";
 import { ClaudeRuntimeClient } from "./client";
@@ -897,6 +899,8 @@ describe("Claude runtime client", () => {
         signal: controller.signal,
         requestId: "permission-1",
         toolUseID: "tool-1",
+        description: "Run the tests",
+        decisionReason: "This command requires approval",
         suggestions: [
           {
             type: "addRules",
@@ -913,6 +917,9 @@ describe("Claude runtime client", () => {
         type: "interaction_request",
         id: "claude:permission:permission-1",
         approvalKind: "tool",
+        message: "Run the tests",
+        options: ["Allow once", "Allow always", "Deny"],
+        alwaysValue: "Allow always",
         toolDetail: { type: "shell", command: "npm test" },
       }),
     );
@@ -926,6 +933,76 @@ describe("Claude runtime client", () => {
     });
     await client.stop();
   });
+
+  it.each([
+    {
+      name: "a safety check in bypass mode",
+      modeId: "bypassPermissions",
+      why: {
+        description: "Clear old data",
+        decisionReason: "\u001b[33mDangerous rm operation on 'data/*'\u001b[39m",
+        suggestions: [],
+      },
+      message:
+        "Clear old data\n\nClaude Code asks about this even with Bypass Permissions on. Dangerous rm operation on 'data/*'",
+    },
+    {
+      name: "an ask rule in bypass mode, which comes without a reason",
+      modeId: "bypassPermissions",
+      why: { description: "Clear old data" },
+      message:
+        "Clear old data\n\nClaude Code asks about this even with Bypass Permissions on.",
+    },
+    {
+      name: "a safety check in default mode",
+      modeId: "default",
+      why: {
+        description: "Clear old data",
+        decisionReason: "Dangerous rm operation on 'data/*'",
+        suggestions: [],
+      },
+      message: "Clear old data\n\nDangerous rm operation on 'data/*'",
+    },
+    {
+      name: "a request that says nothing about itself",
+      modeId: "default",
+      why: {},
+      message: "Claude needs permission to continue.",
+    },
+  ])("explains $name and offers no lasting approval", async ({ modeId, why, message }) => {
+    let query!: FakeQuery;
+    queryMock.mockImplementation((params) => (query = new FakeQuery(params)));
+    const client = new ClaudeRuntimeClient(
+      { transport: "local" },
+      { executable: "claude", cwd: "/workspace", modeId },
+    );
+    await client.getState();
+    const events: Array<Record<string, unknown>> = [];
+    client.onEvent((event) => events.push(event));
+    const canUseTool = query.options.canUseTool as (
+      name: string, input: Record<string, unknown>, options: Record<string, unknown>,
+    ) => Promise<unknown>;
+    const decision = canUseTool(
+      "Bash",
+      { command: "cd app; rm -f data/*" },
+      { signal: new AbortController().signal, requestId: "rm", toolUseID: "rm", ...why },
+    );
+    expect(events.at(-1)).toMatchObject({
+      type: "interaction_request",
+      message,
+      options: ["Allow once", "Deny"],
+      approveValue: "Allow once",
+      denyValue: "Deny",
+    });
+    expect(events.at(-1)).not.toHaveProperty("alwaysValue");
+    client.respondToInteraction("claude:permission:rm", { value: "Allow once" });
+    await expect(decision).resolves.toMatchObject({
+      behavior: "allow",
+      decisionClassification: "user_temporary",
+    });
+    await client.stop();
+  });
+
   it("preserves question descriptions and returns custom and multiple answers", async () => {
     let query!: FakeQuery;
     queryMock.mockImplementation((params) => (query = new FakeQuery(params)));
@@ -1578,4 +1655,41 @@ describe("Claude subagents", () => {
       }));
     } finally { await runtime.stop(); }
   });
+});
+
+describe("Claude session names", () => {
+  it("keeps a name given before the first turn and writes it once the transcript exists", async () => {
+    configureLocalTestProcessSpawner();
+    const root = await mkdtemp(join(tmpdir(), "overtchat-claude-name-"));
+    const project = join(root, "projects", "-workspace");
+    await mkdir(project, { recursive: true });
+    const previousConfig = process.env.CLAUDE_CONFIG_DIR;
+    process.env.CLAUDE_CONFIG_DIR = root;
+    const { client, query, events } = await createClientForTest();
+    try {
+      const sessionId = (await client.getState()).sessionId as string;
+      const transcript = join(project, `${sessionId}.jsonl`);
+
+      // No transcript yet: the name is held, and shown, instead of failing.
+      await client.setSessionName("Login bug");
+      expect((await client.getState()).sessionName).toBe("Login bug");
+      expect(events).toContainEqual({ type: "session_info_update", title: "Login bug" });
+
+      await writeFile(transcript, `${JSON.stringify({ type: "user", sessionId })}\n`);
+      query.push({ type: "system", subtype: "init", session_id: sessionId });
+      await vi.waitFor(async () => {
+        expect(await readFile(transcript, "utf8")).toContain('"customTitle":"Login bug"');
+      }, { timeout: 10_000 });
+
+      // After the first turn a rename that cannot be written is an error again.
+      await unlink(transcript);
+      await expect(client.setSessionName("Other")).rejects.toThrow();
+      expect((await client.getState()).sessionName).toBe("Login bug");
+    } finally {
+      await client.stop();
+      if (previousConfig === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+      else process.env.CLAUDE_CONFIG_DIR = previousConfig;
+      await rm(root, { recursive: true, force: true });
+    }
+  }, 30_000);
 });

@@ -63,6 +63,26 @@ fails if it changes; `npm ci` alone does not detect all dependency-flag drift.
 Run `npm ci`, `npm run deps:check`, and the affected workspace checks after
 regeneration.
 
+When a workspace raises a version range, npm can keep the old copy at the root
+and nest the new one under that workspace, so both versions end up installed.
+Try `npm update <package>` first; `npm dedupe` fails with `ERESOLVE` in this
+repository. If the update fails or still leaves two copies, start again from the
+lockfile on `main`. Delete the root `node_modules/<package>` entry, and the
+entries nested under it, for each package you are updating. Then rerun the
+install command: `npm install <package>@<version> -w <workspace>`, or
+`npx expo install` from `apps/mobile`. npm resolves those packages again and
+writes every entry itself. Delete only entries the install resolves again: the
+packages it installs and their dependencies. `npm run deps:lockfile` does not
+add a deleted entry back, so any other package you delete disappears from the
+lockfile. Confirm a single version with `npm ls <package>`, and check that a
+second `npm run deps:lockfile` changes nothing.
+
+`@openuidev/lang-core` reports each install to its vendor from a postinstall
+script: a hash of the Git origin plus OS, Node.js and npm versions. The
+Dockerfile and the CI workflows set `OPENUI_TELEMETRY_DISABLED=1` to stop it.
+Set that variable or `DO_NOT_TRACK=1` in your shell to do the same for local
+installs; a workflow that adds an `npm ci` step needs it too.
+
 Keep Better Auth and its Expo package aligned across web and mobile, including
 the pinned `auth` CLI in the web workspace. Web/mobile Vitest and the web
 `@vitest/ui` package are pinned to the same patch: Better Auth's optional Vitest
@@ -83,6 +103,12 @@ version. Validate changes with:
 npm run test -w apps/web -- lib/chat/markdown-math.test.tsx
 E2E_PORT=4791 npm run test:e2e -w apps/web -- math.spec.ts mermaid.spec.ts
 ```
+
+A root npm override keeps `cross-spawn` on `^7.1.2`. `@opencode-ai/sdk` pins
+7.0.6 exactly, which has Windows command and argument injection advisories
+fixed in 7.1; every other dependent's range already allows 7.1. Remove the
+override once `@opencode-ai/sdk` allows a patched version. Don't raise it to 8:
+that release is an ES module with a different API, and the dependents use 7.
 
 ### Authentication upgrade validation
 
@@ -245,6 +271,48 @@ listening there, so they would run against the dev stack and its database. The
 workspace terminal relay has
 its own port; see [Workspace terminal validation](#workspace-terminal-validation).
 
+### Which changes need a test
+
+Every fix and feature needs proof that it works, written in the pull request:
+the command that reproduced the bug, a temporary test, a run on a real machine,
+or before and after captures. Whether a test is committed as well depends on
+the change:
+
+- **Always** where a mistake is costly: sign-in and permissions, secrets,
+  stored data with its migrations, import and export, the contracts between the
+  web app, the connector and the mobile app, agent turns and replies that could
+  be lost or stuck, installs and updates, and sandbox isolation.
+- **Always** for a bug someone reported: a test that fails without the fix.
+- **Not needed** for wording, order, spacing and other appearance. The proof in
+  the pull request is enough.
+- **Otherwise** commit a test when it would catch a regression people could
+  plausibly run into and that type checking, schemas, lint and the existing
+  tests would miss. When unsure, commit it.
+
+A test checks behaviour someone could observe. Leave out tests of what types or
+schemas already guarantee, of how a mock was called, of how components are
+wired together, and of static markup.
+
+Where a test goes:
+
+- **Extend before adding.** If a test file or a table of cases already covers
+  the behaviour, add a case there. A new test file for one bug fix is rarely
+  right.
+- **Test at one layer.** Pick the lowest layer that fails without the change,
+  and do not repeat the case in a route test, a browser spec and a mobile test.
+  Code that web and mobile share is tested once, where it lives.
+- **Browser specs are the expensive layer.** Each one drives pages against the
+  built server and takes seconds where a unit test takes milliseconds. Add one
+  only for a journey that needs the real server and a real browser together;
+  logic that a component calls gets a unit test beside it.
+
+Removing a test is allowed when a change makes it redundant, but the pull
+request description names each removed test and says why. That a test fails is
+not a reason.
+
+In review, asking for a test means naming the regression it would catch and why
+the existing checks would miss it.
+
 ### CI failures
 
 Inspect the failed step first. A dependency-installation failure means the
@@ -257,12 +325,47 @@ Web E2E runs in the official Playwright image
 `package-lock.json`; update both together. The job's browser check fails with
 the expected tag when they differ.
 
-The `playwright-report` artifact holds `playwright-report/` and
-`test-results/`, including failure traces. Open it with:
+The job splits the spec files over four machines, `e2e (1)` to `e2e (4)`,
+each with its own server and database. To run what one of them ran:
+
+```sh
+E2E_PORT=4791 npm run test:e2e -w apps/web -- --shard=2/4
+```
+
+Each machine uploads a `playwright-report-<shard>` artifact holding
+`playwright-report/` and `test-results/`, including failure traces. Open it
+with:
 
 ```sh
 npx playwright show-report <artifact-directory>/playwright-report
 ```
+
+A pull request that changes only documentation, the mobile, desktop, site or
+CLI apps, or the speech, voice, sandbox and search images skips the specs; the
+list is `SKIP` in the `changes` job of `.github/workflows/web-e2e.yml`. Pushes
+to `main` run them in full.
+
+### Checks a merge needs
+
+`main` takes a pull request only when two checks have passed:
+`validate-required` and `e2e-required`. Each is the last job of its workflow
+and stands for the others: `validate-required` passes when every Validate job
+passed, and `e2e-required` when every Web E2E machine passed or the specs were
+skipped. The rule names these two rather than the jobs behind them, so adding
+or splitting a job does not change it.
+
+- A new job in either workflow goes in that job's `needs`;
+  `.github/scripts/required-checks.test.mjs` fails when one is missing.
+- Neither workflow may take a `paths` or `paths-ignore` filter on
+  `pull_request`. A filtered workflow does not start, its check never reports,
+  and the pull request stays blocked. Skip work inside the workflow instead, as
+  the `changes` job does.
+- The desktop, connector, CLI, site and mobile-dependency workflows run only
+  for the paths they name and are not part of the rule. Read their results
+  before merging a change that touches those paths.
+- Nobody can merge past the rule, and a direct push to `main` is refused for
+  the same reason. If CI itself is broken, an administrator switches the rule
+  off under the repository's Settings, Rules, and back on afterwards.
 
 ### Opt-in integration and live tests
 
@@ -547,9 +650,14 @@ set to `{{CHAT_ID}}`, and an invalid credential afterwards.
 ### Image models
 
 ```sh
-npm run test -w apps/web -- lib/images lib/model-config/schema.test.ts lib/providers/server/registry.test.ts
+npm run test -w apps/web -- lib/images lib/model-config/schema.test.ts lib/providers/server/registry.test.ts lib/db/modelConfigs.test.ts app/api/capabilities app/api/model-configs/image-default
 E2E_PORT=4791 npm run test:e2e -w apps/web -- image-generation.spec.ts
 ```
+
+Several image models can be enabled. The browser spec covers picking one in a
+chat, the default the other chats use, and what is left when one is switched
+off; after changing how a model is chosen, run it rather than the unit tests
+alone.
 
 The tests use local HTTP fixtures, including a strict request contract based on
 [Halogen's documented image API](https://github.com/peonist-ai/halogen-flash-server/blob/main/docs/NPU.md#images);
@@ -820,6 +928,29 @@ changed file and a deleted file on a real SSH host and a Windows target, and
 open a changed file against a connector without `workspace-files-v2`: the pane
 must offer the file's contents instead.
 
+### Workspace comparison validation
+
+A workspace's changes can be compared against its base branch
+(`workspace-changes-v1`): Git status carries the base and its totals,
+`list_workspace_changes` lists the files, and a file diff takes `compare`.
+
+```sh
+npm run test -w packages/agent-runtime -- src/runtime/git-base.test.ts src/runtime/git.test.ts src/runtime/git-worktrees.test.ts
+npm run test -w packages/agent-bridge -- src/protocol.test.ts
+npm run test -w apps/connector -- src/daemon.test.ts
+npm run test -w apps/web -- changes/route file-diff/route lib/agents/workspaceChangeTotals
+npm run test:e2e -w apps/web -- agent-runtime.spec.ts -g "compares a workspace"
+```
+
+The web client compares only where the status names a base; with an earlier
+connector its Changes list, header and sidebar count uncommitted work as before.
+
+`git-base.test.ts` runs the real host scripts against temporary repositories:
+a branch ahead of a base that has moved on, a workspace below its repository's
+root, a repository with no remote, one with no commit, and each way the base is
+chosen. Before release, compare the totals against `git diff --shortstat
+$(git merge-base <base> HEAD)` in a real worktree on Linux, macOS and Windows.
+
 ### Windows SSH validation
 
 The Windows suite runs through a real SSH alias and creates isolated temporary
@@ -966,6 +1097,32 @@ agent changes, also check session creation/resume, switching between web and
 mobile, approvals and questions, and that a streaming transcript follows new
 output at the bottom, holds still once scrolled up, and loads older history at
 the top.
+
+### Sharing into the mobile app
+
+Android offers OvertChat in the share sheet through `expo-sharing`; a change
+to its MIME types in `apps/mobile/app.json` or to
+`apps/mobile/plugins/withAndroidShareIntents.js` needs a new native build.
+
+```sh
+npm run test -w apps/mobile -- src/lib/chat/sharedContent.test.ts src/lib/chat/useSharedContent.test.tsx src/androidShareIntentsPlugin.test.ts
+adb shell am start -a android.intent.action.SEND -t text/plain \
+  --es android.intent.extra.TEXT "https://example.com" -p com.overtchat.mobile
+```
+
+`adb` can send text this way, but not a file the app may read: share files
+from the device's share sheet.
+
+On Android, share one photo and several photos from the gallery, a PDF and a
+`.txt` file from the files app, a link from the browser, text from a notes
+app, and a photo with a caption. Each opens a new chat with the files
+uploading and the text in the message box, and sends nothing. Repeat with the app closed, open on a chat,
+open on a settings screen, and signed out, where the chat opens after sign-in.
+A video or a HEIC photo is left out with a toast.
+
+After a share that started the app, send it to the background, end its process
+(`adb shell am kill com.overtchat.mobile`) and reopen it from the launcher and
+from Recents: the share must not open again.
 
 ### Mobile realtime voice
 

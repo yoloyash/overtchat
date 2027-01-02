@@ -1,3 +1,4 @@
+import type { LanguageModelMiddleware } from "ai";
 import type { SharedV4ProviderOptions as ProviderOptions } from "@ai-sdk/provider";
 
 const outputKeys = [
@@ -46,4 +47,49 @@ export function withSummaryOutputBudget(
       ),
     ]),
   );
+}
+
+/**
+ * The Messages API requires `max_tokens`, and the SDK fills a missing one from
+ * its own model list: 4096 for any ID it does not know. Send the configured
+ * allowance, else the model's own limit. A limit the caller sets stays as is.
+ */
+export function requiredOutputLimitMiddleware(
+  modelMaxOutputTokens: number | undefined,
+): LanguageModelMiddleware {
+  return {
+    specificationVersion: "v4",
+    transformParams: async ({ params }) => {
+      if (params.maxOutputTokens != null) return params;
+      const limit =
+        configuredOutputTokens(params.providerOptions) ?? modelMaxOutputTokens;
+      if (!limit) return params;
+      // The SDK adds a fixed thinking budget on top of this value; the limit
+      // here is the whole reply, as `max_tokens` is for the provider.
+      return {
+        ...params,
+        maxOutputTokens: Math.max(
+          1,
+          limit - fixedThinkingBudget(params.providerOptions),
+        ),
+      };
+    },
+  };
+}
+
+function fixedThinkingBudget(options: ProviderOptions | undefined): number {
+  for (const values of Object.values(options ?? {})) {
+    const thinking = values.thinking;
+    if (
+      thinking &&
+      typeof thinking === "object" &&
+      !Array.isArray(thinking) &&
+      thinking.type === "enabled"
+    ) {
+      const budget = thinking.budgetTokens;
+      // 1024 is what the SDK sends when thinking is on without a budget.
+      return typeof budget === "number" && budget > 0 ? budget : 1024;
+    }
+  }
+  return 0;
 }

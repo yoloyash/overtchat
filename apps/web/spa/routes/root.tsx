@@ -15,6 +15,7 @@ import { AuthFrame } from "@/components/auth/AuthFrame";
 import { TwoFactorPrompt } from "@/components/auth/TwoFactorPrompt";
 import { SignInRequestPrompt } from "@/components/auth/SignInRequestPrompt";
 import { DesktopServer } from "@/components/auth/DesktopServer";
+import { ChatUnreadActivity } from "@/components/chat/ChatUnreadActivity";
 import { ScheduledTaskActivity } from "@/components/scheduled/ScheduledTaskActivity";
 import { Sidebar } from "@/components/Sidebar";
 import { activeChatIdsQuery, chatListQuery } from "@/lib/queries/chats";
@@ -82,6 +83,7 @@ function AppLayout() {
       <TwoFactorPrompt key={session.user.id} />
       <SignInRequestPrompt key={`sign-in-${session.user.id}`} />
       <ScheduledTaskActivity />
+      <ChatUnreadActivity />
       {isAdmin && <AgentLiveState />}
       {isAdmin && <AgentSessionRenameHost />}
     </AppShell>

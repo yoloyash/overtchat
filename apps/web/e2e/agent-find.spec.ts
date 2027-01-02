@@ -25,7 +25,7 @@ test.beforeEach(({ page }) => groupAgentsByWorkspace(page));
 
 /**
  * A settled session of 35 turns, of which a client first loads the last ten.
- * "needle" occurs six times: in a prompt and twice in a reply that are not
+ * One loaded reply holds two formulas and two prices. "needle" occurs six times: in a prompt and twice in a reply that are not
  * loaded, and, among the loaded turns, in progress text behind a turn fold, at
  * the end of a long folded prompt, and in a reply's inline code.
  */
@@ -83,6 +83,14 @@ function transcript(): unknown[] {
       ];
     }
     if (turn === 31) return [prompt(LONG_PROMPT), reply("Answer 31")];
+    if (turn === 32) {
+      return [
+        prompt("Prompt 32"),
+        reply(
+          "Answer 32 scales by $1/\\sqrt{d_k}$, which costs $5 or $10.\n\n\\[\\frac{a}{b}\\]",
+        ),
+      ];
+    }
     if (turn === 33) {
       return [prompt("Prompt 33"), reply("Answer 33 runs `needle --version`.")];
     }
@@ -488,5 +496,31 @@ test("find in an agent session covers loaded messages when the connector cannot 
       .click();
     await expect(page.getByText("Prompt 0", { exact: true })).toHaveCount(1);
     await expect(findBar.getByText("6/6")).toBeVisible();
+  });
+});
+
+test("an agent's reply draws its formulas, and find leaves their source out", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  await withConnector(page, String(testInfo.project.use.baseURL), async () => {
+    const reply = page
+      .locator("[data-agent-find-row]")
+      .filter({ hasText: "Answer 32" });
+    await expect(reply.locator(".katex")).toHaveCount(2);
+    await expect(reply.locator(".katex-display")).toHaveCount(1);
+    await expect(
+      reply.locator('annotation[encoding="application/x-tex"]'),
+    ).toHaveText(["1/\\sqrt{d_k}", "\\frac{a}{b}"]);
+    // Prices beside a formula stay text.
+    await expect(reply).toContainText("which costs $5 or $10.");
+
+    await page.keyboard.press("ControlOrMeta+f");
+    const input = page.getByRole("textbox", { name: "Find in session" });
+    const findBar = page.getByRole("search");
+    await input.fill("costs $5");
+    await expect(findBar.getByText("1/1")).toBeVisible();
+    await input.fill("sqrt");
+    await expect(findBar.getByText("No results")).toBeVisible();
   });
 });

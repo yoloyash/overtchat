@@ -12,6 +12,7 @@ function harness() {
   let body!: ReadableStreamDefaultController<Uint8Array>;
   const onReplica = vi.fn();
   const onStatus = vi.fn();
+  const onGone = vi.fn();
   const request = vi.fn(async (path: string, signal: AbortSignal) => {
     if (!path.includes("/events"))
       return Response.json({
@@ -44,9 +45,11 @@ function harness() {
     request,
     onReplica,
     onStatus,
+    onGone,
   });
   return {
     client,
+    onGone,
     request,
     onReplica,
     onStatus,
@@ -129,7 +132,7 @@ describe("agent foreground transport", () => {
     const h = harness();
     h.client.start();
     await tick();
-    expect(h.request.mock.calls[1][0]).toContain("sync=1&after=epoch%3A0");
+    expect(h.request.mock.calls[1][0]).toContain("sync=1&state=1&after=epoch%3A0");
     const event = {
       epoch: "epoch",
       sequence: 1,
@@ -160,8 +163,49 @@ describe("agent foreground transport", () => {
     await vi.advanceTimersByTimeAsync(1000);
     await tick();
     expect(h.request.mock.calls[2][0]).toBe(
-      "/api/agent-sessions/session?after=epoch%3A0",
+      "/api/agent-sessions/session?state=1&after=epoch%3A0",
     );
+    h.client.stop();
+  });
+  it("reads the session whole when a catch-up from its cursor cannot be applied", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const h = harness();
+    h.client.start();
+    await tick();
+    h.push("runtime", {
+      epoch: "epoch",
+      sequence: 3,
+      type: "runtime_event",
+      data: { type: "turn_start" },
+    });
+    await tick();
+    // The catch-up skips a sequence too, so it cannot follow the cursor.
+    h.request.mockResolvedValueOnce(
+      Response.json({
+        sync: {
+          reset: false,
+          cursor: { epoch: "epoch", sequence: 3 },
+          events: [
+            {
+              epoch: "epoch",
+              sequence: 3,
+              type: "runtime_event",
+              data: { type: "turn_start" },
+            },
+          ],
+        },
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(1000);
+    await tick();
+    expect(h.request.mock.calls[2][0]).toBe(
+      "/api/agent-sessions/session?state=1&after=epoch%3A0",
+    );
+    expect(h.onStatus.mock.lastCall?.[0]).toBe("reconnecting");
+    await vi.advanceTimersByTimeAsync(2000);
+    await tick();
+    expect(h.request.mock.calls[3][0]).toBe("/api/agent-sessions/session?state=1");
+    expect(h.onStatus.mock.lastCall?.[0]).toBe("connected");
     h.client.stop();
   });
   it("reconciles a malformed event and a clean stream close", async () => {
@@ -191,7 +235,7 @@ describe("agent foreground transport", () => {
     expect(h.request).toHaveBeenCalledTimes(2);
     h.client.start();
     await tick();
-    expect(h.request.mock.calls[2][0]).toContain("?after=epoch%3A0");
+    expect(h.request.mock.calls[2][0]).toContain("?state=1&after=epoch%3A0");
     expect(h.onStatus.mock.lastCall?.[0]).toBe("connected");
     h.client.stop();
   });
@@ -213,6 +257,8 @@ describe("agent foreground transport", () => {
       h.client.start();
       await tick();
       expect(h.onStatus.mock.lastCall).toEqual(["error", "Denied"]);
+      // Only a session the server does not have is reported as gone.
+      expect(h.onGone).toHaveBeenCalledTimes(status === 404 ? 1 : 0);
       await vi.advanceTimersByTimeAsync(120_000);
       expect(h.request).toHaveBeenCalledTimes(1);
       h.client.stop();

@@ -120,7 +120,8 @@ export const tools = {
   mcp: {
     available: {
       title: "MCP servers",
-      description: "Choose which available MCP servers can provide tools in your chats.",
+      description:
+        "Choose which MCP servers are on in your chats. You can switch one for a single chat from the + menu or with /mcp.",
       emptyDescription: "Ask an administrator to connect a tool server.",
       enableErrorTitle: "Failed to enable MCP server",
       disableErrorTitle: "Failed to disable MCP server",
@@ -135,6 +136,8 @@ export const tools = {
       checkingTitle: "Checking connection…",
       toolCount_one: "{{count}} tool",
       toolCount_other: "{{count}} tools",
+      toolsOn_one: "{{on}} of {{count}} tool on",
+      toolsOn_other: "{{on}} of {{count}} tools on",
       workingTitle_one: "Working — discovered {{count}} tool in {{elapsedMs}}ms",
       workingTitle_other: "Working — discovered {{count}} tools in {{elapsedMs}}ms",
       down: "Down",
@@ -203,6 +206,14 @@ export const tools = {
       updatedTitle: "MCP server updated",
       addedTitle: "MCP server added",
       saveErrorFallback: "Failed to save MCP server",
+      toolsTitle: "Tools",
+      toolsDescription:
+        "Switch off the tools models should not have. A tool that is off is left out of every chat, for everyone.",
+      toolsLoading: "Connecting to the server to list its tools…",
+      toolsLoadError: "Could not list this server’s tools: {{error}}",
+      toolsRetry: "Try again",
+      toolsEmpty: "This server has no tools.",
+      toolSwitchLabel: "Give models {{name}}",
     },
     emptyTitle: "No MCP servers available",
     loadError: "Unable to load MCP servers.",
@@ -215,7 +226,8 @@ export const tools = {
     interactiveUiToolAccessDetail:
       "On demand loads the OpenUI instructions when a message calls for an interface, or when you ask for one from the + menu. Always available adds about 6,800 tokens to every request.",
     connectedToolsTitle: "Connected tools",
-    connectedToolsDescription: "Your choices apply to your account on this server.",
+    connectedToolsDescription:
+      "Choose which MCP servers are on in your chats. You can switch one for a single chat from Add to chat.",
     manageMcpDetail: "Add or configure tool servers in your browser.",
     emptyTitle: "No connected tools",
     emptyDetail: "An administrator can add tool servers on web.",

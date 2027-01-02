@@ -18,6 +18,7 @@ function server(): McpServerRow {
       url: "https://reference.example.test/mcp",
       headers: {},
     },
+    disabledTools: null,
     createdAt: new Date(0),
     updatedAt: new Date(0),
   };

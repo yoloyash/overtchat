@@ -94,6 +94,44 @@ test("a server without a provider keeps the password-only login", async ({
   }
 });
 
+test("a refusal that says nothing shows its status", async ({
+  browser,
+  page,
+}, testInfo) => {
+  await createAdmin(page);
+  const context = await browser.newContext({
+    baseURL: testInfo.project.use.baseURL,
+  });
+  try {
+    const login = await context.newPage();
+    // What a reverse proxy in front of the server answers with on its own.
+    await login.route("**/api/auth/sign-in/email", (route) =>
+      route.fulfill({
+        status: 502,
+        contentType: "text/html",
+        body: "<html><body>Bad Gateway</body></html>",
+      }),
+    );
+    await login.goto("/login");
+    await login.getByLabel("Email").fill("sign-in-admin@overtchat-test.local");
+    await login.locator("#password").fill("test-password-123");
+    await login.getByRole("button", { name: "Sign in" }).click();
+    await expect(login.locator("form p[role=alert]")).toHaveText(
+      "Login failed (502)",
+    );
+
+    // The server's own refusals still read as the server wrote them.
+    await login.unroute("**/api/auth/sign-in/email");
+    await login.locator("#password").fill("not-the-password");
+    await login.getByRole("button", { name: "Sign in" }).click();
+    await expect(login.locator("form p[role=alert]")).toHaveText(
+      "Invalid email or password",
+    );
+  } finally {
+    await context.close();
+  }
+});
+
 test("with passwords off, login and settings offer only the provider", async ({
   browser,
   page,

@@ -1,6 +1,11 @@
 "use client";
 
-import { modelBrandIconData, type ModelBrandIconId } from "@overtchat/shared";
+import {
+  modelBrandIconData,
+  type ModelBrandIconId,
+  type PublicModelConfig,
+} from "@overtchat/shared";
+import { Route } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export function ModelBrandIcon({
@@ -40,5 +45,32 @@ export function ModelBrandIcon({
         />
       ))}
     </svg>
+  );
+}
+
+/** The icon beside a model's name in a picker: its brand, or the router mark. */
+export function ChatModelIcon({
+  model,
+  className,
+}: {
+  model:
+    | Pick<PublicModelConfig, "modelIconId" | "providerIconId" | "isRouter">
+    | null
+    | undefined;
+  className?: string;
+}) {
+  if (model?.isRouter) {
+    return (
+      <Route
+        aria-hidden
+        className={cn("size-4 shrink-0 text-muted-foreground", className)}
+      />
+    );
+  }
+  return (
+    <ModelBrandIcon
+      iconId={model?.modelIconId ?? model?.providerIconId}
+      className={className}
+    />
   );
 }

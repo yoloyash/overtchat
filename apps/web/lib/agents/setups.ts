@@ -68,6 +68,14 @@ export function recentAgentSetups(
   return setups.sort((left, right) => right.activityAt - left.activityAt);
 }
 
+/** Whether there is more than one folder, on any machine, to start in. */
+export function hasSeveralAgentFolders(setups: readonly AgentSetup[]): boolean {
+  return (
+    new Set(setups.map((setup) => `${setup.hostKey}\n${setup.workspacePath}`))
+      .size > 1
+  );
+}
+
 export type AgentSetupHost = Pick<AgentSetup, "hostKey" | "hostLabel" | "transport">;
 
 /** Each machine once, in the order its setups were last used. */

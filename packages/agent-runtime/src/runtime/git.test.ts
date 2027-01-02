@@ -157,6 +157,15 @@ describe("agent workspace Git status", () => {
             worktreeStatus: "M",
           },
         ],
+        base: {
+          ref: "refs/remotes/origin/main",
+          name: "main",
+          changedFiles: 5,
+          additions: 40,
+          deletions: 6,
+          lineStatsComplete: true,
+          unknown: "dropped",
+        },
       }),
       stderr: "",
     });
@@ -186,6 +195,14 @@ describe("agent workspace Git status", () => {
           worktreeStatus: "M",
         },
       ],
+      base: {
+        ref: "refs/remotes/origin/main",
+        name: "main",
+        changedFiles: 5,
+        additions: 40,
+        deletions: 6,
+        lineStatsComplete: true,
+      },
     });
     expect(mocks.executeOnHost).toHaveBeenCalledWith(
       { transport: "local" },

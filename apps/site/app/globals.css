@@ -1463,6 +1463,138 @@ summary:focus-visible,
   font-size: 0.6rem;
 }
 
+/* Comparison page */
+.compare-choices {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2.5rem;
+  padding-block: 2.5rem;
+  border-block: 1px solid var(--border);
+}
+
+.compare-choices h2 {
+  margin: 0 0 1rem;
+  font-size: 1.1rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.compare-choices ul {
+  display: grid;
+  gap: 0.7rem;
+  margin: 0;
+  padding-left: 1.1rem;
+  list-style: disc;
+  color: var(--muted-foreground);
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+
+.compare-details {
+  padding-block: clamp(3.5rem, 7vw, 5rem);
+}
+
+.compare-details h2 {
+  margin: 0 0 1.5rem;
+  font-size: 1.75rem;
+  font-weight: 650;
+  letter-spacing: -0.04em;
+}
+
+.compare-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.compare-table th,
+.compare-table td {
+  width: 27%;
+  padding: 0.95rem 1rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.compare-table th {
+  font-weight: 600;
+}
+
+.compare-table tr > :first-child {
+  width: 19%;
+  padding-left: 0;
+}
+
+.compare-table tbody td {
+  color: var(--muted-foreground);
+}
+
+.compare-table tbody td:nth-child(2) {
+  color: var(--foreground);
+}
+
+.compare-note {
+  max-width: 75ch;
+  margin: 1.5rem 0 2rem;
+  color: var(--muted-foreground);
+  font-size: 0.85rem;
+  line-height: 1.65;
+}
+
+.compare-note a {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+@media (max-width: 850px) {
+  .compare-choices {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 700px) {
+  .compare-table,
+  .compare-table tbody,
+  .compare-table tbody tr {
+    display: block;
+  }
+
+  .compare-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .compare-table tbody tr {
+    padding-block: 1.1rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .compare-table tbody tr > *,
+  .compare-table tbody tr > :first-child {
+    display: block;
+    width: auto;
+    padding: 0;
+    border: 0;
+  }
+
+  .compare-table tbody td {
+    display: grid;
+    grid-template-columns: 6.25rem 1fr;
+    gap: 0.75rem;
+    margin-top: 0.5rem;
+  }
+
+  .compare-table tbody td::before {
+    color: var(--muted-foreground);
+    font-weight: 600;
+    content: attr(data-product);
+  }
+}
+
 .legal-document {
   display: grid;
   grid-template-columns: minmax(17rem, 0.65fr) minmax(0, 1fr);

@@ -10,9 +10,9 @@ on:
         required: false
         type: string
       platform:
-        description: Build and validate, or explicitly build and upload iOS with ios-release
+        description: Build and validate; ios-release builds and uploads iOS; ios-submit-check and ios-submit act on the uploaded build in App Store Connect
         type: choice
-        options: [all, android, ios, ios-release]
+        options: [all, android, ios, ios-release, ios-submit-check, ios-submit]
         default: all
 
 permissions: {}
@@ -21,9 +21,14 @@ concurrency:
   group: mobile-release-${{ inputs.tag || github.ref }}
   cancel-in-progress: false
 
+env:
+  # @openuidev/lang-core reports every install to its vendor from a
+  # postinstall script unless this is set.
+  OPENUI_TELEMETRY_DISABLED: "1"
+
 jobs:
   build-android:
-    if: github.event_name == 'push' || (inputs.platform != 'ios' && inputs.platform != 'ios-release')
+    if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'android'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
@@ -78,6 +83,12 @@ jobs:
             echo "version_code=$VERSION_CODE"
             echo "expected_tag=$EXPECTED_TAG"
           } >> "$GITHUB_OUTPUT"
+
+      # A tagged release publishes this text as the store "What's new"; fail
+      # before the build rather than after it.
+      - name: Check release notes
+        if: github.event_name == 'push' || inputs.tag != ''
+        run: node .github/scripts/mobile-release-notes.mjs apps/mobile/app.json
 
       # The gate below evaluates the Expo config, so gitignored mobile secret
       # material must be installed before any config evaluation.
@@ -264,7 +275,9 @@ jobs:
           path: dist/mobile
 
       # The APK is already verified, so attach it before anything that can wait
-      # on Expo or Google; the GitHub draft is never left empty.
+      # on Expo or Google; the GitHub draft is never left empty. Published
+      # releases are immutable, so a rerun after publication only confirms that
+      # the public APK is this build.
       - name: Attach APK to GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -274,7 +287,16 @@ jobs:
 
           gh release view "$TAG" >/dev/null 2>&1 || \
             gh release create "$TAG" --draft --latest=false --title "$TAG" --notes "Draft - fill in notes before publishing."
-          gh release upload "$TAG" "$APK" --clobber
+          if [ "$(gh release view "$TAG" --json isDraft --jq '.isDraft')" = "true" ]; then
+            gh release upload "$TAG" "$APK" --clobber
+          else
+            published=$(mktemp -d)
+            gh release download "$TAG" --pattern "$(basename "$APK")" --dir "$published"
+            cmp "$APK" "$published/$(basename "$APK")" || {
+              echo "$TAG is already published with a different APK; release a new version instead." >&2
+              exit 1
+            }
+          fi
 
       # Upload to Play ourselves, as the iOS job uploads to Apple itself. Google
       # answers synchronously; a version code it already has means an earlier
@@ -289,8 +311,8 @@ jobs:
             --app-json apps/mobile/app.json --track production
 
   build-ios:
-    if: github.event_name == 'push' || inputs.platform != 'android'
-    runs-on: macos-15
+    if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'ios' || inputs.platform == 'ios-release'
+    runs-on: xcode-27
     timeout-minutes: 90
     concurrency:
       group: mobile-ios-release
@@ -319,7 +341,7 @@ jobs:
 
       - name: Select Xcode
         run: |
-          sudo xcode-select --switch /Applications/Xcode_26.3.app/Contents/Developer
+          sudo xcode-select --switch /Applications/Xcode_27.3.app/Contents/Developer
           xcodebuild -version
 
       - name: Check Apple upload credentials
@@ -357,6 +379,12 @@ jobs:
           }
           fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${expo.version}\n`);
           NODE
+
+      # A tagged release publishes this text as the store "What's new"; fail
+      # before the build rather than after it.
+      - name: Check release notes
+        if: github.event_name == 'push' || inputs.tag != ''
+        run: node .github/scripts/mobile-release-notes.mjs apps/mobile/app.json
 
       - name: Check mobile native dependency versions
         run: npm run check:native-deps -w apps/mobile --
@@ -403,7 +431,8 @@ jobs:
           overwrite: true
           retention-days: 3
 
-      # Upload only. App Review submission remains an App Store Connect action.
+      # Upload only. For a tagged release the submit-ios job then sends this
+      # build to App Review.
       - name: Upload IPA to App Store Connect
         if: github.event_name == 'push' || inputs.platform == 'ios-release' || inputs.tag != ''
         timeout-minutes: 30
@@ -414,3 +443,53 @@ jobs:
         run: |
           bash .github/scripts/upload-ios-ipa.sh \
             "dist/mobile/overtchat-v${{ steps.version.outputs.version }}.ipa"
+
+  # Submit the uploaded build for App Review: after the iOS upload of a tagged
+  # release, or on its own with ios-submit. ios-submit-check only reads and
+  # reports what a submission would change.
+  submit-ios:
+    needs: build-ios
+    if: >-
+      !cancelled() && (
+        ((github.event_name == 'push' || inputs.tag != '') && needs.build-ios.result == 'success') ||
+        (github.event_name == 'workflow_dispatch' && (inputs.platform == 'ios-submit-check' || inputs.platform == 'ios-submit'))
+      )
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    concurrency:
+      group: mobile-ios-release
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          ref: ${{ inputs.tag || github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22.x
+
+      - name: Require the release tag for a submission
+        if: inputs.platform == 'ios-submit'
+        run: |
+          VERSION="$(node -p "require('./apps/mobile/app.json').expo.version")"
+          if [[ "${GITHUB_REF_TYPE}" != "tag" || "${GITHUB_REF_NAME}" != "mobile-v${VERSION}" ]]; then
+            echo "::error::Dispatch ios-submit on the release tag: gh workflow run mobile-eas.yml --ref mobile-v${VERSION} -f platform=ios-submit"
+            exit 1
+          fi
+
+      - name: Submit for App Review
+        env:
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_PRIVATE_KEY: ${{ secrets.ASC_API_PRIVATE_KEY }}
+          DRY_RUN: ${{ inputs.platform == 'ios-submit-check' }}
+        run: |
+          args=(apps/mobile/app.json)
+          if [[ "$DRY_RUN" == "true" ]]; then args+=(--dry-run); fi
+          node .github/scripts/submit-app-store.mjs "${args[@]}"

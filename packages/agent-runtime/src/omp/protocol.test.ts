@@ -76,6 +76,12 @@ describe("OMP RPC protocol", () => {
     });
   });
 
+  it("closes a request OMP settled itself", () => {
+    expect(
+      mapOmpUiRequest({ type: "extension_ui_request", id: "cancel-1", method: "cancel", targetId: "question-1" }),
+    ).toEqual({ type: "interaction_resolved", id: "question-1" });
+  });
+
   it("offers the session-wide approval newer OMP releases add", () => {
     expect(
       mapOmpUiRequest({

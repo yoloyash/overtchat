@@ -88,6 +88,13 @@ export interface PublicModelConfig {
   capabilities?: ModelCapabilities;
   hasProviderOptions: boolean;
   toolCallingEnabled: boolean;
+  /** A router: it sends each turn to one of the models behind it. */
+  isRouter?: boolean;
+  /**
+   * The image model this model's chats create with unless one is picked in
+   * the chat. Absent when it follows the default.
+   */
+  imageModelId?: string;
 }
 
 /** Treat older servers that omit the capability as tool-capable. */

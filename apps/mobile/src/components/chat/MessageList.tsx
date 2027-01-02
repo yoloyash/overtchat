@@ -7,6 +7,7 @@ import {
   type OpenUIAction,
 } from "@overtchat/shared";
 import { ErrorNotice } from "@/components/ErrorNotice";
+import { useFormatLocale } from "@/components/I18nProvider";
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import type { ChatStatus, FileUIPart, UIMessage } from "ai";
@@ -24,12 +25,14 @@ import {
 } from "react-native";
 import { createEndFollower } from "@/lib/chat/endFollower";
 import { sameMap, sameSet, useStable } from "@/lib/equal";
+import { readingColumn } from "@/lib/layout";
 import { useTheme } from "@/lib/theme";
+import { CompactionDivider } from "./CompactionDivider";
 import { MessageBubble, type MessageSpeech } from "./MessageBubble";
 import {
-  contextStatusLabel,
+  contextCompactionMarker,
+  contextCompactionText,
   isManualCompactionMessage,
-  isContextStatus,
   canContinueMessage,
   type ContextStatus,
 } from "@overtchat/shared";
@@ -79,6 +82,7 @@ export function MessageList({
   onRegenerate,
   onContinue,
   onFork,
+  onHandOff,
   onImageReference,
   onOpenUIAction,
   localAnchorRequestKey,
@@ -104,6 +108,8 @@ export function MessageList({
   onContinue?: (id: string) => void;
   /** Starts a chat from the conversation up to a reply. */
   onFork?: (id: string) => void;
+  /** Hands the conversation up to this reply to a new agent session. */
+  onHandOff?: (id: string) => void;
   onImageReference?: (file: FileUIPart) => void;
   onOpenUIAction?: (action: OpenUIAction) => void;
   localAnchorRequestKey: number;
@@ -124,6 +130,7 @@ export function MessageList({
   const liveOpenUI = useStable(useMemo(() => recentOpenUICards(messages), [messages]), sameSet);
   const { colors, fonts } = useTheme();
   const { t, i18n } = useTranslation();
+  const locale = useFormatLocale();
   const latestMessage = messages.at(-1);
   const latestMessageId = latestMessage?.id;
   const latestMessageRole = latestMessage?.role;
@@ -137,7 +144,9 @@ export function MessageList({
       contextStatus,
       editingId,
       forkable: onFork !== undefined,
+      canHandOff: onHandOff !== undefined,
       language: i18n.language,
+      locale,
       messageTimes,
       readOnly,
       replacedEmails,
@@ -149,7 +158,9 @@ export function MessageList({
       contextStatus,
       editingId,
       onFork,
+      onHandOff,
       i18n.language,
+      locale,
       messageTimes,
       readOnly,
       replacedEmails,
@@ -192,7 +203,7 @@ export function MessageList({
   }, [follower, messages, replyInFlight]);
 
   const footer = (
-    <>
+    <View style={readingColumn}>
       {!error && reconnecting && (
         <View style={styles.contextStatus}>
           <ActivityIndicator size="small" color={colors.mutedForeground} />
@@ -221,7 +232,7 @@ export function MessageList({
       )}
       {error && <ErrorNotice message={error} fallback={t("chat.errors.responseFailed")} action={onReconnect ? { label: t("chat.messages.reconnect"), onPress: onReconnect } : undefined} />}
 
-    </>
+    </View>
   );
 
   return (
@@ -258,37 +269,17 @@ export function MessageList({
           ) : undefined
         }
         renderItem={({ item: message }) => {
-          const savedContextStatus = (
-            message.metadata as Record<string, unknown> | undefined
-          )?.contextStatus;
-          const visibleContextStatus =
-            message.id === latestMessageId && streaming && contextStatus
-              ? contextStatus
-              : isContextStatus(savedContextStatus) &&
-                  savedContextStatus !== "compacting" &&
-                  savedContextStatus !== "manual-compacting"
-                ? savedContextStatus
-                : null;
-          const contextIndicator = visibleContextStatus && (
-            <View style={styles.contextStatus}>
-              {(visibleContextStatus === "compacting" ||
-                visibleContextStatus === "manual-compacting") && (
-                <ActivityIndicator
-                  size="small"
-                  color={colors.mutedForeground}
-                />
-              )}
-              <Text
-                accessibilityLiveRegion="polite"
-                style={{
-                  color: colors.mutedForeground,
-                  fontFamily: fonts.sansRegular,
-                  fontSize: 12,
-                }}
-              >
-                {contextStatusLabel(visibleContextStatus, t)}
-              </Text>
-            </View>
+          const compaction = contextCompactionMarker(
+            message.metadata,
+            message.id === latestMessageId && streaming ? contextStatus : null,
+          );
+          const contextIndicator = compaction && (
+            <CompactionDivider
+              {...contextCompactionText(compaction, t, locale)}
+              active={compaction.state === "running"}
+              summary={compaction.summary}
+              testID="chat-compaction"
+            />
           );
           return (
             <View style={styles.messageRow}>
@@ -310,6 +301,7 @@ export function MessageList({
                       : undefined
                   }
                   onFork={onFork}
+                  onHandOff={onHandOff}
                   onImageReference={onImageReference}
                   onOpenUIAction={onOpenUIAction}
                   openuiStates={openuiStates}
@@ -354,7 +346,7 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   scroll: { flex: 1 },
   content: { paddingHorizontal: 16, paddingVertical: 16 },
-  messageRow: { marginBottom: 16 },
+  messageRow: { ...readingColumn, marginBottom: 16 },
   contextStatus: {
     flexDirection: "row",
     alignItems: "center",

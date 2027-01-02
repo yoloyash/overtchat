@@ -1,6 +1,10 @@
 import { ErrorNotice } from "@/components/ErrorNotice";
 import { Ionicons } from "@expo/vector-icons";
-import type { ImageGenerationOptions, ModelBrandIconId } from "@overtchat/shared";
+import type {
+  ImageGenerationOptions,
+  ImageModelOption,
+  ModelBrandIconId,
+} from "@overtchat/shared";
 import type { FileUIPart } from "ai";
 import * as Haptics from "expo-haptics";
 import { TextInputWrapper } from "expo-paste-input";
@@ -24,6 +28,20 @@ import { toastError } from "@/lib/toast";
 import { useDictation } from "@/lib/useDictation";
 import { MessageQueue, type MessageQueueProps } from "./MessageQueue";
 import { AttachmentChip } from "./AttachmentChip";
+import {
+  SlashCommandList,
+  type SlashCommandRow,
+  type SlashCommandSection,
+} from "./SlashCommandList";
+import {
+  CHAT_SLASH_COMMANDS,
+  CHAT_SLASH_COMMAND_GROUPS,
+  chatSlashCommandQuery,
+  exactChatSlashCommand,
+  filterChatSlashCommands,
+  type ChatSlashCommand,
+  type ChatSlashCommandName,
+} from "@/lib/chat/slashCommands";
 
 const AUDIO_LINES_PATHS = [
   "M2 10v3",
@@ -33,6 +51,36 @@ const AUDIO_LINES_PATHS = [
   "M18 5v13",
   "M22 10v3",
 ] as const;
+
+const SLASH_COMMAND_ICONS: Record<ChatSlashCommandName, SlashCommandRow["icon"]> = {
+  search: "globe-outline",
+  openui: "grid-outline",
+  mcp: "server-outline",
+  attach: "attach-outline",
+  dictate: "mic-outline",
+  compact: "contract-outline",
+  model: "hardware-chip-outline",
+  new: "create-outline",
+  chats: "search-outline",
+  settings: "settings-outline",
+};
+
+/**
+ * What the slash commands need from the chat screen. A reason, when set, means
+ * the command cannot run now: its row is disabled and shows the reason.
+ */
+export interface ComposerCommandActions {
+  searchUnavailableReason?: string;
+  onToggleSearch: () => void;
+  openuiUnavailableReason?: string;
+  onToggleOpenUI: () => void;
+  /** Absent when no MCP server is set up, which leaves the command out. */
+  mcp?: { unavailableReason?: string; onOpen: () => void };
+  compactUnavailableReason?: string;
+  onNewChat: () => void;
+  onSearchChats: () => void;
+  onOpenSettings: () => void;
+}
 
 /**
  * Runs a task with the busy flag up, lowering it however the task ends. It
@@ -50,12 +98,14 @@ async function whileBusy<T>(setBusy: (busy: boolean) => void, task: () => Promis
 
 function ComposerView({
   chatQueue,
+  initialText,
   voiceInstalled = false,
   voiceEligible = false,
   voiceAvailable = false,
   voiceActive = false,
   voiceUnavailableReason,
   textInputDisabled = false,
+  sendDisabled = false,
   endVoiceDisabled = false,
   onStartVoice,
   onEndVoice,
@@ -66,7 +116,7 @@ function ComposerView({
   searchAvailable,
   searchRequested,
   openuiRequested = false,
-  imageOptions, imageModel, imageSupportsQuality, imageConfiguredSize, onImageOptions,
+  imageOptions, imageModels, imageModel, onImageModel, onImageOptions,
   modelLabel,
   modelIconId,
   thinkingLevelLabel,
@@ -79,6 +129,7 @@ function ComposerView({
   onClearOpenUI,
   onOpenModelPicker,
   onOpenAddSheet,
+  commandActions,
   onRemoveAttachment,
   onDismissUploadError,
   onPasteImages,
@@ -86,12 +137,16 @@ function ComposerView({
   onStop,
 }: {
   chatQueue: MessageQueueProps;
+  /** Text the box starts with, such as text shared from another app. */
+  initialText?: string;
   voiceInstalled?: boolean;
   voiceEligible?: boolean;
   voiceAvailable?: boolean;
   voiceActive?: boolean;
   voiceUnavailableReason?: string;
   textInputDisabled?: boolean;
+  /** Typing stays possible, but nothing can be sent yet. */
+  sendDisabled?: boolean;
   endVoiceDisabled?: boolean;
   onStartVoice?: () => void;
   onEndVoice?: () => void;
@@ -103,9 +158,11 @@ function ComposerView({
   searchRequested: boolean;
   openuiRequested?: boolean;
   imageOptions?: ImageGenerationOptions;
-  imageModel?: string | null;
-  imageSupportsQuality?: boolean;
-  imageConfiguredSize?: string;
+  /** The image models this chat can create with, the default first. */
+  imageModels?: readonly ImageModelOption[];
+  /** The one it creates with now. */
+  imageModel?: ImageModelOption;
+  onImageModel?: (modelId: string) => void;
   onImageOptions?: (value: ImageGenerationOptions | undefined) => void;
   modelLabel?: string;
   modelIconId?: ModelBrandIconId;
@@ -119,6 +176,7 @@ function ComposerView({
   onClearOpenUI?: () => void;
   onOpenModelPicker: () => void;
   onOpenAddSheet: () => void;
+  commandActions: ComposerCommandActions;
   onRemoveAttachment: (index: number) => void;
   onDismissUploadError: () => void;
   onPasteImages: (uris: string[]) => void;
@@ -129,7 +187,7 @@ function ComposerView({
   const { t } = useTranslation();
   const resolvedVoiceUnavailableReason =
     voiceUnavailableReason ?? t("chat.composer.unavailable.voiceUnavailable");
-  const [input, setInput] = useState("");
+  const [input, setInput] = useState(initialText ?? "");
 
   const dictation = useDictation((text) => {
     setInput((prev) => {
@@ -140,24 +198,16 @@ function ComposerView({
 
   const [submitting, setSubmitting] = useState(false);
 
-  async function submit() {
-    const text = input.trim();
-    if (uploading || !configured || submitting || textInputDisabled) return;
-    if (streaming && text.toLowerCase() === "/compact" && !attachments.length) return;
-    if (!text && attachments.length === 0) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
-    const sent = await whileBusy(setSubmitting, async () => onSubmit(text, attachments));
-    if (sent !== false) setInput(current => current.trim() === text ? "" : current);
+  function startDictation() {
+    if (dictation.status !== "idle") return;
+    onBeforeDictate?.();
+    void dictation.start();
   }
 
   function toggleMic() {
     Haptics.selectionAsync().catch(() => {});
-    if (dictation.status === "recording") {
-      void dictation.stop();
-    } else if (dictation.status === "idle") {
-      onBeforeDictate?.();
-      void dictation.start();
-    }
+    if (dictation.status === "recording") void dictation.stop();
+    else startDictation();
   }
 
   function openAdd() {
@@ -175,11 +225,83 @@ function ComposerView({
     onOpenModelPicker();
   }
 
+  function slashCommandUnavailableReason(name: ChatSlashCommandName) {
+    if (name === "search") return commandActions.searchUnavailableReason;
+    if (name === "openui") return commandActions.openuiUnavailableReason;
+    if (name === "mcp") return commandActions.mcp?.unavailableReason;
+    if (name === "compact") return commandActions.compactUnavailableReason;
+    // The stop button takes the microphone's place while a reply is running,
+    // so a recording started then could not be ended.
+    if (name === "dictate" && streaming)
+      return t("chat.composer.unavailable.waitForResponse");
+    return undefined;
+  }
+
+  function runSlashCommand(name: ChatSlashCommandName) {
+    Haptics.selectionAsync().catch(() => {});
+    setInput("");
+    if (name === "search") commandActions.onToggleSearch();
+    else if (name === "openui") commandActions.onToggleOpenUI();
+    else if (name === "mcp") commandActions.mcp?.onOpen();
+    else if (name === "attach") onOpenAddSheet();
+    else if (name === "dictate") startDictation();
+    else if (name === "compact") void onSubmit("/compact", []);
+    else if (name === "model") onOpenModelPicker();
+    else if (name === "new") commandActions.onNewChat();
+    else if (name === "chats") commandActions.onSearchChats();
+    else commandActions.onOpenSettings();
+  }
+
+  // Voice takes what is typed as speech to send, so it has no commands.
+  const slashCommands: (ChatSlashCommand & SlashCommandRow)[] =
+    voiceActive || textInputDisabled
+      ? []
+      : CHAT_SLASH_COMMANDS.filter(
+          (command) => command.name !== "mcp" || commandActions.mcp,
+        ).map((command) => ({
+          ...command,
+          title: t(`chat.commands.items.${command.name}.title`),
+          description: t(`chat.commands.items.${command.name}.description`),
+          icon: SLASH_COMMAND_ICONS[command.name],
+          active:
+            (command.name === "search" && searchRequested) ||
+            (command.name === "openui" && openuiRequested),
+          unavailableReason: slashCommandUnavailableReason(command.name),
+          onPress: () => runSlashCommand(command.name),
+        }));
+
+  const slashQuery = chatSlashCommandQuery(input);
+  const slashMatches =
+    slashQuery === null ? [] : filterChatSlashCommands(slashCommands, slashQuery);
+  const slashSections: SlashCommandSection[] = CHAT_SLASH_COMMAND_GROUPS.map(
+    (group) => ({
+      label: t(`chat.commands.groups.${group}`),
+      rows: slashMatches.filter((command) => command.group === group),
+    }),
+  ).filter((section) => section.rows.length > 0);
+
+  async function submit() {
+    const text = input.trim();
+    if (uploading || !configured || submitting || textInputDisabled || sendDisabled) return;
+    // Sending a command typed in full runs it, as its row would. One that
+    // cannot run now stays in the box, where the list says why.
+    const command = exactChatSlashCommand(slashCommands, text);
+    if (command) {
+      if (command.unavailableReason === undefined) runSlashCommand(command.name);
+      return;
+    }
+    if (!text && attachments.length === 0) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
+    const sent = await whileBusy(setSubmitting, async () => onSubmit(text, attachments));
+    if (sent !== false) setInput(current => current.trim() === text ? "" : current);
+  }
+
   const canSend =
     (input.trim().length > 0 || attachments.length > 0) &&
     !uploading &&
     !submitting &&
     !textInputDisabled &&
+    !sendDisabled &&
     configured;
   const showVoiceButton =
     !voiceActive &&
@@ -194,7 +316,7 @@ function ComposerView({
 
   return (
     <View style={styles.wrapper}>
-      <MessageQueue {...chatQueue} />
+      <MessageQueue {...chatQueue} sendNowDisabled={sendDisabled} />
       {dictation.error && (
         <ErrorNotice
           message={dictationErrorMessage(dictation.error, isAdmin, t)}
@@ -208,8 +330,9 @@ function ComposerView({
           }
         />
       )}
-      {imageOptions && onImageOptions ? <ImageOptions value={imageOptions} model={imageModel} supportsQuality={imageSupportsQuality} configuredSize={imageConfiguredSize} onChange={onImageOptions} onClose={() => onImageOptions(undefined)} /> : null}
+      {imageOptions && onImageOptions ? <ImageOptions value={imageOptions} models={imageModels} model={imageModel} onModel={onImageModel} onChange={onImageOptions} onClose={() => onImageOptions(undefined)} /> : null}
       {uploadError && <ErrorNotice message={uploadError} onDismiss={onDismissUploadError} />}
+      {slashSections.length > 0 && <SlashCommandList sections={slashSections} />}
 
       <View
         style={[

@@ -197,6 +197,13 @@ function baseComposerProps() {
     onClearSearch: vi.fn(),
     onOpenModelPicker: vi.fn(),
     onOpenAddSheet: vi.fn(),
+    commandActions: {
+      onToggleSearch: vi.fn(),
+      onToggleOpenUI: vi.fn(),
+      onNewChat: vi.fn(),
+      onSearchChats: vi.fn(),
+      onOpenSettings: vi.fn(),
+    },
     onRemoveAttachment: vi.fn(),
     onDismissUploadError: vi.fn(),
     onPasteImages: vi.fn(),

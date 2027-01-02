@@ -1903,9 +1903,6 @@ test("shows durable turn activity without changing completed tool status", async
   await expect(taskActivity).toContainText("Explore · Survey the runtime tests");
   await taskActivity.getByRole("button").click();
   await expect(taskActivity).toContainText("The suite covers the runtime.");
-  await expect(
-    page.getByText("Turn changes", { exact: true }),
-  ).toHaveCount(0);
 
   const composer = agentComposer.getByRole("combobox");
   await expect(composer).toHaveAttribute(
@@ -3012,108 +3009,6 @@ test("keeps reasoning inside its tool group, opens steps without nested scrollin
   await page.getByRole("button", { name: "Open apps/web/runtime.ts" }).click();
   await expect(page.getByTestId("agent-workspace-pane")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("activity-steps-file-open.png") });
-});
-
-test("lists what a turn changed under its answer and opens a changed file", async ({ page }, testInfo) => {
-  await page.goto(await setupUrl());
-  await page.locator("#name").fill("Changes Tester");
-  await page.locator("#email").fill("changes@overtchat-test.local");
-  await page.locator("#password").fill("test-password-123");
-  await page.getByRole("button", { name: "Create account" }).click();
-  await page.waitForURL("**/");
-  seedAgentSession();
-  const turnChanges = (head: string, changes: Record<string, unknown>, timestamp: number) => ({
-    role: "custom", customType: "overtchat_turn_changes", display: false, timestamp,
-    changes: { base: "a".repeat(40), head: head.repeat(40), ...changes },
-  });
-  const snapshot = runtimeSnapshot(Date.now());
-  snapshot.status = "idle";
-  snapshot.activeTurn = null;
-  snapshot.state.isStreaming = false;
-  snapshot.messages = [
-    { role: "user", id: "user-1", content: "Add the retry helper", timestamp: 100000 },
-    {
-      role: "assistant", id: "call-edit", timestamp: 101000,
-      content: [{ type: "toolCall", id: "edit", name: "edit", arguments: { path: "apps/web/lib/retry.ts" } }],
-    },
-    { role: "toolResult", toolCallId: "edit", toolName: "edit", isError: false, timestamp: 102000, content: [{ type: "text", text: "ok" }] },
-    { role: "assistant", id: "answer-1", timestamp: 104000, content: [{ type: "text", text: "The retry helper is in place." }] },
-    turnChanges("b", {
-      files: [
-        { path: "README.md", additions: 2, deletions: 0 },
-        { path: "apps/web/lib/retry.test.ts", additions: 40, deletions: 0 },
-        { path: "apps/web/lib/retry.ts", previousPath: "apps/web/lib/again.ts", additions: 1180, deletions: 12 },
-        { path: "apps/web/public/logo.png", additions: 0, deletions: 0 },
-      ],
-      total: { files: 6, additions: 1300, deletions: 14 },
-    }, 104500),
-    { role: "user", id: "user-2", content: "Fix the typo", timestamp: 200000 },
-    { role: "assistant", id: "answer-2", timestamp: 201000, content: [{ type: "text", text: "Fixed." }] },
-    turnChanges("c", {
-      files: [{ path: "notes.txt", additions: 1, deletions: 1 }],
-      total: { files: 1, additions: 1, deletions: 1 },
-    }, 201500),
-  ];
-  await page.route(new RegExp(`/api/agent-sessions/${SESSION_ID}(?:\\?.*)?$`), (route) => route.fulfill({ json: { snapshot } }));
-  await page.addInitScript(() => {
-    class FakeEventSource extends EventTarget {
-      onopen: ((event: Event) => void) | null = null;
-      constructor() {
-        super();
-        setTimeout(() => this.onopen?.(new Event("open")), 0);
-      }
-      close() {}
-    }
-    Object.assign(window, { EventSource: FakeEventSource });
-  });
-  await page.setViewportSize({ width: 1280, height: 1100 });
-  await page.goto(`/agents/${SESSION_ID}`);
-
-  // Each turn lists its own changes: the count, the lines, folders closed.
-  const cards = page.getByTestId("agent-turn-changes");
-  await expect(cards).toHaveCount(2);
-  const card = cards.first();
-  await expect(card.getByRole("heading", { name: "6 changed files" })).toBeVisible();
-  await expect(card.getByRole("group", { name: "1300 added, 14 removed" }).first()).toHaveText("+1.3k-14");
-  await expect(card.getByText("and 2 more files")).toBeVisible();
-  const files = card.getByTestId("agent-turn-changes-file");
-  await expect(files).toHaveCount(1);
-  await expect(files).toContainText("README.md");
-  const folder = card.getByRole("button", { name: /^apps\/web/ });
-  await expect(folder).toHaveAttribute("aria-expanded", "false");
-  await expect(folder.getByRole("group", { name: "1220 added, 12 removed" })).toBeVisible();
-  await expect(cards.last().getByRole("heading", { name: "1 changed file" })).toBeVisible();
-  await expect(cards.last().getByRole("button", { name: "Expand all folders" })).toHaveCount(0);
-
-  // The turn's actions sit under its changes, which sit under its answer.
-  const box = async (locator: ReturnType<typeof page.locator>) => (await locator.boundingBox())!;
-  const answer = await box(page.getByText("The retry helper is in place."));
-  const changes = await box(card);
-  const copy = await box(page.getByRole("button", { name: "Copy response", exact: true }).first());
-  expect(changes.y).toBeGreaterThan(answer.y + answer.height - 1);
-  expect(copy.y).toBeGreaterThan(changes.y + changes.height - 1);
-  await page.screenshot({ path: testInfo.outputPath("turn-changes-closed.png") });
-
-  // One folder opens on its own; the header control opens and closes them all.
-  await folder.click();
-  await expect(folder).toHaveAttribute("aria-expanded", "true");
-  await expect(files).toHaveCount(1);
-  await card.getByRole("button", { name: "Expand all folders" }).click();
-  await expect(files).toHaveCount(4);
-  await expect(card.getByRole("button", { name: "Open apps/web/lib/retry.ts" }))
-    .toHaveAttribute("title", "apps/web/lib/retry.ts (renamed from apps/web/lib/again.ts)");
-  // A binary file counts no lines, so it shows none.
-  await expect(card.getByRole("button", { name: "Open apps/web/public/logo.png" }).getByRole("group")).toHaveCount(0);
-  await page.screenshot({ path: testInfo.outputPath("turn-changes-open.png") });
-  await card.getByRole("button", { name: "Collapse all folders" }).click();
-  await expect(files).toHaveCount(1);
-
-  // A changed file opens beside the transcript.
-  await card.getByRole("button", { name: "Expand all folders" }).click();
-  await card.getByRole("button", { name: "Open apps/web/lib/retry.ts" }).click();
-  const pane = page.getByTestId("agent-workspace-pane");
-  await expect(pane).toBeVisible();
-  await expect(pane.getByRole("tab", { name: "Open apps/web/lib/retry.ts" })).toBeVisible();
 });
 
 type ScrollSnapshot = ReturnType<typeof runtimeSnapshot>;
@@ -4240,6 +4135,165 @@ test("header branch picker lists, creates, and switches branches with stash and 
   for (const option of await options.all()) {
     await expect(option).toHaveAttribute("aria-disabled", "true");
   }
+});
+
+test("compares a workspace with its base branch in the changes list, header and sidebar", async ({ page }, testInfo) => {
+  await page.goto(await setupUrl());
+  await page.locator("#name").fill("Compare Tester");
+  await page.locator("#email").fill("compare@overtchat-test.local");
+  await page.locator("#password").fill("test-password-123");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await page.waitForURL("**/");
+  seedAgentSession();
+  const snapshot = runtimeSnapshot(Date.now());
+  snapshot.status = "idle";
+  snapshot.activeTurn = null;
+  snapshot.state.isStreaming = false;
+  await page.route(new RegExp(`/api/agent-sessions/${SESSION_ID}(?:\\?.*)?$`), (route) => route.fulfill({ json: { snapshot } }));
+  await page.addInitScript(() => {
+    class FakeEventSource extends EventTarget {
+      onopen: ((event: Event) => void) | null = null;
+      constructor() { super(); setTimeout(() => this.onopen?.(new Event("open")), 0); }
+      close() {}
+    }
+    Object.assign(window, { EventSource: FakeEventSource });
+  });
+  // Everything is committed: the working tree is clean, the branch is two
+  // files ahead of its base.
+  await page.route(new RegExp("/api/agent-workspaces/workspace/git-status$"), (route) =>
+    route.fulfill({
+      json: {
+        status: {
+          isGit: true,
+          repositoryRoot: "/tmp/runtime-test",
+          branch: "feature/compare",
+          upstream: null,
+          ahead: null,
+          behind: null,
+          dirty: false,
+          changedFiles: 0,
+          additions: 0,
+          deletions: 0,
+          lineStatsComplete: true,
+          files: [],
+          base: {
+            ref: "origin/main",
+            name: "main",
+            changedFiles: 2,
+            additions: 1247,
+            deletions: 4,
+            lineStatsComplete: true,
+          },
+        },
+      },
+    }),
+  );
+  const committed = [
+    { path: "src/index.ts", originalPath: null, change: "modified", additions: 40, deletions: 4, binary: false },
+    { path: "src/retry.ts", originalPath: null, change: "added", additions: 1207, deletions: 0, binary: false },
+  ];
+  const changesRequests: string[] = [];
+  await page.route(new RegExp("/api/agent-workspaces/workspace/changes(?:\\?.*)?$"), async (route) => {
+    const compare = new URL(route.request().url()).searchParams.get("compare") ?? "";
+    changesRequests.push(compare);
+    const files = compare === "uncommitted" ? [] : committed;
+    await route.fulfill({
+      json: {
+        changes: {
+          compare,
+          base: { ref: "origin/main", name: "main" },
+          files,
+          total: {
+            files: files.length,
+            additions: files.reduce((sum, file) => sum + file.additions, 0),
+            deletions: files.reduce((sum, file) => sum + file.deletions, 0),
+          },
+          truncated: false,
+        },
+      },
+    });
+  });
+  await page.route(new RegExp("/api/agent-workspaces/workspace/files(?:\\?.*)?$"), (route) =>
+    route.fulfill({ json: { listing: { path: ".", entries: [], truncated: false } } }),
+  );
+  const diffRequests: string[] = [];
+  await page.route(new RegExp("/api/agent-workspaces/workspace/file-diff(?:\\?.*)?$"), async (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    diffRequests.push(`${query.get("path")} ${query.get("compare") ?? "uncommitted"}`);
+    await route.fulfill({
+      json: {
+        diff: {
+          path: query.get("path"),
+          patch: "diff --git a/src/retry.ts b/src/retry.ts\nnew file mode 100644\n--- /dev/null\n+++ b/src/retry.ts\n@@ -0,0 +1 @@\n+export const retry = true;\n",
+          truncated: false,
+          binary: false,
+        },
+      },
+    });
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/agents/${SESSION_ID}`);
+
+  // The counts beside the branch are the branch's own work, commits included.
+  const headerGitStatus = page.getByTestId("agent-workspace-git-status");
+  await expect(headerGitStatus).toContainText("2 files");
+  await expect(headerGitStatus).toContainText("+1247");
+  await expect(headerGitStatus).toContainText("-4");
+  const sidebarGitStatus = page.locator(
+    '[data-testid="sidebar-workspace-git-status-workspace"]:visible',
+  );
+  await expect(
+    page.locator('[data-testid="sidebar-workspace-changes-workspace"]:visible'),
+  ).toHaveText("+1.2k-4");
+  await expect(sidebarGitStatus).toHaveAttribute(
+    "title",
+    "feature/compare · 2 changed files · +1247 −4",
+  );
+
+  await headerGitStatus.getByRole("button", { name: "View 2 changed files" }).click();
+  const pane = page.getByTestId("agent-workspace-pane");
+  const changes = pane.getByRole("region", { name: "Changes" });
+  await expect(changes.getByTestId("workspace-changes-base")).toHaveText("vs main");
+  await expect(changes.getByRole("group", { name: "1247 added, 4 removed" })).toHaveText("+1.2k-4");
+  const rows = changes.locator("[data-git-status]");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("src/index.ts");
+  await expect(rows.first().getByRole("group", { name: "40 added, 4 removed" })).toBeVisible();
+  await expect(rows.last()).toHaveAttribute("data-git-status", "added");
+  // The comparison names the list; the lines say the rest.
+  await expect(changes.getByRole("heading", { name: "Changes" })).toHaveCount(0);
+  await expect(rows.last().getByText("Added")).toHaveClass(/sr-only/);
+  expect(changesRequests).toEqual(["all"]);
+  await expect(pane.getByRole("button", { name: "Close workspace files" })).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: testInfo.outputPath("workspace-changes-compare.png") });
+
+  // A file opens on its changes under the same comparison as the list.
+  await rows.last().click();
+  await expect(pane.getByTestId("agent-workspace-diff")).toContainText("+export const retry = true;");
+  expect(diffRequests).toEqual(["src/retry.ts all"]);
+  await pane.getByRole("tab", { name: "Files" }).click();
+
+  // Nothing is uncommitted; the list says so and offers what was committed.
+  await changes.getByRole("button", { name: "Comparison: All changes" }).click();
+  await expect(page.getByTestId("workspace-changes-committed-range")).toHaveText("feature/compare → main");
+  await page.getByRole("menuitemradio", { name: "Uncommitted" }).click();
+  await expect(changes.getByText("No changes", { exact: true })).toBeVisible();
+  await expect(rows).toHaveCount(0);
+  await expect(changes.getByTestId("workspace-changes-base")).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("workspace-changes-empty.png") });
+  await changes.getByRole("button", { name: "See committed changes" }).click();
+  await expect(changes.getByRole("button", { name: "Comparison: Committed" })).toBeVisible();
+  await expect(rows).toHaveCount(2);
+  expect(changesRequests).toEqual(["all", "uncommitted", "committed"]);
+  await rows.first().click();
+  await expect.poll(() => diffRequests.at(-1)).toBe("src/index.ts committed");
+
+  // The workspace's list comes back on the comparison it was left on.
+  await pane.getByRole("button", { name: "Close workspace files" }).click();
+  await headerGitStatus.getByRole("button", { name: "View 2 changed files" }).click();
+  await pane.getByRole("tab", { name: "Files" }).click();
+  await expect(changes.getByRole("button", { name: "Comparison: Committed" })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("workspace-changes-committed.png") });
 });
 
 test("worktrees nest under their workspace and are created and removed from the header and sidebar", async ({ page }) => {

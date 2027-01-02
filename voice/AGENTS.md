@@ -5,6 +5,11 @@
   copy its demo UI.
 - The browser uses the OpenAI Realtime WebSocket transport from `@openai/agents`
   and exchanges mono PCM16 at 24 kHz.
+- The engine listens at 16 kHz. `patches/tts-24khz-output.patch` keeps speech
+  output at 24 kHz end to end; unpatched, the engine narrows it to 16 kHz and
+  back. The build fails when a patch no longer applies, so redo the patch
+  against the new revision when moving the pin. The engine's WebRTC transport
+  still assumes 16 kHz output and is not installed.
 - Keep this service internal to the Compose network. Browser traffic reaches
   `/v1/realtime` through OvertChat's same-origin `/api/voice/realtime` rewrite;
   never publish the container port in managed installs.

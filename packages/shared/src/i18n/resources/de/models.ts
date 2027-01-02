@@ -1,8 +1,7 @@
 export const models = {
   page: {
     title: "Modelle",
-    description:
-      "Verwalte Modelle für Chats, Bilder und Hintergrundaufgaben. Es kann immer nur ein Bildmodell aktiv sein.",
+    description: "Verwalte Modelle für Chats, Bilder und Hintergrundaufgaben.",
     addModel: "Modell hinzufügen",
     searchPlaceholder: "Modelle durchsuchen",
     configuredCount: "{{count}} konfiguriert",
@@ -22,9 +21,16 @@ export const models = {
     sameAsChatModel: "Wie Chat-Modell",
     notInChat: "Nicht im Chat",
   },
+  images: {
+    title: "Bilder",
+    description: "Chats erstellen und bearbeiten Bilder mit den aktivierten Bildmodellen.",
+    defaultTitle: "Standard-Bildmodell",
+    defaultDescription: "Wird verwendet, solange in einem Chat kein anderes Bildmodell ausgewählt ist.",
+  },
   item: {
     taskBadge: "Aufgabe",
     imageBadge: "Bild",
+    imageDefaultBadge: "Standard",
     moveUpTitle: "Nach oben",
     moveUpLabel: "{{label}} nach oben verschieben",
     moveDownTitle: "Nach unten",
@@ -43,6 +49,8 @@ export const models = {
       "<name>{{name}}</name> wird aus dem Chat entfernt. Bestehende Chats behalten ihre Nachrichten.",
     descriptionTaskModel:
       "<name>{{name}}</name> wird aus dem Chat entfernt. Bestehende Chats behalten ihre Nachrichten. Hintergrundaufgaben verwenden dann wieder das aktive Chat-Modell.",
+    usedByRouters:
+      "Router senden keine Nachrichten mehr an dieses Modell. Ein Router, der seine Bedingungen damit bewertet, bewertet sie nicht mehr, und ein Router, der es als Standardmodell verwendet, wird deaktiviert.",
   },
   toast: {
     reorderFailed: "Modellreihenfolge konnte nicht gespeichert werden",
@@ -53,6 +61,8 @@ export const models = {
     deleteFailed: "Modell konnte nicht gelöscht werden",
     taskModelUpdateFailed: "Aufgabenmodell konnte nicht aktualisiert werden",
     taskModelUnchanged: "Das Aufgabenmodell wurde nicht geändert.",
+    imageDefaultUpdateFailed: "Standard-Bildmodell konnte nicht aktualisiert werden",
+    imageDefaultUnchanged: "Das Standard-Bildmodell wurde nicht geändert.",
     saved: "Modell gespeichert",
     created: "Modell erstellt",
     createdSeveral_one: "{{count}} Modell hinzugefügt",
@@ -60,6 +70,54 @@ export const models = {
     severalNeedServerUpdate:
       "Aktualisiere den Server, um mehrere Modelle gleichzeitig hinzuzufügen.",
     saveFailed: "Modell konnte nicht gespeichert werden",
+  },
+  router: {
+    badge: "Router",
+    addRouter: "Router hinzufügen",
+    editTitle: "Router bearbeiten",
+    description:
+      "Ein Router erscheint in der Modellauswahl im Chat wie ein Modell und leitet jede Nachricht an eines der Modelle weiter, die du hier auswählst.",
+    namePlaceholder: "Auto",
+    availableInChatDescription:
+      "Deaktivieren, um diesen Router gespeichert zu lassen, ohne ihn im Chat anzuzeigen.",
+    patternsTitle: "Muster",
+    patternsDescription:
+      "Reguläre Ausdrücke, die zuerst gegen die gesamte Unterhaltung geprüft werden. Der erste Treffer gewinnt, und es wird nichts bewertet.",
+    patternPlaceholder: "Regulärer Ausdruck",
+    patternLabel: "Muster {{number}}",
+    addPattern: "Muster hinzufügen",
+    conditionsTitle: "Bedingungen",
+    conditionsDescription:
+      "Bedingungen in natürlicher Sprache, die alle in einem einzigen Aufruf bewertet werden. Die wahrscheinlichste gewinnt, wenn sie den Schwellenwert erreicht.",
+    conditionPlaceholder: "z. B. die Anfrage erfordert sorgfältiges, mehrstufiges Nachdenken",
+    conditionLabel: "Bedingung {{number}}",
+    addCondition: "Bedingung hinzufügen",
+    defaultTitle: "Standardmodell",
+    defaultDescription:
+      "Antwortet, wenn kein Muster und keine Bedingung zutrifft oder die Bewertung fehlschlägt.",
+    scoringTitle: "Bewertung der Bedingungen",
+    scoringModelTitle: "Bewertungsmodell",
+    scoringModelDescription:
+      "Bewertet die Bedingungen, höchstens einmal pro Nachricht und nie, wenn ein Muster zutrifft. Ein schnelles, günstiges Modell eignet sich am besten.",
+    thresholdTitle: "Schwellenwert",
+    thresholdDescription:
+      "Wie wahrscheinlich eine Bedingung sein muss, um zu gewinnen, von 0 bis 1.",
+    selectModel: "Modell auswählen",
+    modelLabel: "Modell für {{rule}}",
+    removeLabel: "{{rule}} entfernen",
+    deletedModel: "Gelöschtes Modell",
+    errors: {
+      incompleteRule: "Gib jedem Muster und jeder Bedingung einen Text und ein Modell.",
+      invalidPattern: "{{pattern}} ist kein gültiger regulärer Ausdruck.",
+      defaultModel: "Wähle ein Standardmodell.",
+      scoringModel: "Wähle ein Bewertungsmodell für die Bedingungen.",
+      threshold: "Gib einen Schwellenwert von 0 bis 1 ein.",
+    },
+    saved: "Router gespeichert",
+    created: "Router erstellt",
+    saveFailed: "Router konnte nicht gespeichert werden",
+    deleted: "Router gelöscht",
+    deleteTitle: "Router löschen?",
   },
   health: {
     check: "Prüfen",
@@ -110,12 +168,11 @@ export const models = {
     testConnectionTextOnly:
       "Sende eine kurze Textanfrage mit den aktuellen Verbindungseinstellungen.",
     imageAvailabilityTitle: "Bildverfügbarkeit",
-    imageAvailabilityDescription:
-      "Es kann jeweils ein Bildmodell aktiviert sein. Wenn du dieses Modell aktivierst, wird das vorherige Bildmodell deaktiviert.",
+    imageAvailabilityDescription: "In einem Chat kann jedes aktivierte Bildmodell ausgewählt werden.",
     chatAvailabilityTitle: "Chat-Verfügbarkeit",
     chatAvailabilityDescription: "Wie dieses Modell Personen im Chat angezeigt wird.",
     displayNameTitle: "Anzeigename",
-    displayNameImageDescription: "Wird in den Modelleinstellungen angezeigt.",
+    displayNameImageDescription: "Wird in den Modelleinstellungen und bei der Auswahl des Bildmodells angezeigt.",
     displayNameChatDescription: "Wird in der Modellauswahl im Chat angezeigt.",
     displayNamePlaceholder: "Wird in der Auswahl angezeigt",
     credentialsTitle: "Anmeldedaten",
@@ -132,6 +189,10 @@ export const models = {
       "Deaktivieren, um dieses Modell gespeichert zu lassen, ohne es im Chat anzuzeigen.",
     disableModelLabel: "Modell deaktivieren",
     enableModelLabel: "Modell aktivieren",
+    imageModelTitle: "Bildmodell",
+    imageModelDescription:
+      "Chats mit diesem Modell erstellen und bearbeiten Bilder damit, solange im Chat kein anderes ausgewählt ist.",
+    imageModelDefault: "Standard-Bildmodell",
     usageCostTitle: "Nutzungskosten",
     usageCostOpenRouter:
       "Die Chat-Nutzung erfasst jedes Bild mit der von OpenRouter gemeldeten Gebühr.",
@@ -423,8 +484,6 @@ export const models = {
     editor: {
       notFound: "Modell existiert nicht mehr.",
       availabilityTitle: "Verfügbarkeit",
-      imageAvailabilityDescription:
-        "Wenn du dieses Bildmodell aktivierst, wird das andere Bildmodell deaktiviert.",
       connectionDescription:
         "Konfigurierte Modelle werden von allen auf diesem Server gemeinsam verwendet.",
       endpointHint: "Adresse, die von deinem OvertChat-Server erreichbar ist.",

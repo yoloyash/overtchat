@@ -33,6 +33,8 @@ export const chat: Translation["chat"] = {
     alwaysSearchForMessage: "此消息始终联网搜索",
     interactiveUI: "交互式界面",
     renderInteractiveOpenUI: "渲染交互式 OpenUI 组件",
+    mcpServers: "MCP 服务器",
+    mcpServersOn: "此对话中已开启 {{active}}/{{total}} 个",
     removeWebSearch: "从此消息移除联网搜索",
     removeInteractiveUI: "从此消息移除交互式界面",
     connectorOn: "{{connector}} 已在此对话中开启",
@@ -64,6 +66,8 @@ export const chat: Translation["chat"] = {
       openuiVoice: "请先结束语音以请求交互式界面。",
       connectorReconnect: "请在“设置 → 工具 → 连接器”中重新连接 {{connector}}",
       connectorModel: "此模型不支持 {{connector}}",
+      mcpModel: "此模型无法使用 MCP 服务器",
+      mcpVoice: "结束语音后才能切换 MCP 服务器。",
       connectorAlwaysAvailable: "始终可用",
       connectorOnForChat: "已在此对话中开启",
       configureModelBeforeVoice: "请先配置模型再开始语音",
@@ -84,6 +88,8 @@ export const chat: Translation["chat"] = {
     selectModel: "选择模型",
     commands: "命令",
     noModelsMatch: "没有匹配的模型。",
+    selectMcpServers: "MCP 服务器",
+    noMcpServersMatch: "没有匹配的 MCP 服务器。",
     noCommandsMatchQuery: "没有与“/{{query}}”匹配的命令。",
     noCommandsMatch: "没有匹配的命令。",
     groups: {
@@ -98,6 +104,10 @@ export const chat: Translation["chat"] = {
       openui: {
         title: "交互式界面",
         description: "为此消息渲染交互式 OpenUI 界面",
+      },
+      mcp: {
+        title: "MCP 服务器",
+        description: "为此对话开启或关闭 MCP 服务器",
       },
       attach: {
         title: "添加照片和文件",
@@ -175,6 +185,12 @@ export const chat: Translation["chat"] = {
     continueResponse: "继续生成",
     forkFromResponse: "从此回复创建分支对话",
     forkFailed: "无法创建分支对话",
+    handOffToAgent: "交给 Agent",
+    routedTo: "由 {{model}} 回答",
+    handOffFailed: "无法交给 Agent",
+    handOffMessageMissing: "该回复已不可用，请重试。",
+    handOffNoAgents: "没有可用的 Agent 工作区",
+    handOffNoAgentsHint: "请先设置一个带文件夹的 Agent 连接，然后重试。",
     editMessage: "编辑消息",
     copyFailedTitle: "复制失败",
     copyFailedDescription: "浏览器拒绝了剪贴板访问权限。",
@@ -183,12 +199,6 @@ export const chat: Translation["chat"] = {
     removeNamedAttachment: "移除 {{filename}}",
     removeAttachment: "移除附件",
     sourcesCount: "{{count}} 个来源",
-    contextStatus: {
-      compacting: "正在自动压缩…",
-      manualCompacting: "正在压缩…",
-      manualCompacted: "已压缩",
-      compacted: "已自动压缩",
-    },
   },
   inference: {
     processingPrompt: "正在处理提示词",
@@ -212,6 +222,7 @@ export const chat: Translation["chat"] = {
     outputTruncated: "输出（已截断）",
     errors: "错误",
     errorsTruncated: "错误（已截断）",
+    showAllCharacters: "显示全部（{{formattedCount}} 个字符）",
     results_other: "{{count}} 条结果",
     answer: "摘要回答",
     noResults: "无结果",
@@ -423,6 +434,7 @@ export const chat: Translation["chat"] = {
   },
   image: {
     createTitleWithModel: "生成图片 · {{model}}",
+    modelAria: "图像模型",
     sizeLabel: "尺寸",
     sizeConfigured: "尺寸：{{size}}",
     backendDefault: "后端默认",
@@ -766,6 +778,11 @@ export const chat: Translation["chat"] = {
       preview: "预览 {{name}}",
       closePreview: "关闭预览",
     },
+    incomingShare: {
+      nothingToAdd: "分享的内容无法添加到对话",
+      refused_other: "{{count}} 个分享的文件无法添加到对话",
+      readFailed: "无法读取分享的内容",
+    },
     composer: {
       messagePlaceholder: "发送消息…",
       addToChatNoSearch: "添加到对话；此模型不支持联网搜索",
@@ -806,7 +823,6 @@ export const chat: Translation["chat"] = {
       subtitleActiveNoModel: "实时语音",
     },
     activity: {
-      inputHeader: "输入",
       outputHeader: "输出",
       outputTruncatedHeader: "输出（已截断）",
       errorsHeader: "错误",
@@ -832,6 +848,7 @@ export const chat: Translation["chat"] = {
       saveFailed: "无法保存图片",
       sizeOption: "图片尺寸：{{size}}",
       qualityOption: "图片画质：{{quality}}",
+      modelOption: "图像模型：{{model}}",
     },
     memory: {
       manageMemories: "管理记忆",

@@ -28,8 +28,10 @@ const mocks = vi.hoisted(() => {
     modelConfigForUser: vi.fn((row: unknown) => row),
     getSandboxStatus: vi.fn(),
     getModelConfig: vi.fn(),
+    routeTurn: vi.fn(),
+    tryRecordGenerationUsage: vi.fn(),
     getServerCapability: vi.fn(),
-    listEffectiveMcpServers: vi.fn(),
+    listChatMcpServers: vi.fn(),
     acquireMcpBinding: vi.fn(),
     releaseMcpBinding: vi.fn(),
     getProject: vi.fn(),
@@ -206,11 +208,15 @@ vi.mock("@/lib/db/modelConfigs", () => ({
   getModelConfig: mocks.getModelConfig,
   modelConfigForUser: mocks.modelConfigForUser,
 }));
+vi.mock("@/lib/chat/routing/route", () => ({ routeTurn: mocks.routeTurn }));
+vi.mock("@/lib/db/generationUsage", () => ({
+  tryRecordGenerationUsage: mocks.tryRecordGenerationUsage,
+}));
 vi.mock("@/lib/db/serverCapabilities", () => ({
   getServerCapability: mocks.getServerCapability,
 }));
 vi.mock("@/lib/db/mcpServers", () => ({
-  listEffectiveMcpServers: mocks.listEffectiveMcpServers,
+  listChatMcpServers: mocks.listChatMcpServers,
 }));
 vi.mock("@/lib/mcp/manager", () => ({
   acquireMcpBinding: mocks.acquireMcpBinding,
@@ -345,7 +351,7 @@ describe("chat route setup boundary", () => {
     mocks.chatRequestFingerprint.mockReturnValue("request-fingerprint");
     mocks.getModelConfig.mockResolvedValue({ ...modelConfig });
     mocks.getServerCapability.mockReturnValue({ provider: "bundled" });
-    mocks.listEffectiveMcpServers.mockResolvedValue([]);
+    mocks.listChatMcpServers.mockResolvedValue([]);
     mocks.releaseMcpBinding.mockResolvedValue(undefined);
     mocks.acquireMcpBinding.mockResolvedValue({
       tools: {},
@@ -517,7 +523,7 @@ describe("chat route setup boundary", () => {
 
   it("does not mutate chat when MCP preparation fails", async () => {
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    mocks.listEffectiveMcpServers.mockResolvedValue([{ id: "reference" }]);
+    mocks.listChatMcpServers.mockResolvedValue([{ id: "reference" }]);
     mocks.acquireMcpBinding.mockRejectedValue(
       new Error("MCP configuration failed"),
     );
@@ -528,6 +534,34 @@ describe("chat route setup boundary", () => {
     expect(mocks.commitChatTurn).not.toHaveBeenCalled();
     expect(mocks.cancelRegister).not.toHaveBeenCalled();
     consoleSpy.mockRestore();
+  });
+
+  it("gives a turn the MCP servers chosen for its chat", async () => {
+    const selection = () => mocks.listChatMcpServers.mock.calls.at(-1)?.[2];
+    const stored = () => mocks.commitChatTurn.mock.calls.at(-1)?.[0].mcpServerIds;
+
+    // Nobody chose: the servers on in the user's settings.
+    await POST(request());
+    expect(selection()).toBeNull();
+    expect(stored()).toBeUndefined();
+
+    // The chat has a choice and this client says nothing: the chat's.
+    mocks.getChat.mockResolvedValue({
+      ...existingChat(),
+      mcpServerIds: ["home"],
+    });
+    await POST(request());
+    expect(selection()).toEqual(["home"]);
+    expect(stored()).toBeUndefined();
+
+    // The client chose again: its choice, which the turn saves.
+    mocks.parseChatRequest.mockResolvedValue({
+      ...parsedRequest,
+      mcpServerIds: [],
+    });
+    await POST(request());
+    expect(selection()).toEqual([]);
+    expect(stored()).toEqual([]);
   });
 
   it("rejects disabled configurations before provider preparation", async () => {
@@ -998,6 +1032,270 @@ describe("chat route setup boundary", () => {
     expect(await prepare({ ...base, stepNumber: 1 })).toMatchObject({ providerOptions: { vllm: { max_tokens: 24 } } });
   });
 
+  describe("a chat on a router", () => {
+    const router = {
+      ...modelConfig,
+      id: "router",
+      label: "Auto",
+      baseUrl: "",
+      model: "router",
+      router: {
+        patterns: [],
+        conditions: [{ condition: "needs care", modelConfigId: "picked" }],
+        defaultModelConfigId: "picked",
+        scoring: { modelConfigId: "scorer", threshold: 0.5 },
+      },
+    };
+    const picked = {
+      ...modelConfig,
+      id: "picked",
+      label: "Picked model",
+      model: "picked-model",
+      systemPrompt: "Picked model's own instructions.",
+    };
+    const routing = {
+      modelConfigId: "picked",
+      modelLabel: "Picked model",
+      rule: "condition" as const,
+    };
+    const scoringUsage = {
+      occurredAt: new Date(0),
+      providerId: "custom" as const,
+      model: "scorer-model",
+      inputTokens: 90,
+      outputTokens: 8,
+      totalTokens: 98,
+      finishReason: "stop",
+    };
+    type Metadata = (event: { part: Record<string, unknown> }) => unknown;
+
+    beforeEach(() => {
+      mocks.parseChatRequest.mockResolvedValue({
+        ...parsedRequest,
+        modelConfigId: "router",
+        reasoningLevel: "high",
+      });
+      mocks.getModelConfig.mockResolvedValue(router);
+      mocks.routeTurn.mockResolvedValue({
+        modelConfig: picked,
+        routing,
+        usage: scoringUsage,
+      });
+    });
+
+    it("answers on the model the router picks, with that model's own settings", async () => {
+      expect((await POST(request())).status).toBe(200);
+
+      expect(mocks.routeTurn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          router,
+          userId: "user",
+          chatId: "chat",
+          messages,
+          needsTools: false,
+          keep: null,
+          defaultOnly: false,
+        }),
+      );
+      // A thinking level was chosen for the router, not for this model.
+      expect(mocks.createConfiguredLanguageModel).toHaveBeenCalledWith(
+        expect.objectContaining({
+          model: "picked-model",
+          reasoningLevel: "default",
+        }),
+      );
+      expect(JSON.stringify(mocks.agentSettings[0])).toContain(
+        "Picked model's own instructions.",
+      );
+      // The chat stays on the router, so its next turn is routed again.
+      expect(mocks.commitChatTurn).toHaveBeenCalledWith(
+        expect.objectContaining({ modelConfigId: "router" }),
+      );
+      expect(mocks.ensureChatTitle).toHaveBeenCalledWith(
+        expect.objectContaining({ fallbackModelConfig: picked }),
+      );
+    });
+
+    it("names the picked model on the reply from its first event", async () => {
+      await POST(request());
+      const messageMetadata = mocks.uiStreamOptions?.messageMetadata as Metadata;
+
+      expect(messageMetadata({ part: { type: "start" } })).toEqual({ routing });
+      expect(
+        messageMetadata({
+          part: {
+            type: "finish",
+            finishReason: "stop",
+            totalUsage: {
+              inputTokens: 100,
+              inputTokenDetails: {},
+              outputTokens: 10,
+              totalTokens: 110,
+            },
+          },
+        }),
+      ).toEqual({
+        routing,
+        stats: expect.objectContaining({ model: "picked-model" }),
+      });
+    });
+
+    it("records what scoring spent once the turn is saved", async () => {
+      await POST(request());
+
+      expect(mocks.tryRecordGenerationUsage).toHaveBeenCalledTimes(1);
+      expect(mocks.tryRecordGenerationUsage).toHaveBeenCalledWith({
+        id: expect.any(String),
+        userId: "user",
+        chatId: "chat",
+        context: "routing",
+        ...scoringUsage,
+      });
+    });
+
+    it("records nothing for a pattern match or a repeated request", async () => {
+      mocks.routeTurn.mockResolvedValue({
+        modelConfig: picked,
+        routing: { ...routing, rule: "pattern" },
+        usage: null,
+      });
+      await POST(request());
+      expect(mocks.tryRecordGenerationUsage).not.toHaveBeenCalled();
+
+      mocks.routeTurn.mockResolvedValue({
+        modelConfig: picked,
+        routing,
+        usage: scoringUsage,
+      });
+      mocks.commitChatTurn.mockReturnValue("duplicate");
+      mocks.getChatGenerationByRequestId.mockResolvedValue({
+        streamId: "earlier-stream",
+        status: "streaming",
+      });
+      await POST(request());
+      expect(mocks.tryRecordGenerationUsage).not.toHaveBeenCalled();
+    });
+
+    it("asks for a model with tools when the turn needs them", async () => {
+      mocks.parseChatRequest.mockResolvedValue({
+        ...parsedRequest,
+        modelConfigId: "router",
+        forceSearch: true,
+      });
+
+      await POST(request());
+
+      expect(mocks.routeTurn).toHaveBeenCalledWith(
+        expect.objectContaining({ needsTools: true }),
+      );
+    });
+
+    it("keeps a continued reply on the model that began it", async () => {
+      const answer = {
+        id: "answer",
+        role: "assistant",
+        parts: [{ type: "text", text: "partial" }],
+        metadata: { routing },
+      };
+      mocks.parseChatRequest.mockResolvedValue({
+        ...parsedRequest,
+        modelConfigId: "router",
+        messages: [answer],
+        action: { type: "continue", targetAssistantMessageId: answer.id },
+      });
+      mocks.getChat.mockResolvedValue(existingChat());
+      mocks.getMessages.mockResolvedValue([...messages, answer]);
+
+      expect((await POST(request())).status).toBe(200);
+
+      expect(mocks.routeTurn).toHaveBeenCalledWith(
+        expect.objectContaining({ keep: routing, defaultOnly: false }),
+      );
+    });
+
+    it("stops naming a routed model on a reply another model continues", async () => {
+      const answer = {
+        id: "answer",
+        role: "assistant",
+        parts: [{ type: "text", text: "partial" }],
+        metadata: { routing },
+      };
+      mocks.parseChatRequest.mockResolvedValue({
+        ...parsedRequest,
+        messages: [answer],
+        action: { type: "continue", targetAssistantMessageId: answer.id },
+      });
+      mocks.getModelConfig.mockResolvedValue({ ...modelConfig });
+      mocks.getChat.mockResolvedValue(existingChat());
+      mocks.getMessages.mockResolvedValue([...messages, answer]);
+
+      expect((await POST(request())).status).toBe(200);
+      const messageMetadata = mocks.uiStreamOptions?.messageMetadata as Metadata;
+
+      expect(mocks.routeTurn).not.toHaveBeenCalled();
+      expect(messageMetadata({ part: { type: "start" } })).toEqual({
+        routing: null,
+      });
+    });
+
+    it("compacts on the default model without routing the conversation", async () => {
+      mocks.parseChatRequest.mockResolvedValue({
+        ...parsedRequest,
+        modelConfigId: "router",
+        action: { type: "compact" },
+        temporary: true,
+      });
+
+      await POST(request());
+
+      expect(mocks.routeTurn).toHaveBeenCalledWith(
+        expect.objectContaining({ defaultOnly: true, keep: null }),
+      );
+    });
+
+    it("schedules a task on the router, not on the model picked for this turn", async () => {
+      mocks.parseChatRequest.mockResolvedValue({
+        ...parsedRequest,
+        modelConfigId: "router",
+        webSearchEnabled: false,
+        scheduledTasksSupported: true,
+      });
+
+      await POST(request());
+
+      expect(mocks.createScheduledTaskTools).toHaveBeenLastCalledWith({
+        userId: "user",
+        timeZone: "America/Los_Angeles",
+        modelConfigId: "router",
+      });
+    });
+
+    it("says so when the router has no model left to answer", async () => {
+      mocks.routeTurn.mockResolvedValue(null);
+
+      const response = await POST(request());
+
+      expect(response.status).toBe(400);
+      await expect(response.text()).resolves.toContain(
+        "This router has no model to answer with",
+      );
+      expect(mocks.commitChatTurn).not.toHaveBeenCalled();
+      expect(mocks.agentStream).not.toHaveBeenCalled();
+    });
+
+    it("does not route a chat on an ordinary model", async () => {
+      mocks.parseChatRequest.mockResolvedValue({ ...parsedRequest });
+      mocks.getModelConfig.mockResolvedValue({ ...modelConfig });
+
+      await POST(request());
+      const messageMetadata = mocks.uiStreamOptions?.messageMetadata as Metadata;
+
+      expect(mocks.routeTurn).not.toHaveBeenCalled();
+      expect(messageMetadata({ part: { type: "start" } })).toBeUndefined();
+      expect(mocks.tryRecordGenerationUsage).not.toHaveBeenCalled();
+    });
+  });
+
   it("refuses to continue an interrupted tool input before claiming a stream", async () => {
     const answer = { id: "answer", role: "assistant", parts: [
       { type: "dynamic-tool", toolName: "lookup", toolCallId: "call", state: "input-streaming" },
@@ -1147,6 +1445,7 @@ describe("chat route setup boundary", () => {
         "fetch_url",
         "create_document",
         "update_document",
+        "read_document",
       ]);
       expect(Object.keys(mocks.agentSettings[0].tools as object)).toEqual(
         expect.arrayContaining(["create_document", "update_document"]),
@@ -1970,7 +2269,7 @@ describe("chat route setup boundary", () => {
       webSearchEnabled: false,
       forceSearch: true,
     });
-    mocks.listEffectiveMcpServers.mockResolvedValue([{ id: "reference" }]);
+    mocks.listChatMcpServers.mockResolvedValue([{ id: "reference" }]);
     mocks.acquireMcpBinding.mockResolvedValue({
       tools: mcpTools,
       release: mocks.releaseMcpBinding,
@@ -2008,7 +2307,7 @@ describe("chat route setup boundary", () => {
 
   it("releases an MCP binding when the atomic chat claim fails", async () => {
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    mocks.listEffectiveMcpServers.mockResolvedValue([{ id: "reference" }]);
+    mocks.listChatMcpServers.mockResolvedValue([{ id: "reference" }]);
     mocks.commitChatTurn.mockImplementation(() => {
       throw new Error("database unavailable");
     });

@@ -33,6 +33,8 @@ export const chat = {
     alwaysSearchForMessage: "Für diese Nachricht eine Websuche erzwingen",
     interactiveUI: "Interaktive Oberfläche",
     renderInteractiveOpenUI: "Interaktive OpenUI-Komponenten darstellen",
+    mcpServers: "MCP-Server",
+    mcpServersOn: "{{active}} von {{total}} in diesem Chat aktiviert",
     removeWebSearch: "Websuche aus dieser Nachricht entfernen",
     removeInteractiveUI:
       "Interaktive Oberfläche aus dieser Nachricht entfernen",
@@ -67,6 +69,8 @@ export const chat = {
       connectorReconnect:
         "Verbinde {{connector}} unter Einstellungen → Werkzeuge → Konnektoren erneut",
       connectorModel: "{{connector}} ist für dieses Modell nicht verfügbar",
+      mcpModel: "MCP-Server sind für dieses Modell nicht verfügbar",
+      mcpVoice: "Beende die Sprachunterhaltung, um MCP-Server umzuschalten.",
       connectorAlwaysAvailable: "Immer verfügbar",
       connectorOnForChat: "Für diesen Chat aktiviert",
       configureModelBeforeVoice:
@@ -88,6 +92,8 @@ export const chat = {
     selectModel: "Modell auswählen",
     commands: "Befehle",
     noModelsMatch: "Keine Modelle entsprechen dieser Suche.",
+    selectMcpServers: "MCP-Server",
+    noMcpServersMatch: "Keine MCP-Server entsprechen dieser Suche.",
     noCommandsMatchQuery: "Keine Befehle entsprechen „/{{query}}“.",
     noCommandsMatch: "Keine Befehle entsprechen deiner Suche.",
     groups: {
@@ -103,6 +109,10 @@ export const chat = {
         title: "Interaktive Oberfläche",
         description:
           "Eine interaktive OpenUI-Oberfläche für diese Nachricht darstellen",
+      },
+      mcp: {
+        title: "MCP-Server",
+        description: "MCP-Server für diesen Chat aktivieren oder deaktivieren",
       },
       attach: {
         title: "Fotos und Dateien hinzufügen",
@@ -183,6 +193,14 @@ export const chat = {
     continueResponse: "Antwort fortsetzen",
     forkFromResponse: "Von dieser Antwort forken",
     forkFailed: "Chat konnte nicht geforkt werden",
+    handOffToAgent: "An Agenten übergeben",
+    routedTo: "Beantwortet von {{model}}",
+    handOffFailed: "Übergabe an den Agenten fehlgeschlagen",
+    handOffMessageMissing:
+      "Diese Antwort ist nicht mehr verfügbar. Versuche es erneut.",
+    handOffNoAgents: "Keine Agenten-Arbeitsbereiche verfügbar",
+    handOffNoAgentsHint:
+      "Richte zuerst eine Agentenverbindung mit einem Ordner ein und versuche es dann erneut.",
     editMessage: "Nachricht bearbeiten",
     copyFailedTitle: "Kopieren fehlgeschlagen",
     copyFailedDescription:
@@ -192,12 +210,6 @@ export const chat = {
     removeNamedAttachment: "{{filename}} entfernen",
     removeAttachment: "Anhang entfernen",
     sourcesCount: "{{count}} Quellen",
-    contextStatus: {
-      compacting: "Automatische Verdichtung…",
-      manualCompacting: "Wird verdichtet…",
-      manualCompacted: "Verdichtet",
-      compacted: "Automatisch verdichtet",
-    },
   },
   inference: {
     processingPrompt: "Prompt wird verarbeitet",
@@ -221,6 +233,7 @@ export const chat = {
     outputTruncated: "Ausgabe (gekürzt)",
     errors: "Fehler",
     errorsTruncated: "Fehler (gekürzt)",
+    showAllCharacters: "Alle anzeigen ({{formattedCount}} Zeichen)",
     results_one: "{{count}} Ergebnis",
     results_other: "{{count}} Ergebnisse",
     answer: "Antwort",
@@ -451,6 +464,7 @@ export const chat = {
   },
   image: {
     createTitleWithModel: "Bild erstellen · {{model}}",
+    modelAria: "Bildmodell",
     sizeLabel: "Größe",
     sizeConfigured: "Größe: {{size}}",
     backendDefault: "Backend-Standard",
@@ -828,6 +842,14 @@ export const chat = {
       preview: "{{name}} in der Vorschau anzeigen",
       closePreview: "Vorschau schließen",
     },
+    incomingShare: {
+      nothingToAdd: "Das Geteilte kann nicht zu einem Chat hinzugefügt werden",
+      refused_one:
+        "{{count}} geteilte Datei kann nicht zu einem Chat hinzugefügt werden",
+      refused_other:
+        "{{count}} geteilte Dateien können nicht zu einem Chat hinzugefügt werden",
+      readFailed: "Das Geteilte konnte nicht gelesen werden",
+    },
     composer: {
       messagePlaceholder: "Nachricht…",
       addToChatNoSearch:
@@ -882,7 +904,6 @@ export const chat = {
       subtitleActiveNoModel: "Sprachunterhaltung",
     },
     activity: {
-      inputHeader: "EINGABE",
       outputHeader: "AUSGABE",
       outputTruncatedHeader: "AUSGABE (GEKÜRZT)",
       errorsHeader: "FEHLER",
@@ -908,6 +929,7 @@ export const chat = {
       saveFailed: "Bild konnte nicht gespeichert werden",
       sizeOption: "Bildgröße: {{size}}",
       qualityOption: "Bildqualität: {{quality}}",
+      modelOption: "Bildmodell: {{model}}",
     },
     memory: {
       manageMemories: "Erinnerungen verwalten",

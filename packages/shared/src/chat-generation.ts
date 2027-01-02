@@ -141,6 +141,7 @@ export class ChatGenerationCoordinator {
   prepare = async (
     signal: AbortSignal,
     explicit: boolean,
+    onWaiting?: () => void,
   ): Promise<boolean> => {
     // Automatic admission waits for a cancellation in progress. Only an
     // explicit cancel may preempt another operation.
@@ -174,6 +175,7 @@ export class ChatGenerationCoordinator {
             explicit || (state.status !== "aborted" && state.status !== "error")
           );
         }
+        onWaiting?.();
         await delay(signal, 1_500);
       }
     });

@@ -9,9 +9,17 @@ export async function checkMcpServerHealth(
   const startedAt = Date.now();
   try {
     const connection = await connectMcpServer(server);
-    const toolCount = Object.keys(connection.rawTools).length;
+    const tools = Object.entries(connection.rawTools).map(([name, tool]) => ({
+      name,
+      description: typeof tool.description === "string" ? tool.description : "",
+    }));
     await connection.close();
-    return { ok: true, elapsedMs: Date.now() - startedAt, toolCount };
+    return {
+      ok: true,
+      elapsedMs: Date.now() - startedAt,
+      toolCount: tools.length,
+      tools,
+    };
   } catch (error) {
     return {
       ok: false,

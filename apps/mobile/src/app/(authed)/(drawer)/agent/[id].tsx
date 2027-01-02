@@ -42,6 +42,7 @@ import { AgentQuestionCard } from "@/components/agents/AgentQuestionCard";
 import { AgentInteraction } from "@/components/agents/AgentInteraction";
 import { AgentTranscript } from "@/components/agents/AgentTranscript";
 import { useAgentDraft } from "@/lib/agents/drafts";
+import { useAgentTurnReview } from "@/lib/agents/turnReview";
 import {
   prepareSubmission,
   sessionModel,
@@ -59,6 +60,7 @@ import {
   useSetAgentSessionPin,
 } from "@/lib/queries/agents";
 import { ErrorNotice } from "@/components/ErrorNotice";
+import { composerColumn } from "@/lib/layout";
 import { useTheme } from "@/lib/theme";
 import { toastError, toastSuccess } from "@/lib/toast";
 import { useSpeech } from "@/lib/useSpeech";
@@ -103,7 +105,12 @@ function AgentSession({
     "admin";
   useFocusEffect(useCallback(() => () => stopSpeech(), [stopSpeech]));
   const snapshot = session.snapshot;
-  useMarkAgentSessionSeen(id, snapshot?.status);
+  // The device's copy of a session shows before the stream connects, and what
+  // it says of the session may be old: only the live session counts as seen.
+  useMarkAgentSessionSeen(
+    id,
+    session.status === "connected" ? snapshot?.status : undefined,
+  );
   const setPin = useSetAgentSessionPin();
   const mutation = useAgentCommand(id);
   const { draft, setDraft, storageError, saveDraftToSession } =
@@ -142,6 +149,20 @@ function AgentSession({
     session.status === "connected" && !!snapshot && !snapshot.readOnly;
   const busy =
     snapshot?.status === "running" || snapshot?.state.isCompacting === true;
+  const connected = session.status === "connected";
+  useAgentTurnReview(
+    id,
+    connected ? snapshot?.status : undefined,
+    connected &&
+      !keyboard &&
+      !busy &&
+      !mutation.isPending &&
+      !snapshot?.pendingInteraction &&
+      !snapshot?.queuedMessages.length &&
+      settings === null &&
+      !contextVisible &&
+      !usageOpen,
+  );
 
   async function execute(
     command: AgentSessionCommand,
@@ -466,6 +487,7 @@ function AgentSession({
       />
       <View
         style={{
+          ...composerColumn,
           paddingHorizontal: 12,
           paddingTop: 8,
           paddingBottom: keyboard ? 8 : 12 + insets.bottom,

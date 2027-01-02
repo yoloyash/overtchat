@@ -86,7 +86,10 @@ export default function ServerScreen() {
         setStatus({ kind: "error", message: t("app.mobile.server.errors.notOvertChat") });
         return;
       }
-      resetAuthClient();
+      // The screens follow the session of the client made for this address
+      // and take a new one only when the address changes. Replacing it for
+      // the same address would sign in on a client nothing is watching.
+      if (target !== serverUrl) resetAuthClient();
       setServerUrl(target);
       setStatus({ kind: "idle" });
       setRedirectToLogin(true);

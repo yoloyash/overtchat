@@ -1,5 +1,6 @@
 import {
   agentHistoryAnchor,
+  splitAgentPromptHistory,
   type AgentHistorySearch,
   type AgentHistorySearchMatch,
 } from "@overtchat/agent-bridge";
@@ -26,18 +27,23 @@ function promptText(message: unknown): string {
   if (!message || typeof message !== "object") return "";
   if (Reflect.get(message, "role") !== "user") return "";
   const content: unknown = Reflect.get(message, "content");
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  return content
-    .flatMap((part: unknown) =>
-      part &&
-      typeof part === "object" &&
-      Reflect.get(part, "type") === "text" &&
-      typeof Reflect.get(part, "text") === "string"
-        ? [Reflect.get(part, "text") as string]
-        : [],
-    )
-    .join("\n");
+  const text =
+    typeof content === "string"
+      ? content
+      : Array.isArray(content)
+        ? content
+            .flatMap((part: unknown) =>
+              part &&
+              typeof part === "object" &&
+              Reflect.get(part, "type") === "text" &&
+              typeof Reflect.get(part, "text") === "string"
+                ? [Reflect.get(part, "text") as string]
+                : [],
+            )
+            .join("\n")
+        : "";
+  // Attached history is folded away in the row, like other collapsed content.
+  return splitAgentPromptHistory(text).message;
 }
 
 /**

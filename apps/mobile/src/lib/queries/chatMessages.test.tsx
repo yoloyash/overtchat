@@ -3,7 +3,12 @@ import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { parseHTML } from "linkedom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { useChatMessages, type ChatMessagesResponse } from "./chatMessages";
+import {
+  ChatLoadError,
+  retryFailedQuery,
+  useChatMessages,
+  type ChatMessagesResponse,
+} from "./chatMessages";
 import { queryKeys } from "./keys";
 
 const request = vi.hoisted(() => vi.fn<typeof fetch>());
@@ -102,4 +107,19 @@ it("does not fetch a new unsaved chat on pull", async () => {
   await act(async () => { await query.refresh(); });
   expect(request).not.toHaveBeenCalled();
   expect(query.refreshing).toBe(false);
+});
+
+it("says which status the server refused a chat with", async () => {
+  request.mockImplementation(async () => new Response(null, { status: 404 }));
+  await mount();
+  await flush();
+  expect(query.error).toBeInstanceOf(ChatLoadError);
+  expect((query.error as ChatLoadError).status).toBe(404);
+});
+
+it("asks again after a failure, but not for a chat the server does not have", () => {
+  expect(retryFailedQuery(0, new Error("offline"))).toBe(true);
+  expect(retryFailedQuery(2, new ChatLoadError("busy", 503))).toBe(true);
+  expect(retryFailedQuery(3, new ChatLoadError("busy", 503))).toBe(false);
+  expect(retryFailedQuery(0, new ChatLoadError("gone", 404))).toBe(false);
 });

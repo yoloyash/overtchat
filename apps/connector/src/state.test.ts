@@ -3,7 +3,10 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { AgentDaemonSessionDescriptor } from "@overtchat/agent-bridge";
+import {
+  HOST_CONNECTOR_EVENT_BATCH_BYTES,
+  type AgentDaemonSessionDescriptor,
+} from "@overtchat/agent-bridge";
 import { ConnectorStateJournal } from "./state.js";
 
 
@@ -401,6 +404,23 @@ describe("connector state journal", () => {
     await expect(ConnectorStateJournal.open(file)).rejects.toThrow(
       "Invalid Host Connector event journal",
     );
+  });
+
+  it("fills a batch by encoded bytes, not characters", async () => {
+    const { value } = await journal();
+    // Three bytes per character: two events fit the budget, a third does not.
+    const text = "\u20ac".repeat(Math.floor(HOST_CONNECTOR_EVENT_BATCH_BYTES / 8));
+    for (const requestId of ["first", "second", "third"]) {
+      value.enqueue({ type: "response", requestId, success: true, data: text });
+    }
+
+    expect(value.eventBatch().map((event) => event.sequence)).toEqual([1, 2]);
+    await value.acknowledge({
+      connectorEpoch: value.connectorEpoch,
+      acknowledgedSequence: 2,
+    });
+    expect(value.eventBatch().map((event) => event.sequence)).toEqual([3]);
+    await value.close();
   });
 
   it("rejects acknowledgements for a different transport epoch", async () => {

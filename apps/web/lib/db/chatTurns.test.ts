@@ -39,6 +39,9 @@ raw.exec(`
     title TEXT,
     pinned INTEGER NOT NULL DEFAULT 0,
     scheduled_task_name TEXT,
+    mcp_server_ids TEXT,
+    last_reply_at INTEGER,
+    last_seen_at INTEGER,
     kind TEXT DEFAULT 'text' NOT NULL,
     active_stream_id TEXT,
     created_at INTEGER NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)),
@@ -246,6 +249,25 @@ describe("transactional chat turns", () => {
     // The owner's reply in the same chat is an ordinary turn and changes nothing.
     expect(chatTurns.commitChatTurn({ ...turn, streamId: "next", clientRequestId: "next", staleStreamId: "stream" })).toBe("committed");
     expect((await chatDb.getChat("chat", "user"))?.scheduledTaskName).toBe("Morning news");
+  });
+
+  it("keeps the MCP servers chosen for a chat until a turn chooses again", async () => {
+    const turn = {
+      chatId: "chat", userId: "user", projectId: null,
+      streamId: "stream", clientRequestId: "request", requestFingerprint: "fingerprint",
+      staleStreamId: null,
+    };
+    const chosen = async () => (await chatDb.getChat("chat", "user"))?.mcpServerIds;
+    expect(chatTurns.commitChatTurn(turn)).toBe("committed");
+    expect(await chosen()).toBeNull();
+    expect(chatTurns.commitChatTurn({ ...turn, streamId: "second", clientRequestId: "second", staleStreamId: "stream", mcpServerIds: ["home"] })).toBe("committed");
+    expect(await chosen()).toEqual(["home"]);
+    // A client without the picker says nothing, and the chat keeps its servers.
+    expect(chatTurns.commitChatTurn({ ...turn, streamId: "third", clientRequestId: "third", staleStreamId: "second" })).toBe("committed");
+    expect(await chosen()).toEqual(["home"]);
+    // Turning every server off is a choice too.
+    expect(chatTurns.commitChatTurn({ ...turn, streamId: "fourth", clientRequestId: "fourth", staleStreamId: "third", mcpServerIds: [] })).toBe("committed");
+    expect(await chosen()).toEqual([]);
   });
 
   it("records the model only when the turn is committed and leaves it unchanged on rejected turns", async () => {
@@ -935,5 +957,74 @@ describe("transactional chat turns", () => {
     await expect(
       chatDb.getMessagesPage("chat", { cursor: "not-a-rowid" }),
     ).rejects.toThrow("Invalid message cursor");
+  });
+});
+
+describe("unread replies", () => {
+  function startTurn(streamId: string) {
+    expect(
+      chatTurns.commitChatTurn({
+        chatId: "chat",
+        userId: "user",
+        projectId: null,
+        streamId,
+        clientRequestId: `request-${streamId}`,
+        requestFingerprint: `fingerprint-${streamId}`,
+        staleStreamId: null,
+        userMessage: {
+          id: `user-${streamId}`,
+          parts: [{ type: "text", text: "Hello" }],
+        },
+      }),
+    ).toBe("committed");
+  }
+  const reply = (streamId: string) => ({
+    id: `assistant-${streamId}`,
+    parts: [{ type: "text" as const, text: "Hi" }],
+  });
+  const unread = async () =>
+    chatDb.chatIsUnread((await chatDb.getChat("chat", "user"))!);
+
+  it("marks a chat unread when a reply ends, until its owner sees it", async () => {
+    seedChat();
+    // A chat from before the marker has nothing new in it.
+    expect(await unread()).toBe(false);
+
+    startTurn("one");
+    expect(await unread()).toBe(false);
+    chatTurns.completeChatStream({
+      chatId: "chat",
+      streamId: "one",
+      assistantMessage: reply("one"),
+    });
+    expect(await unread()).toBe(true);
+
+    const before = (await chatDb.getChat("chat", "user"))!.updatedAt;
+    expect(chatDb.markChatSeen("chat", "other-user")).toBe(false);
+    expect(await unread()).toBe(true);
+    expect(chatDb.markChatSeen("chat", "user", new Date(Date.now() + 1_000))).toBe(true);
+    expect(await unread()).toBe(false);
+    // Reading a chat leaves it where it was in the list.
+    expect((await chatDb.getChat("chat", "user"))!.updatedAt).toEqual(before);
+  });
+
+  it("counts a failed reply as news and a reply stopped by hand as seen", async () => {
+    seedChat();
+    startTurn("stopped");
+    chatTurns.completeChatStream({
+      chatId: "chat",
+      streamId: "stopped",
+      assistantMessage: reply("stopped"),
+      status: "aborted",
+    });
+    expect(await unread()).toBe(false);
+
+    startTurn("failed");
+    chatTurns.failChatStream({
+      chatId: "chat",
+      streamId: "failed",
+      error: "Provider stream failed.",
+    });
+    expect(await unread()).toBe(true);
   });
 });

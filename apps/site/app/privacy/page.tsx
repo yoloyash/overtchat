@@ -20,7 +20,7 @@ export default function PrivacyPage() {
         <header className="legal-header">
           <p className="eyebrow">Legal</p>
           <h1 className="page-title">Privacy Policy</h1>
-          <p className="legal-updated">Last updated 18 October 2026</p>
+          <p className="legal-updated">Last updated 27 December 2026</p>
           <p className="page-lede">
             OvertChat is open-source software that runs on a server you choose.
             The short version: we do not operate a hosted chat service, and the
@@ -70,7 +70,10 @@ export default function PrivacyPage() {
               you self-host, you are that administrator. Local providers can keep
               processing on infrastructure the administrator controls; hosted
               providers receive the requests routed to them under their own
-              policies.
+              policies. Requests to OpenRouter also name OvertChat and its
+              website, the same on every server, which OpenRouter uses to publish
+              OvertChat&apos;s combined usage; an administrator can replace this
+              by setting their own <code>HTTP-Referer</code> header on the model.
             </p>
           </section>
 
@@ -85,6 +88,11 @@ export default function PrivacyPage() {
               <li>
                 Notification preferences and, if enabled, a push registration
                 identifier and token.
+              </li>
+              <li>
+                How many chat replies and agent turns have finished and when,
+                used only on the device to decide when to ask for a store
+                rating.
               </li>
               <li>
                 Cached image previews and temporary copies of files you select,
@@ -106,8 +114,9 @@ export default function PrivacyPage() {
             <p>
               We—the publisher of the app—do not operate a hosted OvertChat
               backend, and your chats never pass through our servers in readable
-              form. The app and project website do not include usage analytics
-              or advertising SDKs.
+              form. The app does not include usage analytics or advertising
+              SDKs. The project website uses cookie-free visit statistics,
+              described under “Project website hosting”.
             </p>
             <p>
               We receive limited crash diagnostics through Sentry when crash
@@ -185,8 +194,16 @@ export default function PrivacyPage() {
               URL, and request time to deliver and protect the site.
             </p>
             <p>
-              We do not add web analytics, advertising trackers, or analytics
-              cookies to the site. Cloudflare handles request data under its own{" "}
+              The site uses{" "}
+              <a href="https://www.cloudflare.com/web-analytics/">
+                Cloudflare Web Analytics
+              </a>{" "}
+              to count visits and measure page load times. It shows us totals
+              such as which pages are viewed, which sites link to them, and
+              visitors’ countries and browsers. Cloudflare states that it does
+              not use cookies or local storage for this and does not fingerprint
+              visitors. We do not add advertising trackers or analytics cookies.
+              Cloudflare handles request data under its own{" "}
               <a href="https://www.cloudflare.com/privacypolicy/">
                 privacy policy
               </a>

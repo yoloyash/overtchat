@@ -522,3 +522,32 @@ test("long model lists show search immediately", async ({ page }) => {
     )
     .toBe(true);
 });
+
+test("a long model list keeps the thinking controls inside the viewport", async ({
+  page,
+}) => {
+  await preparePicker(page);
+  const db = openE2eDatabase();
+  try {
+    for (let i = 0; i < 18; i++)
+      db.prepare(
+        "INSERT INTO model_configs (id, label, base_url, model, sort_order) VALUES (?, ?, 'https://example.invalid/v1', ?, ?)",
+      ).run(`extra-${i}`, `Extra ${i}`, `extra-${i}`, i + 2);
+  } finally {
+    db.close();
+  }
+  await page.reload();
+  await page
+    .getByRole("button", {
+      name: /deepseek-v4-flash-preview-long-name, thinking medium/,
+    })
+    .click();
+  const menu = page.getByRole("menu");
+  await expect(menu.getByText("Thinking", { exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(
+    menu.getByRole("menuitem", { name: "high", exact: true }),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(menu).toBeInViewport({ ratio: 1 });
+});

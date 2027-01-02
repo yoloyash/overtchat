@@ -1,4 +1,4 @@
-import type { AgentModel, AgentSlashCommand, AgentSessionStats } from "@overtchat/agent-bridge";
+import type { AgentInteractionValue, AgentModel, AgentSlashCommand, AgentSessionStats } from "@overtchat/agent-bridge";
 import type { AgentSubmissionOptions, ResolvedAgentImage } from "@overtchat/agent-runtime/providers/types";
 import { OMP_MODES, ompApprovalMode } from "@overtchat/agent-runtime/omp/config";
 import {
@@ -17,6 +17,7 @@ import { PiAssistantMessages } from "@overtchat/agent-runtime/pi/assistant-messa
 import { PiCompaction } from "@overtchat/agent-runtime/pi/compaction";
 import { randomUUID } from "node:crypto";
 import { normalizeTodoEvent, normalizeTodoMessage, recordOf } from "../pi/todo-messages";
+import { type OmpAskForm, parseOmpAskForm } from "./ask-form";
 import { OmpTurnTasks, parseOmpTodoPhases, parseOmpTodos, taskListOf } from "./todos";
 
 const READY_TIMEOUT_MS = 30_000;
@@ -47,6 +48,8 @@ export class OmpClient {
   private readonly transport: JsonlRpcTransport;
   private readonly subscribers = new Set<(event: OmpEvent) => void>();
   private readonly submissionEchoes = new SubmissionEchoTracker();
+  /** Ask forms awaiting an answer, by request id. */
+  private readonly askForms = new Map<string, OmpAskForm>();
   private readonly assistantMessages = new PiAssistantMessages();
   private readonly compaction = new PiCompaction((event) => this.emit(event));
   private readonly ready: Promise<void>;
@@ -346,14 +349,28 @@ export class OmpClient {
   setAutoCompaction(enabled: boolean): Promise<unknown> { return this.request({ type: "set_auto_compaction", enabled }); }
   setSessionName(name: string): Promise<unknown> { return this.request({ type: "set_session_name", name }); }
 
-  respondToInteraction(id: string, response: { value?: string; confirmed?: boolean; cancelled?: boolean }): void {
-    this.transport.send({ type: "extension_ui_response", id, ...response });
+  respondToInteraction(
+    id: string,
+    response: { value?: string; values?: Record<string, AgentInteractionValue>; confirmed?: boolean; cancelled?: boolean },
+  ): void {
+    const form = this.askForms.get(id);
+    if (!form) {
+      this.transport.send({ type: "extension_ui_response", id, ...response });
+      return;
+    }
+    this.askForms.delete(id);
+    this.transport.send({
+      type: "extension_ui_response",
+      id,
+      ...(response.cancelled || !response.values ? { cancelled: true } : { data: form.data(response.values) }),
+    });
   }
 
   async stop(): Promise<void> {
     this.historyGeneration += 1;
     this.submissionEchoes.clear();
     this.assistantMessages.clear();
+    this.askForms.clear();
     this.failReady(new Error("The Oh My Pi RPC process was stopped."));
     await this.transport.stop();
   }
@@ -373,6 +390,21 @@ export class OmpClient {
     ) {
       this.respondToInteraction(record.id, { cancelled: true });
       return;
+    }
+    if (record.type === "extension_ui_request" && typeof record.id === "string") {
+      if (record.method === "form") {
+        // The ask tool waits for a reply, so a form with nothing in it is cancelled.
+        if (typeof record.html !== "string" || !record.html.trim()) {
+          this.respondToInteraction(record.id, { cancelled: true });
+          return;
+        }
+        const form = parseOmpAskForm(record.html);
+        this.askForms.set(record.id, form);
+        const { html: _html, ...request } = record;
+        record = { ...request, title: form.title, message: form.message, fields: form.fields };
+      } else if (record.method === "cancel" && typeof record.targetId === "string") {
+        this.askForms.delete(record.targetId);
+      }
     }
     if (record.type === "process_exit") {
       this.failReady(new Error(typeof record.error === "string" ? record.error : "Oh My Pi exited."));

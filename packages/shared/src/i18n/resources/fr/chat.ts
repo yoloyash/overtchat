@@ -36,6 +36,8 @@ export const chat: Translation["chat"] = {
     alwaysSearchForMessage: "Toujours rechercher pour ce message",
     interactiveUI: "Interface interactive",
     renderInteractiveOpenUI: "Afficher des composants OpenUI interactifs",
+    mcpServers: "Serveurs MCP",
+    mcpServersOn: "{{active}} sur {{total}} activés dans ce chat",
     removeWebSearch: "Retirer la recherche web de ce message",
     removeInteractiveUI: "Retirer l’interface interactive de ce message",
     connectorOn: "{{connector}} est activé pour ce chat",
@@ -73,6 +75,8 @@ export const chat: Translation["chat"] = {
       connectorReconnect:
         "Reconnectez {{connector}} dans Paramètres → Outils → Connecteurs",
       connectorModel: "{{connector}} n’est pas disponible pour ce modèle",
+      mcpModel: "Les serveurs MCP ne sont pas disponibles pour ce modèle",
+      mcpVoice: "Arrêtez la voix pour changer les serveurs MCP.",
       connectorAlwaysAvailable: "Toujours disponible",
       connectorOnForChat: "Activé pour ce chat",
       configureModelBeforeVoice:
@@ -94,6 +98,8 @@ export const chat: Translation["chat"] = {
     selectModel: "Sélectionner un modèle",
     commands: "Commandes",
     noModelsMatch: "Aucun modèle ne correspond à cette recherche.",
+    selectMcpServers: "Serveurs MCP",
+    noMcpServersMatch: "Aucun serveur MCP ne correspond à cette recherche.",
     noCommandsMatchQuery: "Aucune commande ne correspond à « /{{query}} ».",
     noCommandsMatch: "Aucune commande ne correspond à votre recherche.",
     groups: {
@@ -109,6 +115,10 @@ export const chat: Translation["chat"] = {
         title: "Interface interactive",
         description:
           "Afficher une interface OpenUI interactive pour ce message",
+      },
+      mcp: {
+        title: "Serveurs MCP",
+        description: "Activer ou désactiver des serveurs MCP pour ce chat",
       },
       attach: {
         title: "Ajouter des photos et des fichiers",
@@ -190,6 +200,13 @@ export const chat: Translation["chat"] = {
     continueResponse: "Continuer la réponse",
     forkFromResponse: "Dupliquer à partir de cette réponse",
     forkFailed: "Impossible de dupliquer le chat",
+    handOffToAgent: "Transférer à un agent",
+    routedTo: "Réponse de {{model}}",
+    handOffFailed: "Impossible de transférer à un agent",
+    handOffMessageMissing: "Cette réponse n’est plus disponible. Réessayez.",
+    handOffNoAgents: "Aucun espace de travail d’agent disponible",
+    handOffNoAgentsHint:
+      "Configurez d’abord une connexion d’agent avec un dossier, puis réessayez.",
     editMessage: "Modifier le message",
     copyFailedTitle: "Échec de la copie",
     copyFailedDescription:
@@ -199,12 +216,6 @@ export const chat: Translation["chat"] = {
     removeNamedAttachment: "Retirer {{filename}}",
     removeAttachment: "Retirer la pièce jointe",
     sourcesCount: "{{count}} sources",
-    contextStatus: {
-      compacting: "Compactage automatique…",
-      manualCompacting: "Compactage…",
-      manualCompacted: "Compacté",
-      compacted: "Compacté automatiquement",
-    },
   },
   inference: {
     processingPrompt: "Traitement du prompt",
@@ -228,6 +239,7 @@ export const chat: Translation["chat"] = {
     outputTruncated: "Sortie (tronquée)",
     errors: "Erreurs",
     errorsTruncated: "Erreurs (tronquées)",
+    showAllCharacters: "Tout afficher ({{formattedCount}} caractères)",
     results_one: "{{count}} résultat",
     results_many: "{{count}} résultats",
     results_other: "{{count}} résultats",
@@ -464,6 +476,7 @@ export const chat: Translation["chat"] = {
   },
   image: {
     createTitleWithModel: "Créer une image · {{model}}",
+    modelAria: "Modèle d’image",
     sizeLabel: "Taille",
     sizeConfigured: "Taille : {{size}}",
     backendDefault: "Valeur par défaut du backend",
@@ -849,6 +862,15 @@ export const chat: Translation["chat"] = {
       preview: "Aperçu de {{name}}",
       closePreview: "Fermer l’aperçu",
     },
+    incomingShare: {
+      nothingToAdd: "Rien de ce qui a été partagé ne peut être ajouté à un chat",
+      refused_one: "{{count}} fichier partagé ne peut pas être ajouté à un chat",
+      refused_many:
+        "{{count}} fichiers partagés ne peuvent pas être ajoutés à un chat",
+      refused_other:
+        "{{count}} fichiers partagés ne peuvent pas être ajoutés à un chat",
+      readFailed: "Impossible de lire le contenu partagé",
+    },
     composer: {
       messagePlaceholder: "Message…",
       addToChatNoSearch:
@@ -906,7 +928,6 @@ export const chat: Translation["chat"] = {
       subtitleActiveNoModel: "Voix en temps réel",
     },
     activity: {
-      inputHeader: "ENTRÉE",
       outputHeader: "SORTIE",
       outputTruncatedHeader: "SORTIE (TRONQUÉE)",
       errorsHeader: "ERREURS",
@@ -932,6 +953,7 @@ export const chat: Translation["chat"] = {
       saveFailed: "Impossible d’enregistrer l’image",
       sizeOption: "Taille de l’image : {{size}}",
       qualityOption: "Qualité de l’image : {{quality}}",
+      modelOption: "Modèle d’image : {{model}}",
     },
     memory: {
       manageMemories: "Gérer les souvenirs",

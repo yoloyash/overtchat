@@ -33,7 +33,7 @@ async function saveFile(file: CodeExecutionFile) {
     if (!response.ok) throw new Error(`Download failed (${response.status})`);
     const bytes = new Uint8Array(await response.arrayBuffer());
     const directory = await Directory.pickDirectoryAsync();
-    directory.createFile(file.name, file.mediaType).write(bytes);
+    directory.createFile(file.name, file.mediaType).writeSync(bytes);
     toastSuccess(i18n.t("chat.mobile.files.saved"));
   } catch (error) {
     if (!(error instanceof Error && /cancel/i.test(error.message)))

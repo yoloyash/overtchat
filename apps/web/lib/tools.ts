@@ -205,4 +205,6 @@ Examples:
 - Highlight: "\\ue203Cited text.\\ue204\\ue202turn0search0"
 - Fourth result from the second search: "Statement.\\ue202turn1search3"
 
-Place anchors after punctuation. Do not use Markdown links, footnotes, or HTML tags for web_search citations.`;
+Place anchors after punctuation. Do not use Markdown links, footnotes, or HTML tags for web_search citations.
+
+Anchors render only in your reply text. Never write them in tool inputs such as documents, emails or code. There, cite a source by its URL, as a Markdown link where Markdown is rendered.`;

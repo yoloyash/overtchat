@@ -1,7 +1,9 @@
+import type { ProjectColorId } from "@overtchat/shared";
 import { auth } from "@/lib/auth/server";
 import {
   deleteProject,
   getProject,
+  invalidProjectAppearance,
   toProjectListItem,
   updateProject,
 } from "@/lib/db/projects";
@@ -10,6 +12,8 @@ type PatchBody = {
   name?: string;
   instructions?: string | null;
   defaultModelId?: string | null;
+  icon?: unknown;
+  color?: unknown;
 };
 
 export async function GET(
@@ -41,7 +45,13 @@ export async function PATCH(
   ) {
     return Response.json({ error: "Invalid default model" }, { status: 400 });
   }
-  const row = await updateProject(id, session.user.id, body);
+  const appearance = invalidProjectAppearance(body);
+  if (appearance) return Response.json({ error: appearance }, { status: 400 });
+  const row = await updateProject(id, session.user.id, {
+    ...body,
+    icon: body.icon as string | null | undefined,
+    color: body.color as ProjectColorId | null | undefined,
+  });
   if (row === "model-unavailable") {
     return Response.json(
       { error: "That model is no longer available" },

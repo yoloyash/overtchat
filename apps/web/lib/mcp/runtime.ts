@@ -38,6 +38,7 @@ export function mcpServerRevision(server: McpServerRow): string {
     name: server.name,
     availability: server.availability,
     config: server.config,
+    disabledTools: server.disabledTools ?? [],
     updatedAt: server.updatedAt.getTime(),
   });
 }
@@ -135,13 +136,14 @@ export async function connectMcpServer(
 }
 
 function toolsForServers(servers: Map<string, McpServerView>): ToolSet {
-  const catalog = [...servers.values()].flatMap(({ server, connection }) =>
-    Object.entries(connection.rawTools).map(([toolName, tool]) => ({
-      server,
-      toolName,
-      tool,
-    })),
-  );
+  const catalog = [...servers.values()].flatMap(({ server, connection }) => {
+    // Tools an administrator switched off are never bound, so no model is
+    // given their definitions.
+    const disabled = new Set(server.disabledTools ?? []);
+    return Object.entries(connection.rawTools)
+      .filter(([toolName]) => !disabled.has(toolName))
+      .map(([toolName, tool]) => ({ server, toolName, tool }));
+  });
   const names = mcpToolNames(
     catalog.map(({ server, toolName }) => ({
       server,

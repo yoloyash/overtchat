@@ -13,9 +13,10 @@ import {
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "@tanstack/react-router";
 import { useChat } from "@ai-sdk/react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { generateId, type FileUIPart, type UIMessage } from "ai";
 import {
+  chatMcpServers,
   conversationFiles,
   documentIdOf,
   findDocumentPart,
@@ -25,6 +26,7 @@ import {
   isDocumentToolPart,
   modelSupportsChatReasoningLevel,
   modelSupportsToolCalling,
+  toggleChatMcpServer,
   imageOptionsFromMetadata,
   ChatReplyTransport,
   type ImageGenerationOptions,
@@ -75,7 +77,8 @@ import {
   messagesForChatRequest,
 } from "@/lib/chat/history";
 import { useMessageTimes } from "@/lib/chat/message-times";
-import { useChatQueue } from "@/lib/chat/useChatQueue";
+import { useChatImageModel } from "@/lib/chat/useChatImageModel";
+import { queuedUserMessage, useChatQueue } from "@/lib/chat/useChatQueue";
 import { replyLifecycle } from "@/lib/chat/replyLifecycle";
 import { useChatGeneration } from "@/lib/chat/useChatGeneration";
 import {
@@ -112,6 +115,7 @@ import { DocumentPanelProvider } from "./DocumentPanelContext";
 import { FilePanel } from "./FilePanel";
 import { FilePanelProvider } from "./FilePanelContext";
 import { CHAT_CONNECTORS } from "./chat-connectors";
+import { useAvailableMcpServers } from "@/lib/queries/mcpServers";
 import { Composer, type ComposerHandle } from "./Composer";
 import { MessageList } from "./MessageList";
 import { MiniSpeechPlayer } from "./MiniSpeechPlayer";
@@ -120,6 +124,14 @@ import {
   type RealtimeVoiceSessionHandle,
 } from "./RealtimeVoiceSession";
 import { apiUrl } from "@/lib/api-url";
+import type {
+  AgentConnectionListItem,
+  AgentForkContext,
+} from "@overtchat/agent-bridge";
+import { buildChatHandoffContext } from "@overtchat/shared";
+import { agentConnectionListQuery } from "@/lib/queries/agentConnections";
+import { hasSeveralAgentFolders, recentAgentSetups } from "@/lib/agents/setups";
+import { agentForkDraftKey } from "@/lib/agents/sessionDraft";
 
 const MESSAGE_STATS_STORAGE_KEY = "overtchat_stats_for_nerds";
 const REASONING_LEVELS_STORAGE_KEY = "overtchat_reasoning_levels";
@@ -145,6 +157,8 @@ interface Props {
   initialMessageTimes?: Record<string, number>;
   initialMessageCursor?: string | null;
   initialModelId?: string | null;
+  /** The MCP servers the user chose for this chat, once they have. */
+  initialMcpServerIds?: string[];
   isNew?: boolean;
   projectId?: string | null;
   /** The scheduled task whose run started this chat, when one did. */
@@ -165,6 +179,7 @@ export function ChatArea({
   initialMessageTimes,
   initialMessageCursor,
   initialModelId,
+  initialMcpServerIds,
   isNew,
   projectId,
   scheduledTaskName,
@@ -228,6 +243,11 @@ export function ChatArea({
   const forkingSupported = capabilitiesData?.capabilities.chatForking === true;
   const imageAvailable = Boolean(imageCapability?.available && modelSupportsSearch);
   const [imageOptions, setImageOptions] = useState<ImageGenerationOptions>();
+  const chatImageModel = useChatImageModel(
+    chatId,
+    imageCapability,
+    selectedModel?.imageModelId,
+  );
   const voiceCapability = capabilitiesData?.capabilities.voice;
   const [voiceActive, setVoiceActive] = useState(false);
   const [messageStatsEnabled] = useLocalStorage<boolean>(
@@ -449,42 +469,60 @@ export function ChatArea({
   // already loading, so that load carries on to the end.
   const loadAllOlderMessagesRef = useRef(false);
   const [olderMessagesFailed, setOlderMessagesFailed] = useState(false);
-  const loadOlderPages = useCallback(async (all: boolean) => {
-    if (all) loadAllOlderMessagesRef.current = true;
-    if (!olderMessageCursor || loadingOlderMessagesRef.current) return;
-    loadingOlderMessagesRef.current = true;
-    setOlderMessagesFailed(false);
-    let cursor: string | null = olderMessageCursor;
-    try {
-      do {
-        const page = await loadOlderMessages({
-          cursor,
-          limit: loadAllOlderMessagesRef.current
-            ? CHAT_MESSAGE_MAX_PAGE_SIZE
-            : undefined,
+  /** Resolves with the complete list, so a caller can use it before the state settles. */
+  const loadOlderPages = useCallback(
+    async (all: boolean): Promise<UIMessage[] | null> => {
+      if (all) loadAllOlderMessagesRef.current = true;
+      if (!olderMessageCursor || loadingOlderMessagesRef.current) return null;
+      loadingOlderMessagesRef.current = true;
+      setOlderMessagesFailed(false);
+      const loaded: UIMessage[] = [];
+      let cursor: string | null = olderMessageCursor;
+      try {
+        do {
+          const page = await loadOlderMessages({
+            cursor,
+            limit: loadAllOlderMessagesRef.current
+              ? CHAT_MESSAGE_MAX_PAGE_SIZE
+              : undefined,
+          });
+          addLoadedMessages(page);
+          const known = new Set([...loaded, ...messages].map(({ id }) => id));
+          loaded.unshift(
+            ...page.messages.filter(({ id }) => !known.has(id)),
+          );
+          setMessages((current) => {
+            const currentIds = new Set(current.map(({ id }) => id));
+            return [
+              ...page.messages.filter(({ id }) => !currentIds.has(id)),
+              ...current,
+            ];
+          });
+          setOlderMessageCursor(page.nextCursor);
+          cursor = page.nextCursor;
+        } while (loadAllOlderMessagesRef.current && cursor);
+        return [...loaded, ...messages];
+      } catch {
+        setOlderMessagesFailed(true);
+        toast.error({
+          title: t("chat.errors.loadOlderTitle"),
+          description: t("chat.errors.checkConnection"),
         });
-        addLoadedMessages(page);
-        setMessages((current) => {
-          const currentIds = new Set(current.map(({ id }) => id));
-          return [
-            ...page.messages.filter(({ id }) => !currentIds.has(id)),
-            ...current,
-          ];
-        });
-        setOlderMessageCursor(page.nextCursor);
-        cursor = page.nextCursor;
-      } while (loadAllOlderMessagesRef.current && cursor);
-    } catch {
-      setOlderMessagesFailed(true);
-      toast.error({
-        title: t("chat.errors.loadOlderTitle"),
-        description: t("chat.errors.checkConnection"),
-      });
-    } finally {
-      loadingOlderMessagesRef.current = false;
-      loadAllOlderMessagesRef.current = false;
-    }
-  }, [addLoadedMessages, loadOlderMessages, olderMessageCursor, setMessages, t]);
+        return null;
+      } finally {
+        loadingOlderMessagesRef.current = false;
+        loadAllOlderMessagesRef.current = false;
+      }
+    },
+    [
+      addLoadedMessages,
+      loadOlderMessages,
+      messages,
+      olderMessageCursor,
+      setMessages,
+      t,
+    ],
+  );
   const handleLoadOlderMessages = useCallback(
     () => loadOlderPages(false),
     [loadOlderPages],
@@ -550,6 +588,24 @@ export function ChatArea({
   const connectorRequested = (id: IntegrationId) =>
     connectors.some((connector) => connector.id === id && connector.requested);
 
+  // A chat follows the MCP servers the user has on in their settings until
+  // they switch one here. The chat then keeps its own list, which the next
+  // message saves with it.
+  const { data: availableMcpServers } = useAvailableMcpServers();
+  const [mcpChoice, setMcpChoice] = useState<readonly string[] | null>(
+    initialMcpServerIds ?? null,
+  );
+  // A server from before this would ignore the choice, so none is offered.
+  const mcpChoiceSupported =
+    capabilitiesData?.capabilities.chatMcpServers === true;
+  const mcpServers = useMemo(
+    () =>
+      mcpChoiceSupported
+        ? chatMcpServers(availableMcpServers ?? [], mcpChoice)
+        : [],
+    [availableMcpServers, mcpChoice, mcpChoiceSupported],
+  );
+
   const requestBody = (
     action: ChatRequestAction,
     forceSearch = false,
@@ -557,6 +613,11 @@ export function ChatArea({
     forceOpenUI = false,
   ) => ({
     ...(imageAvailable && imageRequest ? { imageGeneration: imageRequest } : {}),
+    // Sent once a model was picked for this chat, whether or not this
+    // message asks for an image: the model may still create or edit one.
+    ...(imageAvailable && chatImageModel.pickedId
+      ? { imageModelId: chatImageModel.pickedId }
+      : {}),
     modelConfigId: selectedId,
     webSearchEnabled,
     forceSearch: searchAvailable && forceSearch,
@@ -569,6 +630,8 @@ export function ChatArea({
     forceOpenUI: openuiAvailable && forceOpenUI,
     gmailEnabled: connectorRequested("gmail"),
     calendarEnabled: connectorRequested("calendar"),
+    // Sent once the user has chosen for this chat, which then keeps it.
+    ...(mcpChoice ? { mcpServerIds: mcpChoice } : {}),
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     chatId,
     clientRequestId: generateId(),
@@ -655,6 +718,20 @@ export function ChatArea({
     },
     generation,
   });
+  // The queue owns the draft until admission. Only project it into the
+  // transcript, never into SDK history, persistence or the request body.
+  const preview = chatQueue.preview;
+  const previewQueued =
+    preview !== null && chatQueue.messages[0]?.id === preview.id;
+  /** The draft is on screen as a sent message, but nothing has been sent. */
+  const awaitingAdmission = previewQueued && !streaming;
+  // An admitted draft is sent under its own id. The chat reports its messages
+  // a moment later than the queue lets go, so the draft stays until then.
+  const visibleMessages = useMemo<UIMessage[]>(() => {
+    if (!preview || (previewQueued && !awaitingAdmission)) return messages;
+    if (messages.some((message) => message.id === preview.id)) return messages;
+    return [...messages, queuedUserMessage(preview)];
+  }, [messages, preview, previewQueued, awaitingAdmission]);
 
   const fileDrop = useFileDropZone({
     disabled: voiceActive,
@@ -663,6 +740,9 @@ export function ChatArea({
 
   function handleStop() {
     chatQueue.queue.pause();
+    // Pausing puts an unsent draft back in the queue; the server has nothing
+    // to stop.
+    if (awaitingAdmission) return;
     setInferenceActivity(null);
     setContextStatus(null);
     void generation.cancel().catch(() => {
@@ -792,6 +872,78 @@ export function ChatArea({
     );
   }
 
+  // Handing off needs an agent to hand to. The sidebar keeps this list fresh
+  // for administrators, so reading it here asks the server for nothing more.
+  const { data: canHandOff = false } = useQuery({
+    ...agentConnectionListQuery,
+    enabled: isAdmin,
+    staleTime: Infinity,
+    select: (connections) =>
+      connections.some((connection) => connection.workspaces.length > 0),
+  });
+
+  async function handleHandOff(messageId: string) {
+    if (loadingOlderMessagesRef.current) {
+      toast.error({
+        title: t("chat.messages.handOffFailed"),
+        description: t("chat.errors.tryAgain"),
+      });
+      return;
+    }
+    // A cold cache must not read as "no connections".
+    let connections: AgentConnectionListItem[];
+    try {
+      connections = await qc.fetchQuery(agentConnectionListQuery);
+    } catch {
+      toast.error({
+        title: t("chat.messages.handOffFailed"),
+        description: t("chat.errors.tryAgain"),
+      });
+      return;
+    }
+    const setups = recentAgentSetups(connections, t);
+    const target = setups[0];
+    if (!target) {
+      toast.error({
+        title: t("chat.messages.handOffNoAgents"),
+        description: t("chat.messages.handOffNoAgentsHint"),
+      });
+      return;
+    }
+    // A long chat loads its history in pages; the context must hold all of it.
+    const history =
+      olderMessageCursor !== null ? await loadOlderPages(true) : messages;
+    if (!history) return;
+    const chatTitle =
+      chats?.find((chat) => chat.id === chatId)?.title ?? undefined;
+    const context = buildChatHandoffContext(history, messageId, chatTitle);
+    if (!context.ok) {
+      toast.error({
+        title: t("chat.messages.handOffFailed"),
+        description: t("chat.messages.handOffMessageMissing"),
+      });
+      return;
+    }
+    const draft: AgentForkContext = {
+      text: context.text,
+      launchConfig: {},
+      ...(context.title ? { title: context.title } : {}),
+    };
+    const draftId = generateId();
+    window.sessionStorage.setItem(agentForkDraftKey(draftId), JSON.stringify(draft));
+    void navigate({
+      to: "/agents/new",
+      search: {
+        workspaceId: target.workspaceId,
+        provider: target.provider,
+        fork: draftId,
+        // The most recent folder is only a guess; offer the others, if any.
+        chooseWorkspace: hasSeveralAgentFolders(setups) ? "1" : undefined,
+        handoff: "1",
+      },
+    });
+  }
+
   function handleCompact() {
     if (streaming || !configured || messages.length === 0) return;
     setInferenceActivity(null);
@@ -906,8 +1058,8 @@ export function ChatArea({
   // Temporary mode is only switchable before the first message, matching the
   // header toggle's visibility rule.
   const canToggleTemporary =
-    Boolean(isNew) && messages.length === 0 && !voiceActive && !renderEmptyState;
-  const showEmptyState = messages.length === 0 && !voiceActive;
+    Boolean(isNew) && visibleMessages.length === 0 && !voiceActive && !renderEmptyState;
+  const showEmptyState = visibleMessages.length === 0 && !voiceActive;
   let contextUsage: { usedTokens: number; contextWindow?: number } | undefined;
   if (contextMeterEnabled) {
     for (let index = messages.length - 1; index >= 0; index -= 1) {
@@ -931,7 +1083,7 @@ export function ChatArea({
     <Composer
       ref={composerRef}
       configured={configured}
-      streaming={streaming}
+      streaming={streaming || awaitingAdmission}
       searchAvailable={searchAvailable && !voiceActive}
       searchUnavailableReason={
         voiceActive
@@ -947,9 +1099,9 @@ export function ChatArea({
       }
       openuiRequested={openuiAvailable && !voiceActive && openuiRequested}
       imageAvailable={imageAvailable}
-      imageModel={imageCapability?.model}
-      imageSupportsQuality={imageCapability?.supportsQuality}
-      imageConfiguredSize={imageCapability?.configuredSize}
+      imageModels={chatImageModel.models}
+      imageModel={chatImageModel.model}
+      onImageModel={chatImageModel.pick}
       imageOptions={imageAvailable ? imageOptions : undefined}
       onImageOptions={setImageOptions}
       dropActive={fileDrop.active}
@@ -982,7 +1134,7 @@ export function ChatArea({
           !voiceActive
             ? {
                 onCompact: handleCompact,
-                unavailableReason: streaming
+                unavailableReason: streaming || awaitingAdmission
                   ? t("chat.composer.unavailable.waitForResponse")
                   : !configured
                     ? modelLoading
@@ -1025,7 +1177,20 @@ export function ChatArea({
             : [...requested, id],
         );
       }}
-      chatQueue={chatQueue}
+      mcpServers={mcpServers}
+      mcpUnavailableReason={
+        modelSupportsSearch
+          ? undefined
+          : t("chat.composer.unavailable.mcpModel")
+      }
+      onToggleMcpServer={(id) =>
+        setMcpChoice(toggleChatMcpServer(mcpServers, id))
+      }
+      chatQueue={
+        awaitingAdmission
+          ? { ...chatQueue, messages: chatQueue.messages.slice(1) }
+          : chatQueue
+      }
       onSubmit={handleSubmit}
       onStop={handleStop}
       onStartVoice={() => setVoiceActive(true)}
@@ -1060,7 +1225,12 @@ export function ChatArea({
         scheduledTaskName={scheduledTaskName}
         project={
           project && !(renderEmptyState && showEmptyState)
-            ? { id: project.id, name: project.name }
+            ? {
+                id: project.id,
+                name: project.name,
+                icon: project.icon,
+                color: project.color,
+              }
             : undefined
         }
         contextUsage={contextUsage}
@@ -1111,14 +1281,14 @@ export function ChatArea({
       ) : (
         <>
           <MessageList
-            messages={messages}
+            messages={visibleMessages}
             streaming={streaming}
-            status={status}
+            status={awaitingAdmission ? "submitted" : status}
             inferenceActivity={inferenceActivity}
             contextStatus={contextStatus}
-            error={error}
+            error={awaitingAdmission ? undefined : error}
             reconnecting={reconnecting}
-            configured={configured && !voiceActive}
+            configured={configured && !voiceActive && !awaitingAdmission}
             speech={speech}
             showStats={messageStatsEnabled}
             storedStats={storedStats}
@@ -1135,7 +1305,8 @@ export function ChatArea({
                 ? handleFork
                 : undefined
             }
-                onImageReference={imageAvailable && imageCapability?.supportsEditing !== false ? (file) => {
+            onHandOff={canHandOff ? handleHandOff : undefined}
+                onImageReference={imageAvailable && chatImageModel.models.some((model) => model.supportsEditing) ? (file) => {
                   composerRef.current?.addReference(file);
                   setImageOptions({ size: "auto", quality: "auto" });
                 } : undefined}
@@ -1164,6 +1335,9 @@ export function ChatArea({
                   modelLabel={selectedModel.label}
                   webSearchEnabled={searchAvailable}
                   reasoningLevel={reasoningLevel}
+                  imageModelId={
+                    imageAvailable ? chatImageModel.pickedId : undefined
+                  }
                   onMessages={mergeVoiceMessages}
                   onPersisted={handleVoicePersisted}
                 />

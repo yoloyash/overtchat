@@ -18,7 +18,6 @@ import * as Haptics from "expo-haptics";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useFormatLocale } from "@/components/I18nProvider";
 import { useMeasuredPopoverAnchor } from "@/components/ui/useMeasuredPopoverAnchor";
 import { buildSourceLookup } from "@/lib/chat/citations";
@@ -26,7 +25,6 @@ import { textOf } from "@/lib/chat/text";
 import { formatMessageTime } from "@/lib/messageTime";
 import { useTheme } from "@/lib/theme";
 import type { useSpeech } from "@/lib/useSpeech";
-import { useStableEvent } from "@/lib/useStableEvent";
 import { AttachmentChip } from "./AttachmentChip";
 import { type ActivityPart, ChainOfThought } from "./ChainOfThought";
 import { DocumentCard } from "./DocumentCard";
@@ -56,6 +54,7 @@ function MessageBubbleView({
   onRegenerate,
   onContinue,
   onFork,
+  onHandOff,
   onImageReference,
   onOpenUIAction,
   openuiStates,
@@ -77,6 +76,8 @@ function MessageBubbleView({
   onContinue?: (id: string) => void;
   /** Starts a chat from the conversation up to this reply. */
   onFork?: (id: string) => void;
+  /** Hands the conversation up to this reply to a new agent session. */
+  onHandOff?: (id: string) => void;
   onImageReference?: (file: FileUIPart) => void;
   onOpenUIAction?: (action: OpenUIAction) => void;
   openuiStates?: Map<string, OpenUIFormState>;
@@ -214,7 +215,6 @@ function MessageBubbleView({
           from={anchorRect}
           visible={menuVisible}
           actions={actions}
-          placement="top"
           onSelect={onMenuSelect}
           onClose={closeMenu}
         />
@@ -224,45 +224,21 @@ function MessageBubbleView({
 
   const hasAnyText = text.trim().length > 0;
   const showActions = !streaming && hasAnyText;
-  const assistantActions: MessageAction[] =
-    !streaming && hasAnyText
-      ? readOnly
-        ? ["copy"]
-        : [
-            "copy",
-            "regenerate",
-            ...(onContinue ? ["continue" as const] : []),
-            ...(onFork ? ["fork" as const] : []),
-          ]
-      : [];
-  function onAssistantMenuSelect(action: MessageAction) {
-    if (action === "copy") copyText(text);
-    else if (action === "regenerate") onRegenerate(message.id);
-    else if (action === "continue") onContinue?.(message.id);
-    else if (action === "fork") onFork?.(message.id);
-  }
-
-  function openAssistantMenu() {
-    if (assistantActions.length === 0) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-    showMenu();
-  }
-
   return (
-    <View ref={anchorRef} collapsable={false} style={styles.assistantRow}>
+    <View style={styles.assistantRow}>
       <View style={styles.assistantInner}>
         {groupMessageParts(message.parts).map((seg, i, segs) => {
           const isLast = i === segs.length - 1;
           if (seg.kind === "text") {
             return (
-              <ReplyText key={`t-${seg.index}`} onLongPress={openAssistantMenu}>
-                <MarkdownBody
-                  text={(seg.part as { text: string }).text}
-                  sourceLookup={sourceLookup}
-                  codeFiles={codeFiles ?? ownFiles}
-                  streaming={streaming && isLast}
-                />
-              </ReplyText>
+              <MarkdownBody
+                key={`t-${seg.index}`}
+                selectable
+                text={(seg.part as { text: string }).text}
+                sourceLookup={sourceLookup}
+                codeFiles={codeFiles ?? ownFiles}
+                streaming={streaming && isLast}
+              />
             );
           }
           if (seg.kind === "image") {
@@ -370,6 +346,9 @@ function MessageBubbleView({
               readOnly || !onContinue ? undefined : () => onContinue(message.id)
             }
             onFork={readOnly || !onFork ? undefined : () => onFork(message.id)}
+            onHandOff={
+              readOnly || !onHandOff ? undefined : () => onHandOff(message.id)
+            }
             onSpeak={
               text ? () => void speech.play(message.id, text) : undefined
             }
@@ -379,40 +358,7 @@ function MessageBubbleView({
           />
         ) : null}
       </View>
-      <MessageMenu
-        from={anchorRect}
-        visible={menuVisible}
-        actions={assistantActions}
-        placement="bottom"
-        onSelect={onAssistantMenuSelect}
-        onClose={closeMenu}
-      />
     </View>
-  );
-}
-
-/**
- * A reply's text, which opens the message menu on a long press. The press is
- * a gesture and not a `Pressable`: on Android a `Pressable` takes the touch,
- * and its view then keeps every later move from the tables and code blocks
- * inside it, so they could not be panned sideways.
- */
-function ReplyText({
-  onLongPress,
-  children,
-}: {
-  onLongPress: () => void;
-  children: React.ReactNode;
-}) {
-  const open = useStableEvent(onLongPress);
-  const longPress = useMemo(
-    () => Gesture.LongPress().minDuration(300).runOnJS(true).onStart(open),
-    [open],
-  );
-  return (
-    <GestureDetector gesture={longPress}>
-      <View collapsable={false}>{children}</View>
-    </GestureDetector>
   );
 }
 

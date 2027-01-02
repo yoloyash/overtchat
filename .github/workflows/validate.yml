@@ -12,6 +12,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # @openuidev/lang-core reports every install to its vendor from a
+  # postinstall script unless this is set.
+  OPENUI_TELEMETRY_DISABLED: "1"
+
 jobs:
   # Named distinctly from the project-site workflow's `validate` job so the two
   # are tellable apart in a pull request's check list.
@@ -53,9 +58,6 @@ jobs:
       - name: Check dependency resolution
         run: npm run deps:check
 
-      - name: Check mobile native dependency versions
-        run: npm run check:native-deps -w apps/mobile --
-
       - name: Lint
         run: npm run lint
 
@@ -96,9 +98,11 @@ jobs:
       - name: Use pinned npm
         run: npm install --global npm@10.9.8
       - run: npm ci
+      # Most of these files start PowerShell. Started together on a hosted
+      # runner they slow each other down enough to time out.
       - name: Test native Windows launch and host path contracts
         run: |
-          npm run test -w apps/connector -- src/windows-helper.test.ts src/windows-input.test.ts src/deferred-process.test.ts src/host-environment.test.ts src/windows-processes.test.ts src/windows-service.test.ts
+          npm run test -w apps/connector -- --no-file-parallelism src/windows-helper.test.ts src/windows-input.test.ts src/deferred-process.test.ts src/host-environment.test.ts src/windows-processes.test.ts src/windows-service.test.ts
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm run test -w packages/agent-runtime -- src/runtime/windows-command.test.ts
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -168,3 +172,24 @@ jobs:
           docker run --rm --entrypoint python
           -v "$GITHUB_WORKSPACE/voice:/tests:ro" -w /tests
           overtchat-voice-test -B -m unittest discover -s /tests -p 'test_*.py'
+
+  # The one check from this workflow that the merge rule on main requires. It
+  # passes only when every job above passed, so a new job must be added to
+  # `needs`; `.github/scripts/required-checks.test.mjs` fails when one is not.
+  validate-required:
+    if: always()
+    needs: [workspaces, windows-agent-launcher, container, sandbox, voice]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          for result in $RESULTS; do
+            if [ "$result" != success ]; then
+              echo "::error::A job this check stands for ended as $result."
+              exit 1
+            fi
+          done

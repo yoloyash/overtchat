@@ -393,6 +393,43 @@ test("a new session adds a folder from the workspace list and opens it", async (
   await expect(workspace).toBeFocused();
 });
 
+test("a long model list on a new session stays inside the viewport", async ({
+  page,
+}) => {
+  await setupAgentAttention(page);
+  await page.route("**/api/agent-workspaces/*/catalog?*", (route) =>
+    route.fulfill({
+      json: {
+        provider: "codex",
+        models: Array.from({ length: 20 }, (_, i) => ({
+          provider: "codex",
+          id: `model-${i}`,
+          label: `Model ${i}`,
+          isDefault: i === 0,
+          api: "codex",
+          baseUrl: "",
+          reasoning: false,
+          input: ["text"],
+          contextWindow: null,
+          maxTokens: null,
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        })),
+        modes: [],
+      },
+    }),
+  );
+  await page.goto("/agents/new?workspaceId=codex-app&provider=codex");
+  const trigger = page.getByTestId("agent-model-effort-trigger");
+  await trigger.click();
+  const menu = page.getByRole("menu");
+  await menu.getByRole("menuitem", { name: /^Model/ }).click();
+  const last = menu.getByRole("menuitem", { name: /^Model 19/ });
+  await expect(last).toBeVisible();
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  await last.click();
+  await expect(trigger).toContainText("Model 19");
+});
+
 test("history searches every session and filters by machine, folder and agent", async ({
   page,
 }) => {

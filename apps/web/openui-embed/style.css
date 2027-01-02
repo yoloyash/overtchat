@@ -14,6 +14,13 @@ body {
   font-family: var(--font-sans);
   overflow-wrap: anywhere;
 }
+/* An open dropdown locks page scroll, and the lock rewrites the body's margin
+   and padding. That reflows the card and changes its height, and a dropdown
+   closes when its window resizes. This page never scrolls; the chat does. */
+html body[data-scroll-locked] {
+  margin: 0 !important;
+  padding: 4px !important;
+}
 fieldset {
   margin: 0;
   padding: 0;

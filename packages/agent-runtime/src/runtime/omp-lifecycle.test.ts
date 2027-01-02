@@ -87,14 +87,44 @@ describe("OMP background lifecycle through the real provider adapter", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(runtime.snapshot().status).toBe("idle");
     // Stopping the process would cancel the job.
-    await vi.advanceTimersByTimeAsync(6 * 60_000);
+    await vi.advanceTimersByTimeAsync(61 * 60_000);
     expect(fake.stop).not.toHaveBeenCalled();
     wake();
     expect(runtime.snapshot()).toMatchObject({ status: "running", state: { isStreaming: true } });
     finish();
     await vi.advanceTimersByTimeAsync(0);
     expect(runtime.snapshot()).toMatchObject({ status: "idle", activeTurn: null });
-    await vi.advanceTimersByTimeAsync(6 * 60_000);
+    await vi.advanceTimersByTimeAsync(61 * 60_000);
+    expect(fake.stop).toHaveBeenCalledOnce();
+  });
+
+  it("keeps an unwatched provider for an hour after its turn ends", async () => {
+    const runtime = await registry.getOrStart(descriptor);
+    const unsubscribe = runtime.subscribe(() => {});
+    await runtime.command({ type: "prompt", message: "Start" });
+    wake();
+    // The viewer leaves while the agent works; the turn ends much later.
+    unsubscribe();
+    await vi.advanceTimersByTimeAsync(58 * 60_000);
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(runtime.snapshot().status).toBe("idle");
+    await vi.advanceTimersByTimeAsync(59 * 60_000);
+    expect(fake.stop).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    expect(fake.stop).toHaveBeenCalledOnce();
+  });
+
+  it("counts the hour from when the last viewer leaves an idle provider", async () => {
+    const runtime = await registry.getOrStart(descriptor);
+    await vi.advanceTimersByTimeAsync(30 * 60_000);
+    const unsubscribe = runtime.subscribe(() => {});
+    await vi.advanceTimersByTimeAsync(45 * 60_000);
+    expect(fake.stop).not.toHaveBeenCalled();
+    unsubscribe();
+    await vi.advanceTimersByTimeAsync(59 * 60_000);
+    expect(fake.stop).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
     expect(fake.stop).toHaveBeenCalledOnce();
   });
 

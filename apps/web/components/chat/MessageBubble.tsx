@@ -7,6 +7,7 @@ import type { FileUIPart, UIMessage } from "ai";
 import {
   codeExecutionFileIndex,
   openUIStateKey,
+  readMessageRouting,
   type CodeExecutionFile,
   type OpenUIAction,
   type OpenUIFormState,
@@ -14,6 +15,7 @@ import {
 import { Streamdown } from "streamdown";
 import { useMarkdownLabels } from "@/lib/chat/useMarkdownLabels";
 import {
+  SquareTerminal,
   Check,
   Copy,
   GitBranch,
@@ -65,6 +67,7 @@ import { OpenUICard } from "./OpenUICard";
 import { StatsPopover } from "./StatsPopover";
 import {
   MessageActions,
+  MessageRoutedModel,
   MessageActionButton as ActionButton,
   MessageTime,
 } from "./MessageActions";
@@ -103,6 +106,7 @@ export function MessageBubble({
   onRegenerate,
   onContinue,
   onFork,
+  onHandOff,
   onImageReference,
   onOpenUIAction,
   openuiStates,
@@ -125,6 +129,8 @@ export function MessageBubble({
   onContinue?: (id: string) => void;
   /** Starts a chat from the conversation up to this reply. */
   onFork?: (id: string) => void;
+  /** Starts an agent session from the conversation up to this reply. */
+  onHandOff?: (id: string) => void;
   onImageReference?: (file: FileUIPart) => void;
   onOpenUIAction?: (action: OpenUIAction) => void;
   openuiStates?: Map<string, OpenUIFormState>;
@@ -211,6 +217,7 @@ export function MessageBubble({
       onRegenerate={onRegenerate}
       onContinue={onContinue}
       onFork={onFork}
+      onHandOff={onHandOff}
       onImageReference={onImageReference}
       onOpenUIAction={onOpenUIAction}
       openuiStates={openuiStates}
@@ -261,6 +268,7 @@ function AssistantBubble({
   onRegenerate,
   onContinue,
   onFork,
+  onHandOff,
   onImageReference,
   onOpenUIAction,
   openuiStates,
@@ -279,6 +287,7 @@ function AssistantBubble({
   onRegenerate?: (id: string) => void;
   onContinue?: (id: string) => void;
   onFork?: (id: string) => void;
+  onHandOff?: (id: string) => void;
   onImageReference?: (file: FileUIPart) => void;
   onOpenUIAction?: (action: OpenUIAction) => void;
   openuiStates?: Map<string, OpenUIFormState>;
@@ -289,6 +298,7 @@ function AssistantBubble({
   stats: MessageStats | null;
 }) {
   const markdownLabels = useMarkdownLabels();
+  const routing = readMessageRouting(message);
   const { t } = useTranslation();
   const text = textOf(message);
   const lookup = useMemo(() => buildSourceLookup(message), [message]);
@@ -441,7 +451,15 @@ function AssistantBubble({
               icon={<GitBranch className="size-3.5" />}
             />
           )}
+          {!readOnly && onHandOff && (
+            <ActionButton
+              label={t("chat.messages.handOffToAgent")}
+              onClick={() => onHandOff(message.id)}
+              icon={<SquareTerminal className="size-3.5" />}
+            />
+          )}
           {showStats && stats && <StatsPopover stats={stats} />}
+          {routing && <MessageRoutedModel label={routing.modelLabel} />}
           {sentAt !== null && (
             <MessageTime at={sentAt} revealOnHover={pinActions} />
           )}

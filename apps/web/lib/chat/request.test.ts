@@ -50,12 +50,38 @@ describe("chat request parsing", () => {
       parseChatRequest(request({ ...body, action: { type: "submit" } })),
     ).rejects.toThrow("final message must be a user");
   });
+  it("reads the chat's MCP servers only when the client chose them", async () => {
+    const unchosen = await parseChatRequest(request(validBody));
+    expect(unchosen).not.toHaveProperty("mcpServerIds");
+    const chosen = await parseChatRequest(request({ ...validBody, mcpServerIds: ["home", "home", "files"] }));
+    expect(chosen.mcpServerIds).toEqual(["home", "files"]);
+    const none = await parseChatRequest(request({ ...validBody, mcpServerIds: [] }));
+    expect(none.mcpServerIds).toEqual([]);
+    // A request from before the picker hashes as it did; a choice is part of the request.
+    expect(chatRequestFingerprint({ ...unchosen, mcpServerIds: undefined })).toBe(chatRequestFingerprint(unchosen));
+    expect(chatRequestFingerprint({ ...unchosen, mcpServerIds: [] })).not.toBe(chatRequestFingerprint(unchosen));
+    await expect(parseChatRequest(request({ ...validBody, mcpServerIds: "home" }))).rejects.toBeInstanceOf(ChatRequestError);
+  });
   it("validates image options and binds them to the idempotency fingerprint", async () => {
     const initial = await parseChatRequest(request({ ...validBody, imageGeneration: { size: "1024x1024", quality: "low" } }));
     expect(initial.imageGeneration).toEqual({ size: "1024x1024", quality: "low" });
     const changed = { ...initial, imageGeneration: { size: "1024x1024" as const, quality: "high" as const } };
     expect(chatRequestFingerprint(initial)).not.toBe(chatRequestFingerprint(changed));
     await expect(parseChatRequest(request({ ...validBody, imageGeneration: { size: "unbounded" } }))).rejects.toBeInstanceOf(ChatRequestError);
+  });
+
+  it("binds a chat's image model to the fingerprint without disturbing older requests", async () => {
+    const legacy = await parseChatRequest(request(validBody));
+    expect(legacy).not.toHaveProperty("imageModelId");
+    const picked = await parseChatRequest(request({ ...validBody, imageModelId: "image-model" }));
+    expect(picked.imageModelId).toBe("image-model");
+    expect(chatRequestFingerprint(picked)).not.toBe(chatRequestFingerprint(legacy));
+    expect(chatRequestFingerprint(legacy)).toBe(
+      chatRequestFingerprint({ ...legacy, imageModelId: undefined }),
+    );
+    await expect(
+      parseChatRequest(request({ ...validBody, imageModelId: 7 })),
+    ).rejects.toBeInstanceOf(ChatRequestError);
   });
 
   it("accepts document rendering support only when advertised and fingerprints it", async () => {

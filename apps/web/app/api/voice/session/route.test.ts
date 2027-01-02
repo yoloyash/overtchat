@@ -40,7 +40,7 @@ vi.mock("@/lib/db/voiceSessions", () => ({ claimVoiceSession: mocks.claim, endVo
 
 import { POST } from "./route";
 
-function request() {
+function request(extra: Record<string, unknown> = {}) {
   return new Request("http://app.test/api/voice/session", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -50,6 +50,7 @@ function request() {
       modelConfigId: "model-1",
       webSearchEnabled: true,
       timeZone: "UTC",
+      ...extra,
     }),
   });
 }
@@ -96,6 +97,17 @@ describe("voice session", () => {
       chatId: "chat-1",
       voice: "af_heart",
     });
+  });
+
+  it("carries the chat's picked image model, and nothing when there is none", async () => {
+    await POST(request());
+    expect(mocks.issueVoiceTicket.mock.calls[0][0]).not.toHaveProperty(
+      "imageModelId",
+    );
+    await POST(request({ imageModelId: "image-2" }));
+    expect(mocks.issueVoiceTicket).toHaveBeenLastCalledWith(
+      expect.objectContaining({ imageModelId: "image-2" }),
+    );
   });
 
   it("binds existing voice chats to their project", async () => {
