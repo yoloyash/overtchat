@@ -12,6 +12,7 @@ const TITLE_WAIT_MS = 5_000;
 /**
  * Tells the owner's phones a reply is ready. A phone that shows previews gets
  * the chat's title over the start of the reply, like a message from the chat.
+ * A newer reply replaces the chat's last alert, so a conversation shows once.
  */
 export async function notifyChatComplete(
   userId: string,
@@ -31,6 +32,7 @@ export async function notifyChatComplete(
     kind: "chat",
     targetId: chatId,
     eventId: streamId,
+    replaces: `reply:${chatId}`,
     title: taskName ? "A scheduled task finished" : "Your response is ready",
     body: taskName ? "Tap to view the result." : "Tap to view your response.",
     preview: { ...(title ? { title } : {}), body },

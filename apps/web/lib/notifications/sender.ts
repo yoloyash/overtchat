@@ -25,6 +25,11 @@ export type PushNotification = {
   kind: "chat" | "agent";
   targetId: string;
   eventId: string;
+  /**
+   * Replaces the device's last notification with the same key instead of
+   * adding one. Defaults to `eventId`, so each event shows on its own.
+   */
+  replaces?: string;
   /** What every device gets. */
   title: string;
   body: string;
@@ -102,6 +107,7 @@ export async function sendPushNotification(notification: PushNotification) {
   const { userId, kind, targetId, eventId } = notification;
   await deliver(notificationDevices(userId, kind, targetId), (device) => {
     const id = `${kind}:${eventId}:${device.id}`;
+    const slot = `${kind}:${notification.replaces ?? eventId}:${device.id}`;
     const preview = device.previews ? notification.preview : undefined;
     return {
       title: preview?.title || notification.title,
@@ -113,8 +119,9 @@ export async function sendPushNotification(notification: PushNotification) {
         notificationId: id,
         ...notification.data,
       },
-      collapseId: collapseId(id),
-      tag: id,
+      // iOS replaces a shown notification by `collapseId`, Android by `tag`.
+      collapseId: collapseId(slot),
+      tag: slot,
       channelId: notification.channelId,
       sound: "default",
       priority: "high",

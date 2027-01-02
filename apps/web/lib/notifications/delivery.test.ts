@@ -270,6 +270,36 @@ describe("push registration and delivery through the production migration", () =
       },
     });
   });
+  it("replaces a chat's last reply alert instead of stacking a new one", async () => {
+    register();
+    db.insert(schema.chats).values({ id: "other", userId: "alice" }).run();
+    const reply = [{ type: "text", text: "The answer" }];
+    await chat.notifyChatComplete("alice", "chat", "first", reply);
+    await chat.notifyChatComplete("alice", "chat", "second", reply);
+    await chat.notifyChatComplete("alice", "other", "third", reply);
+    await chat.notifyScheduledRunFailed({
+      userId: "alice",
+      runId: "run",
+      chatId: "chat",
+      taskName: "Morning news",
+      error: "The provider refused.",
+    });
+    const sent = fetchMock.mock.calls.map(
+      (call) => JSON.parse(call[1].body)[0],
+    );
+    expect(sent).toHaveLength(4);
+    const [first, second, other, failed] = sent;
+    // Each reply is still its own event for the app to open.
+    expect(first.data.notificationId).not.toBe(second.data.notificationId);
+    // The phone shows one alert per chat: Android by tag, iOS by collapse id.
+    expect(second.tag).toBe(first.tag);
+    expect(second.collapseId).toBe(first.collapseId);
+    expect(other.tag).not.toBe(first.tag);
+    expect(other.collapseId).not.toBe(first.collapseId);
+    // A failed run stays next to the reply rather than hiding it.
+    expect(failed.tag).not.toBe(first.tag);
+    expect(failed.collapseId).not.toBe(first.collapseId);
+  });
   it("does not send a chat belonging to a different user", async () => {
     repository.registerPushDevice("bob", "login-bob", input);
     await chat.notifyChatComplete("bob", "chat", "g", [
