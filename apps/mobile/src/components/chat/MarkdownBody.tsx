@@ -17,8 +17,10 @@ import {
   type SourceLookup,
 } from "@/lib/chat/citations";
 import { separateFileLinks } from "@/lib/chat/code-file-links";
+import { readTable, tableBlocks, type ParsedTable } from "@/lib/chat/markdown-tables";
 import { holdTrailingDollar } from "@/lib/chat/streaming-math";
 import { CodeExecutionFiles, useSaveFile } from "./CodeExecutionFiles";
+import { MarkdownTable } from "./MarkdownTable";
 
 const NO_FILES: ReadonlyMap<string, CodeExecutionFile> = new Map();
 // A single newline in a reply is a line break. `$...$` and `$$...$$` are math;
@@ -31,7 +33,8 @@ const MD4C_FLAGS_NO_MATH = { ...MD4C_FLAGS, latexMath: false };
 // highlighted once, when its fence closes, instead of on every chunk.
 const STREAMING = { codeBlockMode: "progressive", tableMode: "progressive" } as const;
 
-type Variant = "body" | "thinking";
+/** `cell` is the text of one table cell: compact, with no space around it. */
+type Variant = "body" | "thinking" | "cell";
 
 /**
  * Markdown drawn by the platform's own text views, so a long reply or code
@@ -69,10 +72,13 @@ export const MarkdownBody = memo(function MarkdownBody({
   const formulas = math && variant !== "thinking";
   const selects = selectable && !streaming;
   const shown = streaming && formulas ? holdTrailingDollar(text) : text;
-  const markdown = useMemo(
-    () => separateFileLinks(sourceLookup ? applyCitationsToMarkdown(shown, sourceLookup) : shown),
-    [shown, sourceLookup],
-  );
+  const markdown = useMemo(() => {
+    const resolved = separateFileLinks(
+      sourceLookup ? applyCitationsToMarkdown(shown, sourceLookup) : shown,
+    );
+    // A cell holds no table, and reasoning keeps its tables as written.
+    return variant === "body" ? tableBlocks(resolved) : resolved;
+  }, [shown, sourceLookup, variant]);
   const markdownStyle = useMemo(
     () => buildStyle({ colors, fonts, radii, variant, dark: scheme === "dark" }),
     [colors, fonts, radii, variant, scheme],
@@ -115,8 +121,13 @@ export const MarkdownBody = memo(function MarkdownBody({
     return {
       image: ({ url, altText }) => fileBlock(url, altText),
       link: ({ url, label }) => fileBlock(url, label),
+      code: ({ language, code, isComplete }) => {
+        if (variant !== "body" || !isComplete) return undefined;
+        const table = readTable(language, code);
+        return table ? <TableBlock table={table} codeFiles={codeFiles} /> : undefined;
+      },
     };
-  }, [codeFiles, missingStyle]);
+  }, [codeFiles, missingStyle, variant]);
 
   // The labels of the selection menu and of the menu a held block opens. The
   // selection menu leaves out the Markdown copy: it would carry the citation
@@ -149,6 +160,21 @@ export const MarkdownBody = memo(function MarkdownBody({
   );
 });
 
+/** A reply's table; a cell that holds Markdown is drawn by the Markdown view itself. */
+function TableBlock({ table, codeFiles }: {
+  table: ParsedTable;
+  codeFiles: ReadonlyMap<string, CodeExecutionFile>;
+}) {
+  return (
+    <MarkdownTable
+      table={table}
+      renderCell={(text) => (
+        <MarkdownBody text={text} variant="cell" math={false} codeFiles={codeFiles} />
+      )}
+    />
+  );
+}
+
 function buildStyle({
   colors,
   fonts,
@@ -163,9 +189,10 @@ function buildStyle({
   dark: boolean;
 }): MarkdownStyle {
   const thinking = variant === "thinking";
+  const cell = variant === "cell";
   const color = thinking ? colors.mutedForeground : colors.foreground;
-  const fontSize = thinking ? 13 : 16;
-  const lineHeight = thinking ? 20 : 24;
+  const fontSize = thinking ? 13 : cell ? 14 : 16;
+  const lineHeight = thinking ? 20 : cell ? 20 : 24;
   const text = { color, fontFamily: fonts.sansRegular, fontSize, lineHeight };
   const heading = (
     size: number,
@@ -184,7 +211,7 @@ function buildStyle({
     marginBottom,
   });
   return {
-    paragraph: { ...text, marginTop: 0, marginBottom: 10 },
+    paragraph: { ...text, marginTop: 0, marginBottom: cell ? 0 : 10 },
     h1: heading(22, 28, 12, 8),
     h2: heading(19, 26, 12, 6),
     h3: heading(17, 24, 10, 4),
