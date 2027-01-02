@@ -295,78 +295,148 @@ async function readSpreadsheet(buffer: Buffer): Promise<string> {
 
 async function readPptx(buffer: Buffer): Promise<string> {
   const entries = pptxEntries(buffer);
-  const presentation = entries.get("ppt/presentation.xml");
-  const relationships = entries.get("ppt/_rels/presentation.xml.rels");
-  if (!presentation || !relationships) {
-    throw new ExtractionError("Invalid PPTX presentation.");
-  }
+  const part = async (path: string): Promise<XmlDocument | null> => {
+    const entry = entries.get(path);
+    return entry ? readPptxXml(buffer, entry) : null;
+  };
 
-  const rels = await readPptxXml(buffer, relationships);
+  const deckPath = "ppt/presentation.xml";
+  const deck = await part(deckPath);
+  const deckRels = await part(relationshipsPath(deckPath));
+  if (!deck || !deckRels) throw new ExtractionError("Invalid PPTX presentation.");
+  const slidePaths = relationshipTargets(deckRels, deckPath, "/slide");
+
+  const slideList = xmlChildren(deck.documentElement).find(
+    (element) => xmlName(element) === "sldIdLst",
+  );
+  const slideIds = slideList
+    ? xmlChildren(slideList).filter((element) => xmlName(element) === "sldId")
+    : [];
+  if (!slideIds.length) throw new ExtractionError("No slides found in PPTX.");
+
+  const slides: string[] = [];
+  const seen = new Set<string>();
+  for (const [index, slideId] of slideIds.entries()) {
+    const id = (Array.from(slideId.attributes) as Array<{ name: string; value: string }>).find(
+      (attr) => attr.name.endsWith(":id"),
+    )?.value;
+    const path = id && slidePaths.get(id);
+    const slide = path && !seen.has(path) ? await part(path) : null;
+    if (!path || !slide) throw new ExtractionError("Invalid slide reference in PPTX.");
+    seen.add(path);
+
+    const body = textLines(slide.documentElement).join("\n").trim();
+    const notes = await slideNotes(path, part);
+    if (!body && !notes) continue;
+    const hidden = /^(0|false)$/.test(slide.documentElement.getAttribute("show") ?? "");
+    slides.push(
+      [
+        `# Slide ${index + 1}${hidden ? " (hidden)" : ""}`,
+        ...(body ? [body] : []),
+        ...(notes ? [`${body ? "\n" : ""}## Notes\n${notes}`] : []),
+      ].join("\n"),
+    );
+  }
+  if (!slides.length) {
+    // A deck of pictures is still worth attaching: it can be opened and edited
+    // where code runs. The line tells the model the file is there.
+    return `[No text could be read from the ${slideIds.length} ${
+      slideIds.length === 1 ? "slide" : "slides"
+    } of this presentation.]`;
+  }
+  return slides.join("\n\n");
+}
+
+/** What a presenter wrote under a slide, or "" when there are no notes. */
+async function slideNotes(
+  slidePath: string,
+  part: (path: string) => Promise<XmlDocument | null>,
+): Promise<string> {
+  const rels = await part(relationshipsPath(slidePath));
+  if (!rels) return "";
+  const [notesPath] = relationshipTargets(rels, slidePath, "/notesSlide").values();
+  const notes = notesPath ? await part(notesPath) : null;
+  if (!notes) return "";
+  // A notes page also carries the slide's picture, its number and a footer.
+  // Only the body placeholder holds what the presenter typed.
+  const lines: string[] = [];
+  for (const shape of notes.querySelectorAll("*") as Iterable<XmlElement>) {
+    if (xmlName(shape) !== "sp") continue;
+    const isBody = Array.from(shape.querySelectorAll("*") as Iterable<XmlElement>).some(
+      (element) => xmlName(element) === "ph" && element.getAttribute("type") === "body",
+    );
+    if (isBody) lines.push(...textLines(shape));
+  }
+  return lines.join("\n").trim();
+}
+
+/** Where a part's relationships are stored: `ppt/a.xml` -> `ppt/_rels/a.xml.rels`. */
+function relationshipsPath(partPath: string): string {
+  return posix.join(posix.dirname(partPath), "_rels", `${posix.basename(partPath)}.rels`);
+}
+
+/** A part's relationships of one kind, as archive paths by relationship id. */
+function relationshipTargets(
+  rels: XmlDocument,
+  partPath: string,
+  typeSuffix: string,
+): Map<string, string> {
   const targets = new Map<string, string>();
-  for (const rel of Array.from(rels.documentElement.children) as XmlElement[]) {
+  for (const rel of xmlChildren(rels.documentElement)) {
     const id = rel.getAttribute("Id");
     const target = rel.getAttribute("Target");
     if (
       id && target &&
       xmlName(rel) === "Relationship" &&
-      rel.getAttribute("Type")?.endsWith("/slide") &&
+      rel.getAttribute("Type")?.endsWith(typeSuffix) &&
       rel.getAttribute("TargetMode") !== "External"
     ) {
-      const path = target.startsWith("/")
-        ? posix.normalize(target).slice(1)
-        : posix.join("ppt", target);
-      targets.set(id, path);
+      targets.set(
+        id,
+        target.startsWith("/")
+          ? posix.normalize(target).slice(1)
+          : posix.join(posix.dirname(partPath), target),
+      );
     }
   }
-
-  const deck = await readPptxXml(buffer, presentation);
-  const slideList = (Array.from(deck.documentElement.children) as XmlElement[]).find(
-    (element) => xmlName(element) === "sldIdLst",
-  );
-  if (!slideList?.children.length) throw new ExtractionError("No slides found in PPTX.");
-
-  const slides: string[] = [];
-  const seen = new Set<string>();
-  const slideIds = Array.from(slideList.children) as XmlElement[];
-  for (const [index, slide] of slideIds.entries()) {
-    if (xmlName(slide) !== "sldId") continue;
-    const id = (Array.from(slide.attributes) as Array<{ name: string; value: string }>).find(
-      (attr) => attr.name.endsWith(":id"),
-    )?.value;
-    const path = id && targets.get(id);
-    const entry = path && entries.get(path);
-    if (!path || !entry || seen.has(path)) {
-      throw new ExtractionError("Invalid slide reference in PPTX.");
-    }
-    seen.add(path);
-    const body = slideText(await readPptxXml(buffer, entry));
-    if (body) slides.push(`# Slide ${index + 1}\n${body}`);
-  }
-  if (!seen.size) throw new ExtractionError("No slides found in PPTX.");
-  // Image-only decks still need their original bytes for preview and editing.
-  return slides.join("\n\n");
+  return targets;
 }
 
 function xmlName(element: XmlElement): string {
   return element.localName.split(":").at(-1) ?? "";
 }
 
-function slideText(xml: XmlDocument): string {
-  const paragraphs: string[] = [];
-  for (const paragraph of xml.querySelectorAll("*")) {
-    if (xmlName(paragraph) !== "p") continue;
-    const line = (Array.from(paragraph.children) as XmlElement[]).map((child) => {
-      const name = xmlName(child);
-      if (name === "br") return "\n";
-      if (name !== "r" && name !== "fld") return "";
-      const run = (Array.from(child.children) as XmlElement[]).find(
-        (candidate) => xmlName(candidate) === "t",
-      );
-      return run?.textContent ?? "";
+function xmlChildren(element: XmlElement): XmlElement[] {
+  return Array.from(element.children) as XmlElement[];
+}
+
+/** The text under an element in reading order: a line per paragraph or table row. */
+function textLines(element: XmlElement): string[] {
+  const name = xmlName(element);
+  if (name === "p") {
+    const line = xmlChildren(element).map((child) => {
+      const childName = xmlName(child);
+      if (childName === "br") return "\n";
+      if (childName !== "r" && childName !== "fld") return "";
+      return xmlChildren(child).find((candidate) => xmlName(candidate) === "t")?.textContent ?? "";
     }).join("");
-    if (line.trim()) paragraphs.push(line);
+    return line.trim() ? [line] : [];
   }
-  return paragraphs.join("\n").trim();
+  if (name === "tr") {
+    const cells = xmlChildren(element)
+      .filter((cell) => xmlName(cell) === "tc")
+      .map((cell) => textLines(cell).join(" ").replace(/\s+/g, " ").trim());
+    return cells.some(Boolean) ? [cells.join("\t")] : [];
+  }
+  if (name === "AlternateContent") {
+    // The same content, stored once per kind of reader. Keep the first that has text.
+    for (const branch of xmlChildren(element)) {
+      const lines = textLines(branch);
+      if (lines.length) return lines;
+    }
+    return [];
+  }
+  return xmlChildren(element).flatMap(textLines);
 }
 
 function readUtf8(buffer: Buffer): string {
