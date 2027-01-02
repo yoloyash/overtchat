@@ -147,6 +147,36 @@ export function invalidateSandboxStatus(): void {
   cached = undefined;
 }
 
+export interface SandboxGuide {
+  name: string;
+  description: string;
+  content: string;
+}
+
+const GUIDE_TIMEOUT_MS = 5_000;
+
+/**
+ * Read one bundled sandbox guide. Returns null when the sandbox is not
+ * installed, the guide is unknown or the sandbox does not answer.
+ */
+export async function readSandboxGuide(name: string): Promise<string | null> {
+  const url = sandboxUrl();
+  if (!url) return null;
+  let response: Response;
+  try {
+    response = await fetch(`${url}/skills/${encodeURIComponent(name)}`, {
+      headers: headers(),
+      signal: AbortSignal.timeout(GUIDE_TIMEOUT_MS),
+      cache: "no-store",
+    });
+  } catch {
+    return null;
+  }
+  if (!response.ok) return null;
+  const body = (await response.json().catch(() => null)) as Partial<SandboxGuide> | null;
+  return typeof body?.content === "string" ? body.content : null;
+}
+
 /** Reported fresh, so starting or stopping the sandbox shows immediately. */
 export async function getCodeExecutionCapability(): Promise<CodeExecutionCapability> {
   const status = await getSandboxStatus({ fresh: true });

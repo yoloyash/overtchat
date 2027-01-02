@@ -6,6 +6,7 @@ import {
   getCodeExecutionCapability,
   getSandboxStatus,
   invalidateSandboxStatus,
+  readSandboxGuide,
   resetSandboxStatusForTests,
   runInSandbox,
   SandboxError,
@@ -163,6 +164,32 @@ describe("sandbox client", () => {
       files,
       timeout_seconds: 90,
     });
+  });
+
+  it("reads a sandbox guide with the shared token", async () => {
+    fetchMock.mockResolvedValueOnce(
+      json({
+        name: "presentations",
+        description: "Decks.",
+        content: "# Presentations",
+      }),
+    );
+    expect(await readSandboxGuide("presentations")).toBe("# Presentations");
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("http://sandbox:8080/skills/presentations");
+    expect(init).toMatchObject({
+      headers: { Authorization: "Bearer secret" },
+      cache: "no-store",
+    });
+  });
+
+  it("returns null for a missing guide or an unreachable sandbox", async () => {
+    fetchMock.mockResolvedValueOnce(json({ error: "Not found" }, 404));
+    expect(await readSandboxGuide("missing")).toBeNull();
+    fetchMock.mockRejectedValueOnce(new TypeError("fetch failed"));
+    expect(await readSandboxGuide("presentations")).toBeNull();
+    vi.stubEnv("SANDBOX_URL", " ");
+    expect(await readSandboxGuide("presentations")).toBeNull();
   });
 
   it("turns failures into sandbox errors and re-probes after server errors", async () => {
