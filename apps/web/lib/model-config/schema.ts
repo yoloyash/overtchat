@@ -90,6 +90,7 @@ export function supportsLocalReasoningConfig(
       "openrouter",
       "synthetic",
       "ollamacloud",
+      "martllm",
     ].includes(providerId) ||
     (providerId === "custom" && apiFormat === "openai-chat")
   );

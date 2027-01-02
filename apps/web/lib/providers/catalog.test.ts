@@ -60,6 +60,14 @@ describe("provider catalog", () => {
       requiresApiKey: true,
     });
     expect(PROVIDERS.ollamacloud).not.toHaveProperty("localRuntime");
+    expect(PROVIDERS.martllm).toMatchObject({
+      label: "MartLLM",
+      iconId: null,
+      defaultApiFormat: "auto",
+      defaultBaseUrl: "https://api.martllm.com/v1",
+      requiresApiKey: true,
+    });
+    expect(PROVIDERS.martllm).not.toHaveProperty("localRuntime");
     expect(PROVIDERS.custom.defaultApiFormat).toBe("openai-chat");
     expect(API_FORMATS["anthropic-messages"].label).toBe(
       "Anthropic Messages",

@@ -133,6 +133,29 @@ describe("provider configuration", () => {
     ).toBe(false);
   });
 
+  it("lets MartLLM models carry configured thinking levels and needs a key", () => {
+    const config = {
+      label: "DeepSeek V4.1 Flash",
+      providerId: "martllm",
+      apiFormat: "auto",
+      baseUrl: "https://api.martllm.com/v1",
+      apiKey: "secret",
+      model: "deepseek/deepseek-v4.1-flash",
+      reasoningOverride: {
+        defaultLevel: "high",
+        requests: {
+          low: { reasoning_effort: "low" },
+          high: { reasoning_effort: "high" },
+        },
+      },
+    };
+
+    expect(ModelConfigSchema.safeParse(config).success).toBe(true);
+    expect(
+      ModelConfigSchema.safeParse({ ...config, apiKey: "" }).success,
+    ).toBe(false);
+  });
+
   it("rejects protocol overrides for providers that own their routing", () => {
     const result = ProviderConnectionSchema.safeParse({
       providerId: "openai",
